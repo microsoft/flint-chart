@@ -12,6 +12,7 @@ import {
 import { Case, chart, versionPicker, versions, where, type Renderer } from './animation-case';
 import { BespokeCases, ChartTypeGallery, IdentityCases } from './animation-gallery';
 import { MorphCases } from './animation-morph';
+import { SenateMorph } from './animation-senate';
 import { AnimationOverview } from './animation-overview';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
 import './click-focus-lab.css';
@@ -288,6 +289,10 @@ export function AnimationLab() {
 
       <Section title="One chart becomes another, element by element" note="Marks that name the same element in both charts morph into each other, matched edge to edge by the role each edge plays: a bar's length becomes a wedge's sweep, its base the wedge's first edge. Between a cartesian and a polar chart the change runs in two stages that share the duration: gather into the polar chart laid out straight, then curl into it. Press Tour to step through each case.">
         <MorphCases {...shared} />
+      </Section>
+
+      <Section title="States dissolve into votes, votes regroup into bars" note="2026 U.S. Senate results, provisional counts from Fox News retrieved 7 November 2026. One dot is 100,000 votes. Marks pair by state: a state splits into its dots, dots stack into columns, and columns fuse into their party's segment.">
+        <SenateMorph renderer={renderer} />
       </Section>
     </div>
   );

@@ -91,6 +91,12 @@
   background: #eef1f3;
 }
 
+.ua-controls button[aria-pressed='true'] {
+  border-color: #2d3439;
+  background: #2d3439;
+  color: #fff;
+}
+
 .ua-controls input[type='range'] {
   flex: 1 1 140px;
   min-width: 120px;
