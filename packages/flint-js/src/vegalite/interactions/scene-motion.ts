@@ -1259,6 +1259,44 @@ export const MORPH_TYPES: Record<string, readonly string[]> = {
 
 const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 
+/** The SVG path a shape item draws, from the generator its geoshape transform gave it. */
+function shapePath(item: any): string | undefined {
+    const generator = item.mark?.shape ?? item.shape;
+    if (typeof generator !== 'function' || typeof generator.context !== 'function') return undefined;
+    const path = generator.context(null)(item);
+    return typeof path === 'string' ? path : undefined;
+}
+
+/** A path's straight-edged rings, the one enclosing the most area first. */
+function ringsOf(path: string | undefined): (readonly [number, number])[][] {
+    if (!path) return [];
+    const rings: (readonly [number, number])[][] = [];
+    let ring: (readonly [number, number])[] = [];
+    for (const [, command, args] of path.matchAll(/([MLZmlz])([^MLZmlz]*)/g)) {
+        const numbers = (args!.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) ?? []).map(Number);
+        if (command === 'M' || command === 'm') {
+            if (ring.length > 2) rings.push(ring);
+            ring = [];
+        }
+        if (command === 'Z' || command === 'z') {
+            if (ring.length > 2) rings.push(ring);
+            ring = [];
+            continue;
+        }
+        for (let index = 0; index + 1 < numbers.length; index += 2) {
+            const relative = command === 'm' || command === 'l';
+            const last = ring[ring.length - 1];
+            ring.push(relative && last ? [last[0] + numbers[index]!, last[1] + numbers[index + 1]!] : [numbers[index]!, numbers[index + 1]!]);
+        }
+    }
+    if (ring.length > 2) rings.push(ring);
+    const area = (points: readonly (readonly [number, number])[]) => Math.abs(points.reduce((sum, [px, py], index) => {
+        const [nx, ny] = points[(index + 1) % points.length]!;
+        return sum + (px * ny - nx * py);
+    }, 0));
+    return rings.sort((a, b) => area(b) - area(a));
+}
+
 /** Each area point's span along the axis the area runs: from the midpoint with the point before to the one with the point after. */
 function areaSlices(points: readonly any[], axis: 'x' | 'y'): Map<any, readonly [number, number]> {
     const sorted = [...points].sort((a, b) => num(a[axis]) - num(b[axis]));
@@ -1336,17 +1374,43 @@ export function captureMorphScene(
             // A data row is drawn by an item keyed by the interactions, or, without them, carrying the declared identity.
             const row = typeof item.datum?.[INTERACTION_KEY] === 'string'
                 || (identity.fields.length > 0 && identity.fields.every((field) => item.datum?.[field] !== undefined && item.datum?.[field] !== null));
-            if ((!MORPH_TYPES[mark?.marktype] && mark?.marktype !== 'area') || mark?.role === 'scene-exit' || !row) continue;
+            if (mark?.marktype === 'shape' && !row && mark?.role !== 'scene-exit') {
+                // A region the map draws for no row, as its ground; another map may draw the same region.
+                const region = shapeItem(item, offsetX, offsetY);
+                if (region?.region) ground.push(region);
+                continue;
+            }
+            if ((!MORPH_TYPES[mark?.marktype] && mark?.marktype !== 'area' && mark?.marktype !== 'shape') || mark?.role === 'scene-exit' || !row) continue;
             drawn.push({ item, mark, x: offsetX, y: offsetY });
         }
     };
+    const shapeItem = (item: any, x: number, y: number): MorphItem | undefined => {
+        const rings = ringsOf(shapePath(item));
+        if (rings.length === 0) return undefined;
+        const dx = num(item.x) + x + origin.x;
+        const dy = num(item.y) + y + origin.y;
+        const placed = rings.map((ring) => ring.map(([px, py]) => [px + dx, py + dy] as const));
+        const region = item.datum?.type === 'Feature' && item.datum.id !== undefined && item.datum.id !== null ? String(item.datum.id) : undefined;
+        return {
+            type: 'shape',
+            datum: item.datum,
+            values: { opacity: item.opacity, fill: item.fill, fillOpacity: item.fillOpacity, stroke: item.stroke, strokeWidth: item.strokeWidth },
+            outline: placed[0]!,
+            rings: placed,
+            source: item,
+            ...(region ? { region } : {}),
+        };
+    };
+    const ground: MorphItem[] = [];
     const rootGroup = view.scenegraph?.()?.root?.items?.[0];
     for (const child of rootGroup?.items ?? []) visit(child, rootGroup?.x ?? 0, rootGroup?.y ?? 0);
     const carries = (field: string): boolean => drawn.every(({ item }) => item.datum[field] !== undefined && item.datum[field] !== null);
     const keyed = drawn.map(({ item, mark }) => ({ mark: mark.name, datum: item.datum }));
-    const named = (identity.candidates ?? []).filter((field) => !identity.fields.includes(field)
-        && drawn.length > 0 && carries(field) && !identityRepeats(keyed, [field]));
+    const carried = (identity.candidates ?? []).filter((field) => !identity.fields.includes(field) && drawn.length > 0 && carries(field));
+    const named = carried.filter((field) => !identityRepeats(keyed, [field]));
     const fields = [...identity.fields, ...named];
+    // A name several rows share (the state each of its voters lives in) joins once the rest tell the rows apart.
+    if (fields.length > 0 && !identityRepeats(keyed, fields)) fields.push(...carried.filter((field) => !named.includes(field)));
     const items: MorphItem[] = [];
     const slices = new Map<any, Map<any, readonly [number, number]>>();
     for (const { item, mark, x, y } of drawn) {
@@ -1371,6 +1435,11 @@ export function captureMorphScene(
             });
             continue;
         }
+        if (mark.marktype === 'shape') {
+            const shape = shapeItem(item, x, y);
+            if (shape) items.push(shape);
+            continue;
+        }
         const values: Record<string, unknown> = { opacity: item.opacity };
         for (const channel of MORPH_TYPES[mark.marktype]!) if (item[channel] !== undefined) values[channel] = item[channel];
         if (typeof values.x === 'number') values.x += x + origin.x;
@@ -1383,5 +1452,5 @@ export function captureMorphScene(
         const valueChannel = valueChannels[mark.marktype];
         items.push({ type: mark.marktype, datum: item.datum, values, source: item, ...(valueChannel ? { valueChannel } : {}) });
     }
-    return { items, fields };
+    return { items, fields, ...(ground.length ? { ground } : {}) };
 }

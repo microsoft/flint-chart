@@ -14,6 +14,12 @@ export interface MorphItem {
     readonly covers?: unknown;
     /** For a point laid out in polar coordinates (a radar's), the centre its angle and reach are read about. */
     readonly centre?: Point;
+    /** For a shape drawn from a path (a map's region), its largest ring, in the same coordinates. */
+    readonly outline?: readonly Point[];
+    /** Every ring the shape draws (an island, a peninsula), the largest first. */
+    readonly rings?: readonly (readonly Point[])[];
+    /** For a map's region, the geography it draws, so a map that draws the same region keeps it in place. */
+    readonly region?: string;
 }
 
 export type MorphValueChannel = 'x' | 'y' | 'theta' | 'radius';
@@ -22,6 +28,8 @@ export interface MorphScene {
     readonly items: readonly MorphItem[];
     /** The fields that name a row across charts. */
     readonly fields: readonly string[];
+    /** Regions a map draws for no row, beneath its marks. */
+    readonly ground?: readonly MorphItem[];
 }
 
 /** One drawn piece of a chart: a mark item, an axis label, a gridline, a title, a group's background. */
@@ -83,7 +91,7 @@ export interface MorphSource {
 /** Past this many items or parts on either side a change of chart cross-fades. */
 const MAX_MORPHED_ITEMS = 1000;
 /** Points every outline is sampled at, a quarter per side of its band-by-value square. */
-const OUTLINE_POINTS = 48;
+const OUTLINE_POINTS = 96;
 const QUARTER = OUTLINE_POINTS / 4;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -172,7 +180,60 @@ function place(item: MorphItem): ((u: number, v: number) => Point) | undefined {
     return polar && ((across, along) => onScreen(x, y, polar(across, along)));
 }
 
-function parseColour(value: unknown): [number, number, number] | undefined {
+const signedArea = (points: readonly Point[]): number =>
+    points.reduce((sum, [x, y], index) => {
+        const [nx, ny] = points[(index + 1) % points.length]!;
+        return sum + (x * ny - nx * y);
+    }, 0) / 2;
+
+/** The turn every walked outline takes, so a ring read from a path runs the same way round. */
+const WALKED_TURN = Math.sign(signedArea(walk((u, v): Point => [1 - u, 1 - v])));
+
+/**
+ * A ring resampled to the outline's points by length along it, turning as walked outlines turn and
+ * starting from its point farthest toward the bottom right, where a walked dot's outline starts.
+ */
+function resampleRing(ring: readonly Point[]): Point[] {
+    const turned = Math.sign(signedArea(ring)) === WALKED_TURN ? [...ring] : [...ring].reverse();
+    const start = turned.reduce((best, [x, y], index) => (x + y > turned[best]![0] + turned[best]![1] ? index : best), 0);
+    const points = [...turned.slice(start), ...turned.slice(0, start)];
+    const lengths = [0];
+    for (let index = 1; index <= points.length; index += 1) {
+        const [ax, ay] = points[index - 1]!;
+        const [bx, by] = points[index % points.length]!;
+        lengths.push(lengths[index - 1]! + Math.hypot(bx - ax, by - ay));
+    }
+    const total = lengths[points.length]!;
+    if (!(total > 0)) return Array.from({ length: OUTLINE_POINTS }, () => points[0]!);
+    const out: Point[] = [];
+    let segment = 0;
+    for (let step = 0; step < OUTLINE_POINTS; step += 1) {
+        const at = (step / OUTLINE_POINTS) * total;
+        while (lengths[segment + 1]! < at) segment += 1;
+        const span = lengths[segment + 1]! - lengths[segment]!;
+        out.push(mixPoint(points[segment]!, points[(segment + 1) % points.length]!, span > 0 ? (at - lengths[segment]!) / span : 0));
+    }
+    return out;
+}
+
+/** Whether a morph can draw an item's outline. */
+const outlined = (item: MorphItem): boolean => Boolean(item.outline?.length) || place(item) !== undefined;
+
+/** An item's outline: a shape's own ring, or its band-by-value square walked. */
+const outlineOf = (item: MorphItem): Point[] => (item.outline?.length ? resampleRing(item.outline) : walk(place(item)!));
+
+let colourProbe: CanvasRenderingContext2D | null | undefined;
+
+/** A CSS colour name (`lightgray`) as the browser writes it out, `#d3d3d3`; none outside a browser. */
+function namedColour(value: string): string | undefined {
+    if (typeof CSS === 'undefined' || !CSS.supports?.('color', value)) return undefined;
+    colourProbe ??= typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+    if (!colourProbe) return undefined;
+    colourProbe.fillStyle = value;
+    return typeof colourProbe.fillStyle === 'string' ? colourProbe.fillStyle : undefined;
+}
+
+function parseColour(value: unknown, named = true): [number, number, number] | undefined {
     if (typeof value !== 'string') return undefined;
     const hex = value.match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1];
     if (hex) {
@@ -180,7 +241,9 @@ function parseColour(value: unknown): [number, number, number] | undefined {
         return [0, 2, 4].map((offset) => parseInt(full.slice(offset, offset + 2), 16)) as [number, number, number];
     }
     const rgb = value.match(/^rgba?\(([^)]+)\)$/i)?.[1]?.split(',').map((part) => Number(part.trim()));
-    return rgb && rgb.length >= 3 && rgb.slice(0, 3).every(Number.isFinite) ? [rgb[0]!, rgb[1]!, rgb[2]!] : undefined;
+    if (rgb && rgb.length >= 3 && rgb.slice(0, 3).every(Number.isFinite)) return [rgb[0]!, rgb[1]!, rgb[2]!];
+    const written = named ? namedColour(value) : undefined;
+    return written ? parseColour(written, false) : undefined;
 }
 
 function mixColour(from: unknown, to: unknown, t: number): string | undefined {
@@ -215,7 +278,7 @@ function pairItems(from: MorphScene, to: MorphScene): Pair[] | undefined {
     const byKey = (scene: MorphScene): Map<string, MorphItem[]> => {
         const keyed = new Map<string, MorphItem[]>();
         for (const item of scene.items) {
-            if (!place(item)) continue;
+            if (!outlined(item)) continue;
             const key = keyOf(item, fields);
             keyed.set(key, [...(keyed.get(key) ?? []), item]);
         }
@@ -263,7 +326,7 @@ function planBend(partners: readonly { cartesian: MorphItem; polar: MorphItem }[
         ? (valueAxis === 'x' ? [1, 0] : [0, -1])
         : (valueAxis === 'x' ? [0, 1] : [1, 0]);
     const outward: Point = [along[1], -along[0]];
-    const outlines = cartesian.map((item) => walk(place(item)!));
+    const outlines = cartesian.map(outlineOf);
     const cornersOf = (item: MorphItem): Polar[] => {
         const at = polarPlace(item)!;
         return [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
@@ -454,11 +517,169 @@ function squash(bars: readonly MorphItem[]): Map<MorphItem, MorphItem> {
     }));
 }
 
+/**
+ * Once more items than this share one item's key, every item several items share dissolves out of
+ * it or gathers into it, rather than morphing one by one; a shape drawn from a path always does.
+ */
+const FAN_MIN = 8;
+/** The share of a fan's many items that must lie inside the one for them to appear where they end. */
+const IN_PLACE = 0.8;
+/** The share of the change a dissolve or a gathering takes; the rest is the travel. */
+const FAN_STAGE = 0.45;
+/** The size a dissolved item is drawn at while it travels. */
+const FAN_DOT = 6;
+
+const centroidOf = (points: readonly Point[]): Point => [
+    points.reduce((sum, [x]) => sum + x, 0) / points.length,
+    points.reduce((sum, [, y]) => sum + y, 0) / points.length,
+];
+
+function inside(points: readonly Point[], [x, y]: Point): boolean {
+    let within = false;
+    for (let index = 0, last = points.length - 1; index < points.length; last = index, index += 1) {
+        const [xi, yi] = points[index]!;
+        const [xj, yj] = points[last]!;
+        if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) within = !within;
+    }
+    return within;
+}
+
+/** Points spread through an outline, in a fixed order: each many-side item takes one when its own centre lies outside. */
+function spreadWithin(points: readonly Point[]): () => Point {
+    const xs = points.map(([x]) => x);
+    const ys = points.map(([, y]) => y);
+    const [left, top, right, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    const halton = (index: number, base: number): number => {
+        let result = 0;
+        for (let fraction = 1 / base, at = index; at > 0; at = Math.floor(at / base), fraction /= base) result += fraction * (at % base);
+        return result;
+    };
+    let index = 0;
+    return () => {
+        for (let tries = 0; tries < 200; tries += 1) {
+            index += 1;
+            const point: Point = [mix(left, right, halton(index, 2)), mix(top, bottom, halton(index, 3))];
+            if (inside(points, point)) return point;
+        }
+        return centroidOf(points);
+    };
+}
+
+/** An outline scaled about its centre to at most `size` across and moved to `at`, then scaled by `k`. */
+function dotAt(outline: readonly Point[], at: Point, size: number, k: number): Point[] {
+    const [cx, cy] = centroidOf(outline);
+    const reach = Math.max(1, ...outline.map(([x, y]) => Math.max(Math.abs(x - cx), Math.abs(y - cy))) ) * 2;
+    const scale = (Math.min(size, reach) / reach) * k;
+    return outline.map(([x, y]) => [at[0] + (x - cx) * scale, at[1] + (y - cy) * scale]);
+}
+
+/**
+ * The items many items share a key with: the one dissolves where it stands while the many appear
+ * inside it as dots, which then travel and take their own shape; gathering runs the other way.
+ */
+/** The other map's ground region an item's region has, taken once. */
+function groundMatcher(ground: readonly MorphItem[] | undefined): { take(item: MorphItem): MorphItem | undefined; taken: MorphItem[] } {
+    const byRegion = new Map((ground ?? []).filter((item) => item.region).map((item) => [item.region!, item]));
+    const taken: MorphItem[] = [];
+    return {
+        take(item) {
+            const match = item.region ? byRegion.get(item.region) : undefined;
+            if (!match) return undefined;
+            byRegion.delete(item.region!);
+            taken.push(match);
+            return match;
+        },
+        taken,
+    };
+}
+
+/** A region both maps draw, held in place while its look turns from one map's to the other's over `k`. */
+function recolour(from: MorphItem, to: MorphItem, k: (t: number) => number): MorphShape {
+    const a = outlineOf(from);
+    const b = outlineOf(to);
+    const fillOf = (item: MorphItem) => item.values.fill ?? item.values.stroke;
+    const opacityOf = (item: MorphItem) => num(item.values.opacity, 1) * num(item.values.fillOpacity, 1);
+    const width = Math.max(num(from.values.strokeWidth, from.values.stroke ? 1 : 0), num(to.values.strokeWidth, to.values.stroke ? 1 : 0));
+    return {
+        points: (t) => a.map((point, index) => mixPoint(point, b[index]!, k(t))),
+        fill: (t) => mixColour(fillOf(from), fillOf(to), k(t)),
+        opacity: (t) => mix(opacityOf(from), opacityOf(to), k(t)),
+        ...(width > 0 && (from.values.stroke || to.values.stroke)
+            ? { stroke: { colour: (t: number) => mixColour(from.values.stroke ?? to.values.stroke, to.values.stroke ?? from.values.stroke, k(t)), width } }
+            : {}),
+    };
+}
+
+function planFans(
+    pairs: readonly Pair[],
+    ease: (t: number) => number,
+    grounds: { from: ReturnType<typeof groundMatcher>; to: ReturnType<typeof groundMatcher> } = { from: groundMatcher(undefined), to: groundMatcher(undefined) },
+): { one: MorphShape[]; many: Map<Pair, MorphShape> } {
+    const count = (side: 'from' | 'to') => {
+        const counts = new Map<MorphItem, Pair[]>();
+        for (const pair of pairs) if (pair.from && pair.to) counts.set(pair[side]!, [...(counts.get(pair[side]!) ?? []), pair]);
+        return counts;
+    };
+    const all = [
+        ...[...count('from')].map(([one, group]) => ({ one, group, splitting: true })),
+        ...[...count('to')].map(([one, group]) => ({ one, group, splitting: false })),
+    ].filter(({ group }) => group.length > 1);
+    const large = all.some(({ group }) => group.length > FAN_MIN);
+    const fans = all.filter(({ one }) => large || Boolean(one.outline?.length));
+    const fillOf = (item: MorphItem) => item.values.fill ?? item.values.stroke;
+    const opacityOf = (item: MorphItem) => num(item.values.opacity, 1) * num(item.values.fillOpacity, 1);
+    const one: MorphShape[] = [];
+    const many = new Map<Pair, MorphShape>();
+    for (const fan of fans) {
+        const shape = outlineOf(fan.one);
+        const next = spreadWithin(shape);
+        // Splitting runs forward; gathering is the same change seen backwards.
+        const clock = (t: number) => (fan.splitting ? t : 1 - t);
+        const held = (fan.splitting ? grounds.to : grounds.from).take(fan.one);
+        one.push(held
+            ? (fan.splitting
+                ? recolour(fan.one, held, (t) => ease(clamp(t / FAN_STAGE)))
+                : recolour(held, fan.one, (t) => ease(clamp((t - (1 - FAN_STAGE)) / FAN_STAGE))))
+            : {
+                points: () => shape,
+                fill: () => fillOf(fan.one),
+                opacity: (t) => opacityOf(fan.one) * (1 - ease(clamp(clock(t) / FAN_STAGE))),
+            });
+        const items = fan.group.map((pair) => (fan.splitting ? pair.to! : pair.from!));
+        const centres = items.map((item) => centroidOf(outlineOf(item)));
+        const rings = fan.one.rings?.length ? fan.one.rings : [shape];
+        const within = (point: Point) => rings.some((ring) => inside(ring, point));
+        // When the many end inside the one, every one of them appears where it ends; otherwise each takes a place spread through it.
+        const inPlace = centres.filter(within).length >= IN_PLACE * centres.length;
+        for (const [index, pair] of fan.group.entries()) {
+            if (many.has(pair)) continue;
+            const item = items[index]!;
+            const own = outlineOf(item);
+            const centre = centres[index]!;
+            const at = inPlace ? centre : next();
+            const dot = dotAt(own, at, FAN_DOT, 1);
+            many.set(pair, {
+                points: (t) => {
+                    const k = clock(t);
+                    if (k <= FAN_STAGE) return dotAt(own, at, FAN_DOT, 0.2 + 0.8 * ease(k / FAN_STAGE));
+                    const travel = ease((k - FAN_STAGE) / (1 - FAN_STAGE));
+                    return dot.map((point, index) => mixPoint(point, own[index]!, travel));
+                },
+                fill: () => fillOf(item),
+                opacity: (t) => opacityOf(item) * clamp(clock(t) / (FAN_STAGE * 0.6)),
+            });
+        }
+    }
+    return { one, many };
+}
+
 /** One paired or lone item's outline and look at progress `t`. */
 interface MorphShape {
     readonly points: (t: number) => Point[];
     readonly fill: (t: number) => unknown;
     readonly opacity: (t: number) => number;
+    /** A map region's border, which it keeps while it holds its place. */
+    readonly stroke?: { readonly colour: (t: number) => unknown; readonly width: number };
 }
 
 /**
@@ -495,9 +716,16 @@ export function planMorph(
         && fromItems.concat(toItems).every((item) => centreOf(item) === centreOf(fromItems[0]!));
     const fillOf = (item: MorphItem | undefined) => item?.values.fill ?? item?.values.stroke;
     const opacityOf = (item: MorphItem | undefined) => num(item?.values.opacity, 1) * num(item?.values.fillOpacity, 1);
+    const grounds = { from: groundMatcher(from.ground), to: groundMatcher(to.ground) };
+    const fans = planFans(pairs, ease, grounds);
     const shapes = pairs.map((pair): MorphShape => {
-        const start = pair.from ? walk(place(pair.from)!) : undefined;
-        const end = pair.to ? walk(place(pair.to)!) : undefined;
+        const fanned = fans.many.get(pair);
+        if (fanned) return fanned;
+        // A region drawn for a row on one map and as ground on the other stays where it is.
+        const ground = !pair.to && pair.from ? grounds.to.take(pair.from) : !pair.from && pair.to ? grounds.from.take(pair.to) : undefined;
+        if (ground) return pair.from ? recolour(pair.from, ground, ease) : recolour(ground, pair.to!, ease);
+        const start = pair.from ? outlineOf(pair.from) : undefined;
+        const end = pair.to ? outlineOf(pair.to) : undefined;
         let points: (t: number) => Point[];
         const polarItem = backwards ? pair.from : pair.to;
         const bend = polarItem && bends?.get(polarItem);
@@ -548,9 +776,12 @@ export function planMorph(
             },
         };
     });
-    const drawn = new Set(pairs.flatMap((pair) => [pair.from?.source, pair.to?.source, pair.from?.covers, pair.to?.covers])
-        .filter((item) => item !== undefined));
-    return { shapes, drawn };
+    const drawn = new Set([
+        ...pairs.flatMap((pair) => [pair.from?.source, pair.to?.source, pair.from?.covers, pair.to?.covers]),
+        ...grounds.from.taken.map((item) => item.source),
+        ...grounds.to.taken.map((item) => item.source),
+    ].filter((item) => item !== undefined));
+    return { shapes: [...fans.one, ...shapes], drawn };
 }
 
 /** An SVG layer that draws `from` turning into `to`; `render(t)` draws the frame at t in [0, 1]. */
@@ -572,6 +803,11 @@ export function buildMorph(
             path.setAttribute('d', `M${shape.points(t).map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join('L')}Z`);
             const fill = shape.fill(t);
             path.setAttribute('fill', typeof fill === 'string' ? fill : 'currentColor');
+            const stroke = shape.stroke?.colour(t);
+            if (typeof stroke === 'string') {
+                path.setAttribute('stroke', stroke);
+                path.setAttribute('stroke-width', String(shape.stroke!.width));
+            }
             path.setAttribute('opacity', String(shape.opacity(t)));
         };
     });
