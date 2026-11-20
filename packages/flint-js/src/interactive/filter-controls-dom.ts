@@ -462,6 +462,16 @@ function pill(text: string, selected: boolean, segment = false): HTMLButtonEleme
     return element;
 }
 
+/** Scrolls a row of options sideways just far enough to show the chosen one; the page itself does not move. */
+function showChosen(row: HTMLElement): void {
+    const chosen = row.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!chosen) return;
+    const frame = row.getBoundingClientRect();
+    const box = chosen.getBoundingClientRect();
+    if (box.left < frame.left) row.scrollLeft -= frame.left - box.left;
+    else if (box.right > frame.right) row.scrollLeft += box.right - frame.right;
+}
+
 function isOrdered(values: readonly unknown[]): boolean {
     return values.every((value) => typeof value === 'number')
         || values.every((value) => value instanceof Date || (typeof value === 'string' && /^\d{4}(-\d\d){0,2}/.test(value)));
@@ -719,9 +729,15 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
             const focused = control.contains(document.activeElement)
                 ? (document.activeElement as HTMLElement).dataset.flintFilterOption ?? (document.activeElement as HTMLElement).getAttribute('aria-label')
                 : undefined;
+            const scrolled = control.querySelector<HTMLElement>('[role="radiogroup"]')?.scrollLeft ?? 0;
             control.replaceChildren();
             const filter = filters()[descriptor.field];
             if (renderInline(control, descriptor, filter, setField(descriptor.field))) {
+                const row = control.querySelector<HTMLElement>('[role="radiogroup"]');
+                if (row) {
+                    row.scrollLeft = scrolled;
+                    showChosen(row);
+                }
                 if (focused) {
                     [...control.querySelectorAll<HTMLElement>('button, input, select')]
                         .find((element) => (element.dataset.flintFilterOption ?? element.getAttribute('aria-label')) === focused)
