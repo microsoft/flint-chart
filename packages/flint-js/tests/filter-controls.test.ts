@@ -342,5 +342,7 @@ describe('playing a filter field', () => {
         expect(playing).toMatchObject({ field: 'Year', required: true, play: true });
         const [still] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false }] }, []);
         expect(still.play).toBeUndefined();
+        const [unstated] = describeFilterFields(input, { fields: [{ field: 'Year', all: false, play: true }] }, []);
+        expect(unstated).toMatchObject({ widget: 'select', required: true, play: true });
     });
 });
