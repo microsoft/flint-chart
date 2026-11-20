@@ -12,7 +12,7 @@ export function AnimationOverview() {
       <div className="ua-rules">
         <article>
           <span className="ua-rule-n">Rule 1</span>
-          <h3>Every frame reads true</h3>
+          <h3>A mark and its axis move through one scale</h3>
           <p>
             What animates is the mapping. Each scale moves from the domain drawn to the new one, and axes, ticks,
             gridlines and marks all read that one moving scale, so a bar sits on its gridline mid-way.
@@ -20,10 +20,18 @@ export function AnimationOverview() {
         </article>
         <article>
           <span className="ua-rule-n">Rule 2</span>
-          <h3>Only what exists on both sides moves</h3>
+          <h3>A move says a value changed; a fade says a thing came or went</h3>
           <p>
             Things are matched by meaning: an element by its identity, a scale by its name, an axis label or a legend
-            entry by its value, a note by its target. What has no counterpart arrives or leaves.
+            entry by its value, a note by its target. What has no counterpart fades in or out where it stands.
+          </p>
+        </article>
+        <article>
+          <span className="ua-rule-n">Rule 3</span>
+          <h3>A first paint builds each mark from its own zero</h3>
+          <p>
+            With <code>reveal</code>, a chart mounts empty and is built: a line is revealed along its axis, a bar
+            grows from its base, a dot grows where it stands, in the order the data has.
           </p>
         </article>
       </div>
@@ -78,18 +86,19 @@ export function AnimationOverview() {
         </table>
       </div>
 
-      <h3 className="ua-sub">Stages share one duration</h3>
-      <div className="ua-steps" role="img" aria-label="Leave takes the first quarter, move the middle half, arrive the last quarter; notes follow">
+      <h3 className="ua-sub">Each stage takes its own time</h3>
+      <div className="ua-steps" role="img" aria-label="Leave takes half the duration, move the duration, arrive half the duration; notes follow">
         <div className="ua-step ua-step-leave"><strong>Leave</strong><span>rows that go fade out where they stood</span></div>
         <div className="ua-step ua-step-move"><strong>Move</strong><span>scales and staying marks move together</span></div>
         <div className="ua-step ua-step-arrive"><strong>Arrive</strong><span>new rows fade in</span></div>
         <div className="ua-step ua-step-reveal"><strong>Reveal</strong><span>notes and overlays</span></div>
       </div>
       <p className="ua-note">
-        A stage that has nothing to do gives its share to the others: when nothing stays and no scale moves, the old
-        rows fade out over the first half and the new ones fade in over the second. A <code>linear</code> transition runs the three
-        together at one speed, for data that streams in at a steady interval. The default duration is 300 ms; a call's{' '}
-        <code>transition</code> wins, then the interaction's, then the chart's. <code>{'{ duration: 0 }'}</code> and{' '}
+        The duration is how long what stays takes to move; a stage that fades takes half of it, and a stage with
+        nothing to do takes none, so a filter that drops rows and adds others takes twice the duration. A{' '}
+        <code>linear</code> transition runs the three together over exactly the duration, for data that streams in at
+        a steady interval. The default duration is 300 ms; a call's{' '}
+        <code>transition</code> wins, then the interaction's, then the chart's. <code>false</code>, <code>{'{ duration: 0 }'}</code> and{' '}
         <code>prefers-reduced-motion</code> turn it off. A change mid-flight starts from the frame on screen; an update
         the chart already holds changes nothing. <code>getState()</code> reports where a change goes, never a frame,
         and a host's call resolves when the motion ends.

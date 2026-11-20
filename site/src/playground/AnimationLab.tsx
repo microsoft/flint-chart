@@ -263,12 +263,12 @@ export function AnimationLab() {
         <WithAndWithout {...shared} />
       </Section>
 
-      <Section title="Rule 1 · Every frame reads true" note="Scales move from the domain drawn to the new one, and axes, gridlines and marks read the same moving scale. A chart sized by its bands moves to its new size, and while rows or a scale move a line clips to its plot.">
+      <Section title="Rule 1 · A mark and its axis move through one scale" note="Scales move from the domain drawn to the new one, and axes, gridlines and marks read the same moving scale. A chart sized by its bands moves to its new size, and while rows or a scale move a line clips to its plot.">
         {pick(cases, 'stack', 'size')}
         <BespokeCases only={['feed']} {...shared} />
       </Section>
 
-      <Section title="Rule 2 · Only what exists on both sides moves" note="An element is what it is about: its identity. New values move it; held selections, the emphasis drawn over a line, hidden series and notes stay on it; what has no counterpart arrives or leaves.">
+      <Section title="Rule 2 · A move for a value, a fade for a thing" note="An element is what it is about: its identity. New values move it; held selections, the emphasis drawn over a line, hidden series and notes stay on it; what has no counterpart arrives or leaves.">
         <IdentityCases {...shared} />
       </Section>
 
