@@ -1,5 +1,5 @@
 import { mixNumbersInText } from '../../interactive/transition';
-import { identityOf, mixRgb } from '../../interactive/motion-plan';
+import { identityOf, itemProgress, mixRgb, type ItemEffect, type ItemOrder } from '../../interactive/motion-plan';
 import * as vega from 'vega';
 import { INTERACTION_KEY, MARK_IDENTITY } from './stores';
 
@@ -13,6 +13,8 @@ export const IDENTITY_FIELDS = '__flint_identity';
  * field no longer tells them apart.
  */
 export const WHOLE_IDENTITY = '__flint_whole_identity';
+/** Set on a snapshot that holds no mark at all: the chart before its first paint, where every item arrives. */
+export const EMPTY_SCENE = '__flint_empty';
 
 /** A position drawn through a continuous scale of a field or a constant: `scale(value) + offset`. */
 export interface DataPosition {
@@ -42,6 +44,14 @@ export interface StackExtent {
 /** What one mark mixes, fixed when the chart is compiled. */
 export interface MarkMotion {
     readonly mark: string;
+    /** The mark's type, which with its positions says what a first paint builds it from. */
+    readonly marktype?: string;
+    /** The channel the chart draws the mark's value along, where its encoding says. */
+    readonly valueAxis?: 'x' | 'y' | 'theta' | 'radius';
+    /** The scale an arc's sweep is read from. */
+    readonly angleScale?: string;
+    /** Whether the mark's clip reveals it along its index axis on a first paint. */
+    readonly reveals?: boolean;
     /** Channels mixed in screen units. */
     readonly channels: readonly string[];
     readonly colours: readonly string[];
@@ -74,6 +84,8 @@ export interface MotionFrame {
 export interface MotionScales {
     place(scale: string, value: number): number;
     range(scale: string): readonly [number, number];
+    /** Whether a scale's domain is numbers that include zero. */
+    spansZero?(scale: string): boolean;
 }
 
 type Colour = { r: number; g: number; b: number };
@@ -226,6 +238,37 @@ export function mixItem(
     return units;
 }
 
+/**
+ * Where a first paint builds an item from: its own zero, read from what the mark draws. A mark
+ * with an extent on a scale starts with none (toward zero where the scale includes it, so a stack
+ * grows as one; otherwise from its lower end), a wedge with no sweep or no reach, a dot with no
+ * size. Nothing for a mark with none of these, which fades in.
+ */
+export function buildStart(item: Record<string, any>, motion: MarkMotion, scales: MotionScales): Record<string, number> | undefined {
+    if (motion.marktype === 'symbol') {
+        if (!isNumber(item.size)) item.size = 64;
+        return { size: 0 };
+    }
+    if (motion.marktype === 'arc') {
+        if (motion.valueAxis === 'radius') return { outerRadius: isNumber(item.innerRadius) ? item.innerRadius : 0 };
+        const zero = motion.angleScale ? scales.range(motion.angleScale)[0] : 0;
+        return { startAngle: zero, endAngle: zero };
+    }
+    if (!motion.box && motion.marktype !== 'rule') return undefined;
+    const pairs = PAIRS.flatMap(([start, end]) => {
+        const a = motion.data.find((entry) => entry.channel === start);
+        const b = motion.data.find((entry) => entry.channel === end);
+        return a && b && a.scale === b.scale ? [{ start, end, a, b }] : [];
+    });
+    const pair = pairs.find((entry) => entry.start === motion.valueAxis) ?? (pairs.length === 1 ? pairs[0] : undefined);
+    if (!pair) return undefined;
+    const from = dataValue(item.datum, pair.a);
+    const to = dataValue(item.datum, pair.b);
+    if (!isNumber(from) || !isNumber(to)) return undefined;
+    const base = scales.spansZero?.(pair.a.scale) ? 0 : Math.min(from, to);
+    return { [`__d_${pair.start}`]: base, [`__d_${pair.end}`]: base };
+}
+
 /** What a view's motion knows beyond its signals: each mark's description and the state of the frame on screen. */
 interface ViewMotion {
     readonly marks: Map<string, MarkMotion>;
@@ -237,6 +280,8 @@ interface ViewMotion {
     narrowing: WeakMap<object, boolean>;
     /** Per item of an outline, the point it starts from in the current motion. */
     outlineStarts: WeakMap<object, Record<string, unknown>>;
+    /** Per mark a first paint builds, each item's resting values of the channels it builds: an encoding that sets one once never sets it again. */
+    rests: Map<string, Map<object, Record<string, number>>>;
 }
 
 const viewMotions = new WeakMap<object, ViewMotion>();
@@ -244,7 +289,7 @@ const viewMotions = new WeakMap<object, ViewMotion>();
 function viewMotion(view: object): ViewMotion {
     let state = viewMotions.get(view);
     if (!state) {
-        state = { marks: new Map(), units: new WeakMap(), mixed: false, narrowing: new WeakMap(), outlineStarts: new WeakMap() };
+        state = { marks: new Map(), units: new WeakMap(), mixed: false, narrowing: new WeakMap(), outlineStarts: new WeakMap(), rests: new Map() };
         viewMotions.set(view, state);
     }
     return state;
@@ -303,6 +348,11 @@ function scalesOf(view: any): MotionScales {
             const range = view.scale(scale).range();
             return [range[0], range[range.length - 1]];
         },
+        spansZero: (scale) => {
+            const domain = view.scale(scale).domain() as unknown[];
+            return domain.length > 0 && domain.every(isNumber)
+                && Math.min(...(domain as number[])) <= 0 && Math.max(...(domain as number[])) >= 0;
+        },
     };
 }
 
@@ -323,6 +373,8 @@ class FlintMotion extends Transform {
             { name: 't', type: 'number' },
             { name: 'enter', type: 'number' },
             { name: 'outline', type: 'number' },
+            { name: 'effect', type: 'string' },
+            { name: 'order', type: 'object' },
         ],
     };
 
@@ -342,9 +394,16 @@ class FlintMotion extends Transform {
                 state.units = new WeakMap();
                 state.mixed = false;
             }
-            return pulse;
+            const rests = state.rests.get(motion.mark);
+            if (!rests) return pulse;
+            state.rests.delete(motion.mark);
+            const rested = pulse.materialize().reflow(true);
+            rested.modifies(motion.written);
+            return rested.visit(rested.SOURCE, (item: Record<string, any>) => Object.assign(item, rests.get(item)));
         }
-        const markFrom = snapshot[motion.mark] as Record<string, any> | null | undefined;
+        const markFrom = (snapshot[EMPTY_SCENE] ? {} : snapshot[motion.mark]) as Record<string, any> | null | undefined;
+        const effect: ItemEffect = params.effect === 'build' ? 'build' : 'fade';
+        const order = (params.order ?? null) as ItemOrder | null;
         const starts = motion.outline && params.outline !== null && params.outline !== undefined ? state.outlineStarts : undefined;
         // A mark the snapshot does not hold draws as it is, unless its outline has starts.
         if ((markFrom === null || markFrom === undefined) && !starts) return pulse;
@@ -383,7 +442,28 @@ class FlintMotion extends Transform {
             const key = motion.groupby ? stackKey(item, motion)
                 : typeof stated === 'string' ? stated : whole ? tracked : item.datum ? identityKey(item.datum, identity) : undefined;
             const from = start ?? (item.datum ? entries![key as string] : null);
-            const mixed = mixItem(item, from, motion, frame, scales, tracked !== undefined);
+            let mixed: Record<string, number> | undefined;
+            if (from !== null && from !== undefined) {
+                mixed = mixItem(item, from, motion, frame, scales, tracked !== undefined);
+            } else {
+                const own = itemProgress(frame.enter, order, item.datum);
+                if (effect === 'build') {
+                    if (motion.groupby || (motion.outline && motion.reveals && !order?.groups)) return;
+                    const begin = motion.outline ? undefined : buildStart(item, motion, scales);
+                    if (begin) {
+                        let rests = state.rests.get(motion.mark);
+                        if (!rests) state.rests.set(motion.mark, rests = new Map());
+                        const rest = rests.get(item);
+                        if (rest) Object.assign(item, rest);
+                        else rests.set(item, Object.fromEntries(Object.keys(begin).filter((channel) => isNumber(item[channel])).map((channel) => [channel, item[channel]])));
+                    }
+                    mixed = begin
+                        ? mixItem(item, begin, motion, { t: own, enter: 1 }, scales, true)
+                        : mixItem(item, null, motion, { t: frame.t, enter: own }, scales, true);
+                } else {
+                    mixed = mixItem(item, from, motion, { t: frame.t, enter: own }, scales, tracked !== undefined);
+                }
+            }
             if (mixed) {
                 units.set(item, mixed);
                 state.mixed = true;

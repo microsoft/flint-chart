@@ -62,6 +62,7 @@ interface TemplateInteractionSemantics {
     fields: string[];
     identityFields?: readonly string[];
     identityCandidates?: readonly string[];
+    orderField?: string;
     sourceRecords?: readonly Record<string, unknown>[];
     provenanceFields?: readonly string[];
     temporalProvenanceFields?: readonly string[];
@@ -585,6 +586,7 @@ export function addVegaLiteInteractions(
         fields,
         identityFields: templateSemantics.identityFields,
         identityCandidates: templateSemantics.identityCandidates,
+        orderField: templateSemantics.orderField,
         sourceRecords,
         rowIndexed,
         provenanceFields: templateSemantics.provenanceFields ?? fields,
@@ -1009,7 +1011,7 @@ function applyCompiledStyleChannels(marks: Record<string, any>[]): void {
 
 export function injectVegaInteractionStore(
     vegaSpec: Record<string, any>,
-    plan?: Pick<VegaInteractionPlan, 'dimOpacity' | 'renderHoverStyles' | 'selectionBoundary' | 'identityFields'>,
+    plan?: Pick<VegaInteractionPlan, 'dimOpacity' | 'renderHoverStyles' | 'selectionBoundary' | 'identityFields' | 'valueChannels' | 'revealPaths'>,
 ): void {
     // Stores go first: transforms are parsed in data order, so a filter that reads a store
     // cannot resolve one declared after it.
@@ -1131,7 +1133,7 @@ export function injectVegaInteractionStore(
     if (!Array.isArray(vegaSpec.marks)) return;
     if (plan?.renderHoverStyles) applyCompiledHoverStyles(vegaSpec.marks, plan.renderHoverStyles, vegaSpec.config);
     applyCompiledStyleChannels(vegaSpec.marks);
-    injectSceneMotion(vegaSpec, plan?.identityFields ?? []);
+    injectSceneMotion(vegaSpec, plan?.identityFields ?? [], { valueChannels: plan?.valueChannels, revealPaths: plan?.revealPaths });
     vegaSpec.marks.unshift({
         type: 'rect',
         name: CLEAR_MARK,

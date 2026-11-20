@@ -219,6 +219,7 @@ export {
     type InteractionEntry,
     type InteractionSpec,
     type AssistedTargetingOptions,
+    type ChartTransition,
     type ChartUpdateTransition,
     type TransitionEasing,
     type TargetDetailsOptions,

@@ -28,6 +28,8 @@ export interface StageNeeds {
     readonly leaving: boolean;
     readonly moving: boolean;
     readonly arriving: boolean;
+    /** What arrives is built, as on a first paint, so arriving takes as long as a move. */
+    readonly building?: boolean;
 }
 
 /** Where each stage stands at a moment of a change: 0 before it starts, 1 once it has ended. */
@@ -63,7 +65,7 @@ export function planStages(duration: number, needs: StageNeeds, easing?: Transit
     }
     const leave = needs.leaving ? FADE_SHARE : 0;
     const move = needs.moving ? 1 : 0;
-    const arrive = needs.arriving ? FADE_SHARE : 0;
+    const arrive = needs.arriving ? (needs.building ? 1 : FADE_SHARE) : 0;
     const sum = leave + move + arrive || 1;
     const stage = (t: number, start: number, length: number): number => (length > 0 ? ease(clamp((t * sum - start) / length)) : ease(t));
     return {
@@ -90,4 +92,48 @@ export function stageAt(t: number, count: number): { index: number; local: numbe
     const scaled = t * count;
     const index = Math.min(count - 1, Math.max(0, Math.ceil(scaled) - 1));
     return { index, local: scaled - index };
+}
+
+/** What an item does in a change: it moves to its new values, fades in or out, or is built from its own zero. */
+export type ItemEffect = 'move' | 'fade' | 'build';
+
+/** When each item of a stage starts within it, by the item's value of one field. */
+export interface ItemOrder {
+    readonly field: string;
+    /** Where in the stage the items of each value start, from 0 to 1. */
+    readonly starts: Readonly<Record<string, number>>;
+    /** The share of the stage each item takes. */
+    readonly span: number;
+    /** Whether the values arrive one group after another, as an author asks, rather than as a wave along an index. */
+    readonly groups: boolean;
+}
+
+/** The share of a stage one item of a wave takes; the rest spreads the items' starts. */
+const WAVE_SPAN = 0.3;
+
+/** A value as a key: a date by its time, anything else by its text. */
+export const orderKey = (value: unknown): string => (value instanceof Date ? String(value.getTime()) : String(value));
+
+/**
+ * The order the items of a stage start in, from the values of one field in the order they come.
+ * Along an index the items form a wave: each takes a share of the stage and the last ends with it,
+ * so ten items and a thousand both end on time. In groups, each value has the stage's next part to
+ * itself. Nothing when fewer than two values give no order to follow.
+ */
+export function planOrder(field: string, values: readonly unknown[], groups: boolean): ItemOrder | undefined {
+    const keys = [...new Set(values.map(orderKey))];
+    if (keys.length < 2) return undefined;
+    const span = groups ? 1 / keys.length : WAVE_SPAN;
+    const starts = Object.fromEntries(keys.map((key, index) => [
+        key,
+        groups ? index / keys.length : (index / (keys.length - 1)) * (1 - span),
+    ]));
+    return { field, starts, span, groups };
+}
+
+/** How far an item is through a stage that stands at `progress`, by its place in the order. */
+export function itemProgress(progress: number, order: ItemOrder | null | undefined, datum: Record<string, unknown> | undefined): number {
+    if (!order) return progress;
+    const start = order.starts[orderKey(datum?.[order.field])];
+    return start === undefined ? progress : clamp((progress - start) / order.span);
 }

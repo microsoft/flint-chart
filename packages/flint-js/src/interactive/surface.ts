@@ -305,7 +305,7 @@ export function mountInteractiveChartSurface(
         unsupportedOps: [...new Set(update.ops.map((op) => op.op))],
     });
 
-    const ready = adapter.mount(chart, versioned(input)).then(async (mounted) => {
+    const ready = adapter.mount(chart, versioned(input), { reveal: options.firstPaint !== false }).then(async (mounted) => {
         if (destroyed) {
             mounted.destroy();
             return;
@@ -374,6 +374,7 @@ export function mountInteractiveChartSurface(
         syncRailExtents();
         window.setTimeout(syncRailExtents, 0);
         await mountFilters(mounted);
+        void mounted.reveal?.();
     });
 
     const applyFilter = async (

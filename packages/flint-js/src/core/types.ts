@@ -1048,6 +1048,8 @@ export interface ChartTemplateDef {
         identityFields?: readonly string[];
         /** Fields typed as names of things, which join the identity where each tells the drawn rows apart. */
         identityCandidates?: readonly string[];
+        /** The field on a position axis whose values come in an order (a date, a rank, a bin), which a first paint follows. */
+        orderField?: string;
         /**
          * Where a template that lays its marks out in polar coordinates of its own (a radar) puts
          * their centre, in the data its x and y scales read; a change of chart reads each point's

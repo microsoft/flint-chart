@@ -23,6 +23,15 @@ export interface ChartUpdateTransition {
     easing?: TransitionEasing;
 }
 
+/** The chart's own transition, which also says how its first paint shows. */
+export interface ChartTransition extends ChartUpdateTransition {
+    /**
+     * Animates the first paint: each mark is built from its own zero, in the order the data has.
+     * `by` names a field whose values arrive one group after another.
+     */
+    reveal?: boolean | { by?: string };
+}
+
 /** The shipped interaction presets. Each name is also that preset's default id. */
 export const INTERACTION_PRESET_TYPES = [
     'click-highlight',
@@ -215,5 +224,5 @@ export interface InteractionSpec {
     assistedTargeting?: boolean | AssistedTargetingOptions;
     keyboardTargeting?: boolean;
     /** How every committed change animates unless an interaction names its own. Defaults to 300 ms; `false` or `{ duration: 0 }` jumps. */
-    transition?: ChartUpdateTransition | false;
+    transition?: ChartTransition | false;
 }

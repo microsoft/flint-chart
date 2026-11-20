@@ -58,7 +58,7 @@ import type { ThemeReport } from '../core/theme/types';
 import { declaredInteractionCapabilities, type InteractionCapability } from '../core/interaction-spec';
 import { analysisReadsProperty, analyzeChart, type ChartAnalysis } from '../core/analyze';
 import { planLayout, type BackendLayoutProfile, type LayoutPlan, type PlanContext } from '../core/plan';
-import { namesElement } from '../core/type-registry';
+import { givesOrder, namesElement } from '../core/type-registry';
 import { chartTable, type ChartTable } from '../core/chart-table';
 import { groupDodge } from '../core/band-dodge';
 import { applyPivot, type PivotSurface, type TransformSurface } from '../core/pivot';
@@ -786,6 +786,12 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
         identityCandidates: Object.entries(input.semantic_types ?? {})
             .filter(([, annotation]) => namesElement(typeof annotation === 'string' ? annotation : (annotation as { semanticType?: string })?.semanticType ?? ''))
             .map(([field]) => field),
+        orderField: (['x', 'y'] as const).map((axis) => resolvedEncodings[axis]).find((encoding: any) => {
+            if (typeof encoding?.field !== 'string') return false;
+            const annotation = input.semantic_types?.[encoding.field];
+            const semanticType = typeof annotation === 'string' ? annotation : (annotation as { semanticType?: string })?.semanticType ?? '';
+            return encoding.type === 'temporal' || givesOrder(semanticType);
+        })?.field as string | undefined,
         provenanceFields: templateSemantics.provenanceFields ?? provenanceFields,
         temporalProvenanceFields: templateSemantics.temporalProvenanceFields ?? temporalProvenanceFields,
         rangeLegendChannels,

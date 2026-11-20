@@ -61,7 +61,7 @@ export function composeInteractiveOptions(input: ComposeInput, options: ComposeO
         updates: options.updates ?? [],
         assistedTargeting: options.assistedTargeting ?? resolved.surface.assistedTargeting,
         keyboardTargeting: options.keyboardTargeting ?? resolved.surface.keyboardTargeting,
-        transition: validateTransition('mountChart', options.transition) ?? resolved.surface.transition,
+        transition: validateTransition('mountChart', options.transition, true) ?? resolved.surface.transition,
         warnings,
     };
 }

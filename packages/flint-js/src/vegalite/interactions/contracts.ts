@@ -61,6 +61,14 @@ export interface VegaInteractionPlan {
     identityFields?: readonly string[];
     /** Fields typed as names of things, which join the identity where each tells the drawn rows apart. */
     identityCandidates?: readonly string[];
+    /** The field on a position axis whose values come in an order, which a first paint follows. */
+    orderField?: string;
+    /** Set when the chart mounted in its empty state and its first paint is still to be shown: how it is revealed. */
+    reveal?: { readonly by?: string };
+    /** The channel each mark type draws its value along, which a first paint builds it along. */
+    valueChannels?: Partial<Record<string, 'x' | 'y' | 'theta' | 'radius'>>;
+    /** Whether lines and areas take a clip a first paint can reveal them through. */
+    revealPaths?: boolean;
     /**
      * For a chart whose template shapes its rows at assembly (a radar's positions, spokes and rings):
      * every inline dataset the chart draws for these rows, by name, compiled again. Absent when the

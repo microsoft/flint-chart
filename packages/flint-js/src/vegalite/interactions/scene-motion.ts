@@ -9,6 +9,7 @@ import {
     resetOutlineStarts,
     stackGroupMotion,
     stackKey,
+    EMPTY_SCENE,
     IDENTITY_FIELDS,
     WHOLE_IDENTITY,
     WHOLE_KEY_FLAG,
@@ -34,6 +35,12 @@ export const SCENE_CLIP_SIGNAL = '__flint_scene_clip';
 
 /** Changes for each motion that placed outline starts on its items; null when none. */
 export const SCENE_OUTLINE_SIGNAL = '__flint_scene_outline';
+/** What an arriving item does: `fade` in a change, `build` on a first paint. */
+export const SCENE_EFFECT_SIGNAL = '__flint_scene_effect';
+/** The order arriving items start in, or null when they start together. */
+export const SCENE_ORDER_SIGNAL = '__flint_scene_order';
+/** How far a first paint has revealed the lines and areas along their index axis; null at any other time. */
+export const SCENE_REVEAL_SIGNAL = '__flint_scene_reveal';
 /** How the title is placed: Vega lays it out (`top`) at rest; a motion holds it where it is told (`none`). */
 export const TITLE_ORIENT_SIGNAL = '__flint_title_orient';
 /** Where a held title's group stands, in the root group's coordinates. */
@@ -272,7 +279,34 @@ function walkMarks(marks: readonly Record<string, any>[] | undefined, visit: (ma
  * captured before the change, matched by mark name and row key. No data transform re-runs, and at
  * rest the transform passes its items through untouched.
  */
-export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields: readonly string[] = []): void {
+/** What the compile knows of a chart's marks beyond their encoding. */
+export interface SceneMotionOptions {
+    /** The channel each mark type draws its value along. */
+    readonly valueChannels?: Partial<Record<string, MarkMotion['valueAxis']>>;
+    /** Whether lines and areas take a clip a first paint can reveal them through. */
+    readonly revealPaths?: boolean;
+}
+
+const EVERYWHERE = "'M-100000,-100000H100000V100000H-100000Z'";
+const PLOT = "'M0,0H' + width + 'V' + height + 'H0Z'";
+
+/**
+ * The clip of a line or an area, as a path: while a first paint reveals it, the stretch of its
+ * index scale's range revealed so far; otherwise the plot while a change moves it (always, inside
+ * a group that draws one series), and nothing at rest.
+ */
+function revealClip(scale: string, across: boolean, always: boolean): string {
+    const range = `range(${JSON.stringify(scale)})`;
+    const end = `${range}[0] + (${range}[1] - ${range}[0]) * ${SCENE_REVEAL_SIGNAL}`;
+    const low = `min(${range}[0], ${end})`;
+    const high = `max(${range}[0], ${end})`;
+    const revealed = across
+        ? `'M-100000,' + ${low} + 'H100000V' + ${high} + 'H-100000Z'`
+        : `'M' + ${low} + ',-100000H' + ${high} + 'V100000H' + ${low} + 'Z'`;
+    return `isNumber(${SCENE_REVEAL_SIGNAL}) ? ${revealed} : ${always ? PLOT : `${SCENE_CLIP_SIGNAL} ? ${PLOT} : ${EVERYWHERE}`}`;
+}
+
+export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields: readonly string[] = [], options: SceneMotionOptions = {}): void {
     registerMotionTransform();
     const continuous = new Set<string>((vegaSpec.scales ?? [])
         .filter((scale: Record<string, any>) => CONTINUOUS_SCALES.has(scale.type ?? 'linear'))
@@ -285,6 +319,13 @@ export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields:
     walkMarks(vegaSpec.marks, (mark) => {
         if (mark.type === 'group' && mark.from?.facet) walkMarks(mark.marks, (inner) => faceted.add(inner));
     });
+    // A top-level group that fills the plot draws one series of a line or area chart, not a panel.
+    const series = new Set<Record<string, any>>();
+    for (const group of vegaSpec.marks ?? []) {
+        const placed = group.encode?.update ?? {};
+        if (group.type !== 'group' || !group.from?.facet || placed.x || placed.xc || placed.y || placed.yc) continue;
+        for (const inner of group.marks ?? []) series.add(inner);
+    }
     const scopes = new Map<Record<string, any>, string[]>();
     const scopeStacks = (marks: readonly Record<string, any>[] | undefined, fields: readonly string[]): void => {
         for (const mark of marks ?? []) {
@@ -302,17 +343,30 @@ export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields:
         if (!mark.name) mark.name = `__flint_moving_${unnamed++}`;
         const outline = Boolean(PATH_CHANNELS[mark.type]);
         const positions = dataChannels(mark, continuous);
+        let reveals = false;
         if (outline) {
             // While a change moves a scale or rows, a line's ends slide in and out through the plot's edges.
             // In a facet cell a clip changes the bounds the panels are laid out by, so it clips always.
+            const encoded = { ...(mark.encode?.enter ?? {}), ...(mark.encode?.update ?? {}) };
+            const across = mark.type === 'area' && encoded.orient?.value === 'horizontal';
+            const indexScale = encoded[across ? 'y' : 'x']?.scale;
+            if (!mark.clip && options.revealPaths && typeof indexScale === 'string' && (series.has(mark) || !faceted.has(mark))) {
+                mark.clip = { path: { signal: revealClip(indexScale, across, series.has(mark)) } };
+                reveals = true;
+            }
             if (!mark.clip) mark.clip = faceted.has(mark) ? true : { signal: SCENE_CLIP_SIGNAL };
             const scaleOf = (axis: 'x' | 'y') => positions.find((entry) => entry.channel === axis)?.scale ?? '';
             pathScales.add(`${scaleOf('x')}|${scaleOf('y')}`);
         }
         const channels = channelsOf(mark.type);
         const arrival = arrivalAxes(positions);
+        const angleScale = mark.type === 'arc' ? (mark.encode?.update?.endAngle ?? mark.encode?.enter?.endAngle)?.scale : undefined;
         const motion: MarkMotion = {
             mark: mark.name,
+            marktype: mark.type,
+            ...(options.valueChannels?.[mark.type] ? { valueAxis: options.valueChannels[mark.type] } : {}),
+            ...(typeof angleScale === 'string' ? { angleScale } : {}),
+            ...(reveals ? { reveals } : {}),
             channels,
             colours: COLOUR_CHANNELS,
             data: positions,
@@ -349,6 +403,8 @@ export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields:
                 t: { signal: SCENE_T_SIGNAL },
                 enter: { signal: SCENE_ENTER_SIGNAL },
                 outline: { signal: SCENE_OUTLINE_SIGNAL },
+                effect: { signal: SCENE_EFFECT_SIGNAL },
+                order: { signal: SCENE_ORDER_SIGNAL },
             },
         ];
         if (GHOST_CHANNELS[mark.type] || PATH_CHANNELS[mark.type]) ghostTypes.add(mark.type);
@@ -363,6 +419,9 @@ export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields:
         { name: SCENE_EXIT_SIGNAL, value: 1 },
         { name: SCENE_OUTLINE_SIGNAL, value: null },
         { name: SCENE_CLIP_SIGNAL, value: false },
+        { name: SCENE_EFFECT_SIGNAL, value: 'fade' },
+        { name: SCENE_ORDER_SIGNAL, value: null },
+        { name: SCENE_REVEAL_SIGNAL, value: null },
     ];
     injectLegendMotion(vegaSpec);
     const fading = { signal: `(isNumber(datum.opacity) ? datum.opacity : 1) * (1 - ${SCENE_EXIT_SIGNAL})` };
@@ -1250,6 +1309,19 @@ export function hasSceneMotion(view: any): boolean {
     } catch {
         return false;
     }
+}
+
+/**
+ * Puts a view that has not drawn yet into the state before its first paint: every item arrives
+ * and is built, and nothing of it shows. False when the view has no motion to show it with.
+ */
+export function seedReveal(view: any): boolean {
+    if (!hasSceneMotion(view)) return false;
+    view.signal(SCENE_FROM_SIGNAL, { [EMPTY_SCENE]: true })
+        .signal(SCENE_ENTER_SIGNAL, 0)
+        .signal(SCENE_EFFECT_SIGNAL, 'build')
+        .signal(SCENE_REVEAL_SIGNAL, 0);
+    return true;
 }
 
 export const MORPH_TYPES: Record<string, readonly string[]> = {

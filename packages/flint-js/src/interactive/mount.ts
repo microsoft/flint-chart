@@ -65,7 +65,7 @@ export function mountChartWith(
                 container,
                 input,
                 {
-                    async mount(chartContainer, chartInput) {
+                    async mount(chartContainer, chartInput, mountOptions) {
                         const createVegaInteractiveRenderer = await factory('vegalite');
                         return createVegaInteractiveRenderer({
                             renderer,
@@ -90,10 +90,10 @@ export function mountChartWith(
                             keyboardTargeting,
                             transition,
                             liveValues: availableSize !== undefined,
-                        }).mount(chartContainer, await sized(chartInput));
+                        }).mount(chartContainer, await sized(chartInput), mountOptions);
                     },
                 },
-                { className, ariaLabel, chartId, updates, interactions, warnings, transition },
+                { className, ariaLabel, chartId, updates, interactions, warnings, transition, firstPaint: options.firstPaint },
             );
         case 'echarts':
             return mountInteractiveChartSurface(
@@ -105,7 +105,7 @@ export function mountChartWith(
                         return createEChartsInteractiveRenderer({ renderer }).mount(chartContainer, await sized(chartInput));
                     },
                 },
-                { className, ariaLabel, chartId, updates, interactions, warnings, transition },
+                { className, ariaLabel, chartId, updates, interactions, warnings, transition, firstPaint: options.firstPaint },
             );
         case 'chartjs':
             return mountInteractiveChartSurface(
@@ -117,7 +117,7 @@ export function mountChartWith(
                         return createChartjsInteractiveRenderer().mount(chartContainer, await sized(chartInput));
                     },
                 },
-                { className, ariaLabel, chartId, updates, interactions, warnings, transition },
+                { className, ariaLabel, chartId, updates, interactions, warnings, transition, firstPaint: options.firstPaint },
             );
         case 'plotly':
             return mountInteractiveChartSurface(
@@ -129,7 +129,7 @@ export function mountChartWith(
                         return createPlotlyInteractiveRenderer().mount(chartContainer, await sized(chartInput));
                     },
                 },
-                { className, ariaLabel, chartId, updates, interactions, warnings, transition },
+                { className, ariaLabel, chartId, updates, interactions, warnings, transition, firstPaint: options.firstPaint },
             );
     }
 }

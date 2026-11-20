@@ -6,7 +6,8 @@ import { createChangeFilter } from '../interactive/chart-state';
 import { currentFilters, isFilterControls } from '../interactive/filter-controls';
 import { createFloatingPanel } from '../interactive/floating-panel';
 import { isCanvasInteraction, type ChartState, type InteractionContext, type InteractionDef } from '../interactive/interactions';
-import type { ChartUpdateTransition, InteractiveRendererAdapter, TargetFeedbackOptions, ViewportState } from '../interactive/types';
+import type { ChartTransition, InteractiveRendererAdapter, TargetFeedbackOptions, ViewportState } from '../interactive/types';
+import { revealOf, transitionDuration } from '../interactive/transition';
 import { openVegaLiteSession, type Replanned, type VegaLiteSession } from './assemble';
 import { canvasFurnitureMarkup, readCanvasFurniture, readCanvasPatterns, type CanvasPattern } from './canvas-furniture';
 import { enableGuideLabelTooltips, planTemporalTickValues } from './instantiate-spec';
@@ -35,7 +36,7 @@ import {
     type LiveLayoutPlanner,
 } from './interactions/live-layout';
 import { mountVegaInteractions } from './interactions/runtime';
-import { bindLegendDomains, captureMorphScene, scaleFields, hasSceneMotion, morphValueChannels, injectAxisExtentMotion, injectAxisMotion, injectAxisTickMotion, injectTitleMotion, injectScaleMotion, injectSizeMotion } from './interactions/scene-motion';
+import { bindLegendDomains, captureMorphScene, scaleFields, hasSceneMotion, seedReveal, morphValueChannels, injectAxisExtentMotion, injectAxisMotion, injectAxisTickMotion, injectTitleMotion, injectScaleMotion, injectSizeMotion } from './interactions/scene-motion';
 import { captureFrameScene } from './interactions/frame-scene';
 import { advanceLiveValues, bindLiveValues, LIVE_VALUES_SIGNAL, liveValuesChange } from './live-values';
 import { readDrawnLayout } from './drawn-layout';
@@ -116,8 +117,8 @@ export interface VegaInteractiveRendererOptions {
     hoverTolerance?: number;
     keyboardTargeting?: boolean;
     targetFeedback?: { assisted: TargetFeedbackOptions | false; keyboard: TargetFeedbackOptions | false };
-    /** How long committed changes animate unless an interaction or a call names its own. */
-    transition?: ChartUpdateTransition | false;
+    /** How committed changes animate unless an interaction or a call names its own, and whether the first paint does. */
+    transition?: ChartTransition | false;
     /** Bind the chart's layout values to a signal, so `relayout` can lay it out again in place. */
     liveValues?: boolean;
 }
@@ -357,6 +358,8 @@ export interface InteractiveShapeSetup {
     readonly viewports: readonly CategoryViewport[];
     readonly filtersRows: boolean;
     readonly replan: VegaLiteSession['replan'];
+    /** Whether the chart may animate its first paint, so its lines and areas take a clip that reveals them. */
+    readonly reveals?: boolean;
 }
 
 /** The Vega spec a plan of a chart mounts as, with the interactions compiled in. */
@@ -391,6 +394,8 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
                 : undefined,
         );
         if (interactionPlan.semanticStores) {
+            interactionPlan.valueChannels = valueChannels;
+            interactionPlan.revealPaths = setup.reveals;
             injectVegaInteractionStore(vegaSpec, interactionPlan);
         }
         // A bar on a navigated x axis follows the rows in view: Flint plans its layout again for them.
@@ -471,7 +476,7 @@ export function createVegaInteractiveRenderer(
     options: VegaInteractiveRendererOptions = {},
 ): InteractiveRendererAdapter {
     return {
-        async mount(container, input) {
+        async mount(container, input, mountOptions) {
             // Tooltips are presentation, so the spec decides: off unless `options.addTooltips` is set.
             const interactiveInput: ChartAssemblyInput = input;
             // A viewport on x changes the rows in view, so the compile leaves room for a live layout.
@@ -525,6 +530,7 @@ export function createVegaInteractiveRenderer(
                 isFilterControls(interaction) && (interaction.filterControls.options.mode ?? 'filter') === 'filter');
             const shapeSetup: InteractiveShapeSetup = {
                 input: interactiveInput, interactions, enableSemanticUpdates: options.enableSemanticUpdates, viewports, filtersRows, replan: session.replan,
+                reveals: revealOf(options.transition) !== undefined,
             };
             const shape = (planned: Pick<Replanned, 'spec' | 'axisLabels' | 'dataLabels'>) => shapeInteractiveVega(planned, shapeSetup);
             const shaped = shape(drawn);
@@ -657,6 +663,10 @@ export function createVegaInteractiveRenderer(
                 } as any,
             );
             view.logLevel(VegaError);
+            const firstPaint = mountOptions?.reveal ? revealOf(options.transition) : undefined;
+            if (interactionPlan && firstPaint && transitionDuration(options.transition) > 0 && seedReveal(view)) {
+                interactionPlan.reveal = firstPaint;
+            }
             const tooltip = createTooltip(container);
             view.tooltip((handler, event, item, value) => {
                 tooltip.call(handler, event, item, withoutSemanticInteractionField(value));
@@ -774,6 +784,9 @@ export function createVegaInteractiveRenderer(
                 },
                 getInteractionContext() {
                     return interactionController?.getInteractionContext() ?? fallbackContext();
+                },
+                reveal() {
+                    return interactionController?.reveal() ?? Promise.resolve();
                 },
                 morphScene() {
                     if (destroyed || (interactionPlan && !hasSceneMotion(view))) return undefined;

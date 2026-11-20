@@ -46,9 +46,9 @@ import { normalizeInspectGuideOptions } from '../../interactive/guides';
 import { wheelZoomFactor } from '../../interactive/gestures/navigation';
 import type { CanvasInteractionEvent, DomainGeometry } from '../../interactive/language/events';
 import type { ChartAnnotation, ChartHiddenValue, ChartStateEntry, DomainValue } from '../../core/interaction-contracts';
-import type { ChartChangeReport, ChartUpdateApplyOptions, ChartUpdateTransition } from '../../interactive/types';
+import type { ChartChangeReport, ChartTransition, ChartUpdateApplyOptions, ChartUpdateTransition } from '../../interactive/types';
 import { runMotion, transitionDuration, transitionEasing, type Motion, type ResolvedTransition } from '../../interactive/transition';
-import { MAX_MOVING_ITEMS, planStages } from '../../interactive/motion-plan';
+import { MAX_MOVING_ITEMS, planOrder, planStages, type ItemOrder } from '../../interactive/motion-plan';
 import {
     captureGhosts,
     captureScene,
@@ -59,6 +59,9 @@ import {
     legendDomainOf,
     placeOutlineStarts,
     SCENE_CLIP_SIGNAL,
+    SCENE_EFFECT_SIGNAL,
+    SCENE_ORDER_SIGNAL,
+    SCENE_REVEAL_SIGNAL,
     SCENE_ENTER_SIGNAL,
     SCENE_EXIT_SIGNAL,
     SCENE_FROM_SIGNAL,
@@ -429,6 +432,8 @@ export interface VegaInteractionController {
     reportChange(change: Omit<ChartChangeReport, 'state'>): void;
     applyUpdate(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
     setUpdates(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
+    /** Shows the first paint of a chart that mounted in its empty state. */
+    reveal(): Promise<void>;
     clearUpdate(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
     refresh(): void;
     /** Draws the retained updates again, as after a rail scroll moves the category window. */
@@ -676,7 +681,7 @@ export function mountVegaInteractions(
         assisted: import('../../interactive/types').TargetFeedbackOptions | false;
         keyboard: import('../../interactive/types').TargetFeedbackOptions | false;
     } | undefined = undefined,
-    defaultTransition: ChartUpdateTransition | false | undefined = undefined,
+    defaultTransition: ChartTransition | false | undefined = undefined,
 ): VegaInteractionController {
     const canvasInteractions = interactions.filter(isCanvasInteraction);
     /** The transition a committed change runs with, or undefined when it jumps. */
@@ -1665,6 +1670,8 @@ export function mountVegaInteractions(
         }
     };
     let sceneMotion: Motion | undefined;
+    /** Whether the chart still stands in the empty state it mounted in, its first paint not yet shown. */
+    let revealPending = plan.reveal !== undefined;
     /** Ends the running motion where it was heading, once a change can no longer move from it. */
     let settleRunning: (() => void) | undefined;
     /** When the running motion ends, and how it eases, so a change that would jump during it is carried there instead. */
@@ -1829,6 +1836,8 @@ export function mountVegaInteractions(
         sceneMotion = undefined;
         settleRunning = undefined;
         interrupted?.cancel();
+        revealPending = false;
+        view.signal(SCENE_EFFECT_SIGNAL, 'fade').signal(SCENE_ORDER_SIGNAL, null).signal(SCENE_REVEAL_SIGNAL, null);
         for (const scale of scales) view.signal(scale.signal, null);
         for (const size of sizes) view.signal(size.signal, null);
         view.signal(SCENE_FROM_SIGNAL, from);
@@ -1957,6 +1966,70 @@ export function mountVegaInteractions(
         const turn = transitionTurn.then(() => startTransition(duration, easing, committed));
         transitionTurn = turn.catch(() => undefined);
         return turn;
+    };
+    /** The order a first paint's items start in: the author's field in its own order, else the field the data orders them by. */
+    const revealOrder = (by: string | undefined): ItemOrder | undefined => {
+        const field = by ?? plan.orderField;
+        if (!field) return undefined;
+        const values = allHits().filter((hit) => hit.source === 'mark').map((hit) => hit.datum[field])
+            .filter((value) => value !== undefined && value !== null);
+        const time = (value: unknown): number => (value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Number.NaN);
+        const ordered = values.every((value) => Number.isFinite(time(value))) ? [...values].sort((a, b) => time(a) - time(b)) : values;
+        return planOrder(field, ordered, by !== undefined);
+    };
+    const settleReveal = (): void => {
+        view.signal(SCENE_FROM_SIGNAL, null).signal(SCENE_ENTER_SIGNAL, 1).signal(SCENE_EFFECT_SIGNAL, 'fade')
+            .signal(SCENE_ORDER_SIGNAL, null).signal(SCENE_REVEAL_SIGNAL, null);
+    };
+    /**
+     * Shows the first paint of a chart that mounted in its empty state: every mark is built from
+     * its own zero, in the data's order, over the chart's duration. A chart too dense to move, or
+     * one with motion off, shows at once.
+     */
+    const reveal = async (): Promise<void> => {
+        if (!revealPending) return;
+        revealPending = false;
+        const transition = commitTransition();
+        if (!transition || sceneMotion || drawnItemCount(view, identities().drawn) > MAX_MOVING_ITEMS) {
+            settleReveal();
+            await view.runAsync();
+            return;
+        }
+        const order = revealOrder(plan.reveal?.by);
+        view.signal(SCENE_ORDER_SIGNAL, order ?? null).signal(SCENE_REVEAL_SIGNAL, order?.groups ? null : 0);
+        const stages = planStages(transition.duration, { leaving: false, moving: false, arriving: true, building: true }, transition.easing);
+        let settled = false;
+        const settle = (): void => {
+            if (settled) return;
+            settled = true;
+            settleReveal();
+        };
+        const motion = runMotion(stages.duration, async (t) => {
+            if (t >= 1) settle();
+            else {
+                const { arrive } = stages.at(t);
+                view.signal(SCENE_ENTER_SIGNAL, arrive);
+                if (!order?.groups) view.signal(SCENE_REVEAL_SIGNAL, arrive);
+            }
+            await view.runAsync();
+            renderPathFocus();
+            syncOverlays();
+        }, (t) => t);
+        sceneMotion = motion;
+        settleRunning = settle;
+        motionEnd = { at: performance.now() + stages.duration, easing: transition.easing };
+        const ended = (): void => {
+            if (sceneMotion !== motion) return;
+            sceneMotion = undefined;
+            settleRunning = undefined;
+            motionEnd = undefined;
+            if (!settled) {
+                settle();
+                void view.runAsync();
+            }
+        };
+        void motion.done.then(ended, ended);
+        await motion.done.catch(() => undefined);
     };
     /** The duration of a change that moves marks; a viewport alone moves its domain instead. An empty layer clears what it held. */
     const sceneDuration = (update: ChartUpdate, transition: ResolvedTransition | undefined): number =>
@@ -3822,6 +3895,7 @@ export function mountVegaInteractions(
         },
         setUpdates: replaceUpdates,
         clearUpdate,
+        reveal,
         rerender: renderUpdates,
         refresh: () => {
             observeRenderer();

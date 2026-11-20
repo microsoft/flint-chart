@@ -53,7 +53,7 @@ export function resolveInteractionSpec(spec: InteractionSpec | undefined): Resol
     if (!Array.isArray(spec.interactions)) {
         throw new Error('interaction_spec.interactions must be an array of preset entries.');
     }
-    const transition = validateTransition('interaction_spec.transition', spec.transition);
+    const transition = validateTransition('interaction_spec.transition', spec.transition, true);
     const interactions: InteractionDef[] = [];
     const idOwners = new Map<string, number>();
     spec.interactions.forEach((entry, index) => {

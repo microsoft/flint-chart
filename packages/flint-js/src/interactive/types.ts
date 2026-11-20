@@ -2,9 +2,9 @@ import type { CategoryViewport, ChartAssemblyInput, ChartWarning } from '../core
 import type { ChartState, FlintInteractionEventDetail, InteractionContext, InteractionDef, SemanticTarget } from './interactions';
 import type { CanvasInteractionAction, CanvasInteractionEvent } from './language/events';
 import type { ChartUpdate, ChartUpdateResult } from './language/updates';
-import type { AssistedTargetingOptions, ChartUpdateTransition } from '../core/interaction-spec';
+import type { AssistedTargetingOptions, ChartTransition, ChartUpdateTransition } from '../core/interaction-spec';
 
-export type { ChartUpdateTransition, TransitionEasing } from '../core/interaction-spec';
+export type { ChartTransition, ChartUpdateTransition, TransitionEasing } from '../core/interaction-spec';
 import type { InteractionResetGesture } from './reset';
 import type { VegaInteractiveRendererOptions } from '../vegalite/interactive';
 import type { EChartsInteractiveRendererOptions } from '../echarts/interactive';
@@ -119,6 +119,8 @@ export interface InteractiveRenderer {
     applyUpdate?(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
     setUpdates?(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
     clearUpdate?(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
+    /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
+    reveal?(): Promise<void>;
     /** What the chart draws, for a morph to another chart. */
     morphScene?(): MorphScene | undefined;
     /**
@@ -132,7 +134,8 @@ export interface InteractiveRenderer {
 }
 
 export interface InteractiveRendererAdapter {
-    mount(container: HTMLElement, input: ChartAssemblyInput): Promise<InteractiveRenderer>;
+    /** `reveal` mounts the chart in its empty state where its transition asks for a first paint; `renderer.reveal()` then shows it. */
+    mount(container: HTMLElement, input: ChartAssemblyInput, options?: { reveal?: boolean }): Promise<InteractiveRenderer>;
 }
 
 export interface InteractiveChartSurfaceOptions {
@@ -146,8 +149,10 @@ export interface InteractiveChartSurfaceOptions {
     keyboardTargeting?: boolean;
     /** Warnings known before the mount; the surface reports them with the mount's own. */
     warnings?: readonly ChartWarning[];
-    /** How every committed change animates unless an interaction or a call names its own. Defaults to 300 ms; `false` jumps. */
-    transition?: ChartUpdateTransition | false;
+    /** How every committed change animates unless an interaction or a call names its own, and whether the first paint does. Defaults to 300 ms; `false` jumps. */
+    transition?: ChartTransition | false;
+    /** False when the chart replaces one already on screen (a remount), so `reveal` does not play again. Defaults to true. */
+    firstPaint?: boolean;
 }
 
 export type InteractiveBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly';

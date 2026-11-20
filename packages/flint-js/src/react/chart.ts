@@ -29,7 +29,7 @@ import {
     type ChartChange,
     type ChartUpdate,
     type ChartUpdateApplyOptions,
-    type ChartUpdateTransition,
+    type ChartTransition,
     type ChartUpdateResult,
     type ChartState,
     type ExternalInteractionDef,
@@ -117,7 +117,7 @@ export interface FlintChartProps {
      * How every committed change animates unless an interaction or a call names its own; defaults to
      * 300 ms. Updates read it at mount; a new spec reads the value it has when the spec changes.
      */
-    transition?: ChartUpdateTransition | false;
+    transition?: ChartTransition | false;
     /** The box the chart sits in, in pixels or a CSS length. Omitted: the chart's natural size. */
     width?: number | string;
     height?: number | string;
@@ -310,6 +310,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
         // The room the chart on screen was laid out for, and a count that remounts it when a room cannot be laid out in place.
         const laidOutRef = useRef('');
         const [remounts, setRemounts] = useState(0);
+        const paintedRef = useRef(false);
 
         const specKey = useMemo(() => flintSpecKey(spec), [spec]);
         // A new spec draws in place through `setInput`; only a new `interaction_spec` mounts the chart again.
@@ -396,6 +397,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                     expressionInterpreter: propsRef.current.expressionInterpreter,
                     ariaLabel: propsRef.current.ariaLabel,
                     transition: propsRef.current.transition,
+                    firstPaint: !paintedRef.current,
                     interactions: definitions,
                     updates: initialUpdates,
                     semanticUpdates: updatable,
@@ -408,6 +410,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                 return undefined;
             }
             surfaceRef.current = surface;
+            paintedRef.current = true;
             const offChange = surface.onChange((change) => {
                 if (change.source === 'reader' && change.interactionId) ownersRef.current.set(change.interactionId, 'reader');
                 propsRef.current.onChange?.(change);

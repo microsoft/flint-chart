@@ -1,4 +1,4 @@
-import type { ChartUpdateTransition, TransitionEasing } from './types';
+import type { ChartTransition, ChartUpdateTransition, TransitionEasing } from './types';
 
 /** How long a committed change animates when nothing names a duration. */
 export const DEFAULT_TRANSITION_MS = 300;
@@ -22,11 +22,18 @@ export interface ResolvedTransition {
     easing?: TransitionEasing;
 }
 
+/** How a chart's first paint is revealed, or nothing when it shows at once. */
+export function revealOf(transition: ChartTransition | false | undefined): { by?: string } | undefined {
+    const reveal = transition ? transition.reveal : undefined;
+    if (!reveal) return undefined;
+    return typeof reveal === 'object' && reveal.by ? { by: reveal.by } : {};
+}
+
 /**
  * Validates a transition option and writes `false` as a duration of 0; throws on a negative or
- * non-finite duration or an unknown easing.
+ * non-finite duration, an unknown easing, or a `reveal` anywhere but on the chart's own transition.
  */
-export function validateTransition(owner: string, transition: ChartUpdateTransition | false | undefined): ChartUpdateTransition | undefined {
+export function validateTransition(owner: string, transition: ChartTransition | false | undefined, chart = false): ChartTransition | undefined {
     if (transition === undefined) return undefined;
     if (transition === false) return { duration: 0 };
     const duration = transition && typeof transition === 'object' ? transition.duration : Number.NaN;
@@ -36,9 +43,18 @@ export function validateTransition(owner: string, transition: ChartUpdateTransit
     if (transition.easing !== undefined && !(transition.easing in EASINGS)) {
         throw new Error(`${owner}: transition easing must be one of ${Object.keys(EASINGS).join(', ')}.`);
     }
+    const reveal = transition.reveal;
+    if (reveal !== undefined) {
+        if (!chart) throw new Error(`${owner}: reveal belongs to the chart's own transition.`);
+        const by = reveal && typeof reveal === 'object' ? reveal.by : undefined;
+        if ((typeof reveal !== 'boolean' && (reveal === null || typeof reveal !== 'object')) || (by !== undefined && typeof by !== 'string')) {
+            throw new Error(`${owner}: reveal must be true, false, or { by: a field }.`);
+        }
+    }
     return {
         ...(duration !== undefined ? { duration } : {}),
         ...(transition.easing ? { easing: transition.easing } : {}),
+        ...(reveal !== undefined ? { reveal } : {}),
     };
 }
 

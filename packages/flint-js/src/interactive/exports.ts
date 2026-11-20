@@ -16,6 +16,7 @@ export type {
     ChartChangeSource,
     ChartStateFacet,
     ChartUpdateApplyOptions,
+    ChartTransition,
     ChartUpdateTransition,
     TransitionEasing,
     ChartUpdateComposition,
