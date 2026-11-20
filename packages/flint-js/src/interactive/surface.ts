@@ -382,7 +382,7 @@ export function mountInteractiveChartSurface(
         payload: FilterControlsPayload,
         source: 'reader' | 'host',
         target: InteractiveRenderer | undefined = renderer,
-        transition: ChartUpdateTransition | undefined = definition.transition,
+        transition: ChartUpdateTransition | false | undefined = definition.transition,
     ): Promise<ChartUpdateResult | null> => {
         if (destroyed || !target?.getInteractionContext) return null;
         const update = definition.handle(payload, target.getInteractionContext());
@@ -391,7 +391,7 @@ export function mountInteractiveChartSurface(
         const result = await target.applyUpdate(update, {
             interactionId: definition.id,
             source,
-            ...(transition ? { transition } : {}),
+            ...(transition !== undefined ? { transition } : {}),
         });
         syncRails();
         return target === renderer ? redrawForRows(update, result, transition) : result;
@@ -454,7 +454,7 @@ export function mountInteractiveChartSurface(
                 descriptors,
                 runtime: definition.filterControls,
                 placement: resolveFilterPlacement(definition.filterControls.options.placement),
-                dispatch: (payload) => { void applyFilter(definition, payload, 'reader'); },
+                dispatch: (payload, shown) => applyFilter(definition, payload, 'reader', undefined, shown?.transition ?? definition.transition),
             }));
         }
     }

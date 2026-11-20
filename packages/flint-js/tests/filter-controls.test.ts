@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     currentFilters,
     describeFilterFields,
+    fieldPlayer,
     filterControls,
+    playOrder,
     rowMatchesFilters,
     valueMatchesFilter,
 } from '../src/interactive/filter-controls';
@@ -281,5 +283,71 @@ describe('single-choice fields that split the marks', () => {
         definition.handle({ field: 'group', value: { in: ['Women'] } }, context());
         definition.handle({ reset: true }, context());
         expect(definition.filterControls.getFilters()).toEqual({ group: { in: ['All people'] } });
+    });
+});
+
+describe('playing a filter field', () => {
+    const steps = (values: readonly unknown[], current: unknown) => {
+        const shown: [unknown, boolean][] = [];
+        let held = current;
+        const changes: boolean[] = [];
+        const player = fieldPlayer({
+            values,
+            current: () => held,
+            step: (value, jump) => { held = value; shown.push([value, jump]); },
+            onChange: (playing) => changes.push(playing),
+            wait: () => Promise.resolve(),
+        });
+        return { player, shown, changes };
+    };
+
+    it('steps from the value held to the last, then stops', async () => {
+        const { player, shown, changes } = steps([2000, 2005, 2010, 2015], 2005);
+        await player.start();
+        expect(shown).toEqual([[2010, false], [2015, false]]);
+        expect(changes).toEqual([true, false]);
+        expect(player.playing).toBe(false);
+    });
+
+    it('starts over from the first value, at once, when it holds the last', async () => {
+        const { player, shown } = steps([2000, 2005, 2010], 2010);
+        await player.start();
+        expect(shown).toEqual([[2000, true], [2005, false], [2010, false]]);
+    });
+
+    it('plays numbers and dates in their order and anything else as the data brings it', () => {
+        expect(playOrder([2010, 2000, 2005])).toEqual([2000, 2005, 2010]);
+        expect(playOrder(['2024-03-01', '2024-01-01'])).toEqual(['2024-01-01', '2024-03-01']);
+        expect(playOrder(['Q2', 'Q1', 'Q4'])).toEqual(['Q2', 'Q1', 'Q4']);
+    });
+
+    it('stops where a pause leaves it', async () => {
+        const shown: unknown[] = [];
+        let held: unknown = 1;
+        let release: (() => void) | undefined;
+        const player = fieldPlayer({
+            values: [1, 2, 3, 4],
+            current: () => held,
+            step: (value) => { held = value; shown.push(value); },
+            wait: () => new Promise<void>((resolve) => { release = resolve; }),
+        });
+        const done = player.start();
+        await Promise.resolve();
+        player.stop();
+        release?.();
+        await done;
+        expect(shown).toEqual([2]);
+    });
+
+    it('marks a one-value field that asks to play', () => {
+        const input = {
+            data: { values: [{ Year: 2000, Country: 'A', Value: 1 }, { Year: 2005, Country: 'A', Value: 2 }] },
+            semantic_types: { Year: 'Year', Country: 'Country', Value: 'Amount' },
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: 'Country', y: 'Value' } },
+        } as never;
+        const [playing] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false, play: true }] }, []);
+        expect(playing).toMatchObject({ field: 'Year', required: true, play: true });
+        const [still] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false }] }, []);
+        expect(still.play).toBeUndefined();
     });
 });

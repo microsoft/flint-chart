@@ -1,7 +1,10 @@
 import type { FilterValue } from '../core/interaction-contracts';
+import type { ChartUpdateTransition } from '../core/interaction-spec';
 import {
     filterNumber,
     sameFilterValue,
+    fieldPlayer,
+    PLAY_INTERVAL_MS,
     type FilterControlsPayload,
     type FilterControlsRuntime,
     type FilterFieldDescriptor,
@@ -22,7 +25,8 @@ export interface FilterStripOptions {
     readonly descriptors: readonly FilterFieldDescriptor[];
     readonly runtime: FilterControlsRuntime;
     readonly placement: ResolvedFilterPlacement;
-    readonly dispatch: (payload: FilterControlsPayload) => void;
+    /** Shows a filter; `transition` animates this one change its own way. May return a promise that settles once the chart has moved. */
+    readonly dispatch: (payload: FilterControlsPayload, options?: { transition?: ChartUpdateTransition | false }) => unknown;
 }
 
 /** The plot area in `body` pixels. */
@@ -603,7 +607,9 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
     // Each filter lays the chart out again, wider or narrower. From the first change the rows
     // keep the width they had, so the control under the pointer does not move or resize mid-drag.
     let held = false;
+    const players = new Map<string, { stop(): void }>();
     const setField = (field: string) => (value: FilterValue | null): void => {
+        players.get(field)?.stop();
         origin = field;
         if (!held && strip.offsetWidth > 0) {
             held = true;
@@ -658,7 +664,51 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
         const control = document.createElement('div');
         control.dataset.flintFilterField = descriptor.field;
         applyStyles(control, { display: 'flex', alignItems: 'center', gap: '6px', minWidth: '0' });
-        strip.append(name, control);
+        if (descriptor.play) {
+            const cell = document.createElement('div');
+            applyStyles(cell, { display: 'flex', alignItems: 'center', gap: '6px', minWidth: '0' });
+            control.style.flex = '1 1 auto';
+            const toggle = button('');
+            toggle.className = 'flint-filter-play';
+            applyStyles(toggle, {
+                flex: 'none', width: '22px', height: '22px', padding: '0', display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                border: `1px solid ${BORDER}`, borderRadius: '999px', background: 'transparent', color: TEXT, cursor: 'pointer',
+            });
+            const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            icon.setAttribute('viewBox', '0 0 12 12');
+            icon.setAttribute('width', '10');
+            icon.setAttribute('height', '10');
+            icon.setAttribute('aria-hidden', 'true');
+            const shape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            shape.setAttribute('fill', 'currentColor');
+            icon.append(shape);
+            toggle.append(icon);
+            const player = fieldPlayer({
+                values: descriptor.values,
+                current: () => {
+                    const filter = filters()[descriptor.field];
+                    return filter && 'in' in filter ? filter.in[0] : undefined;
+                },
+                step: (value, jump) => dispatch(
+                    { field: descriptor.field, value: { in: [value] } },
+                    { transition: jump ? false : { duration: PLAY_INTERVAL_MS, easing: 'linear' } },
+                ),
+                onChange: (playing) => {
+                    shape.setAttribute('d', playing ? 'M2 1h3v10H2zM7 1h3v10H7z' : 'M3 1l8 5-8 5z');
+                    toggle.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} ${descriptor.label}`);
+                    toggle.setAttribute('aria-pressed', String(playing));
+                },
+            });
+            shape.setAttribute('d', 'M3 1l8 5-8 5z');
+            toggle.setAttribute('aria-label', `Play ${descriptor.label}`);
+            toggle.setAttribute('aria-pressed', 'false');
+            toggle.addEventListener('click', () => { if (player.playing) player.stop(); else void player.start(); });
+            players.set(descriptor.field, player);
+            cell.append(toggle, control);
+            strip.append(name, cell);
+        } else {
+            strip.append(name, control);
+        }
         let drawn = false;
         refreshers.push(() => {
             const active = document.activeElement;
@@ -732,6 +782,7 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
         element: strip,
         placement,
         destroy() {
+            for (const player of players.values()) player.stop();
             unsubscribe();
             document.removeEventListener('pointerdown', onPointerDown, true);
             strip.remove();

@@ -623,7 +623,7 @@ function collectPresetOptions(): Record<string, { name: string; type: string; re
         'InspectGuideOptions | false': '{ visible?, style?: { color?, opacity?, width?, fillOpacity?, haloColor?, haloOpacity?, haloWidth? } } | false',
         'SemanticTargetSelector': '{ select: { key } | { where } }',
         'Partial<NavigationDomainGuard>': '{ minVisibleFraction?, maxVisibleFraction?, overscrollFraction? }',
-        '(string | FilterFieldOptions)[]': "(string | { field, widget?: 'auto' | 'checkboxes' | 'select' | 'range' | 'toggle', label?, all? })[]",
+        '(string | FilterFieldOptions)[]': "(string | { field, widget?: 'auto' | 'checkboxes' | 'select' | 'range' | 'toggle', label?, all?, play? })[]",
         'FilterPlacement': "'auto' | 'top' | 'bottom'",
         'Readonly<Record<string, FilterValue>>': 'Record<field, FilterValue>',
         'ContextMenuItem[]': '{ id, label }[]',

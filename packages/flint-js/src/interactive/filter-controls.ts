@@ -37,6 +37,12 @@ export interface FilterFieldOptions {
      * field gets a dropdown that always holds one value, the first in the data unless `initial` sets it.
      */
     all?: boolean;
+    /**
+     * For a field that holds one value at a time: a play and pause button that steps through its
+     * values in order, each step a change the reader could have made. A reader who touches the
+     * control pauses it, and it stops at the last value.
+     */
+    play?: boolean;
 }
 
 export interface FilterControlsOptions extends TransitionOption {
@@ -80,6 +86,8 @@ export interface FilterFieldDescriptor {
     readonly extent?: readonly [number, number];
     /** A dropdown without All: the field always holds one value. */
     readonly required?: boolean;
+    /** The field steps through its values on a timer, from a play and pause button. */
+    readonly play?: boolean;
     /** Writes a value as the chart does, from the field's semantic type: `Aug 2015`, `$1.20`, `2007`. */
     readonly format?: (value: unknown) => string;
     /** Writes a number in a few characters (`266K`), keeping the type's prefix and suffix. */
@@ -168,6 +176,69 @@ function elementMatches(element: SemanticElement, filters: Readonly<Record<strin
  * scales follow inside the chart's compiled size; `highlight` mode mutes the
  * marks that fail instead. The current filters are the chart state's `filters`.
  */
+/** How long each value shows while a field plays, in milliseconds. */
+export const PLAY_INTERVAL_MS = 1000;
+
+/** The values a playing field steps through: numbers and dates in their order, anything else as the data brings it. */
+export function playOrder(values: readonly unknown[]): unknown[] {
+    const time = (value: unknown): number => (value instanceof Date ? value.getTime()
+        : typeof value === 'number' ? value
+        : typeof value === 'string' && /^\d{4}(-\d\d){0,2}/.test(value) ? Date.parse(value)
+        : Number.NaN);
+    return values.every((value) => Number.isFinite(time(value))) ? [...values].sort((a, b) => time(a) - time(b)) : [...values];
+}
+
+export interface FieldPlayer {
+    readonly playing: boolean;
+    /** Steps from the value the field holds to its last, one interval each; from the first when it already holds the last. */
+    start(): Promise<void>;
+    stop(): void;
+}
+
+/**
+ * Plays one field: a timer as the source of its changes. `step` shows a value, as a reader's
+ * choice would, and may return a promise that settles when the chart has moved to it; `jump` asks
+ * for the first value at once, when playing starts over from the end.
+ */
+export function fieldPlayer(options: {
+    values: readonly unknown[];
+    current(): unknown;
+    step(value: unknown, jump: boolean): unknown;
+    onChange?(playing: boolean): void;
+    wait?(ms: number): Promise<void>;
+}): FieldPlayer {
+    const order = playOrder(options.values);
+    const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
+    let playing = false;
+    let run = 0;
+    const stop = (): void => {
+        if (!playing) return;
+        playing = false;
+        run += 1;
+        options.onChange?.(false);
+    };
+    return {
+        get playing() { return playing; },
+        stop,
+        async start() {
+            if (playing || order.length < 2) return;
+            playing = true;
+            const mine = ++run;
+            options.onChange?.(true);
+            let index = order.findIndex((value) => sameFilterValue(value, options.current()));
+            if (index < 0 || index >= order.length - 1) {
+                index = 0;
+                await options.step(order[0], true);
+            }
+            while (playing && mine === run && index < order.length - 1) {
+                index += 1;
+                await Promise.all([options.step(order[index], false), wait(PLAY_INTERVAL_MS)]);
+            }
+            if (mine === run) stop();
+        },
+    };
+}
+
 export function filterControls(options: FilterControlsOptions = {}): FilterControlsDef {
     const id = options.id ?? 'filter-controls';
     const mode = options.mode ?? 'filter';
@@ -395,7 +466,7 @@ export function describeFilterFields(
     const channels = encodedFields(input);
     const presets = new Set(siblings.map((interaction) => (interaction as { preset?: string }).preset));
     const filtering = (options.mode ?? 'filter') === 'filter';
-    const describe = (field: string, widget: FilterWidget, label?: string, all?: boolean): FilterFieldDescriptor | null => {
+    const describe = (field: string, widget: FilterWidget, label?: string, all?: boolean, play?: boolean): FilterFieldDescriptor | null => {
         const column = rows.map((row) => row[field]);
         const values = distinct(column);
         if (values.length === 0) return null;
@@ -412,7 +483,7 @@ export function describeFilterFields(
             : category === 'quantitative' || category === 'temporal' ? 'range'
             : 'checkboxes';
         if (resolved === 'select' && (all === false || versions)) {
-            return { field, label: label ?? field, widget: resolved, values, required: true, ...formatters };
+            return { field, label: label ?? field, widget: resolved, values, required: true, ...(play ? { play: true } : {}), ...formatters };
         }
         if (resolved === 'range') {
             const numbers = values.map(filterNumber);
@@ -431,7 +502,7 @@ export function describeFilterFields(
     if (options.fields) {
         return options.fields
             .map((entry) => typeof entry === 'string' ? { field: entry } : entry)
-            .map((entry) => describe(entry.field, entry.widget ?? 'auto', entry.label, entry.all))
+            .map((entry) => describe(entry.field, entry.widget ?? 'auto', entry.label, entry.all, entry.play))
             .filter((descriptor): descriptor is FilterFieldDescriptor => !!descriptor);
     }
     const fields = rows.length > 0 ? Object.keys(rows[0]!) : [];
