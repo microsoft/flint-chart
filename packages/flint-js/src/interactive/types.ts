@@ -28,7 +28,8 @@ export type ChartUpdateComposition = 'auto';
 
 export interface ChartUpdateApplyOptions {
     composition?: ChartUpdateComposition;
-    transition?: ChartUpdateTransition;
+    /** How this call's change animates, ahead of the interaction's and the chart's; `false` jumps. */
+    transition?: ChartUpdateTransition | false;
     /** The external interaction behind the update, reported as the change's `interactionId`. */
     interactionId?: string;
     /** Who asked for the update, reported as the change's `source`. Defaults to `host`. */
@@ -145,8 +146,8 @@ export interface InteractiveChartSurfaceOptions {
     keyboardTargeting?: boolean;
     /** Warnings known before the mount; the surface reports them with the mount's own. */
     warnings?: readonly ChartWarning[];
-    /** How long every committed change animates unless an interaction or a call names its own. Defaults to 300 ms. */
-    transition?: ChartUpdateTransition;
+    /** How every committed change animates unless an interaction or a call names its own. Defaults to 300 ms; `false` jumps. */
+    transition?: ChartUpdateTransition | false;
 }
 
 export type InteractiveBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly';

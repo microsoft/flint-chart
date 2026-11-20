@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { arrivingShown, identityOf, leavingShown, mixRgb, planStages, stageAt } from '../src/interactive/motion-plan';
+import { transitionDuration, transitionEasing, validateTransition } from '../src/interactive/transition';
 
 describe('identityOf', () => {
     it('joins the identity fields of a row', () => {
@@ -49,9 +50,20 @@ describe('parts with no counterpart in a change of chart', () => {
 describe('planStages', () => {
     const all = { leaving: true, moving: true, arriving: true };
 
-    it('runs leave, move and arrive in order', () => {
-        const stages = planStages(300, all, 'linear');
+    it('gives the move the duration and each fade half of it', () => {
+        expect(planStages(300, { leaving: false, moving: true, arriving: false }).duration).toBe(300);
+        expect(planStages(300, all).duration).toBe(600);
+        expect(planStages(300, { leaving: true, moving: true, arriving: false }).duration).toBe(450);
+        expect(planStages(300, { leaving: true, moving: false, arriving: true }).duration).toBe(300);
+        expect(planStages(300, { leaving: false, moving: false, arriving: true }).duration).toBe(150);
+    });
+
+    it('runs leave, move and arrive in order, each in its own time', () => {
+        const stages = planStages(300, all, undefined);
         expect(stages.at(0)).toEqual({ leave: 0, move: 0, arrive: 0 });
+        expect(stages.at(0.25)).toEqual({ leave: 1, move: 0, arrive: 0 });
+        expect(stages.at(0.5).move).toBeCloseTo(0.5);
+        expect(stages.at(0.75)).toEqual({ leave: 1, move: 1, arrive: 0 });
         expect(stages.at(1)).toEqual({ leave: 1, move: 1, arrive: 1 });
     });
 
@@ -61,12 +73,36 @@ describe('planStages', () => {
         expect(stages.at(1)).toEqual({ leave: 1, move: 1, arrive: 1 });
     });
 
-    it('finishes leaving before the move starts and the move before arriving starts', () => {
-        const stages = planStages(300, all);
-        const samples = Array.from({ length: 101 }, (_, index) => stages.at(index / 100));
-        for (const { leave, move, arrive } of samples) {
-            if (move > 0) expect(leave).toBe(1);
-            if (arrive > 0) expect(move).toBe(1);
-        }
+    it('never leaves the plot idle when rows only arrive', () => {
+        const stages = planStages(300, { leaving: false, moving: false, arriving: true });
+        expect(stages.at(0.5).arrive).toBeCloseTo(0.5);
+    });
+
+    it('runs the stages together over exactly the duration when linear', () => {
+        const stages = planStages(1000, all, 'linear');
+        expect(stages.duration).toBe(1000);
+        expect(stages.at(0.5)).toEqual({ leave: 0.5, move: 0.5, arrive: 0.5 });
+    });
+
+    it('squeezes the stages into the duration when asked to fit', () => {
+        const stages = planStages(120, all, undefined, true);
+        expect(stages.duration).toBe(120);
+        expect(stages.at(0.25)).toEqual({ leave: 1, move: 0, arrive: 0 });
+    });
+});
+
+describe('transition options', () => {
+    it('reads false as a jump and lets a transition leave its duration out', () => {
+        expect(validateTransition('test', false)).toEqual({ duration: 0 });
+        expect(validateTransition('test', { easing: 'linear' })).toEqual({ easing: 'linear' });
+        expect(validateTransition('test', {})).toEqual({});
+        expect(() => validateTransition('test', { duration: -1 })).toThrow(/duration/);
+        expect(() => validateTransition('test', 300 as never)).toThrow(/duration/);
+    });
+
+    it('takes the first transition named, false included', () => {
+        expect(transitionDuration(undefined, false, { duration: 800 })).toBe(0);
+        expect(transitionDuration({ duration: 120 }, false)).toBe(120);
+        expect(transitionEasing(false, { duration: 800, easing: 'linear' })).toBe('ease-in-out');
     });
 });

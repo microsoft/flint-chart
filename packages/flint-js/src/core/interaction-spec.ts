@@ -15,9 +15,10 @@
 export const TRANSITION_EASINGS = ['ease-in-out', 'linear'] as const;
 export type TransitionEasing = typeof TRANSITION_EASINGS[number];
 
-/** How long a committed change animates, in milliseconds; 0 jumps. */
+/** How a committed change animates; `false` in its place jumps. */
 export interface ChartUpdateTransition {
-    duration: number;
+    /** How long what stays takes to move, in milliseconds; 0 jumps. Defaults to 300. A stage that fades takes half as long again. */
+    duration?: number;
     /** Defaults to `ease-in-out`; `linear` suits data that streams in, a change as long as its interval. */
     easing?: TransitionEasing;
 }
@@ -213,6 +214,6 @@ export interface InteractionSpec {
     /** Presets assist by default; false requires direct hits, maxDistance overrides eligible presets. */
     assistedTargeting?: boolean | AssistedTargetingOptions;
     keyboardTargeting?: boolean;
-    /** How long every committed change animates unless an interaction names its own. Defaults to 300 ms; `{ duration: 0 }` jumps. */
-    transition?: ChartUpdateTransition;
+    /** How every committed change animates unless an interaction names its own. Defaults to 300 ms; `false` or `{ duration: 0 }` jumps. */
+    transition?: ChartUpdateTransition | false;
 }

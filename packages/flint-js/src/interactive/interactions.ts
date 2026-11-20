@@ -149,7 +149,7 @@ export type InteractionDef = CanvasInteractionDef | ExternalInteractionDef<unkno
 
 export function externalInteraction<TPayload>(definition: {
     id: string;
-    transition?: ChartUpdateTransition;
+    transition?: ChartUpdateTransition | false;
     handle(payload: TPayload, context: InteractionContext): ChartUpdate | null;
 }): ExternalInteractionDef<TPayload> {
     const { transition, ...rest } = definition;
@@ -159,8 +159,8 @@ export function externalInteraction<TPayload>(definition: {
 
 /** The option every preset takes: how long the changes it commits animate. */
 export interface TransitionOption {
-    /** How this interaction's committed changes animate, its reset included: how long, and with which easing. Defaults to the chart's transition; `{ duration: 0 }` jumps. */
-    transition?: ChartUpdateTransition;
+    /** How this interaction's committed changes animate, its reset included: how long, and with which easing. Defaults to the chart's transition; `false` or `{ duration: 0 }` jumps. */
+    transition?: ChartUpdateTransition | false;
 }
 
 export function isCanvasInteraction(interaction: InteractionDef): interaction is CanvasInteractionDef {

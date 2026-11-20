@@ -472,7 +472,7 @@ export function mountInteractiveChartSurface(
      * draw it again with those rows, handed over as a new input is. The input, its filters and
      * their rows stay as they were. Waits for the redraw, except while the chart is still mounting.
      */
-    async function redrawForRows(update: ChartUpdate, result: ChartUpdateResult, transition?: ChartUpdateTransition): Promise<ChartUpdateResult> {
+    async function redrawForRows(update: ChartUpdate, result: ChartUpdateResult, transition?: ChartUpdateTransition | false): Promise<ChartUpdateResult> {
         const op = update.ops.find((entry) => entry.op === 'set-data' && entry.source === 'main');
         if (!op || op.op !== 'set-data' || !result.unsupportedOps.includes('set-data')) return result;
         const ticket = ++latestRows;
@@ -480,7 +480,7 @@ export function mountInteractiveChartSurface(
         // While the chart is still mounting, the rows are how it first shows, so they draw at once.
         const swap = settled ? transition : { duration: 0 };
         const run = inputQueue.then(() => (ticket === latestRows
-            ? drawInput(drawn, swap ? { transition: swap } : {}, () => ticket !== latestRows, true)
+            ? drawInput(drawn, swap !== undefined ? { transition: swap } : {}, () => ticket !== latestRows, true)
             : undefined));
         inputQueue = run.catch(() => undefined);
         if (settled) await run;
@@ -646,7 +646,7 @@ export function mountInteractiveChartSurface(
             return renderer.applyUpdate(update, {
                 interactionId,
                 ...(dispatchOptions?.phase ? { phase: dispatchOptions.phase } : {}),
-                ...(dispatchOptions?.transition ?? interaction.transition
+                ...((dispatchOptions?.transition ?? interaction.transition) !== undefined
                     ? { transition: dispatchOptions?.transition ?? interaction.transition }
                     : {}),
             });

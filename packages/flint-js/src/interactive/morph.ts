@@ -692,7 +692,7 @@ export function planMorph(
     from: MorphScene,
     to: MorphScene,
     ease: (t: number) => number = (t) => t,
-): { shapes: MorphShape[]; drawn: ReadonlySet<unknown> } | undefined {
+): { shapes: MorphShape[]; drawn: ReadonlySet<unknown>; stages: number } | undefined {
     if (from.items.length > MAX_MORPHED_ITEMS || to.items.length > MAX_MORPHED_ITEMS) return undefined;
     const pairs = pairItems(from, to);
     if (!pairs) return undefined;
@@ -789,7 +789,8 @@ export function planMorph(
         ...grounds.from.taken.map((item) => item.source),
         ...grounds.to.taken.map((item) => item.source),
     ].filter((item) => item !== undefined));
-    return { shapes: [...fans.one, ...shapes], drawn };
+    const stages = bends ? 2 : axisStages === 'turn' ? 3 : axisStages || fans.many.size > 0 ? 2 : 1;
+    return { shapes: [...fans.one, ...shapes], drawn, stages };
 }
 
 /** An SVG layer that draws `from` turning into `to`; `render(t)` draws the frame at t in [0, 1]. */
@@ -797,7 +798,7 @@ export function buildMorph(
     from: MorphScene,
     to: MorphScene,
     ease?: (t: number) => number,
-): { element: SVGSVGElement; render(t: number): void; drawn: ReadonlySet<unknown> } | undefined {
+): { element: SVGSVGElement; render(t: number): void; drawn: ReadonlySet<unknown>; stages: number } | undefined {
     const plan = planMorph(from, to, ease);
     if (!plan) return undefined;
     const element = document.createElementNS(SVG_NS, 'svg');
@@ -821,7 +822,7 @@ export function buildMorph(
     });
     const render = (t: number): void => { for (const draw of drawers) draw(t); };
     render(0);
-    return { element, render, drawn: plan.drawn };
+    return { element, render, drawn: plan.drawn, stages: plan.stages };
 }
 
 
@@ -958,7 +959,7 @@ export async function transitionBetween({ from, to, stage, duration, easing, onF
     if (morph) stage.append(morph.element);
     from.source?.setDrawnHidden?.(true);
     try {
-        await runMotion(duration, (t) => {
+        await runMotion(duration * (morph?.stages ?? 1), (t) => {
             onFrame?.(ease(t));
             drawFrame(t);
         }, (t) => t).done;

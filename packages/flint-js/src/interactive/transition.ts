@@ -16,21 +16,38 @@ const EASINGS: Record<TransitionEasing, (t: number) => number> = { 'ease-in-out'
 /** The curve a named easing follows over a change's progress. */
 export const easingCurve = (easing: TransitionEasing | undefined): ((t: number) => number) => EASINGS[easing ?? 'ease-in-out'];
 
-/** Validates a transition option; throws on a negative or non-finite duration or an unknown easing. */
-export function validateTransition(owner: string, transition: ChartUpdateTransition | undefined): ChartUpdateTransition | undefined {
+/** A transition as it runs: how long the move takes, and how it eases. */
+export interface ResolvedTransition {
+    duration: number;
+    easing?: TransitionEasing;
+}
+
+/**
+ * Validates a transition option and writes `false` as a duration of 0; throws on a negative or
+ * non-finite duration or an unknown easing.
+ */
+export function validateTransition(owner: string, transition: ChartUpdateTransition | false | undefined): ChartUpdateTransition | undefined {
     if (transition === undefined) return undefined;
-    if (!(transition && Number.isFinite(transition.duration) && transition.duration >= 0)) {
+    if (transition === false) return { duration: 0 };
+    const duration = transition && typeof transition === 'object' ? transition.duration : Number.NaN;
+    if (duration !== undefined && !(Number.isFinite(duration) && duration >= 0)) {
         throw new Error(`${owner} requires a finite, non-negative transition duration.`);
     }
     if (transition.easing !== undefined && !(transition.easing in EASINGS)) {
         throw new Error(`${owner}: transition easing must be one of ${Object.keys(EASINGS).join(', ')}.`);
     }
-    return transition.easing ? { duration: transition.duration, easing: transition.easing } : { duration: transition.duration };
+    return {
+        ...(duration !== undefined ? { duration } : {}),
+        ...(transition.easing ? { easing: transition.easing } : {}),
+    };
 }
 
+type TransitionSource = ChartUpdateTransition | false | undefined;
+
 /** The easing of the first transition named, from the most specific source to the least. */
-export function transitionEasing(...sources: (ChartUpdateTransition | undefined)[]): TransitionEasing {
-    return sources.find((source) => source !== undefined)?.easing ?? 'ease-in-out';
+export function transitionEasing(...sources: TransitionSource[]): TransitionEasing {
+    const named = sources.find((source) => source !== undefined);
+    return (named ? named.easing : undefined) ?? 'ease-in-out';
 }
 
 function prefersReducedMotion(): boolean {
@@ -42,10 +59,11 @@ function prefersReducedMotion(): boolean {
  * specific source to the least, else the default. Reduced motion, and a page that draws no
  * animation frames, turn the default off; reduced motion turns every duration off.
  */
-export function transitionDuration(...sources: (ChartUpdateTransition | undefined)[]): number {
+export function transitionDuration(...sources: TransitionSource[]): number {
     if (prefersReducedMotion()) return 0;
     const named = sources.find((source) => source !== undefined);
-    if (named) return named.duration;
+    if (named === false) return 0;
+    if (named?.duration !== undefined) return named.duration;
     return typeof requestAnimationFrame === 'function' ? DEFAULT_TRANSITION_MS : 0;
 }
 

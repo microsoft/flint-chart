@@ -117,7 +117,7 @@ export interface VegaInteractiveRendererOptions {
     keyboardTargeting?: boolean;
     targetFeedback?: { assisted: TargetFeedbackOptions | false; keyboard: TargetFeedbackOptions | false };
     /** How long committed changes animate unless an interaction or a call names its own. */
-    transition?: ChartUpdateTransition;
+    transition?: ChartUpdateTransition | false;
     /** Bind the chart's layout values to a signal, so `relayout` can lay it out again in place. */
     liveValues?: boolean;
 }

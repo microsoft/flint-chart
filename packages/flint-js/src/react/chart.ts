@@ -117,7 +117,7 @@ export interface FlintChartProps {
      * How every committed change animates unless an interaction or a call names its own; defaults to
      * 300 ms. Updates read it at mount; a new spec reads the value it has when the spec changes.
      */
-    transition?: ChartUpdateTransition;
+    transition?: ChartUpdateTransition | false;
     /** The box the chart sits in, in pixels or a CSS length. Omitted: the chart's natural size. */
     width?: number | string;
     height?: number | string;
@@ -442,7 +442,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
             drawnSpecRef.current = specKey;
             let live = true;
             const transition = propsRef.current.transition;
-            void surface.setInput(resolved.input, transition ? { transition } : {}).then(
+            void surface.setInput(resolved.input, transition !== undefined ? { transition } : {}).then(
                 async () => {
                     const warnings = await surface.warnings;
                     if (!live) return;

@@ -47,7 +47,7 @@ import { wheelZoomFactor } from '../../interactive/gestures/navigation';
 import type { CanvasInteractionEvent, DomainGeometry } from '../../interactive/language/events';
 import type { ChartAnnotation, ChartHiddenValue, ChartStateEntry, DomainValue } from '../../core/interaction-contracts';
 import type { ChartChangeReport, ChartUpdateApplyOptions, ChartUpdateTransition } from '../../interactive/types';
-import { runMotion, transitionDuration, transitionEasing, type Motion } from '../../interactive/transition';
+import { runMotion, transitionDuration, transitionEasing, type Motion, type ResolvedTransition } from '../../interactive/transition';
 import { MAX_MOVING_ITEMS, planStages } from '../../interactive/motion-plan';
 import {
     captureGhosts,
@@ -676,11 +676,11 @@ export function mountVegaInteractions(
         assisted: import('../../interactive/types').TargetFeedbackOptions | false;
         keyboard: import('../../interactive/types').TargetFeedbackOptions | false;
     } | undefined = undefined,
-    defaultTransition: ChartUpdateTransition | undefined = undefined,
+    defaultTransition: ChartUpdateTransition | false | undefined = undefined,
 ): VegaInteractionController {
     const canvasInteractions = interactions.filter(isCanvasInteraction);
     /** The transition a committed change runs with, or undefined when it jumps. */
-    const commitTransition = (...sources: (ChartUpdateTransition | undefined)[]): ChartUpdateTransition | undefined => {
+    const commitTransition = (...sources: (ChartUpdateTransition | false | undefined)[]): ResolvedTransition | undefined => {
         const duration = transitionDuration(...sources, defaultTransition);
         return duration > 0 ? { duration, easing: transitionEasing(...sources, defaultTransition) } : undefined;
     };
@@ -1796,9 +1796,10 @@ export function mountVegaInteractions(
      * render; `settled` resolves when the motion ends.
      */
     const startTransition = async (duration: number, easing?: ChartUpdateTransition['easing'], committed = true): Promise<{ settled: Promise<void> }> => {
-        if (committed && duration <= 0 && sceneMotion && motionEnd) {
-            duration = Math.max(0, motionEnd.at - performance.now());
-            easing ??= motionEnd.easing;
+        const carried = committed && duration <= 0 && Boolean(sceneMotion && motionEnd);
+        if (carried) {
+            duration = Math.max(0, motionEnd!.at - performance.now());
+            easing ??= motionEnd!.easing;
         }
         if (!sceneMovable || duration <= 0 || drawnItemCount(view, identities().drawn) > MAX_MOVING_ITEMS) {
             if (committed) endMotion();
@@ -1891,7 +1892,7 @@ export function mountVegaInteractions(
             if (added) element.setAttribute(REVEAL_ATTRIBUTE, '');
         }
         holdWaiting();
-        const stages = planStages(duration, { leaving, moving: staying || moving.length > 0 || resizing.length > 0, arriving }, easing);
+        const stages = planStages(duration, { leaving, moving: staying || moving.length > 0 || resizing.length > 0, arriving }, easing, carried);
         let settled = false;
         /** Lays the change's resting layout: the frame at its new rest, every held scale, size and copy released. */
         const settle = (): void => {
@@ -1958,7 +1959,7 @@ export function mountVegaInteractions(
         return turn;
     };
     /** The duration of a change that moves marks; a viewport alone moves its domain instead. An empty layer clears what it held. */
-    const sceneDuration = (update: ChartUpdate, transition: ChartUpdateTransition | undefined): number =>
+    const sceneDuration = (update: ChartUpdate, transition: ResolvedTransition | undefined): number =>
         transition && (update.ops.length === 0 || update.ops.some((op) => op.op !== 'set-viewport')) ? transition.duration : 0;
 
     // A host may ask for one update's viewport to animate. Only that update's
@@ -1973,7 +1974,7 @@ export function mountVegaInteractions(
         update: ChartUpdate,
         destination: Map<string, ChartUpdate>,
         legendSelection: LegendHitIdentity | null = null,
-        options?: ChartUpdateApplyOptions,
+        options?: Omit<ChartUpdateApplyOptions, 'transition'> & { transition?: ResolvedTransition },
         waitForTransition = true,
     ): Promise<ChartUpdateResult> => {
         const resolved = resolveUpdate(update);
@@ -2042,7 +2043,7 @@ export function mountVegaInteractions(
         phase: import('../../interactive/interactions').InteractionPhase,
         update: ChartUpdate | null,
         legendSelection: LegendHitIdentity | null = null,
-        options?: ChartUpdateApplyOptions,
+        options?: { transition?: ResolvedTransition },
     ): Promise<void> => {
         if (phase === 'cancel') {
             if (previewUpdates.delete(interaction.id)) await renderUpdates();

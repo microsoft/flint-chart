@@ -44,28 +44,34 @@ export interface Stages {
     at(t: number): StageProgress;
 }
 
-const LEAVE_SHARE = 0.25;
-const ARRIVE_SHARE = 0.25;
+/** How long a stage that fades takes, as a share of the move's duration. */
+const FADE_SHARE = 0.5;
 
 /**
- * The stages of a change, in order: leave, move, arrive. They share the duration; a move with
- * nothing to move gives its share to the others. A linear change is a stream, so its stages run
- * together over the whole duration and nothing pauses.
+ * The stages of a change, in order: leave, move, arrive. Each has its own time: `duration` is the
+ * move's, a stage that fades takes half of it, and a stage with nothing to do takes none. A linear
+ * change is a stream, so its stages run together over exactly the duration and nothing pauses.
+ * `fit` squeezes the stages into the duration, for a change carried over the time another had left.
  */
-export function planStages(duration: number, needs: StageNeeds, easing?: TransitionEasing): Stages {
-    const staged = easing !== 'linear';
-    const leaveShare = !needs.moving && needs.arriving ? 0.5 : LEAVE_SHARE;
-    const arriveShare = !needs.moving && needs.leaving ? 0.5 : ARRIVE_SHARE;
-    const moveStart = needs.leaving && staged ? leaveShare : 0;
-    const moveEnd = needs.arriving && staged ? 1 - arriveShare : 1;
+export function planStages(duration: number, needs: StageNeeds, easing?: TransitionEasing, fit = false): Stages {
     const ease = easingCurve(easing);
-    const stage = (t: number, start: number, end: number): number => ease(clamp((t - start) / (end - start)));
+    if (easing === 'linear') {
+        return {
+            duration,
+            at: (t) => ({ leave: needs.leaving ? ease(t) : 1, move: ease(t), arrive: needs.arriving ? ease(t) : 1 }),
+        };
+    }
+    const leave = needs.leaving ? FADE_SHARE : 0;
+    const move = needs.moving ? 1 : 0;
+    const arrive = needs.arriving ? FADE_SHARE : 0;
+    const sum = leave + move + arrive || 1;
+    const stage = (t: number, start: number, length: number): number => (length > 0 ? ease(clamp((t * sum - start) / length)) : ease(t));
     return {
-        duration,
+        duration: fit ? duration : duration * sum,
         at: (t) => ({
-            leave: needs.leaving ? stage(t, 0, staged ? leaveShare : 1) : 1,
-            move: stage(t, moveStart, moveEnd),
-            arrive: needs.arriving ? stage(t, staged ? moveEnd : 0, 1) : 1,
+            leave: needs.leaving ? stage(t, 0, leave) : 1,
+            move: stage(t, leave, move),
+            arrive: needs.arriving ? stage(t, leave + move, arrive) : 1,
         }),
     };
 }
