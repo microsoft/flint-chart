@@ -149,9 +149,16 @@ export function buildAssemblyInputShape(disableFileReference = false) {
         assistedTargeting: z.union([z.boolean(), z.record(z.string(), z.any())]).optional(),
         keyboardTargeting: z.boolean().optional(),
         transition: z
-          .object({ duration: z.number().min(0), easing: z.enum(TRANSITION_EASINGS).optional() })
+          .union([
+            z.literal(false),
+            z.object({
+              duration: z.number().min(0).optional(),
+              easing: z.enum(TRANSITION_EASINGS).optional(),
+              reveal: z.union([z.boolean(), z.object({ by: z.string().optional() })]).optional(),
+            }),
+          ])
           .optional()
-          .describe('How long every committed change animates unless an interaction names its own. Defaults to 300 ms; { duration: 0 } jumps.'),
+          .describe('How every committed change animates unless an interaction names its own. Defaults to 300 ms; false or { duration: 0 } jumps. reveal: true animates the first paint, each mark built from its own zero in the order the data has; reveal: { by: field } brings that field\'s values in one group after another.'),
       })
       .optional()
       .describe(

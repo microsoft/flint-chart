@@ -136,7 +136,14 @@ a shape; `navigate` moves continuously, `brush-zoom` jumps into a box;
 it to the list it returns. The data confirms a few at mount, in Step 3. A
 viewport a gesture commits, and a reset, fly over 300 ms. Every preset takes
 `"transition": { "duration": ms }`, and `interaction_spec.transition` sets the
-chart's default; `{ "duration": 0 }` jumps. Panning and wheel zooming follow
+chart's default; `false` or `{ "duration": 0 }` jumps. The duration is how long
+what stays takes to move; rows that fade out or in add half of it each. The
+chart's own transition also takes `"reveal": true`, which animates the first
+paint (bars grow from their base, lines draw along their axis, dots grow where
+they stand, in the order the data has), or `"reveal": { "by": field }`, which
+brings that field's values in one group after another. A `filter-controls`
+field that holds one value (`"all": false`) takes `"play": true` for a play and
+pause button that steps through its values. Panning and wheel zooming follow
 the pointer. A committed change of rows moves each element that is the same
 thing on both sides and fades the rest. The chart type names what an element
 is; a column whose semantic type names a thing (`ID`, `Name`, `Category`,
@@ -735,7 +742,7 @@ surface.destroy();
 | Member | What it does |
 | --- | --- |
 | `ready`, `warnings` | Promises: the first render; the dropped or yielded interactions. Every call below waits for `ready` itself. |
-| `applyUpdate(update, options?)` | Retains one update by id; replaces the layer with the same id, easing from what is drawn (300 ms by default). `options.transition` sets the duration, `{ duration: 0 }` jumps. `options.phase: 'preview'` shows a streamed change at once (a drag, a scrub), `commit` keeps and animates it, `cancel` drops the preview. |
+| `applyUpdate(update, options?)` | Retains one update by id; replaces the layer with the same id, easing from what is drawn (300 ms by default). `options.transition` sets the duration, `false` or `{ duration: 0 }` jumps. `options.phase: 'preview'` shows a streamed change at once (a drag, a scrub), `commit` keeps and animates it, `cancel` drops the preview. |
 | `setUpdates(updates, options?)` | Replaces every retained update; `options.transition` as for `applyUpdate`. |
 | `clearUpdate(id, options?)` | Removes one layer; `options.transition` as for `applyUpdate`. |
 | `dispatch(id, payload, options?)` | Runs an `externalInteraction` handler and applies what it returns; `options.phase` and `options.transition` as for `applyUpdate`. |

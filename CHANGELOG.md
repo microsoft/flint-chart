@@ -13,6 +13,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A first paint can animate: `transition: { reveal: true }` on the chart (`interaction_spec.transition`,
+  `mountChart({ transition })`, `FlintChart`) mounts it empty and builds each mark from its own
+  zero, read from what the mark draws: a line or an area is revealed along its axis, a bar grows
+  from its base (a stack as one), a wedge sweeps open, a dot grows where it stands, and anything
+  else fades in. Items follow the order the data has (a date, a rank or a bin on a position axis)
+  and arrive together where it has none; `reveal: { by: field }` brings a field's values in one
+  group after another.
+- A `filterControls` field that holds one value takes `play: true`: a play and pause button steps
+  through its values, one second each at one speed; touching the control pauses it.
+- `transition: false` jumps, wherever a transition is taken, and a transition may leave its
+  duration out.
+
 - ECharts, Chart.js and Plotly lay out their frame with the layout's own rules, in each library's
   look: a headline and deck broken to full lines with no widow (set a size down where that fits one
   line), band labels wrapped, turned, thinned or cut by the shared band-label plan, axis gutters and
@@ -117,6 +129,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its place. A text that differs only in its numbers counts from one to the other.
 
 ### Changed
+
+- **Changed timing:** each stage of a change takes its own time instead of sharing the duration.
+  `duration` is how long what stays takes to move; rows that fade out or in take half of it each,
+  so a filter that drops rows and adds others takes twice the duration (150, 300 and 150 ms by
+  default). A change of chart gives each of its stages the duration (bars to a pie: twice; columns
+  to rows: three times). A `linear` transition still takes exactly its duration.
 
 - `setUpdates` and `clearUpdate` take `{ transition }` as `applyUpdate` does, so a layer can be
   cleared at once without an empty update standing in for it.

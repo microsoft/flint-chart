@@ -877,7 +877,11 @@ annotation, viewport, and order operations take precedence. The policy is explic
 future composition modes can extend the API without changing this default behavior.
 
 A committed update animates from what the chart draws to what it says: 300 ms by default,
-`transition` on the call, the interaction or the chart sets it, and `{ duration: 0 }` jumps.
+`transition` on the call, the interaction or the chart sets it, and `false` or `{ duration: 0 }`
+jumps. The duration is how long what stays takes to move; rows that fade out or in add half of it
+each. The chart's own transition also takes `reveal: true`, which animates the first paint (each
+mark built from its own zero, in the order the data has), or `reveal: { by: field }`. A
+`filterControls` field that holds one value takes `play: true` for a play and pause button.
 A call with `phase: 'preview'` shows at once and replaces the last preview with its id, as a
 reader's drag does; `commit` keeps and animates it; `cancel` drops it. `docs/design-interactions.md`
 §2.5 says what moves and why.

@@ -75,7 +75,7 @@ rendered series colour. Nearby labels stagger along their guides to avoid overla
 on by default; `options.displayValue: false` hides them. Setting `guide: false` hides both the
 guides and their labels.
 
-A viewport a gesture commits, and a reset, animate over 300 ms. Every preset takes `"transition": { "duration": ms }` for the changes it commits, its reset included, and `interaction_spec.transition` sets the chart's own default; `{ "duration": 0 }` jumps. Panning and wheel zooming follow the pointer and never animate.
+A viewport a gesture commits, and a reset, animate over 300 ms. Every preset takes `"transition": { "duration": ms }` for the changes it commits, its reset included, and `interaction_spec.transition` sets the chart's own default; `false` or `{ "duration": 0 }` jumps. The duration is the time what stays takes to move; rows that fade out or in add half of it each. The chart's own transition also takes `"reveal": true`, which animates the first paint (each mark built from its own zero, in the order the data has), or `"reveal": { "by": field }`, which brings that field's values in one group after another. A `filter-controls` field that holds one value takes `"play": true` for a play and pause button that steps through its values. Panning and wheel zooming follow the pointer and never animate.
 
 ## Reset gestures
 
