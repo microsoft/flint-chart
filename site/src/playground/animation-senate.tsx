@@ -4,7 +4,7 @@ import type { InteractiveChartSurface } from 'flint-chart/interactive';
 import { CaseChart, type Renderer } from './animation-case';
 import senate from '../data/senate-2026.json';
 
-type ViewId = 'map' | 'dots' | 'columns' | 'bars' | 'margin';
+type ViewId = 'map' | 'dots' | 'bars' | 'margin';
 
 const COLORS = { Democratic: '#2563d1', Republican: '#c2362f', Other: '#8a8f99', 'Not yet called': '#b9bcc3', 'No race this year': '#d3d3d3' };
 // The atlases the maps draw from, fetched once up front so the first switch to a map does not wait on them.
@@ -20,17 +20,11 @@ const byShare = <T extends { State: string }>(rows: readonly T[]) => [...rows].s
 const races = order;
 const STACK = ['Other', 'Republican', 'Democratic'];
 const votes = byShare([...senate.votes].sort((a, b) => STACK.indexOf(a.Party) - STACK.indexOf(b.Party)));
-// Each state's dots stack in the order its bar stacks its parties, so a column fuses into the segment it stands in.
-const STACKED = ['Other', 'Democratic', 'Republican'];
-const dots = byShare(senate.dots).map((dot, index, all) => {
-  const own = all.filter((other) => other.State === dot.State)
-    .sort((a, b) => STACKED.indexOf(a.Party) - STACKED.indexOf(b.Party) || a.Dot.localeCompare(b.Dot));
-  return { ...dot, 'Votes (millions)': +((own.indexOf(dot) + 0.5) * senate.votesPerDot / 1e6).toFixed(2) };
-});
+const dots = byShare(senate.dots);
 
 const RACE_TYPES = { State: 'State', 'Winning party': 'Category', Margin: 'Percentage', 'Democratic share': 'Percentage' };
 const VOTE_TYPES = { State: 'State', Party: 'Category', Votes: 'Count' };
-const DOT_TYPES = { Dot: 'ID', State: 'State', Party: 'Category', 'Votes (millions)': 'Quantity', Longitude: 'Longitude', Latitude: 'Latitude' };
+const DOT_TYPES = { Dot: 'ID', State: 'State', Party: 'Category', Longitude: 'Longitude', Latitude: 'Latitude' };
 
 const input = (
   chartType: string,
@@ -60,12 +54,6 @@ const VIEWS: readonly { id: ViewId; label: string; input: ChartAssemblyInput }[]
       { longitude: { field: 'Longitude' }, latitude: { field: 'Latitude' }, color: { field: 'Party', colors: COLORS } }, { region: 'us' }),
   },
   {
-    id: 'columns',
-    label: 'Columns',
-    input: input('Scatter Plot', 'Votes cast, stacked by state', dots, DOT_TYPES,
-      { x: { field: 'State' }, y: { field: 'Votes (millions)' }, color: { field: 'Party', colors: COLORS } }),
-  },
-  {
     id: 'bars',
     label: 'Bars',
     input: input('Stacked Bar Chart', 'Votes by party', votes, VOTE_TYPES,
@@ -79,7 +67,7 @@ const VIEWS: readonly { id: ViewId; label: string; input: ChartAssemblyInput }[]
   },
 ];
 
-/** The 2026 Senate results as a map, vote dots, columns and bars, switched by setInput so marks dissolve and regroup by state. */
+/** The 2026 Senate results as a map, vote dots and bars, switched by setInput so marks dissolve and regroup by state. */
 export function SenateMorph({ duration, renderer }: { duration: number; renderer: Renderer }) {
   const [surface, setSurface] = useState<InteractiveChartSurface | null>(null);
   const [current, setCurrent] = useState<ViewId>('map');
