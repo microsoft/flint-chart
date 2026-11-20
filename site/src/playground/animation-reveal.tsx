@@ -149,7 +149,7 @@ export function PlaybackCase({ duration, renderer }: Shared) {
       backend: 'vegalite',
       renderer,
       transition: { duration },
-      interactions: [filterControls({ fields: [{ field: 'Year', widget: 'select', all: false, play: true }] })],
+      interactions: [filterControls({ fields: [{ field: 'Year', all: false, play: true }] })],
     });
     const registry = window as unknown as { flintAnimation?: Record<string, InteractiveChartSurface | null> };
     registry.flintAnimation = { ...registry.flintAnimation, playback: surface };

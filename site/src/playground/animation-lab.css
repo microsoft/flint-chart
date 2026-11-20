@@ -358,3 +358,27 @@
 .ua-details[open] summary {
   margin-bottom: 10px;
 }
+
+.ua-subhead {
+  margin: 18px 0 6px;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ua-spec {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+
+.ua-spec .ua-code {
+  margin: 0;
+}
+
+@media (max-width: 960px) {
+  .ua-spec {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

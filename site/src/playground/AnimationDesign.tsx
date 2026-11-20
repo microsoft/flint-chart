@@ -1,6 +1,7 @@
 import { AnimationArchitectureIllustration } from './AnimationArchitectureIllustration';
 import { AnimationOverview } from './animation-overview';
 import { AnimationTabs } from './AnimationTabs';
+import { SpecExample } from './animation-spec';
 import './click-focus-lab.css';
 import './overflow-viewport-lab.css';
 import './layout-plan-lab.css';
@@ -33,6 +34,13 @@ export function AnimationDesign() {
   easing?: 'ease-in-out' | 'linear';    // linear runs the stages together, for streams
   reveal?: boolean | { by: string };    // animate the first paint; by: a field to order by
 }`}</pre>
+        <h3 className="ua-subhead">In a whole spec</h3>
+        <p className="ua-lede">
+          Animation adds no section of its own: three optional keys inside <code>interaction_spec</code>, beside the
+          data, the chart and the theme. The chart on the right is mounted from exactly this input.
+        </p>
+        <SpecExample />
+        <h3 className="ua-subhead">What decides the rest</h3>
         <div className="ua-table-wrap">
           <table className="ua-table">
             <thead><tr><th>Decided by</th><th>What</th></tr></thead>
