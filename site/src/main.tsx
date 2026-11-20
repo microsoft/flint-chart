@@ -42,6 +42,7 @@ import { OverflowViewportLab } from './playground/OverflowViewportLab';
 import { ZoomClippingLab } from './playground/ZoomClippingLab';
 import { LayoutInspector } from './playground/LayoutInspector';
 import { AnimationLab } from './playground/AnimationLab';
+import { AnimationDesign } from './playground/AnimationDesign';
 import { LayoutPlanLab } from './playground/LayoutPlanLab';
 import { FlintInteractive, InteractionGallery } from './routes/InteractionGallery';
 import { AdvancedInteractions } from './routes/AdvancedInteractions';
@@ -145,7 +146,10 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="interaction-test-cases" element={<ClickFocusLab />} />
           <Route path="click-focus" element={<Navigate to="../interaction-test-cases" replace />} />
           <Route path="annotation-lab" element={<AnnotationLab />} />
-          <Route path="animation" element={<AnimationLab />} />
+          <Route path="animation" element={<AnimationDesign />} />
+          <Route path="animation/principles" element={<AnimationLab view="principles" />} />
+          <Route path="animation/chart-change" element={<AnimationLab view="chart-change" />} />
+          <Route path="animation/wall" element={<AnimationLab view="wall" />} />
           <Route path="update-animation" element={<Navigate to="../animation" replace />} />
           <Route path="interaction-coverage" element={<InteractionCoverageLab />} />
           <Route path="interaction-conflicts" element={<InteractionConflictsLab />} />

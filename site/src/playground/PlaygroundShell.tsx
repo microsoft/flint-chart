@@ -51,11 +51,19 @@ const pages: NavEntry[] = [
       { to: 'interaction-conflicts', label: 'Conflict cases' },
       { to: 'chart-api-design', label: 'API design: FlintChart' },
       { to: 'annotation-lab', label: 'Annotation lab' },
-      { to: 'animation', label: 'Animation' },
       { to: 'interaction-dashboard', label: 'Demo: dashboard' },
       { to: 'external-to-chart', label: 'Demo: external to chart' },
       { to: 'chart-to-external', label: 'Demo: chart to external' },
       { to: 'interactive-data-report', label: 'Demo: interactive data report' },
+    ],
+  },
+  {
+    group: 'Animation',
+    children: [
+      { to: 'animation', label: 'Design', end: true },
+      { to: 'animation/principles', label: 'Principled demos' },
+      { to: 'animation/chart-change', label: 'Chart to chart' },
+      { to: 'animation/wall', label: 'Demo wall' },
     ],
   },
   {

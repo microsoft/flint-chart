@@ -13,7 +13,7 @@ import { Case, chart, versionPicker, versions, where, type Renderer } from './an
 import { BespokeCases, ChartTypeGallery, IdentityCases } from './animation-gallery';
 import { MorphCases } from './animation-morph';
 import { SenateMorph } from './animation-senate';
-import { AnimationOverview } from './animation-overview';
+import { AnimationTabs, type AnimationView } from './AnimationTabs';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
 import { PlaybackCase, RevealCases } from './animation-reveal';
 import './click-focus-lab.css';
@@ -67,7 +67,22 @@ const skuRows = (count: number) => SKUS.slice(0, count).map((Product, at) => ({ 
 
 
 
-export function AnimationLab() {
+const HEADINGS: Record<Exclude<AnimationView, 'design'>, { title: string; lede: string }> = {
+  principles: {
+    title: 'Animation: principled demos',
+    lede: 'Each rule of the design on live charts. Nothing here asks for motion: it is on by default. Click marks and legend items, or use each card\'s buttons; press one again mid-flight and the chart turns from the frame on screen.',
+  },
+  'chart-change': {
+    title: 'Animation: chart to chart',
+    lede: 'A new chart type is a new spec, not an update. setInput mounts it beside the chart on screen, and marks that name the same element morph into each other.',
+  },
+  wall: {
+    title: 'Animation: demo wall',
+    lede: 'Every chart type with two versions of its data. Pick the other version under a chart to see it move, and click a mark to emphasize it.',
+  },
+};
+
+export function AnimationLab({ view }: { view: Exclude<AnimationView, 'design'> }) {
   const [duration, setDuration] = useState(300);
   const [renderer, setRenderer] = useState<Renderer>('svg');
   const [galleryTheme, setGalleryTheme] = useState<string | undefined>(undefined);
@@ -218,16 +233,15 @@ export function AnimationLab() {
     />
     ),
   };
+  const heading = HEADINGS[view];
   return (
     <div className="dev-page ov-page ua-page">
       <header className="dev-page-heading ov-heading">
-        <h1>Animation</h1>
-        <p>
-          A committed change eases from what the chart draws to what the update says, and a new spec hands over
-          from the chart on screen; a preview that follows the pointer shows at once. Nothing on this page asks
-          for motion: it is on by default. Click marks and legend items, or use each card's buttons. Press one
-          again mid-flight and the chart turns from the frame on screen.
-        </p>
+        <div className="ua-heading-row">
+          <h1>{heading.title}</h1>
+          <AnimationTabs active={view} />
+        </div>
+        <p>{heading.lede}</p>
         <div className="ua-settings">
           <label>
             Chart transition
@@ -245,64 +259,64 @@ export function AnimationLab() {
         </div>
       </header>
 
-      <div className="cf-grid">
-        <OpeningTour {...shared} />
-      </div>
+      {view === 'principles' && (
+        <>
+          <div className="cf-grid">
+            <OpeningTour {...shared} />
+          </div>
 
-      <AnimationOverview />
+        <Section title="Why changes move" note="Motion lets the reader follow each thing from the old chart to the new one, instead of searching for it again.">
+          <WithAndWithout {...shared} />
+        </Section>
+        <Section title="Rule 1 · A mark and its axis move through one scale" note="Scales move from the domain drawn to the new one, and axes, gridlines and marks read the same moving scale. A chart sized by its bands moves to its new size, and while rows or a scale move a line clips to its plot.">
+          {pick(cases, 'stack', 'size')}
+          <BespokeCases only={['feed']} {...shared} />
+        </Section>
+        <Section title="Rule 2 · A move for a value, a fade for a thing" note="An element is what it is about: its identity. New values move it; held selections, the emphasis drawn over a line, hidden series and notes stay on it; what has no counterpart arrives or leaves.">
+          <IdentityCases {...shared} />
+        </Section>
+        <Section title="Rule 3 · A first paint builds each mark from its own zero" note="With reveal, the first paint is the change from an empty chart. The frame stands still and each mark is built from its own zero: a bar from its base, a line along its axis, a dot from no size. Where a field orders the items they follow it; otherwise they arrive together.">
+          <RevealCases {...shared} />
+        </Section>
+        <Section title="Leave, move, arrive, then notes" note="Rows that go fade out first, what stays moves, rows that arrive fade in last; a new order glides with its axis labels; a note an update adds waits for its marks to land.">
+          <BespokeCases only={['drill', 'race']} {...shared} />
+          {pick(cases, 'story')}
+        </Section>
+        <Section title="Commits ease, previews follow the hand" note="A drag, a scrub or a brush in progress sends previews, which show at once; letting go commits, which eases.">
+          {pick(cases, 'scatter', 'zoom')}
+        </Section>
+        <Section title="Changes in flight, and across charts" note="A change in flight is overtaken from the frame on screen; an update the chart already holds changes nothing; a commit on one linked chart is a commit on the other.">
+          <InterruptAndRepeat {...shared} />
+          <LinkedPair {...shared} />
+        </Section>
+        <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A filter field that shows one value at a time takes play.">
+          <PlaybackCase {...shared} />
+        </Section>
+        </>
+      )}
 
-      <Section title="A first paint" note="With reveal, the first paint is the change from an empty chart. The frame stands still and each mark is built from its own zero: a bar from its base, a line along its axis, a dot from no size. Where a field orders the items they follow it; otherwise they arrive together.">
-        <RevealCases {...shared} />
-      </Section>
+      {view === 'chart-change' && (
+        <>
+        <Section title="A new spec lands too" note="A new chart type is a new spec, not an update: setInput mounts it beside the chart on screen and one layer draws both while they hand over. Shared axes, ticks, titles and legend entries move and resize; marks that name the same elements morph into each other, and the rest cross-fades.">
+          {pick(cases, 'retype-stack', 'retype-line')}
+          <PieToBars {...shared} />
+        </Section>
+        <Section title="One chart becomes another, element by element" note="Marks that name the same element in both charts morph into each other, matched edge to edge by the role each edge plays: a bar's length becomes a wedge's sweep, its base the wedge's first edge. Between a cartesian and a polar chart the change runs in two stages that share the duration: gather into the polar chart laid out straight, then curl into it. Press Tour to step through each case.">
+          <MorphCases {...shared} />
+        </Section>
+        <Section title="States dissolve into votes, votes regroup into bars" note="2026 U.S. Senate results, provisional counts from Fox News retrieved 7 November 2026. One dot is 100,000 votes. Marks pair by state: a state splits into its dots, dots stack into columns, and columns fuse into their party's segment.">
+          <SenateMorph renderer={renderer} />
+        </Section>
+        </>
+      )}
 
-      <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A filter field that shows one value at a time takes play.">
-        <PlaybackCase {...shared} />
-      </Section>
-
-      <Section title="Why changes move" note="Motion lets the reader follow each thing from the old chart to the new one, instead of searching for it again.">
-        <WithAndWithout {...shared} />
-      </Section>
-
-      <Section title="Rule 1 · A mark and its axis move through one scale" note="Scales move from the domain drawn to the new one, and axes, gridlines and marks read the same moving scale. A chart sized by its bands moves to its new size, and while rows or a scale move a line clips to its plot.">
-        {pick(cases, 'stack', 'size')}
-        <BespokeCases only={['feed']} {...shared} />
-      </Section>
-
-      <Section title="Rule 2 · A move for a value, a fade for a thing" note="An element is what it is about: its identity. New values move it; held selections, the emphasis drawn over a line, hidden series and notes stay on it; what has no counterpart arrives or leaves.">
-        <IdentityCases {...shared} />
-      </Section>
-
-      <Section title="Leave, move, arrive, then notes" note="Rows that go fade out first, what stays moves, rows that arrive fade in last; a new order glides with its axis labels; a note an update adds waits for its marks to land.">
-        <BespokeCases only={['drill', 'race']} {...shared} />
-        {pick(cases, 'story')}
-      </Section>
-
-      <Section title="Commits ease, previews follow the hand" note="A drag, a scrub or a brush in progress sends previews, which show at once; letting go commits, which eases.">
-        {pick(cases, 'scatter', 'zoom')}
-      </Section>
-
-      <Section title="Changes in flight, and across charts" note="A change in flight is overtaken from the frame on screen; an update the chart already holds changes nothing; a commit on one linked chart is a commit on the other.">
-        <InterruptAndRepeat {...shared} />
-        <LinkedPair {...shared} />
-      </Section>
-
-      <Section title="A new spec lands too" note="A new chart type is a new spec, not an update: setInput mounts it beside the chart on screen and one layer draws both while they hand over. Shared axes, ticks, titles and legend entries move and resize; marks that name the same elements morph into each other, and the rest cross-fades.">
-        {pick(cases, 'retype-stack', 'retype-line')}
-        <PieToBars {...shared} />
-      </Section>
-
-
-      <Section className="ua-gallery-grid" title="Every chart type" actions={<ThemePicker themeId={galleryTheme} onTheme={setGalleryTheme} />} note="Each chart holds two versions of its data; pick the other one under the chart, and click a mark to emphasize it. Faceted charts move their marks in screen units, since only the top scope's scales move. Maps and plain tables are left out.">
-        <ChartTypeGallery themeId={galleryTheme} {...shared} />
-      </Section>
-
-      <Section title="One chart becomes another, element by element" note="Marks that name the same element in both charts morph into each other, matched edge to edge by the role each edge plays: a bar's length becomes a wedge's sweep, its base the wedge's first edge. Between a cartesian and a polar chart the change runs in two stages that share the duration: gather into the polar chart laid out straight, then curl into it. Press Tour to step through each case.">
-        <MorphCases {...shared} />
-      </Section>
-
-      <Section title="States dissolve into votes, votes regroup into bars" note="2026 U.S. Senate results, provisional counts from Fox News retrieved 7 November 2026. One dot is 100,000 votes. Marks pair by state: a state splits into its dots, dots stack into columns, and columns fuse into their party's segment.">
-        <SenateMorph renderer={renderer} />
-      </Section>
+      {view === 'wall' && (
+        <>
+        <Section className="ua-gallery-grid" title="Every chart type" actions={<ThemePicker themeId={galleryTheme} onTheme={setGalleryTheme} />} note="Each chart holds two versions of its data; pick the other one under the chart, and click a mark to emphasize it. Faceted charts move their marks in screen units, since only the top scope's scales move. Maps and plain tables are left out.">
+          <ChartTypeGallery themeId={galleryTheme} {...shared} />
+        </Section>
+        </>
+      )}
     </div>
   );
 }

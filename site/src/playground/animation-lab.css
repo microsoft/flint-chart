@@ -324,3 +324,37 @@
   width: min(100%, 960px);
   margin-top: -12px;
 }
+
+.ua-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.ua-code {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border: 1px solid #edf0f2;
+  border-radius: 6px;
+  background: #f7f8fa;
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.ua-details {
+  margin-top: 14px;
+}
+
+.ua-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.ua-details[open] summary {
+  margin-bottom: 10px;
+}
