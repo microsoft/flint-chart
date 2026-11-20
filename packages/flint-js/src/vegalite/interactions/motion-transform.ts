@@ -1,4 +1,5 @@
 import { mixNumbersInText } from '../../interactive/transition';
+import { identityOf, mixRgb } from '../../interactive/motion-plan';
 import * as vega from 'vega';
 import { INTERACTION_KEY, MARK_IDENTITY } from './stores';
 
@@ -83,10 +84,7 @@ const clamp = (value: number, low: number, high: number): number => Math.max(low
 
 /** The row's name across data changes: its identity fields joined, or its own key when one is missing. */
 export function identityKey(datum: Record<string, unknown>, fields: readonly string[]): unknown {
-    if (fields.length > 0 && fields.every((field) => datum[field] !== null && datum[field] !== undefined && !Number.isNaN(datum[field]))) {
-        return fields.map((field) => String(datum[field])).join('|');
-    }
-    return datum[INTERACTION_KEY];
+    return identityOf(datum, fields) ?? datum[INTERACTION_KEY];
 }
 
 /**
@@ -125,8 +123,7 @@ function mixColour(from: string, to: string, t: number): string | undefined {
     const a = colourOf(from);
     const b = colourOf(to);
     if (!a || !b) return undefined;
-    const part = (key: keyof Colour) => Math.round(a[key] + (b[key] - a[key]) * t);
-    return `rgb(${part('r')},${part('g')},${part('b')})`;
+    return mixRgb([a.r, a.g, a.b], [b.r, b.g, b.b], t);
 }
 
 /**

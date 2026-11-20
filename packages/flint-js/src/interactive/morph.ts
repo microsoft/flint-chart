@@ -1,4 +1,5 @@
 import { easingCurve, mixNumbersInText, runMotion } from './transition';
+import { arrivingShown, identityOf, leavingShown, MAX_MORPHED_ITEMS, mixRgb, stageAt } from './motion-plan';
 import type { TransitionEasing } from './types';
 
 /** One drawn item of a chart, in the coordinates of the element the chart renders into. */
@@ -88,8 +89,6 @@ export interface MorphSource {
     setDrawnHidden?(hidden: boolean): void;
 }
 
-/** Past this many items or parts on either side a change of chart cross-fades. */
-const MAX_MORPHED_ITEMS = 1000;
 /** Points every outline is sampled at, a quarter per side of its band-by-value square. */
 const OUTLINE_POINTS = 96;
 const QUARTER = OUTLINE_POINTS / 4;
@@ -250,11 +249,11 @@ function mixColour(from: unknown, to: unknown, t: number): string | undefined {
     const a = parseColour(from);
     const b = parseColour(to);
     if (!a || !b) return (t < 0.5 ? from : to) as string | undefined;
-    return `rgb(${a.map((channel, index) => Math.round(channel + (b[index]! - channel) * t)).join(',')})`;
+    return mixRgb(a, b, t);
 }
 
 const keyOf = (item: MorphItem, fields: readonly string[]): string =>
-    fields.map((field) => String(item.datum[field])).join('\u0000');
+    identityOf(item.datum, fields) ?? fields.map((field) => String(item.datum[field])).join('|');
 
 interface Pair {
     readonly from?: MorphItem;
@@ -734,24 +733,33 @@ export function planMorph(
             const wedge = walk(polarPlace(backwards ? pair.from : pair.to)!);
             const strip = wedge.map((point) => bend.at(point, 0));
             // Forward: gather into the strip over the first half, bend over the second.
-            const forward = (t: number): Point[] => (t <= 0.5
-                ? cartesian.map((point, index) => mixPoint(point, strip[index]!, ease(t * 2)))
-                : wedge.map((point) => bend.at(point, ease(t * 2 - 1))));
+            const forward = (t: number): Point[] => {
+                const { index: stage, local } = stageAt(t, 2);
+                return stage === 0
+                    ? cartesian.map((point, index) => mixPoint(point, strip[index]!, ease(local)))
+                    : wedge.map((point) => bend.at(point, ease(local)));
+            };
             points = backwards ? (t) => forward(1 - t) : forward;
         } else if (axisStages === 'turn' && pair.from && pair.to) {
             const low = walk(place(fromSquashed.get(pair.from)!)!);
             const high = walk(place(toSquashed.get(pair.to)!)!);
             const between = (a: Point[], b: Point[], t: number) => a.map((point, index) => mixPoint(point, b[index]!, ease(t)));
-            points = (t) => (t <= 1 / 3 ? between(start!, low, t * 3) : t <= 2 / 3 ? between(low, high, t * 3 - 1) : between(high, end!, t * 3 - 2));
+            points = (t) => {
+                const { index: stage, local } = stageAt(t, 3);
+                return stage === 0 ? between(start!, low, local) : stage === 1 ? between(low, high, local) : between(high, end!, local);
+            };
         } else if (axisStages && pair.from && pair.to) {
             const a = extentsOf(pair.from);
             const b = extentsOf(pair.to);
             const middle = walk(place(barAt(pair.from, axisStages === 'band-first'
                 ? { band: b.band, value: a.value }
                 : { band: a.band, value: b.value }))!);
-            points = (t) => (t <= 0.5
-                ? start!.map((point, index) => mixPoint(point, middle[index]!, ease(t * 2)))
-                : middle.map((point, index) => mixPoint(point, end![index]!, ease(t * 2 - 1))));
+            points = (t) => {
+                const { index: stage, local } = stageAt(t, 2);
+                return stage === 0
+                    ? start!.map((point, index) => mixPoint(point, middle[index]!, ease(local)))
+                    : middle.map((point, index) => mixPoint(point, end![index]!, ease(local)));
+            };
         } else if (sharedCentre && pair.from && pair.to) {
             const a = walk(polarPlace(pair.from)!);
             const b = walk(polarPlace(pair.to)!);
@@ -770,8 +778,8 @@ export function planMorph(
             fill: (t) => (both ? mixColour(fillOf(pair.from), fillOf(pair.to), ease(t)) : fillOf(pair.from ?? pair.to)),
             // A lone item leaves in the first quarter or arrives in the last, as the frame's parts do.
             opacity: (t) => {
-                if (!both) return pair.from ? opacityOf(pair.from) * (1 - clamp(t * 4)) : opacityOf(pair.to) * clamp(t * 4 - 3);
-                const share = pair.copy === 'merge' ? 1 - clamp(t * 4 - 3) : pair.copy === 'split' ? clamp(t * 4) : 1;
+                if (!both) return pair.from ? opacityOf(pair.from) * leavingShown(t) : opacityOf(pair.to) * arrivingShown(t);
+                const share = pair.copy === 'merge' ? 1 - arrivingShown(t) : pair.copy === 'split' ? 1 - leavingShown(t) : 1;
                 return mix(opacityOf(pair.from), opacityOf(pair.to), ease(t)) * share;
             },
         };
@@ -863,8 +871,8 @@ export function planFrames(
         fromMatch.set(match, index);
         toMatch.set(index, match);
     });
-    const leave = (t: number): number => (morphed ? 1 - clamp(t * 4) : 1 - t);
-    const arrive = (t: number): number => (morphed ? clamp(t * 4 - 3) : t);
+    const leave = (t: number): number => (morphed ? leavingShown(t) : 1 - t);
+    const arrive = (t: number): number => (morphed ? arrivingShown(t) : t);
     const still = (part: FramePart, opacity: number): FramePose => ({ dx: 0, dy: 0, width: part.width, height: part.height, opacity });
     // A matched pair shares one pose, from the last chart's part at 0 to the next one's at 1. A
     // text pair also turns and resizes about its anchor, the two copies trading places as it does.

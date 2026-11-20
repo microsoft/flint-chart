@@ -47,7 +47,8 @@ import { wheelZoomFactor } from '../../interactive/gestures/navigation';
 import type { CanvasInteractionEvent, DomainGeometry } from '../../interactive/language/events';
 import type { ChartAnnotation, ChartHiddenValue, ChartStateEntry, DomainValue } from '../../core/interaction-contracts';
 import type { ChartChangeReport, ChartUpdateApplyOptions, ChartUpdateTransition } from '../../interactive/types';
-import { easingCurve, runMotion, transitionDuration, transitionEasing, type Motion } from '../../interactive/transition';
+import { runMotion, transitionDuration, transitionEasing, type Motion } from '../../interactive/transition';
+import { MAX_MOVING_ITEMS, planStages } from '../../interactive/motion-plan';
 import {
     captureGhosts,
     captureScene,
@@ -144,8 +145,6 @@ import {
 
 /** How long a note or overlay takes to fade in once the marks it points at have landed. */
 const REVEAL_MS = 200;
-/** Past this many drawn items a committed change jumps: capturing and mixing every item each frame would stutter. */
-const MAX_MOVING_ITEMS = 2000;
 /** An update's content as text, to tell a repeat from a change; undefined when it cannot be written out. */
 function updateKey(update: ChartUpdate): string | undefined {
     try {
@@ -175,10 +174,6 @@ function sameRows(a: readonly Record<string, unknown>[], b: readonly Record<stri
         return keys.length === Object.keys(other).length && keys.every((key) => same(row[key], other[key]));
     });
 }
-
-/** The shares of a transition's duration that marks leaving and marks arriving take, when a change has them. */
-const LEAVE_SHARE = 0.25;
-const ARRIVE_SHARE = 0.25;
 
 const EMPTY_SEMANTIC_SELECTION_KEY = '__flint_empty_semantic_selection';
 
@@ -1896,17 +1891,7 @@ export function mountVegaInteractions(
             if (added) element.setAttribute(REVEAL_ATTRIBUTE, '');
         }
         holdWaiting();
-        // Leave, move, arrive: the stages a change has share its duration, in that order. A linear
-        // change is a stream, so they run together over the whole duration and nothing pauses.
-        const staged = easing !== 'linear';
-        // A move stage with nothing to move gives its share to leave and arrive.
-        const idle = !staying && moving.length === 0 && resizing.length === 0;
-        const leaveShare = idle && arriving ? 0.5 : LEAVE_SHARE;
-        const arriveShare = idle && leaving ? 0.5 : ARRIVE_SHARE;
-        const moveStart = leaving && staged ? leaveShare : 0;
-        const moveEnd = arriving && staged ? 1 - arriveShare : 1;
-        const ease = easingCurve(easing);
-        const stage = (t: number, start: number, end: number): number => ease(Math.max(0, Math.min(1, (t - start) / (end - start))));
+        const stages = planStages(duration, { leaving, moving: staying || moving.length > 0 || resizing.length > 0, arriving }, easing);
         let settled = false;
         /** Lays the change's resting layout: the frame at its new rest, every held scale, size and copy released. */
         const settle = (): void => {
@@ -1927,13 +1912,13 @@ export function mountVegaInteractions(
             view.signal(SCENE_EXIT_SIGNAL, 1);
             focusFade = undefined;
         };
-        const motion = runMotion(duration, async (t) => {
+        const motion = runMotion(stages.duration, async (t) => {
             if (t >= 1) settle();
             else {
-                const move = stage(t, moveStart, moveEnd);
-                view.signal(SCENE_EXIT_SIGNAL, leaving ? stage(t, 0, staged ? leaveShare : 1) : 1);
+                const { leave, move, arrive } = stages.at(t);
+                view.signal(SCENE_EXIT_SIGNAL, leave);
                 view.signal(SCENE_T_SIGNAL, move);
-                view.signal(SCENE_ENTER_SIGNAL, arriving ? stage(t, staged ? moveEnd : 0, 1) : 1);
+                view.signal(SCENE_ENTER_SIGNAL, arrive);
                 for (const { scale, path } of moving) view.signal(scale.signal, path(move));
                 holdFrame(mixFrame(frameFrom, target, move));
                 for (const entry of resizing) view.signal(entry.size.signal, drawnSize(entry, move));
@@ -1946,7 +1931,7 @@ export function mountVegaInteractions(
         }, (t) => t);
         sceneMotion = motion;
         settleRunning = settle;
-        motionEnd = { at: performance.now() + duration, easing };
+        motionEnd = { at: performance.now() + stages.duration, easing };
         // However the motion ends (run out, or a frame that throws), the chart comes to rest; a
         // motion a newer one interrupted hands its frame over instead.
         const ended = (): void => {
