@@ -15,6 +15,7 @@ import { MorphCases } from './animation-morph';
 import { SenateMorph } from './animation-senate';
 import { AnimationOverview } from './animation-overview';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
+import { PlaybackCase, RevealCases } from './animation-reveal';
 import './click-focus-lab.css';
 import './interaction-candidates.css';
 import './overflow-viewport-lab.css';
@@ -249,6 +250,14 @@ export function AnimationLab() {
       </div>
 
       <AnimationOverview />
+
+      <Section title="A first paint" note="With reveal, the first paint is the change from an empty chart. The frame stands still and each mark is built from its own zero: a bar from its base, a line along its axis, a dot from no size. Where a field orders the items they follow it; otherwise they arrive together.">
+        <RevealCases {...shared} />
+      </Section>
+
+      <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A filter field that shows one value at a time takes play.">
+        <PlaybackCase {...shared} />
+      </Section>
 
       <Section title="Why changes move" note="Motion lets the reader follow each thing from the old chart to the new one, instead of searching for it again.">
         <WithAndWithout {...shared} />
