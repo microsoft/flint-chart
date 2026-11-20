@@ -115,7 +115,7 @@ export function AnimationArchitectureIllustration() {
           <svg
             viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
             role="img"
-            aria-label="A first paint, a committed update and a new input each become a pair of scenes; one plan pairs their items and times each one; two drawers draw the frames"
+            aria-label="A first paint, a committed update and a new input each become a pair of scenes; one plan names their items and times each stage; two drawers pair the items and draw the frames"
           >
             <defs>
               <marker id={arrow} viewBox="0 0 8 10" refX="7" refY="5" markerWidth="8" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto">
@@ -162,7 +162,7 @@ export function AnimationArchitectureIllustration() {
               qualifier="(stated once)"
               compiler
               stages={[
-                { title: 'Pair by identity', detail: 'each item leaves, stays or arrives' },
+                { title: 'Name each item', detail: 'the identity both drawers pair by' },
                 { title: 'What each item does', detail: 'move, fade, or build (first paint)' },
                 { title: 'Timing per item', detail: "each item's stage, in data order" },
               ]}
@@ -254,9 +254,10 @@ export function AnimationArchitectureIllustration() {
           </svg>
         </div>
         <figcaption style={{ maxWidth: 960, margin: '14px auto 0', fontSize: 13, lineHeight: 1.6 }}>
-          Every animation is a change from one drawn scene to another. The plan pairs items by identity, moves what
-          changed value, fades what came or went, builds each mark on a first paint, and gives each item its stage;
-          both drawers read that one plan. Previews (a hover, a drag, a pan) skip all of this and draw at once.
+          Every animation is a change from one drawn scene to another. The plan states what names an item, that a
+          changed value moves and a thing that came or went fades, how a first paint builds each mark, and how long
+          each stage takes. Both drawers read it, and each pairs the items it draws by that identity. Previews (a
+          hover, a drag, a pan) skip all of this and draw at once.
         </figcaption>
       </figure>
     </div>

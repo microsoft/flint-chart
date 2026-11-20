@@ -147,9 +147,10 @@ Every animation is a change from one drawn scene to another. A committed update 
 on screen into itself with the update applied; a new chart type changes it into the next chart; a
 first paint changes an empty chart into the chart. In each, an item leaves, stays or arrives,
 matched by meaning: an element by its identity, a scale by its name, an axis label by its value, a
-legend entry by its value, a note by its target. One plan states how items pair and when each one
-moves, and two drawers read it: one moves a chart in place, the other draws two charts on a layer
-while they hand over. The plan says whether an arriving item fades in or is built; a further
+legend entry by its value, a note by its target. One plan states what names an item and how the
+stages of a change are timed. Two drawers read it, and each pairs the items it draws: one moves a
+chart in place, pairing each mark with where it stood; the other draws two charts on a layer while
+they hand over, pairing their outlines. The plan says whether an arriving item fades in or is built; a further
 effect would be a further name there, read by the drawer that draws it.
 
 ### What moves and what fades
