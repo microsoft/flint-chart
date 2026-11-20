@@ -149,8 +149,8 @@ first paint changes an empty chart into the chart. In each, an item leaves, stay
 matched by meaning: an element by its identity, a scale by its name, an axis label by its value, a
 legend entry by its value, a note by its target. One plan states how items pair and when each one
 moves, and two drawers read it: one moves a chart in place, the other draws two charts on a layer
-while they hand over. The plan names what each item does (it moves, fades, or is built), so a
-further effect is a further name in the plan and not a change to a drawer.
+while they hand over. The plan says whether an arriving item fades in or is built; a further
+effect would be a further name there, read by the drawer that draws it.
 
 ### What moves and what fades
 

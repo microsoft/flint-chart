@@ -151,8 +151,6 @@ export interface InteractiveChartSurfaceOptions {
     warnings?: readonly ChartWarning[];
     /** How every committed change animates unless an interaction or a call names its own, and whether the first paint does. Defaults to 300 ms; `false` jumps. */
     transition?: ChartTransition | false;
-    /** False when the chart replaces one already on screen (a remount), so `reveal` does not play again. Defaults to true. */
-    firstPaint?: boolean;
 }
 
 export type InteractiveBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly';

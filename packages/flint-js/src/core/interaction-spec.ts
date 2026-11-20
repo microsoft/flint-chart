@@ -17,7 +17,7 @@ export type TransitionEasing = typeof TRANSITION_EASINGS[number];
 
 /** How a committed change animates; `false` in its place jumps. */
 export interface ChartUpdateTransition {
-    /** How long what stays takes to move, in milliseconds; 0 jumps. Defaults to 300. A stage that fades takes half as long again. */
+    /** How long what stays takes to move, in milliseconds; 0 jumps. Defaults to 300. A stage that fades takes half as long. */
     duration?: number;
     /** Defaults to `ease-in-out`; `linear` suits data that streams in, a change as long as its interval. */
     easing?: TransitionEasing;

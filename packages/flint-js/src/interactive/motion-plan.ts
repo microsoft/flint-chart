@@ -94,8 +94,8 @@ export function stageAt(t: number, count: number): { index: number; local: numbe
     return { index, local: scaled - index };
 }
 
-/** What an item does in a change: it moves to its new values, fades in or out, or is built from its own zero. */
-export type ItemEffect = 'move' | 'fade' | 'build';
+/** What an arriving item does: it fades in where it stands, or is built from its own zero. */
+export type ItemEffect = 'fade' | 'build';
 
 /** When each item of a stage starts within it, by the item's value of one field. */
 export interface ItemOrder {
@@ -106,6 +106,15 @@ export interface ItemOrder {
     readonly span: number;
     /** Whether the values arrive one group after another, as an author asks, rather than as a wave along an index. */
     readonly groups: boolean;
+}
+
+/** Values in the order a reader follows: numbers and dates by their own order, anything else as the data brings it. */
+export function valueOrder<T>(values: readonly T[]): T[] {
+    const time = (value: unknown): number => (value instanceof Date ? value.getTime()
+        : typeof value === 'number' ? value
+        : typeof value === 'string' && /^\d{4}(-\d\d){0,2}/.test(value) ? Date.parse(value)
+        : Number.NaN);
+    return values.every((value) => Number.isFinite(time(value))) ? [...values].sort((a, b) => time(a) - time(b)) : [...values];
 }
 
 /** The share of a stage one item of a wave takes; the rest spreads the items' starts. */

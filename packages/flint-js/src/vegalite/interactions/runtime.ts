@@ -48,10 +48,11 @@ import type { CanvasInteractionEvent, DomainGeometry } from '../../interactive/l
 import type { ChartAnnotation, ChartHiddenValue, ChartStateEntry, DomainValue } from '../../core/interaction-contracts';
 import type { ChartChangeReport, ChartTransition, ChartUpdateApplyOptions, ChartUpdateTransition } from '../../interactive/types';
 import { runMotion, transitionDuration, transitionEasing, type Motion, type ResolvedTransition } from '../../interactive/transition';
-import { MAX_MOVING_ITEMS, planOrder, planStages, type ItemOrder } from '../../interactive/motion-plan';
+import { MAX_MOVING_ITEMS, planOrder, planStages, valueOrder, type ItemOrder } from '../../interactive/motion-plan';
 import {
     captureGhosts,
     captureScene,
+    EMPTY_SNAPSHOT,
     drawnItemCount,
     domainPath,
     hasSceneMotion,
@@ -59,6 +60,7 @@ import {
     legendDomainOf,
     placeOutlineStarts,
     SCENE_CLIP_SIGNAL,
+    type SceneGhosts,
     SCENE_EFFECT_SIGNAL,
     SCENE_ORDER_SIGNAL,
     SCENE_REVEAL_SIGNAL,
@@ -79,7 +81,7 @@ import {
     viewRoom,
     type ViewRoom,
 } from './scene-motion';
-import { identityKey } from './motion-transform';
+import { identityKey, resetSceneMoves, sceneMoves } from './motion-transform';
 
 import {
     INTERACTION_KEY,
@@ -1795,37 +1797,66 @@ export function mountVegaInteractions(
         running?.cancel();
         settle?.();
     };
+    /** The order a first paint's items start in: the author's field in its own order, else the field the data orders them by. */
+    const revealOrder = (by: string | undefined): ItemOrder | undefined => {
+        const field = by ?? plan.orderField;
+        if (!field) return undefined;
+        const values = allHits().filter((hit) => hit.source === 'mark').map((hit) => hit.datum[field])
+            .filter((value) => value !== undefined && value !== null);
+        return planOrder(field, valueOrder(values), by !== undefined);
+    };
+    /** Arriving items fade in and start together again, as in any change that is not a first paint. */
+    const restArrivals = (): void => {
+        view.signal(SCENE_EFFECT_SIGNAL, 'fade').signal(SCENE_ORDER_SIGNAL, null).signal(SCENE_REVEAL_SIGNAL, null);
+    };
     /**
      * Renders a committed change. Over a positive duration, what is drawn now moves to what the
      * change draws: the scene is captured, the change renders at progress 0, then the progress
      * runs to 1. A change during a motion starts from the frame on screen, and one that would jump
-     * is carried to where the motion was heading over the time it had left. Resolves with the
-     * render; `settled` resolves when the motion ends.
+     * is carried to where the motion was heading over the time it had left. `first` is the first
+     * paint of a chart that mounted in its empty state: the change from a scene that holds nothing,
+     * whose items are built. Resolves with the render; `settled` resolves when the motion ends.
      */
-    const startTransition = async (duration: number, easing?: ChartUpdateTransition['easing'], committed = true): Promise<{ settled: Promise<void> }> => {
+    const startTransition = async (
+        duration: number,
+        easing?: ChartUpdateTransition['easing'],
+        committed = true,
+        first = false,
+    ): Promise<{ settled: Promise<void> }> => {
+        if (first && !revealPending) return { settled: sceneMotion?.done ?? Promise.resolve() };
         const carried = committed && duration <= 0 && Boolean(sceneMotion && motionEnd);
         if (carried) {
             duration = Math.max(0, motionEnd!.at - performance.now());
             easing ??= motionEnd!.easing;
         }
         if (!sceneMovable || duration <= 0 || drawnItemCount(view, identities().drawn) > MAX_MOVING_ITEMS) {
+            if (first) {
+                revealPending = false;
+                view.signal(SCENE_FROM_SIGNAL, null).signal(SCENE_ENTER_SIGNAL, 1);
+                restArrivals();
+            }
             if (committed) endMotion();
             await renderUpdates();
             if (committed) await settleLayout();
             if (!sceneMotion) revealWaiting();
             return { settled: sceneMotion?.done ?? Promise.resolve() };
         }
+        if (first) await settleLayout();
         // The old frame and the new one are keyed alike, by the identity the old rows were drawn with.
         const identity = identities().drawn;
-        const from = captureScene(view, identity);
-        const ghosts = captureGhosts(view, identity);
+        const from = first ? EMPTY_SNAPSHOT : captureScene(view, identity);
+        const ghosts: SceneGhosts = first ? { items: new Map(), paths: [] } : captureGhosts(view, identity);
+        const order = first ? revealOrder(plan.reveal?.by) : undefined;
+        // Lines and areas are revealed along their axis, unless the author's groups arrive in turn.
+        const revealed = first && !order?.groups;
         const scales = plan.movingScales ?? [];
         const domainsBefore = scales.map((scale) => [...(view.scale(scale.name)?.domain() ?? [])]);
         const sizes = plan.movingSizes ?? [];
         const sizesBefore = sizes.map((size) => Number(view.signal(size.dimension)));
-        const overlaysBefore = new Set([...container.querySelectorAll('[data-flint-overlay]')]
+        // On a first paint every note and overlay is new, so each waits for the marks to land.
+        const overlaysBefore = new Set(first ? [] : [...container.querySelectorAll('[data-flint-overlay]')]
             .map((element) => element.getAttribute('data-flint-overlay')));
-        const notesBefore = new Set(container.querySelectorAll('[data-flint-annotation]'));
+        const notesBefore = new Set<Element>(first ? [] : container.querySelectorAll('[data-flint-annotation]'));
         const focusFrom = focusedIdentities();
         focusFade = { from: focusFrom, identityOf: focusIdentityOf, progress: 0 };
         // The motion this one interrupts hands over the frame it holds and where it was heading.
@@ -1837,7 +1868,8 @@ export function mountVegaInteractions(
         settleRunning = undefined;
         interrupted?.cancel();
         revealPending = false;
-        view.signal(SCENE_EFFECT_SIGNAL, 'fade').signal(SCENE_ORDER_SIGNAL, null).signal(SCENE_REVEAL_SIGNAL, null);
+        view.signal(SCENE_EFFECT_SIGNAL, first ? 'build' : 'fade').signal(SCENE_ORDER_SIGNAL, order ?? null).signal(SCENE_REVEAL_SIGNAL, revealed ? 0 : null);
+        resetSceneMoves(view);
         for (const scale of scales) view.signal(scale.signal, null);
         for (const size of sizes) view.signal(size.signal, null);
         view.signal(SCENE_FROM_SIGNAL, from);
@@ -1870,9 +1902,11 @@ export function mountVegaInteractions(
             holdTicks();
             holdFrame(undefined);
             if (plan.titleMotion) view.signal(TITLE_ORIENT_SIGNAL, 'top').signal(SUBTITLE_DY_SIGNAL, 0);
+            if (revealed) view.signal(SCENE_REVEAL_SIGNAL, null);
             await view.runAsync();
             const frame = readFrame();
             view.signal(SCENE_T_SIGNAL, 0).signal(SCENE_ENTER_SIGNAL, 0).signal(SCENE_EXIT_SIGNAL, 0);
+            if (revealed) view.signal(SCENE_REVEAL_SIGNAL, 0);
             return frame;
         })() : undefined;
         layoutMayMove = false;
@@ -1884,8 +1918,6 @@ export function mountVegaInteractions(
         const drawnBefore = new Set(ghosts.paths.flatMap((path) => path.keys.map((key) => `${path.name}\u0000${key}`)));
         const arriving = [...ghostsAfter.items.keys()].some((id) => !ghosts.items.has(id))
             || ghostsAfter.paths.some((path) => !path.keys.some((key) => drawnBefore.has(`${path.name}\u0000${key}`)));
-        const staying = outlinesStay || [...ghostsAfter.items.keys()].some((id) => ghosts.items.has(id))
-            || ghostsAfter.paths.some((path) => path.keys.some((key) => drawnBefore.has(`${path.name}\u0000${key}`)));
         holdFrame(mixFrame(frameFrom, target, 0));
         holdTicks(ticksBefore, ticksAfter);
         for (const { scale, path } of moving) view.signal(scale.signal, path(0));
@@ -1901,7 +1933,13 @@ export function mountVegaInteractions(
             if (added) element.setAttribute(REVEAL_ATTRIBUTE, '');
         }
         holdWaiting();
-        const stages = planStages(duration, { leaving, moving: staying || moving.length > 0 || resizing.length > 0, arriving }, easing, carried);
+        // The move stage has time only when something that stays is drawn differently, or a scale or a size moves.
+        const stages = planStages(
+            duration,
+            { leaving, moving: sceneMoves(view) || moving.length > 0 || resizing.length > 0, arriving, building: first },
+            easing,
+            carried,
+        );
         let settled = false;
         /** Lays the change's resting layout: the frame at its new rest, every held scale, size and copy released. */
         const settle = (): void => {
@@ -1920,6 +1958,7 @@ export function mountVegaInteractions(
             view.signal(SCENE_T_SIGNAL, 1);
             view.signal(SCENE_ENTER_SIGNAL, 1);
             view.signal(SCENE_EXIT_SIGNAL, 1);
+            restArrivals();
             focusFade = undefined;
         };
         const motion = runMotion(stages.duration, async (t) => {
@@ -1929,6 +1968,7 @@ export function mountVegaInteractions(
                 view.signal(SCENE_EXIT_SIGNAL, leave);
                 view.signal(SCENE_T_SIGNAL, move);
                 view.signal(SCENE_ENTER_SIGNAL, arrive);
+                if (revealed) view.signal(SCENE_REVEAL_SIGNAL, arrive);
                 for (const { scale, path } of moving) view.signal(scale.signal, path(move));
                 holdFrame(mixFrame(frameFrom, target, move));
                 for (const entry of resizing) view.signal(entry.size.signal, drawnSize(entry, move));
@@ -1962,74 +2002,20 @@ export function mountVegaInteractions(
     // Changes that start together take turns: each waits until the one before has drawn its first
     // frame, then starts from that frame and cancels it, so the chart moves once to where both lead.
     let transitionTurn: Promise<unknown> = Promise.resolve();
-    const renderTransition = (duration: number, easing?: ChartUpdateTransition['easing'], committed = true): Promise<{ settled: Promise<void> }> => {
-        const turn = transitionTurn.then(() => startTransition(duration, easing, committed));
+    const renderTransition = (duration: number, easing?: ChartUpdateTransition['easing'], committed = true, first = false): Promise<{ settled: Promise<void> }> => {
+        const turn = transitionTurn.then(() => startTransition(duration, easing, committed, first));
         transitionTurn = turn.catch(() => undefined);
         return turn;
     };
-    /** The order a first paint's items start in: the author's field in its own order, else the field the data orders them by. */
-    const revealOrder = (by: string | undefined): ItemOrder | undefined => {
-        const field = by ?? plan.orderField;
-        if (!field) return undefined;
-        const values = allHits().filter((hit) => hit.source === 'mark').map((hit) => hit.datum[field])
-            .filter((value) => value !== undefined && value !== null);
-        const time = (value: unknown): number => (value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Number.NaN);
-        const ordered = values.every((value) => Number.isFinite(time(value))) ? [...values].sort((a, b) => time(a) - time(b)) : values;
-        return planOrder(field, ordered, by !== undefined);
-    };
-    const settleReveal = (): void => {
-        view.signal(SCENE_FROM_SIGNAL, null).signal(SCENE_ENTER_SIGNAL, 1).signal(SCENE_EFFECT_SIGNAL, 'fade')
-            .signal(SCENE_ORDER_SIGNAL, null).signal(SCENE_REVEAL_SIGNAL, null);
-    };
     /**
-     * Shows the first paint of a chart that mounted in its empty state: every mark is built from
-     * its own zero, in the data's order, over the chart's duration. A chart too dense to move, or
-     * one with motion off, shows at once.
+     * Shows the first paint of a chart that mounted in its empty state, as the change from a scene
+     * that holds nothing. A chart too dense to move, or one with motion off, shows at once.
      */
     const reveal = async (): Promise<void> => {
         if (!revealPending) return;
-        revealPending = false;
         const transition = commitTransition();
-        if (!transition || sceneMotion || drawnItemCount(view, identities().drawn) > MAX_MOVING_ITEMS) {
-            settleReveal();
-            await view.runAsync();
-            return;
-        }
-        const order = revealOrder(plan.reveal?.by);
-        view.signal(SCENE_ORDER_SIGNAL, order ?? null).signal(SCENE_REVEAL_SIGNAL, order?.groups ? null : 0);
-        const stages = planStages(transition.duration, { leaving: false, moving: false, arriving: true, building: true }, transition.easing);
-        let settled = false;
-        const settle = (): void => {
-            if (settled) return;
-            settled = true;
-            settleReveal();
-        };
-        const motion = runMotion(stages.duration, async (t) => {
-            if (t >= 1) settle();
-            else {
-                const { arrive } = stages.at(t);
-                view.signal(SCENE_ENTER_SIGNAL, arrive);
-                if (!order?.groups) view.signal(SCENE_REVEAL_SIGNAL, arrive);
-            }
-            await view.runAsync();
-            renderPathFocus();
-            syncOverlays();
-        }, (t) => t);
-        sceneMotion = motion;
-        settleRunning = settle;
-        motionEnd = { at: performance.now() + stages.duration, easing: transition.easing };
-        const ended = (): void => {
-            if (sceneMotion !== motion) return;
-            sceneMotion = undefined;
-            settleRunning = undefined;
-            motionEnd = undefined;
-            if (!settled) {
-                settle();
-                void view.runAsync();
-            }
-        };
-        void motion.done.then(ended, ended);
-        await motion.done.catch(() => undefined);
+        const { settled } = await renderTransition(transition?.duration ?? 0, transition?.easing, true, true);
+        await settled.catch(() => undefined);
     };
     /** The duration of a change that moves marks; a viewport alone moves its domain instead. An empty layer clears what it held. */
     const sceneDuration = (update: ChartUpdate, transition: ResolvedTransition | undefined): number =>

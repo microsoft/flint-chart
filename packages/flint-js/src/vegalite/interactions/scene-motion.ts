@@ -9,6 +9,7 @@ import {
     resetOutlineStarts,
     stackGroupMotion,
     stackKey,
+    colourOf,
     EMPTY_SCENE,
     IDENTITY_FIELDS,
     WHOLE_IDENTITY,
@@ -1086,6 +1087,9 @@ function walkVegaScopes(scope: Record<string, any>, visit: (scope: Record<string
 
 export type SceneSnapshot = Record<string, Record<string, any>>;
 
+/** The scene before a first paint: it holds no mark, so every item arrives. */
+export const EMPTY_SNAPSHOT = { [EMPTY_SCENE]: true } as unknown as SceneSnapshot;
+
 interface KeyedItem {
     readonly identity: string;
     readonly whole: string;
@@ -1317,7 +1321,7 @@ export function hasSceneMotion(view: any): boolean {
  */
 export function seedReveal(view: any): boolean {
     if (!hasSceneMotion(view)) return false;
-    view.signal(SCENE_FROM_SIGNAL, { [EMPTY_SCENE]: true })
+    view.signal(SCENE_FROM_SIGNAL, EMPTY_SNAPSHOT)
         .signal(SCENE_ENTER_SIGNAL, 0)
         .signal(SCENE_EFFECT_SIGNAL, 'build')
         .signal(SCENE_REVEAL_SIGNAL, 0);
@@ -1330,6 +1334,13 @@ export const MORPH_TYPES: Record<string, readonly string[]> = {
 };
 
 const num = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+
+/** A colour written as red, green and blue, so a name (`lightgray`) mixes as any other colour does. */
+function plainColour(value: unknown): unknown {
+    if (typeof value !== 'string' || /^(#|rgb)/i.test(value)) return value;
+    const colour = colourOf(value);
+    return colour ? `rgb(${colour.r},${colour.g},${colour.b})` : value;
+}
 
 /** The SVG path a shape item draws, from the generator its geoshape transform gave it. */
 function shapePath(item: any): string | undefined {
@@ -1523,6 +1534,9 @@ export function captureMorphScene(
         }
         const valueChannel = valueChannels[mark.marktype];
         items.push({ type: mark.marktype, datum: item.datum, values, source: item, ...(valueChannel ? { valueChannel } : {}) });
+    }
+    for (const { values } of [...items, ...ground]) {
+        for (const channel of ['fill', 'stroke']) if (channel in values) (values as Record<string, unknown>)[channel] = plainColour(values[channel]);
     }
     return { items, fields, ...(ground.length ? { ground } : {}) };
 }

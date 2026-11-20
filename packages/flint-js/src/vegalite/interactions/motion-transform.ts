@@ -121,7 +121,7 @@ export function dataValue(datum: Record<string, unknown> | undefined, position: 
 let parseColour: ((value: string) => Colour) | undefined;
 // A chart draws few colours, so each is parsed once rather than on every frame for every item.
 const parsedColours = new Map<string, Colour | undefined>();
-const colourOf = (value: string): Colour | undefined => {
+export const colourOf = (value: string): Colour | undefined => {
     if (parsedColours.has(value)) return parsedColours.get(value);
     parseColour ??= vega.expressionFunction('rgb') as unknown as (value: string) => Colour;
     const parsed = parseColour(value);
@@ -269,6 +269,16 @@ export function buildStart(item: Record<string, any>, motion: MarkMotion, scales
     return { [`__d_${pair.start}`]: base, [`__d_${pair.end}`]: base };
 }
 
+/** Whether an item is drawn differently from where it starts, so it has something to move through. */
+function differs(item: Record<string, any>, from: Record<string, any>, motion: MarkMotion): boolean {
+    const apart = (was: unknown, now: unknown): boolean => isNumber(was) && isNumber(now) && Math.abs(was - now) > 0.01;
+    return motion.channels.some((channel) => apart(from[channel], item[channel]))
+        || motion.data.some((position) => apart(from[`__d_${position.channel}`], dataValue(item.datum, position)))
+        || (motion.extents ?? []).some((extent) => extent.fields.some((field) => apart(from[`__d_${field}`], Number(item.datum?.[field]))))
+        || motion.colours.some((channel) => typeof from[channel] === 'string' && typeof item[channel] === 'string' && from[channel] !== item[channel])
+        || (typeof from.text === 'string' && typeof item.text === 'string' && from.text !== item.text);
+}
+
 /** What a view's motion knows beyond its signals: each mark's description and the state of the frame on screen. */
 interface ViewMotion {
     readonly marks: Map<string, MarkMotion>;
@@ -280,6 +290,8 @@ interface ViewMotion {
     narrowing: WeakMap<object, boolean>;
     /** Per item of an outline, the point it starts from in the current motion. */
     outlineStarts: WeakMap<object, Record<string, unknown>>;
+    /** Whether an item that stays is drawn differently from where it starts in the current motion. */
+    moves: boolean;
     /** Per mark a first paint builds, each item's resting values of the channels it builds: an encoding that sets one once never sets it again. */
     rests: Map<string, Map<object, Record<string, number>>>;
 }
@@ -289,7 +301,7 @@ const viewMotions = new WeakMap<object, ViewMotion>();
 function viewMotion(view: object): ViewMotion {
     let state = viewMotions.get(view);
     if (!state) {
-        state = { marks: new Map(), units: new WeakMap(), mixed: false, narrowing: new WeakMap(), outlineStarts: new WeakMap(), rests: new Map() };
+        state = { marks: new Map(), units: new WeakMap(), mixed: false, narrowing: new WeakMap(), outlineStarts: new WeakMap(), moves: false, rests: new Map() };
         viewMotions.set(view, state);
     }
     return state;
@@ -444,6 +456,7 @@ class FlintMotion extends Transform {
             const from = start ?? (item.datum ? entries![key as string] : null);
             let mixed: Record<string, number> | undefined;
             if (from !== null && from !== undefined) {
+                if (!state.moves && differs(item, from, motion)) state.moves = true;
                 mixed = mixItem(item, from, motion, frame, scales, tracked !== undefined);
             } else {
                 const own = itemProgress(frame.enter, order, item.datum);
@@ -470,6 +483,16 @@ class FlintMotion extends Transform {
             }
         });
     }
+}
+
+/** Forgets what the last motion moved, before the next one draws its first frame. */
+export function resetSceneMoves(view: object): void {
+    viewMotion(view).moves = false;
+}
+
+/** Whether any item that stays has moved, changed size or changed colour since `resetSceneMoves`. */
+export function sceneMoves(view: object): boolean {
+    return viewMotion(view).moves;
 }
 
 /** Lets Vega parse `{ type: 'flintmotion' }`; safe to call more than once. */

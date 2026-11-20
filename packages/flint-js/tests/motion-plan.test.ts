@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { arrivingShown, identityOf, leavingShown, mixRgb, planStages, stageAt } from '../src/interactive/motion-plan';
+import { arrivingShown, identityOf, leavingShown, mixRgb, planStages, stageAt, valueOrder } from '../src/interactive/motion-plan';
 import { transitionDuration, transitionEasing, validateTransition } from '../src/interactive/transition';
+
+describe('valueOrder', () => {
+    it('puts numbers and dates in their order and leaves anything else as the data brings it', () => {
+        expect(valueOrder([2010, 2000, 2005])).toEqual([2000, 2005, 2010]);
+        expect(valueOrder(['2024-03-01', '2024-01-01'])).toEqual(['2024-01-01', '2024-03-01']);
+        expect(valueOrder([new Date(2020, 0, 1), new Date(2019, 0, 1)])).toEqual([new Date(2019, 0, 1), new Date(2020, 0, 1)]);
+        expect(valueOrder(['Q2', 'Q1', 'Q4'])).toEqual(['Q2', 'Q1', 'Q4']);
+    });
+});
 
 describe('identityOf', () => {
     it('joins the identity fields of a row', () => {

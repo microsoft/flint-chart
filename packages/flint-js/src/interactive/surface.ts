@@ -305,7 +305,7 @@ export function mountInteractiveChartSurface(
         unsupportedOps: [...new Set(update.ops.map((op) => op.op))],
     });
 
-    const ready = adapter.mount(chart, versioned(input), { reveal: options.firstPaint !== false }).then(async (mounted) => {
+    const ready = adapter.mount(chart, versioned(input), { reveal: true }).then(async (mounted) => {
         if (destroyed) {
             mounted.destroy();
             return;
@@ -454,7 +454,9 @@ export function mountInteractiveChartSurface(
                 descriptors,
                 runtime: definition.filterControls,
                 placement: resolveFilterPlacement(definition.filterControls.options.placement),
-                dispatch: (payload, shown) => applyFilter(definition, payload, 'reader', undefined, shown?.transition ?? definition.transition),
+                // A step the control times itself (a field that plays) still jumps where the chart's motion is off.
+                dispatch: (payload, shown) => applyFilter(definition, payload, 'reader', undefined,
+                    transitionDuration(definition.transition, options.transition) > 0 ? shown?.transition ?? definition.transition : false),
             }));
         }
     }

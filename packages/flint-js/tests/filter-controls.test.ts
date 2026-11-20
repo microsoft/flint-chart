@@ -4,7 +4,6 @@ import {
     describeFilterFields,
     fieldPlayer,
     filterControls,
-    playOrder,
     rowMatchesFilters,
     valueMatchesFilter,
 } from '../src/interactive/filter-controls';
@@ -313,12 +312,6 @@ describe('playing a filter field', () => {
         const { player, shown } = steps([2000, 2005, 2010], 2010);
         await player.start();
         expect(shown).toEqual([[2000, true], [2005, false], [2010, false]]);
-    });
-
-    it('plays numbers and dates in their order and anything else as the data brings it', () => {
-        expect(playOrder([2010, 2000, 2005])).toEqual([2000, 2005, 2010]);
-        expect(playOrder(['2024-03-01', '2024-01-01'])).toEqual(['2024-01-01', '2024-03-01']);
-        expect(playOrder(['Q2', 'Q1', 'Q4'])).toEqual(['Q2', 'Q1', 'Q4']);
     });
 
     it('stops where a pause leaves it', async () => {

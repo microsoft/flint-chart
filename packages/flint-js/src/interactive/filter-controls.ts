@@ -11,6 +11,7 @@ import { resolveTemporalFormat } from '../core/resolve-semantics';
 import { timeFormat, utcFormat } from 'd3-time-format';
 import type { ExternalInteractionDef, InteractionDef, TransitionOption } from './interactions';
 import { validateTransition } from './transition';
+import { valueOrder } from './motion-plan';
 import { normalizedOpacity } from './presets/utils';
 import { conditionNumber } from '../core/target-selector';
 
@@ -179,15 +180,6 @@ function elementMatches(element: SemanticElement, filters: Readonly<Record<strin
 /** How long each value shows while a field plays, in milliseconds. */
 export const PLAY_INTERVAL_MS = 1000;
 
-/** The values a playing field steps through: numbers and dates in their order, anything else as the data brings it. */
-export function playOrder(values: readonly unknown[]): unknown[] {
-    const time = (value: unknown): number => (value instanceof Date ? value.getTime()
-        : typeof value === 'number' ? value
-        : typeof value === 'string' && /^\d{4}(-\d\d){0,2}/.test(value) ? Date.parse(value)
-        : Number.NaN);
-    return values.every((value) => Number.isFinite(time(value))) ? [...values].sort((a, b) => time(a) - time(b)) : [...values];
-}
-
 export interface FieldPlayer {
     readonly playing: boolean;
     /** Steps from the value the field holds to its last, one interval each; from the first when it already holds the last. */
@@ -207,7 +199,7 @@ export function fieldPlayer(options: {
     onChange?(playing: boolean): void;
     wait?(ms: number): Promise<void>;
 }): FieldPlayer {
-    const order = playOrder(options.values);
+    const order = valueOrder(options.values);
     const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
     let playing = false;
     let run = 0;

@@ -221,18 +221,7 @@ const outlined = (item: MorphItem): boolean => Boolean(item.outline?.length) || 
 /** An item's outline: a shape's own ring, or its band-by-value square walked. */
 const outlineOf = (item: MorphItem): Point[] => (item.outline?.length ? resampleRing(item.outline) : walk(place(item)!));
 
-let colourProbe: CanvasRenderingContext2D | null | undefined;
-
-/** A CSS colour name (`lightgray`) as the browser writes it out, `#d3d3d3`; none outside a browser. */
-function namedColour(value: string): string | undefined {
-    if (typeof CSS === 'undefined' || !CSS.supports?.('color', value)) return undefined;
-    colourProbe ??= typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-    if (!colourProbe) return undefined;
-    colourProbe.fillStyle = value;
-    return typeof colourProbe.fillStyle === 'string' ? colourProbe.fillStyle : undefined;
-}
-
-function parseColour(value: unknown, named = true): [number, number, number] | undefined {
+function parseColour(value: unknown): [number, number, number] | undefined {
     if (typeof value !== 'string') return undefined;
     const hex = value.match(/^#([\da-f]{3}|[\da-f]{6})$/i)?.[1];
     if (hex) {
@@ -240,9 +229,7 @@ function parseColour(value: unknown, named = true): [number, number, number] | u
         return [0, 2, 4].map((offset) => parseInt(full.slice(offset, offset + 2), 16)) as [number, number, number];
     }
     const rgb = value.match(/^rgba?\(([^)]+)\)$/i)?.[1]?.split(',').map((part) => Number(part.trim()));
-    if (rgb && rgb.length >= 3 && rgb.slice(0, 3).every(Number.isFinite)) return [rgb[0]!, rgb[1]!, rgb[2]!];
-    const written = named ? namedColour(value) : undefined;
-    return written ? parseColour(written, false) : undefined;
+    return rgb && rgb.length >= 3 && rgb.slice(0, 3).every(Number.isFinite) ? [rgb[0]!, rgb[1]!, rgb[2]!] : undefined;
 }
 
 function mixColour(from: unknown, to: unknown, t: number): string | undefined {

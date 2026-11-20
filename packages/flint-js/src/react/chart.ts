@@ -241,6 +241,11 @@ export function flintInteractionsKey(definitions: readonly InteractionDef[]): st
     }));
 }
 
+/** A transition for a chart that replaces one already on screen: the first paint does not play again. */
+function withoutReveal(transition: ChartTransition | false | undefined): ChartTransition | false | undefined {
+    return transition && transition.reveal ? { ...transition, reveal: false } : transition;
+}
+
 function cssLength(value: number | string | undefined): string | undefined {
     return typeof value === 'number' ? `${value}px` : value;
 }
@@ -396,8 +401,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                     renderers: propsRef.current.renderers,
                     expressionInterpreter: propsRef.current.expressionInterpreter,
                     ariaLabel: propsRef.current.ariaLabel,
-                    transition: propsRef.current.transition,
-                    firstPaint: !paintedRef.current,
+                    transition: paintedRef.current ? withoutReveal(propsRef.current.transition) : propsRef.current.transition,
                     interactions: definitions,
                     updates: initialUpdates,
                     semanticUpdates: updatable,

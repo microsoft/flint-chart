@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { parse, View } from 'vega';
 import {
+    captureScene,
     injectSceneMotion,
     SCENE_ENTER_SIGNAL,
     SCENE_FROM_SIGNAL,
     SCENE_ORDER_SIGNAL,
     SCENE_REVEAL_SIGNAL,
+    SCENE_T_SIGNAL,
     seedReveal,
 } from '../src/vegalite/interactions/scene-motion';
 import { INTERACTION_KEY } from '../src/vegalite/interactions/stores';
+import { resetSceneMoves, sceneMoves } from '../src/vegalite/interactions/motion-transform';
 import { itemProgress, planOrder } from '../src/interactive/motion-plan';
 import { givesOrder } from '../src/core/type-registry';
 import { revealOf, validateTransition } from '../src/interactive/transition';
@@ -194,5 +197,27 @@ describe('the reveal option', () => {
         expect(revealOf({ reveal: false })).toBeUndefined();
         expect(revealOf(false)).toBeUndefined();
         expect(revealOf({ duration: 300 })).toBeUndefined();
+    });
+});
+
+describe('what a change moves', () => {
+    it('says whether an item that stays is drawn differently', async () => {
+        const staying = (raised = 0) => [{ k: 'a', v: 10, s: 0, e: 10 + raised }, { k: 'c', v: 20, s: 0, e: 20 + raised }];
+        const copy = JSON.parse(JSON.stringify(bars));
+        injectSceneMotion(copy, []);
+        const view = new View(parse(copy), { renderer: 'none' });
+        await view.runAsync();
+
+        resetSceneMoves(view);
+        view.signal(SCENE_FROM_SIGNAL, captureScene(view)).signal(SCENE_T_SIGNAL, 0);
+        view.data('rows', staying());
+        await view.runAsync();
+        expect(sceneMoves(view)).toBe(false);
+
+        resetSceneMoves(view);
+        view.signal(SCENE_FROM_SIGNAL, captureScene(view)).signal(SCENE_T_SIGNAL, 0);
+        view.data('rows', staying(5));
+        await view.runAsync();
+        expect(sceneMoves(view)).toBe(true);
     });
 });
