@@ -13,7 +13,6 @@ const NO_RACE = ['Arizona', 'California', 'Connecticut', 'Hawaii', 'Indiana', 'M
   'North Dakota', 'Pennsylvania', 'Utah', 'Vermont', 'Washington', 'Wisconsin'];
 const WIDTH = 740;
 const HEIGHT = 420;
-const DURATION = 1400;
 
 const order = [...senate.races].sort((a, b) => b['Democratic share'] - a['Democratic share']);
 const rank = new Map(order.map((race, index) => [race.State, index]));
@@ -81,7 +80,7 @@ const VIEWS: readonly { id: ViewId; label: string; input: ChartAssemblyInput }[]
 ];
 
 /** The 2026 Senate results as a map, vote dots, columns and bars, switched by setInput so marks dissolve and regroup by state. */
-export function SenateMorph({ renderer }: { renderer: Renderer }) {
+export function SenateMorph({ duration, renderer }: { duration: number; renderer: Renderer }) {
   const [surface, setSurface] = useState<InteractiveChartSurface | null>(null);
   const [current, setCurrent] = useState<ViewId>('map');
   const [busy, setBusy] = useState(false);
@@ -101,7 +100,7 @@ export function SenateMorph({ renderer }: { renderer: Renderer }) {
     setBusy(true);
     setCurrent(id);
     try {
-      await surface.setInput(VIEWS.find((view) => view.id === id)!.input, { transition: { duration: DURATION } });
+      await surface.setInput(VIEWS.find((view) => view.id === id)!.input, { transition: { duration } });
     } finally {
       setBusy(false);
     }
@@ -110,7 +109,7 @@ export function SenateMorph({ renderer }: { renderer: Renderer }) {
   return (
     <article className="cf-probe ua-case cf-probe-wide" data-case="senate">
       <div className="cf-stage ua-stage">
-        <CaseChart input={VIEWS[0]!.input} duration={DURATION} renderer={renderer} onSurface={onSurface} onChange={noop} />
+        <CaseChart input={VIEWS[0]!.input} duration={duration} renderer={renderer} onSurface={onSurface} onChange={noop} />
       </div>
       <div className="ua-controls" role="group" aria-label="View">
         {surface

@@ -684,7 +684,7 @@ interface MorphShape {
 /**
  * Each item's outline over a change of chart. Items in one coordinate system move point by point
  * between outlines matched by role. Between a cartesian and a polar chart the change runs in two
- * stages that share the duration: the cartesian items gather into the unrolled strip of the polar
+ * stages, each as long as the duration: the cartesian items gather into the unrolled strip of the polar
  * chart, then the strip bends into it; going back, the stages run the other way. Between two
  * polar charts about one centre the outlines move in angle and radius. `ease` shapes each stage.
  */
