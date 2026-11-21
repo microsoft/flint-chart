@@ -4,7 +4,9 @@ import {
     describeFilterFields,
     fieldPlayer,
     filterControls,
+    requiredDefaults,
     rowMatchesFilters,
+    rowsFiltersLeave,
     valueMatchesFilter,
 } from '../src/interactive/filter-controls';
 import { resolveFilterPlacement, summarizeFilter } from '../src/interactive/filter-controls-dom';
@@ -282,6 +284,43 @@ describe('single-choice fields that split the marks', () => {
         definition.handle({ field: 'group', value: { in: ['Women'] } }, context());
         definition.handle({ reset: true }, context());
         expect(definition.filterControls.getFilters()).toEqual({ group: { in: ['All people'] } });
+    });
+});
+
+describe('the rows a chart first shows', () => {
+    const panel = [2000, 2010].flatMap((year) => ['China', 'India', 'France'].map((country, at) => ({ year, country, gdp: (at + 1) * (year - 1990) })));
+    const bars: ChartAssemblyInput = {
+        data: { values: panel },
+        semantic_types: { year: 'Year', country: 'Country', gdp: 'Amount' },
+        chart_spec: { chartType: 'Bar Chart', encodings: { x: 'country', y: 'gdp' } },
+        theme_spec: 'economist',
+    };
+    const held = { fields: [{ field: 'year', all: false }] };
+
+    it('holds a required field at its first value, or at the one the author starts on', () => {
+        const descriptors = describeFilterFields(bars, held);
+        expect(requiredDefaults(descriptors, {})).toEqual({ year: { in: [2000] } });
+        expect(requiredDefaults(descriptors, { year: { in: [2010] } })).toEqual({ year: { in: [2010] } });
+        expect(requiredDefaults(describeFilterFields(input, { fields: ['region'] }), {})).toEqual({});
+    });
+
+    it('are the rows the starting filters leave, and every row where none narrows them', () => {
+        const definition = filterControls(held);
+        const starting = requiredDefaults(describeFilterFields(bars, held), definition.filterControls.getFilters());
+        expect(rowsFiltersLeave(panel, [{ definition, filters: starting }])).toEqual(panel.slice(0, 3));
+        expect(rowsFiltersLeave(panel, [{ definition, filters: {} }])).toBeUndefined();
+        expect(rowsFiltersLeave(panel, [{ definition, filters: { year: { in: [1990] } } }])).toBeUndefined();
+        expect(rowsFiltersLeave(panel, [{ definition: filterControls({ mode: 'highlight' }), filters: starting }])).toBeUndefined();
+    });
+
+    it('plan a label on every bar, where all the rows together would stack and drop the short ones', { timeout: 30_000 }, async () => {
+        const { openVegaLiteSession } = await import('../src/vegalite/assemble');
+        const session = openVegaLiteSession({ ...bars, options: { versionFields: ['year'] } });
+        const labels = (planned: { plan: { valueLabels?: unknown } }) => planned.plan.valueLabels as { form: string; segmentMinValue?: number };
+        expect(labels(session)).toMatchObject({ form: 'segments', segmentMinValue: expect.any(Number) });
+        const first = labels(session.replan({ rows: panel.slice(0, 3) }));
+        expect(first.form).toBe('ends');
+        expect(first.segmentMinValue).toBeUndefined();
     });
 });
 

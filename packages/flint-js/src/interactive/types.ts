@@ -134,8 +134,15 @@ export interface InteractiveRenderer {
 }
 
 export interface InteractiveRendererAdapter {
-    /** `reveal` mounts the chart in its empty state where its transition asks for a first paint; `renderer.reveal()` then shows it. */
-    mount(container: HTMLElement, input: ChartAssemblyInput, options?: { reveal?: boolean }): Promise<InteractiveRenderer>;
+    /**
+     * `reveal` mounts the chart in its empty state where its transition asks for a first paint; `renderer.reveal()` then shows it.
+     * `rows` are the rows the chart first shows where a filter narrows the input's, so it is built for them.
+     */
+    mount(
+        container: HTMLElement,
+        input: ChartAssemblyInput,
+        options?: { reveal?: boolean; rows?: readonly Record<string, unknown>[] },
+    ): Promise<InteractiveRenderer>;
 }
 
 export interface InteractiveChartSurfaceOptions {

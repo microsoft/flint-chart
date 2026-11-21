@@ -12,7 +12,7 @@ import type {
     ViewportState,
 } from './types';
 import { isExternalInteraction, type FlintInteractionEventDetail } from './interactions';
-import { describeFilterFields, isFilterControls, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
+import { describeFilterFields, isFilterControls, requiredDefaults, rowsFiltersLeave, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
 import { isContextMenu, mountContextMenu } from './context-menu';
 import { transitionBetween } from './morph';
 import { transitionDuration, transitionEasing } from './transition';
@@ -240,6 +240,15 @@ export function mountInteractiveChartSurface(
     const body = drawnFilters.length > 0 ? document.createElement('div') : root;
     const strips: { destroy(): void }[] = [];
     for (const definition of filterDefs) definition.filterControls.bindRows(input.data.values ?? []);
+    const descriptorsFor = new Map(filterDefs.map((definition) => [definition, describeFilterFields(
+        input,
+        definition.filterControls.options,
+        interactions.filter((interaction) => interaction !== definition),
+    )]));
+    const startingFilters = (definition: FilterControlsDef) => {
+        const authored = definition.filterControls.getFilters();
+        return { ...requiredDefaults(descriptorsFor.get(definition) ?? [], authored), ...authored };
+    };
     /** The input as the chart compiles it: told which fields a control shows one version of at a time. */
     const versioned = (next: ChartAssemblyInput): ChartAssemblyInput => {
         const versionFields = versionFieldsOf(next, interactions);
@@ -305,7 +314,11 @@ export function mountInteractiveChartSurface(
         unsupportedOps: [...new Set(update.ops.map((op) => op.op))],
     });
 
-    const ready = adapter.mount(chart, versioned(input), { reveal: true }).then(async (mounted) => {
+    const firstRows = rowsFiltersLeave(
+        input.data.values ?? [],
+        filterDefs.map((definition) => ({ definition, filters: startingFilters(definition) })),
+    );
+    const ready = adapter.mount(chart, versioned(input), { reveal: true, ...(firstRows ? { rows: firstRows } : {}) }).then(async (mounted) => {
         if (destroyed) {
             mounted.destroy();
             return;
@@ -410,17 +423,9 @@ export function mountInteractiveChartSurface(
             console.warn(`[flint-chart] ${chartId}: ${warning.code}: ${warning.message}`);
             return;
         }
-        const descriptorsFor = new Map(filterDefs.map((definition) => [definition, describeFilterFields(
-            input,
-            definition.filterControls.options,
-            interactions.filter((interaction) => interaction !== definition),
-        )]));
         for (const definition of filterDefs) {
             // A required field holds its `initial` value, or else its first, and Clear returns to it.
-            const authored = definition.filterControls.getFilters();
-            definition.filterControls.setDefaults(Object.fromEntries((descriptorsFor.get(definition) ?? [])
-                .filter((descriptor) => descriptor.required && descriptor.values.length > 0)
-                .map((descriptor) => [descriptor.field, authored[descriptor.field] ?? { in: [descriptor.values[0]] }])));
+            definition.filterControls.setDefaults(requiredDefaults(descriptorsFor.get(definition) ?? [], definition.filterControls.getFilters()));
             const initial = definition.filterControls.getFilters();
             // The rows a filter starts with are how the chart first shows, so they draw at once.
             if (Object.keys(initial).length > 0) await applyFilter(definition, { filters: initial }, 'host', mounted, { duration: 0 });
@@ -534,7 +539,11 @@ export function mountInteractiveChartSurface(
         body.append(stage);
         let mounted: InteractiveRenderer;
         try {
-            mounted = await adapter.mount(stage, versioned(next));
+            const shown = rowsOnly ? undefined : rowsFiltersLeave(
+                next.data.values ?? [],
+                filterDefs.map((definition) => ({ definition, filters: definition.filterControls.getFilters() })),
+            );
+            mounted = await adapter.mount(stage, versioned(next), shown ? { rows: shown } : undefined);
         } catch (error) {
             stage.remove();
             release();

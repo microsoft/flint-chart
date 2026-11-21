@@ -131,7 +131,10 @@ export interface VegaInteractionPlan {
     overlayScales?: Partial<Record<'x' | 'y' | 'color', string>>;
     /** Mutable compiled inline source used by `set-data`. */
     mutableDataSource?: string;
+    /** The rows the chart shows while no update sets others. */
     initialDataRows?: readonly Record<string, unknown>[];
+    /** The rows the chart is built showing, where a filter's first rows are not `initialDataRows`. */
+    drawnDataRows?: readonly Record<string, unknown>[];
     /** Brings host rows into the compiled data's form (temporal values as the compiler writes them). */
     prepareDataRows?: (rows: readonly Record<string, unknown>[]) => readonly Record<string, unknown>[];
     /** A value of a temporal field as the compiled data holds it, read the way the input rows are. */

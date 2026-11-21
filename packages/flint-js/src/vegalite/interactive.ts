@@ -128,8 +128,7 @@ export interface VegaInteractiveRendererOptions {
  * series after a removed one. Pin each discrete color domain to the full data, in the
  * order the chart would draw it, so a series keeps its color while others come and go.
  */
-function pinColorDomains(spec: any): void {
-    const rows: readonly Record<string, unknown>[] = Array.isArray(spec.data?.values) ? spec.data.values : [];
+function pinColorDomains(spec: any, rows: readonly Record<string, unknown>[]): void {
     if (rows.length === 0) return;
     const visit = (node: any): void => {
         if (!node || typeof node !== 'object') return;
@@ -357,6 +356,8 @@ export interface InteractiveShapeSetup {
     readonly enableSemanticUpdates?: boolean;
     readonly viewports: readonly CategoryViewport[];
     readonly filtersRows: boolean;
+    /** Every row of the chart, shaped as it draws them: what a colour keeps its place among, whichever rows are shown. */
+    readonly allRows?: readonly Record<string, unknown>[];
     readonly replan: VegaLiteSession['replan'];
     /** Whether the chart may animate its first paint, so its lines and areas take a clip that reveals them. */
     readonly reveals?: boolean;
@@ -378,7 +379,9 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
         setup.interactions,
         setup.enableSemanticUpdates,
     );
-    if (setup.viewports.length === 0 && setup.filtersRows) pinColorDomains(shapedSpec);
+    if (setup.viewports.length === 0 && setup.filtersRows) {
+        pinColorDomains(shapedSpec, setup.allRows ?? (Array.isArray(shapedSpec.data?.values) ? shapedSpec.data.values : []));
+    }
     const vegaSpec = enableGuideLabelTooltips(compile(shapedSpec).spec as any);
     bindPlannedEnds(vegaSpec);
     const relaidSignals = setup.filtersRows ? layoutSignals(vegaSpec) : [];
@@ -488,18 +491,21 @@ export function createVegaInteractiveRenderer(
             const session = openVegaLiteSession(mountedInput);
             const assembled = session.spec;
             const viewports = (assembled._viewports ?? []) as CategoryViewport[];
-            // Only a windowed chart needs its first window assembled again.
+            // A windowed chart is assembled again for its first window; a filtered one is planned for the rows its filter first leaves.
             const firstInput = viewports.length > 0 ? windowedInput(mountedInput, viewports, {}) : mountedInput;
-            const drawn = viewports.length > 0 ? openVegaLiteSession(firstInput) : session;
+            const windowedSession = viewports.length > 0 ? openVegaLiteSession(firstInput) : undefined;
+            const firstRows = windowedSession ? undefined : mountOptions?.rows;
+            const drawn: Replanned = windowedSession ?? (firstRows ? session.replan({ rows: firstRows }) : session);
+            const shapeRows = (windowedSession ?? session).shapeRows;
             const vlSpec = drawn.spec;
             // The plot the chart draws now; a filter that re-lays the chart out replaces it. A
             // category rail draws a window of the rows, which the plan does not own, so it reports none.
             let currentPlot = viewports.length > 0 ? undefined : drawn.plot;
-            // The plot for all rows at the chart's size, and what a filter's re-planned rows set, by those rows.
+            // The plot the mounted chart draws, and what a filter's re-planned rows set, by those rows.
             let framePlot = drawn.plot;
             let stepsFor = new WeakMap<readonly Record<string, unknown>[], Record<string, number>>();
             let plotFor = new WeakMap<readonly Record<string, unknown>[], { width: number; height: number } | undefined>();
-            let filteredRows: readonly Record<string, unknown>[] | undefined;
+            let filteredRows: readonly Record<string, unknown>[] | undefined = firstRows;
             /** The rows the axis ends were last planned for, so a new room plans them again. */
             let endsRows: readonly Record<string, unknown>[] | undefined;
             // The plain signals a re-plan or a new size has set apart from the mounted chart, such as a
@@ -530,6 +536,7 @@ export function createVegaInteractiveRenderer(
                 isFilterControls(interaction) && (interaction.filterControls.options.mode ?? 'filter') === 'filter');
             const shapeSetup: InteractiveShapeSetup = {
                 input: interactiveInput, interactions, enableSemanticUpdates: options.enableSemanticUpdates, viewports, filtersRows, replan: session.replan,
+                ...(firstRows && Array.isArray(session.spec.data?.values) ? { allRows: session.spec.data.values } : {}),
                 reveals: revealOf(options.transition) !== undefined,
             };
             const shape = (planned: Pick<Replanned, 'spec' | 'axisLabels' | 'dataLabels'>) => shapeInteractiveVega(planned, shapeSetup);
@@ -597,7 +604,7 @@ export function createVegaInteractiveRenderer(
                         return datasets;
                     };
                 }
-                interactionPlan.prepareDataRows = (rows) => drawn.shapeRows(rows);
+                interactionPlan.prepareDataRows = (rows) => shapeRows(rows);
                 // Axis ends planned from the rows are planned again for rows the chart is sent.
                 const mountedEnds = plannedEnds(vegaSpec);
                 if (Object.keys(mountedEnds).length > 0) {
@@ -609,6 +616,7 @@ export function createVegaInteractiveRenderer(
                     };
                 }
                 interactionPlan.initialDataRows = interactionPlan.prepareDataRows(firstInput.data.values ?? []);
+                if (firstRows) interactionPlan.drawnDataRows = interactionPlan.prepareDataRows(firstRows);
                 interactionPlan.temporalValue = (field, value) => temporalFieldValue(field, value, firstInput.semantic_types ?? {});
                 if (viewports.length > 0) interactionPlan.windowDataRows = (rows) => windowRows(rows ?? inputRows);
                 if (filtersRows) {

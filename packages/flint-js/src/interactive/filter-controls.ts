@@ -115,6 +115,33 @@ export interface FilterControlsDef extends ExternalInteractionDef<FilterControls
     readonly filterControls: FilterControlsRuntime;
 }
 
+/** What each required field holds until a reader picks a value: its `initial` value, or else its first. */
+export function requiredDefaults(
+    descriptors: readonly FilterFieldDescriptor[],
+    authored: Readonly<Record<string, FilterValue>>,
+): Record<string, FilterValue> {
+    return Object.fromEntries(descriptors
+        .filter((descriptor) => descriptor.required && descriptor.values.length > 0)
+        .map((descriptor) => [descriptor.field, authored[descriptor.field] ?? { in: [descriptor.values[0]] }]));
+}
+
+/**
+ * The rows the controls leave of `rows` under the filters each holds, as the chart then shows them:
+ * the last control that narrows the rows decides, and one that leaves no row keeps them all.
+ */
+export function rowsFiltersLeave(
+    rows: readonly Record<string, unknown>[],
+    controls: readonly { definition: FilterControlsDef; filters: Readonly<Record<string, FilterValue>> }[],
+): readonly Record<string, unknown>[] | undefined {
+    let shown: readonly Record<string, unknown>[] | undefined;
+    for (const { definition, filters } of controls) {
+        if ((definition.filterControls.options.mode ?? 'filter') !== 'filter' || Object.keys(filters).length === 0) continue;
+        const passing = rows.filter((row) => rowMatchesFilters(row, filters));
+        shown = passing.length > 0 ? passing : undefined;
+    }
+    return shown;
+}
+
 export function isFilterControls(interaction: InteractionDef): interaction is FilterControlsDef {
     return 'filterControls' in interaction && !!(interaction as Partial<FilterControlsDef>).filterControls;
 }

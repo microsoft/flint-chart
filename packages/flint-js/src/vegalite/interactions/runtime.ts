@@ -880,7 +880,7 @@ export function mountVegaInteractions(
         }
         return prepared;
     };
-    let renderedDataRows: readonly Record<string, unknown>[] = initialDataRows;
+    let renderedDataRows: readonly Record<string, unknown>[] = plan.drawnDataRows ?? initialDataRows;
     const reorderResetControls = createReorderResetControls({
         container,
         axes: plan.reorderAxes ?? (plan.reorderAxis ? [plan.reorderAxis] : []),
