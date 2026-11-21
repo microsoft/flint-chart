@@ -1299,7 +1299,8 @@ export function mountVegaInteractions(
                 ops.push(op);
             } else if (op.op === 'set-data') {
                 if ((!plan.mutableDataSource && !plan.reshapeRows) || op.source !== 'main'
-                    || (!plan.mutableDataSource && plan.reshapeRows?.(op.value.rows) === null)) unsupportedOps.push(op.op);
+                    || (!plan.mutableDataSource && plan.reshapeRows?.(op.value.rows) === null)
+                    || plan.rebuildsFor?.(op.value.rows)) unsupportedOps.push(op.op);
                 else ops.push(op);
             } else {
                 ops.push(op);

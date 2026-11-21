@@ -121,6 +121,12 @@ export interface InteractiveRenderer {
     clearUpdate?(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
     /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
     reveal?(): Promise<void>;
+    /**
+     * Whether the plan for these rows is a chart built differently from this one. A renderer that
+     * answers plans its whole input for the rows it shows, so rows it is built again for are
+     * handed to `mount` as `rows`.
+     */
+    rebuildsFor?(rows: readonly Record<string, unknown>[]): boolean;
     /** What the chart draws, for a morph to another chart. */
     morphScene?(): MorphScene | undefined;
     /**

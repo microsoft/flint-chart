@@ -363,6 +363,26 @@ export interface InteractiveShapeSetup {
     readonly reveals?: boolean;
 }
 
+/**
+ * What a chart is built of: its datasets by name and its marks, read before live values bind them.
+ * Rows whose chart is built of anything else cannot be swapped into this one.
+ */
+export function builtOf(vegaSpec: any): string {
+    return `${((vegaSpec.data ?? []) as any[])
+        .filter((entry) => Array.isArray(entry.values) && !INTERACTION_STORES.includes(entry.name))
+        .map((entry) => entry.name as string).sort().join('\u0000')}\u0001${JSON.stringify(vegaSpec.marks ?? [])}`;
+}
+
+/**
+ * What a chart is built of apart from the layout values its plan decides (a size, an offset, a
+ * limit): two plans of one chart that differ only in those are the same chart laid out again.
+ */
+export function structureOf(vegaSpec: any): string {
+    const apart = structuredClone({ marks: vegaSpec.marks ?? [] });
+    bindLiveValues(apart);
+    return builtOf({ data: vegaSpec.data, marks: apart.marks });
+}
+
 /** The Vega spec a plan of a chart mounts as, with the interactions compiled in. */
 export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabels' | 'dataLabels'>, setup: InteractiveShapeSetup) {
     const shapedSpec = planned.spec;
@@ -556,12 +576,8 @@ export function createVegaInteractiveRenderer(
             };
             const { interactionPlan, vegaSpec, relaidSignals, morphIdentity, valueChannels, polarOrigin } = shaped;
             let livePlanner = shaped.livePlanner;
-            // What the chart is built of: its datasets by name and its marks, read before live values bind them.
-            // Rows that change either cannot be swapped in.
-            const builtOf = (spec: any): string => `${((spec.data ?? []) as any[])
-                .filter((entry) => Array.isArray(entry.values) && !INTERACTION_STORES.includes(entry.name))
-                .map((entry) => entry.name as string).sort().join('\u0000')}\u0001${JSON.stringify(spec.marks ?? [])}`;
             const drawnShape = builtOf(vegaSpec);
+            const drawnStructure = structureOf(vegaSpec);
             // A chart laid out for its room binds its layout values, so a new room is pushed in place.
             let liveValues = options.liveValues && viewports.length === 0 && !interactionPlan?.geoNavigation
                 ? bindLiveValues(vegaSpec)
@@ -602,6 +618,14 @@ export function createVegaInteractiveRenderer(
                             : null;
                         reshaped.set(current, datasets);
                         return datasets;
+                    };
+                }
+                if (viewports.length === 0) {
+                    const rebuilt = new WeakMap<readonly Record<string, unknown>[], boolean>();
+                    interactionPlan.rebuildsFor = (rows) => {
+                        let differs = rebuilt.get(rows);
+                        if (differs === undefined) rebuilt.set(rows, differs = structureOf(replanFor(rows).vegaSpec) !== drawnStructure);
+                        return differs;
                     };
                 }
                 interactionPlan.prepareDataRows = (rows) => shapeRows(rows);
@@ -793,6 +817,7 @@ export function createVegaInteractiveRenderer(
                 getInteractionContext() {
                     return interactionController?.getInteractionContext() ?? fallbackContext();
                 },
+                ...(interactionPlan?.rebuildsFor ? { rebuildsFor: interactionPlan.rebuildsFor } : {}),
                 reveal() {
                     return interactionController?.reveal() ?? Promise.resolve();
                 },
