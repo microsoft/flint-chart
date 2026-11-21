@@ -305,6 +305,38 @@ after each render (`readDrawnLayout`), each view taking the role the plan states
 planned: Vega sets axes past what panels draw, which only the render knows; a static compile reports
 sizes only.
 
+**Live or rebuilt.** A chart on screen is always some plan's chart. When what it shows changes (its
+rows, its room), Flint plans again for what is now shown, then either moves the mounted chart to that
+plan or builds that plan's chart. It never keeps the old build under new rows.
+
+1. *Plan for what is shown.* The plan reads the rows on screen and the room there is, at mount and on
+   every change. A mount is the case where nothing is built yet.
+2. *In place when the build is the same.* Where the next plan builds the same chart (the same marks,
+   layers and encodings) and differs in values, the values are pushed, and the reader follows the
+   change: a mark and its axis move through one scale.
+3. *Rebuilt when the build differs.* Where the next plan needs another chart, that chart is built and
+   the two trade places. The reader's committed state is handed over.
+4. *A value belongs in a signal.* What the plan decides for the rows or the room is a value a signal
+   can carry. One still written into the spec as a constant is a known gap, listed by a test whose
+   list may only shrink, and not a reason to rebuild.
+
+What is worth keeping live answers "how much": a quantity that common steps (a filter, a zoom, a
+played field, a resize) move, and that the reader should see move. What is worth a rebuild answers
+"what is drawn": a decision that changes which marks there are or how they are wired, and that is rare
+on any one chart. A designer would call the first the same chart adjusted, and the second another
+treatment.
+
+| Live | Rebuilt |
+|---|---|
+| Band step, plot size, scale domains, planned axis ends | A layer that appears or goes (value labels, direct labels, a rule) |
+| Tick values and their labels | The form of a label (mid-segment or bar end, inside or outside) |
+| Label limits, font sizes, offsets, the room a title takes | A key turning from a column to a row, labels turning |
+| The threshold under which a label is dropped | The shape of a facet grid, a card per row |
+| Colour and key domains (held at the whole data's) | The type of a scale |
+
+A rebuild is cheap for the reader, since their state is handed over and marks that name the same
+elements morph, so a second layer kept only to avoid one is not worth its weight.
+
 **Resize in place.** A chart mounted for a room (`availableSize`; React `fit="relayout"`) binds its
 layout values to one signal (`bindLiveValues`): each axis, title, key, header, scale and mark property
 that holds a layout value becomes a read of that signal, and value signals carry what an expression
