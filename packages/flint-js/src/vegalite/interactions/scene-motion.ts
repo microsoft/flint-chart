@@ -387,11 +387,13 @@ export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields:
             ])],
         };
         // One field that reads every motion signal, so a change of any of them re-encodes the mark
-        // and the transform mixes from what the encoding draws now.
+        // and the transform mixes from what the encoding draws now. The opacity an arriving item
+        // fades by is stated, so each frame fades from it and not from the frame before.
         mark.encode = {
             ...mark.encode,
             update: {
                 ...(mark.encode.update ?? {}),
+                ...(mark.encode.update?.opacity === undefined ? { opacity: mark.encode.enter?.opacity ?? { value: 1 } } : {}),
                 __flint_scene_t: { signal: `${SCENE_T_SIGNAL} + ${SCENE_ENTER_SIGNAL} + (${SCENE_OUTLINE_SIGNAL} ? 0 : 0)` },
             },
         };

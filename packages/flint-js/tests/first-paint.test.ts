@@ -100,6 +100,20 @@ describe('a first paint', () => {
         expect(items(labels).a).toMatchObject({ y: 75, opacity: 0.5 });
     });
 
+    it('fades in a mark that states no opacity of its own', async () => {
+        const labels = await mounted(chart({
+            type: 'text',
+            encode: { update: { x: { scale: 'x', field: 'k', band: 0.5 }, y: { scale: 'y', field: 'v' }, text: { field: 'v' } } },
+        }));
+        expect(items(labels).a.opacity).toBe(0);
+        labels.signal(SCENE_ENTER_SIGNAL, 0.5);
+        await labels.runAsync();
+        expect(items(labels).a.opacity).toBe(0.5);
+        labels.signal(SCENE_ENTER_SIGNAL, 1);
+        await labels.runAsync();
+        expect(items(labels).a.opacity).toBe(1);
+    });
+
     it('sweeps a wedge open from the start of its scale', async () => {
         const view = await mounted(chart({
             type: 'arc',
