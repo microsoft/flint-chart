@@ -434,6 +434,8 @@ export interface VegaInteractionController {
     reportChange(change: Omit<ChartChangeReport, 'state'>): void;
     applyUpdate(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
     setUpdates(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
+    /** The updates the chart holds, the host's and the reader's, each as it was given and in the order they apply. */
+    getRetainedUpdates(): readonly ChartUpdate[];
     /** Shows the first paint of a chart that mounted in its empty state. */
     reveal(): Promise<void>;
     clearUpdate(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
@@ -743,6 +745,8 @@ export function mountVegaInteractions(
         resolveAssistDistance(eligible, assistDistance);
     const retainedUpdates = new Map<string, ChartUpdate>();
     const previewUpdates = new Map<string, ChartUpdate>();
+    /** Each retained update as it was given, so the chart built in this one's place can take it again. */
+    const givenUpdates = new Map<string, ChartUpdate>();
     const hiddenLegendDomains = new Map<string, { legend: LegendTargetValue; opacity: number }>();
     const changeListeners = new Set<(change: ChartChangeReport) => void>();
     let lastPreviewKey: string | undefined;
@@ -2051,6 +2055,7 @@ export function mountVegaInteractions(
         // update, so the newest viewport retires every other retained one.
         if (hasViewportOp(update)) supersedeRetainedViewports(retainedUpdates, update.id);
         destination.set(update.id, presented);
+        if (destination === retainedUpdates) givenUpdates.set(update.id, update);
         if (legendSelection) selectedLegend = legendSelection;
         pendingTransition = options?.transition && options.transition.duration > 0
             ? { id: update.id, duration: options.transition.duration }
@@ -3835,6 +3840,7 @@ export function mountVegaInteractions(
         for (const update of nextUpdates) {
             const resolved = resolveUpdate(update);
             retainedUpdates.set(update.id, presentUpdate(resolved.update, context()));
+            givenUpdates.set(update.id, update);
             results.push(resolved.result);
         }
         const transition = commitTransition(options?.transition);
@@ -3881,6 +3887,10 @@ export function mountVegaInteractions(
             return result;
         },
         setUpdates: replaceUpdates,
+        getRetainedUpdates: () => [...retainedUpdates.keys()].flatMap((id) => {
+            const given = givenUpdates.get(id);
+            return given ? [given] : [];
+        }),
         clearUpdate,
         reveal,
         rerender: renderUpdates,

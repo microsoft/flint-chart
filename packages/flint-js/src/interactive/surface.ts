@@ -567,7 +567,10 @@ export function mountInteractiveChartSurface(
             if (destroyed || superseded()) return;
             throw new Error('setInput cannot draw a chart that scrolls its categories; mount it again instead.');
         }
-        for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
+        // The same chart built again for other rows keeps what its reader selected, hid and zoomed to.
+        const kept = rows ? (renderer.getRetainedUpdates?.() ?? []).filter((update) =>
+            !hostLayers.has(update.id) && !filterDefs.some((definition) => definition.id === update.id)) : [];
+        if (!rows) for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
         const jump: ChartUpdateTransition = { duration: 0 };
         const carried = new Map(hostLayers);
         const layer = document.createElement('div');
@@ -588,6 +591,7 @@ export function mountInteractiveChartSurface(
                 const filters = definition.filterControls.getFilters();
                 if (Object.keys(filters).length > 0) await applyFilter(definition, { filters }, 'host', mounted, jump);
             }
+            for (const update of kept) await mounted.applyUpdate?.(update, { source: 'reader', interactionId: update.id, transition: jump });
             if (destroyed) {
                 discard();
                 return;

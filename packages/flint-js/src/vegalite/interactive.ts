@@ -866,6 +866,9 @@ export function createVegaInteractiveRenderer(
                         unsupportedOps: [...new Set(update.ops.map((op) => op.op))],
                     }));
                 },
+                getRetainedUpdates() {
+                    return interactionController?.getRetainedUpdates() ?? [];
+                },
                 async clearUpdate(id, options) {
                     await interactionController?.clearUpdate(id, options);
                 },
