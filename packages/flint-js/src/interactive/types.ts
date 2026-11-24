@@ -119,8 +119,8 @@ export interface InteractiveRenderer {
     applyUpdate?(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
     setUpdates?(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
     clearUpdate?(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
-    /** The updates the chart holds, the host's and the reader's, each as it was given and in the order they apply. */
-    getRetainedUpdates?(): readonly ChartUpdate[];
+    /** The updates the chart holds from its reader's gestures on it, each as it was given and in the order they apply. */
+    getReaderUpdates?(): readonly ChartUpdate[];
     /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
     reveal?(): Promise<void>;
     /**

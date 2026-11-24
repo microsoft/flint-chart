@@ -6,7 +6,6 @@ import {
     filterControls,
     requiredDefaults,
     rowMatchesFilters,
-    rowsFiltersLeave,
     valueMatchesFilter,
 } from '../src/interactive/filter-controls';
 import { resolveFilterPlacement, summarizeFilter } from '../src/interactive/filter-controls-dom';
@@ -304,13 +303,21 @@ describe('the rows a chart first shows', () => {
         expect(requiredDefaults(describeFilterFields(input, { fields: ['region'] }), {})).toEqual({});
     });
 
-    it('are the rows the starting filters leave, and every row where none narrows them', () => {
+    it('are the rows the starting filters leave, and none where the control narrows no rows', () => {
+        const { filterControls: control } = filterControls(held);
+        const starting = requiredDefaults(describeFilterFields(bars, held), control.getFilters());
+        expect(control.shownRows(starting, panel)).toEqual(panel.slice(0, 3));
+        expect(control.shownRows({}, panel)).toBeUndefined();
+        expect(control.shownRows({ year: { in: [1990] } }, panel)).toBe(panel);
+        expect(filterControls({ mode: 'highlight' }).filterControls.shownRows(starting, panel)).toBeUndefined();
+    });
+
+    it('are the rows a later filter change swaps in', () => {
         const definition = filterControls(held);
-        const starting = requiredDefaults(describeFilterFields(bars, held), definition.filterControls.getFilters());
-        expect(rowsFiltersLeave(panel, [{ definition, filters: starting }])).toEqual(panel.slice(0, 3));
-        expect(rowsFiltersLeave(panel, [{ definition, filters: {} }])).toBeUndefined();
-        expect(rowsFiltersLeave(panel, [{ definition, filters: { year: { in: [1990] } } }])).toBeUndefined();
-        expect(rowsFiltersLeave(panel, [{ definition: filterControls({ mode: 'highlight' }), filters: starting }])).toBeUndefined();
+        definition.filterControls.bindRows(panel);
+        const update = definition.handle({ field: 'year', value: { in: [2000] } }, { available: [] } as never);
+        expect(update?.ops).toEqual([{ op: 'set-data', source: 'main', value: { rows: definition.filterControls.shownRows() } }]);
+        expect(definition.filterControls.shownRows()).toEqual(panel.slice(0, 3));
     });
 
     it('plan a label on every bar, where all the rows together would stack and drop the short ones', { timeout: 30_000 }, async () => {

@@ -105,6 +105,15 @@ export interface FilterControlsRuntime {
     bindRows(rows: readonly Record<string, unknown>[]): void;
     /** True when filters are set and no bound row passes them all. */
     isEmpty(): boolean;
+    /**
+     * The rows `filter` mode leaves the chart showing: those of `of` (the bound rows, where not
+     * given) that pass `held` (the filters it holds, where not given), or the rows last shown where
+     * none does. Undefined where the control narrows no rows: another mode, no filter set, no rows.
+     */
+    shownRows(
+        held?: Readonly<Record<string, FilterValue>>,
+        of?: readonly Record<string, unknown>[],
+    ): readonly Record<string, unknown>[] | undefined;
     /** The filters a required field always holds; a reset or a cleared field returns to them. */
     setDefaults(defaults: Readonly<Record<string, FilterValue>>): void;
     getDefaults(): Readonly<Record<string, FilterValue>>;
@@ -123,23 +132,6 @@ export function requiredDefaults(
     return Object.fromEntries(descriptors
         .filter((descriptor) => descriptor.required && descriptor.values.length > 0)
         .map((descriptor) => [descriptor.field, authored[descriptor.field] ?? { in: [descriptor.values[0]] }]));
-}
-
-/**
- * The rows the controls leave of `rows` under the filters each holds, as the chart then shows them:
- * the last control that narrows the rows decides, and one that leaves no row keeps them all.
- */
-export function rowsFiltersLeave(
-    rows: readonly Record<string, unknown>[],
-    controls: readonly { definition: FilterControlsDef; filters: Readonly<Record<string, FilterValue>> }[],
-): readonly Record<string, unknown>[] | undefined {
-    let shown: readonly Record<string, unknown>[] | undefined;
-    for (const { definition, filters } of controls) {
-        if ((definition.filterControls.options.mode ?? 'filter') !== 'filter' || Object.keys(filters).length === 0) continue;
-        const passing = rows.filter((row) => rowMatchesFilters(row, filters));
-        shown = passing.length > 0 ? passing : undefined;
-    }
-    return shown;
 }
 
 export function isFilterControls(interaction: InteractionDef): interaction is FilterControlsDef {
@@ -268,7 +260,6 @@ export function filterControls(options: FilterControlsOptions = {}): FilterContr
     let lastShown: readonly Record<string, unknown>[] | undefined;
     let defaults: Readonly<Record<string, FilterValue>> = {};
     const listeners = new Set<() => void>();
-    const matching = (): Record<string, unknown>[] => rows.filter((row) => rowMatchesFilters(row, filters));
     const runtime: FilterControlsRuntime = {
         options,
         getFilters: () => filters,
@@ -281,6 +272,13 @@ export function filterControls(options: FilterControlsOptions = {}): FilterContr
             lastShown = undefined;
         },
         isEmpty: () => Object.keys(filters).length > 0 && rows.length > 0 && !rows.some((row) => rowMatchesFilters(row, filters)),
+        shownRows(held = filters, of = rows) {
+            // No rows bound means no surface mounted this instance; swapping in nothing would blank the chart.
+            if (mode !== 'filter' || Object.keys(held).length === 0 || of.length === 0) return undefined;
+            const passing = of.filter((row) => rowMatchesFilters(row, held));
+            // An empty dataset collapses the axes, so the last frame with data stays instead.
+            return passing.length > 0 ? passing : (of === rows ? lastShown : undefined) ?? of;
+        },
         setDefaults(next) {
             defaults = next;
             filters = { ...defaults, ...filters };
@@ -306,12 +304,9 @@ export function filterControls(options: FilterControlsOptions = {}): FilterContr
                 }],
             };
         }
-        // No rows bound means no surface mounted this instance; swapping in nothing would blank the chart.
-        if (rows.length === 0) return { id, ops: [] };
-        const passing = matching();
-        if (passing.length > 0) lastShown = passing;
-        // An empty dataset collapses the axes, so the last frame with data stays instead.
-        const shown = passing.length > 0 ? passing : lastShown ?? rows;
+        const shown = runtime.shownRows();
+        if (!shown) return { id, ops: [] };
+        lastShown = shown;
         return { id, ops: [{ op: 'set-data', source: 'main', value: { rows: shown } }] };
     };
     const transition = validateTransition(`filterControls "${id}"`, options.transition);

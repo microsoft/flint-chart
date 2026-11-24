@@ -12,7 +12,7 @@ import type {
     ViewportState,
 } from './types';
 import { isExternalInteraction, type FlintInteractionEventDetail } from './interactions';
-import { describeFilterFields, isFilterControls, requiredDefaults, rowsFiltersLeave, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
+import { describeFilterFields, isFilterControls, requiredDefaults, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
 import { isContextMenu, mountContextMenu } from './context-menu';
 import { transitionBetween } from './morph';
 import { transitionDuration, transitionEasing } from './transition';
@@ -316,10 +316,10 @@ export function mountInteractiveChartSurface(
         unsupportedOps: [...new Set(update.ops.map((op) => op.op))],
     });
 
-    const firstRows = rowsFiltersLeave(
-        input.data.values ?? [],
-        filterDefs.map((definition) => ({ definition, filters: startingFilters(definition) })),
-    );
+    /** The rows the filters leave the chart showing, each under the filters `held` gives it: the last control that narrows them decides. */
+    const filteredRows = (of: Rows, held = (definition: FilterControlsDef) => definition.filterControls.getFilters()): Rows | undefined =>
+        filterDefs.reduce<Rows | undefined>((shown, definition) => definition.filterControls.shownRows(held(definition), of) ?? shown, undefined);
+    const firstRows = filteredRows(input.data.values ?? [], startingFilters);
     /** The rows the chart on screen asked a new chart for, until that chart is drawn. */
     let asking: { rows?: Rows | undefined; made?: true } = {};
     const asksThrough = (ask: typeof asking) => (rows: Rows | undefined): void => {
@@ -568,10 +568,7 @@ export function mountInteractiveChartSurface(
         body.append(stage);
         let mounted: InteractiveRenderer;
         try {
-            const shown = 'rows' in redraw ? (planned ? redraw.rows : undefined) : rowsFiltersLeave(
-                next.data.values ?? [],
-                filterDefs.map((definition) => ({ definition, filters: definition.filterControls.getFilters() })),
-            );
+            const shown = 'rows' in redraw ? (planned ? redraw.rows : undefined) : filteredRows(next.data.values ?? []);
             mounted = await adapter.mount(stage, versioned(next), { onRebuild: asksThrough(nextAsking), ...(shown ? { rows: shown } : {}) });
         } catch (error) {
             stage.remove();
@@ -586,8 +583,7 @@ export function mountInteractiveChartSurface(
             throw new Error('setInput cannot draw a chart that scrolls its categories; mount it again instead.');
         }
         // The same chart built again for other rows keeps what its reader selected, hid and zoomed to.
-        const kept = planned ? (renderer.getRetainedUpdates?.() ?? []).filter((update) =>
-            !hostLayers.has(update.id) && !filterDefs.some((definition) => definition.id === update.id)) : [];
+        const kept = planned ? renderer.getReaderUpdates?.() ?? [] : [];
         if (!planned) for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
         const jump: ChartUpdateTransition = { duration: 0 };
         const carried = new Map(hostLayers);
