@@ -622,11 +622,14 @@ export function createVegaInteractiveRenderer(
                 }
                 if (viewports.length === 0) {
                     const rebuilt = new WeakMap<readonly Record<string, unknown>[], boolean>();
-                    interactionPlan.rebuildsFor = (rows) => {
+                    interactionPlan.rebuildsFor = (given) => {
+                        const rows = given ?? inputRows;
+                        if (rows === (firstRows ?? inputRows)) return false;
                         let differs = rebuilt.get(rows);
                         if (differs === undefined) rebuilt.set(rows, differs = structureOf(replanFor(rows).vegaSpec) !== drawnStructure);
                         return differs;
                     };
+                    if (mountOptions?.onRebuild) interactionPlan.onRebuild = mountOptions.onRebuild;
                 }
                 interactionPlan.prepareDataRows = (rows) => shapeRows(rows);
                 // Axis ends planned from the rows are planned again for rows the chart is sent.
@@ -817,7 +820,7 @@ export function createVegaInteractiveRenderer(
                 getInteractionContext() {
                     return interactionController?.getInteractionContext() ?? fallbackContext();
                 },
-                ...(interactionPlan?.rebuildsFor ? { rebuildsFor: interactionPlan.rebuildsFor } : {}),
+                ...(interactionPlan?.rebuildsFor ? { plansRows: true as const } : {}),
                 reveal() {
                     return interactionController?.reveal() ?? Promise.resolve();
                 },

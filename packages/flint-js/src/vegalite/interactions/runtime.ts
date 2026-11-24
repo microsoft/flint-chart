@@ -3822,7 +3822,25 @@ export function mountVegaInteractions(
         if (longPressInteractions.length > 0) container.style.touchAction = previousTouchAction;
         if (!regionInteraction && !navigationInteraction) container.style.cursor = previousCursor;
     };
+    const mainRows = (updates: Iterable<ChartUpdate>): readonly Record<string, unknown>[] | undefined => {
+        let rows: readonly Record<string, unknown>[] | undefined;
+        for (const update of updates) {
+            for (const op of update.ops) if (op.op === 'set-data' && op.source === 'main') rows = op.value.rows;
+        }
+        return rows;
+    };
+    /** Where holding `next` leaves the chart rows it is not built for, hands them on and reports true: the chart keeps what it holds. */
+    const outgrown = (next: readonly ChartUpdate[]): boolean => {
+        if (!plan.onRebuild || !plan.rebuildsFor) return false;
+        const rows = mainRows(next);
+        if (rows === mainRows(retainedUpdates.values()) || !plan.rebuildsFor(rows)) return false;
+        plan.onRebuild(rows);
+        return true;
+    };
+    const heldWithout = (id: string): ChartUpdate[] =>
+        [...retainedUpdates].filter(([held]) => held !== id).map(([, update]) => update);
     const clearUpdate = async (id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void> => {
+        if (outgrown(heldWithout(id))) return;
         if (id === regionInteraction?.id) regionGesture?.reset();
         const previewed = previewUpdates.delete(id);
         if (!retainedUpdates.delete(id) && !previewed) return;
@@ -3835,6 +3853,7 @@ export function mountVegaInteractions(
         nextUpdates: readonly ChartUpdate[],
         options?: Pick<ChartUpdateApplyOptions, 'transition'>,
     ): Promise<readonly ChartUpdateResult[]> => {
+        if (outgrown(nextUpdates)) return nextUpdates.map((update) => resolveUpdate(update).result);
         retainedUpdates.clear();
         const results: ChartUpdateResult[] = [];
         for (const update of nextUpdates) {
@@ -3878,6 +3897,8 @@ export function mountVegaInteractions(
                 && !previewUpdates.has(update.id)) {
                 return held.result;
             }
+            // Rows an update names are refused where the chart cannot draw them; rows it leaves the chart with are handed on.
+            if (mainRows([update]) === undefined && outgrown(heldWithout(update.id))) return resolveUpdate(update).result;
             previewUpdates.delete(update.id);
             const transition = commitTransition(options?.transition);
             const result = await storeUpdate(update, retainedUpdates, null, { ...options, transition });

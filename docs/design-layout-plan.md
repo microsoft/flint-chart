@@ -357,8 +357,9 @@ built for the rows it first shows (`mount` takes them as `rows`), not for every 
 change of rows, a filter's or a host's, the chart replans for them and compares what the plan builds
 with what is mounted, apart from layout values (`structureOf`): where the two are the same chart, it
 swaps the rows and pushes the plan's signals; otherwise the surface builds the same input again for
-those rows and the two charts trade places, as a new input does. A cleared filter is a change to every
-row. The chart built in its place takes the reader's committed updates again (a selection, hidden series, a
+those rows and the two charts trade places, as a new input does. The chart makes that comparison
+for the rows it is left holding, however they changed: rows an update names, a cleared filter, an
+update a host removes or replaces (back to every row where no update names any). The chart built in its place takes the reader's committed updates again (a selection, hidden series, a
 zoom), each as it was given; a gesture under way and a brushed region do not carry.
 `tests/filter-rebuilds.test.ts` lists the sampled filter steps that rebuild (a label layer that fits
 only some rows, a card per row); the list may only shrink. A layout value written into the spec as a

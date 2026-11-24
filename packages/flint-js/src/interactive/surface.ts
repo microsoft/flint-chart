@@ -27,6 +27,8 @@ function nextChartId(): string {
 }
 
 const RAIL_THICKNESS = 6;
+type Rows = readonly Record<string, unknown>[];
+
 const RAIL_GAP = 9;
 const RAIL_ROW_GAP = 6;
 const RAIL_TRACK_COLOR = 'rgba(31, 41, 55, 0.035)';
@@ -318,7 +320,13 @@ export function mountInteractiveChartSurface(
         input.data.values ?? [],
         filterDefs.map((definition) => ({ definition, filters: startingFilters(definition) })),
     );
-    const ready = adapter.mount(chart, versioned(input), { reveal: true, ...(firstRows ? { rows: firstRows } : {}) }).then(async (mounted) => {
+    /** The rows the chart on screen asked a new chart for, until that chart is drawn. */
+    let asking: { rows?: Rows | undefined; made?: true } = {};
+    const asksThrough = (ask: typeof asking) => (rows: Rows | undefined): void => {
+        ask.rows = rows;
+        ask.made = true;
+    };
+    const ready = adapter.mount(chart, versioned(input), { reveal: true, onRebuild: asksThrough(asking), ...(firstRows ? { rows: firstRows } : {}) }).then(async (mounted) => {
         if (destroyed) {
             mounted.destroy();
             return;
@@ -401,20 +409,13 @@ export function mountInteractiveChartSurface(
         const narrowed = definition.handle(payload, target.getInteractionContext());
         if (!narrowed) return null;
         if (!target.applyUpdate) return unsupportedUpdate(narrowed);
-        // A filter that is cleared shows every row again: where the chart on screen was built for
-        // fewer, those rows are named, so they are drawn by a chart built for them.
-        const every = currentInput.data.values ?? [];
-        const update: ChartUpdate = target === renderer && narrowed.ops.length === 0
-            && (definition.filterControls.options.mode ?? 'filter') === 'filter' && target.rebuildsFor?.(every)
-            ? { id: narrowed.id, ops: [{ op: 'set-data', source: 'main', value: { rows: every } }] }
-            : narrowed;
-        const result = await target.applyUpdate(update, {
+        const result = await target.applyUpdate(narrowed, {
             interactionId: definition.id,
             source,
             ...(transition !== undefined ? { transition } : {}),
         });
         syncRails();
-        return target === renderer ? redrawForRows(update, result, transition) : result;
+        return target === renderer ? redrawForRows(narrowed, result, transition) : result;
     };
     async function mountFilters(mounted: InteractiveRenderer): Promise<void> {
         if (filterDefs.length === 0) return;
@@ -483,29 +484,37 @@ export function mountInteractiveChartSurface(
     let settled = false;
     void ready.then(() => { settled = true; }, () => undefined);
     /**
-     * Rows the chart cannot swap in, because they change what it is built of (a KPI card per row,
-     * labels that fit only these bars), draw it again for those rows, handed over as a new input is.
-     * The input, its filters and their rows stay as they were. Waits for the redraw, except while
-     * the chart is still mounting.
+     * Rows the chart cannot draw as it is built (a KPI card per row, labels that fit only these
+     * bars) draw it again for them: rows an update named and the chart refused, or rows a change
+     * left it with and it asked a new chart for. The input and its filters stay as they were.
+     * Waits for the redraw, except while the chart is still mounting.
      */
-    async function redrawForRows(update: ChartUpdate, result: ChartUpdateResult, transition?: ChartUpdateTransition | false): Promise<ChartUpdateResult> {
-        const op = update.ops.find((entry) => entry.op === 'set-data' && entry.source === 'main');
-        if (!op || op.op !== 'set-data' || !result.unsupportedOps.includes('set-data')) return result;
+    async function redrawForRows<Result extends ChartUpdateResult | undefined>(
+        update: ChartUpdate | undefined,
+        result: Result,
+        transition?: ChartUpdateTransition | false,
+    ): Promise<Result> {
+        const named = update?.ops.find((entry) => entry.op === 'set-data' && entry.source === 'main');
+        const refused = named?.op === 'set-data' && result?.unsupportedOps.includes('set-data') ? named.value.rows : undefined;
+        if (!asking.made && !refused) return result;
+        const rows = asking.made ? asking.rows : refused;
+        asking.made = undefined;
         const ticket = ++latestRows;
-        // A backend that plans its input for the rows it shows builds the same input again for these; any other draws them as its input.
-        const planned = typeof renderer?.rebuildsFor === 'function';
-        const drawn: ChartAssemblyInput = planned ? currentInput : { ...currentInput, data: { values: [...op.value.rows] } };
         // While the chart is still mounting, the rows are how it first shows, so they draw at once.
         const swap = settled ? transition : { duration: 0 };
         const run = inputQueue.then(() => (ticket === latestRows
-            ? drawInput(drawn, swap !== undefined ? { transition: swap } : {}, () => ticket !== latestRows, true, planned ? op.value.rows : undefined)
+            ? drawInput({ rows }, swap !== undefined ? { transition: swap } : {}, () => ticket !== latestRows)
             : undefined));
         inputQueue = run.catch(() => undefined);
         if (settled) await run;
+        return result && drawnRowsResult(result) as Result;
+    }
+    /** A result as it reads once the rows it refused are drawn. */
+    const drawnRowsResult = (result: ChartUpdateResult): ChartUpdateResult => {
         const unsupportedOps = result.unsupportedOps.filter((entry) => entry !== 'set-data');
         const missing = unsupportedOps.length > 0 || result.unresolvedTargets.length > 0;
         return { ...result, unsupportedOps, status: missing ? 'partially-applied' : 'applied' };
-    }
+    };
     /**
      * Draws a new input in place. The chart mounts beside the one on screen, takes the host's
      * layers and the filters, and the two trade places through `transitionBetween`: marks naming the
@@ -514,20 +523,29 @@ export function mountInteractiveChartSurface(
      */
     function setInput(next: ChartAssemblyInput, setOptions: Pick<ChartUpdateApplyOptions, 'transition'> = {}): Promise<void> {
         const ticket = ++latestInput;
-        const run = inputQueue.then(() => (ticket === latestInput ? drawInput(next, setOptions, () => ticket !== latestInput) : undefined));
+        const run = inputQueue.then(() => (ticket === latestInput ? drawInput({ input: next }, setOptions, () => ticket !== latestInput) : undefined));
         inputQueue = run.catch(() => undefined);
         return run;
     }
 
+    /**
+     * `redraw` is a new input, or the input on screen built again for other rows (every row of it
+     * where none is named). A renderer that plans for its rows mounts that input for them and keeps
+     * its filters and its reader's state; any other draws the rows as its input.
+     */
     async function drawInput(
-        next: ChartAssemblyInput,
+        redraw: { input: ChartAssemblyInput } | { rows: Rows | undefined },
         setOptions: Pick<ChartUpdateApplyOptions, 'transition'>,
         superseded: () => boolean,
-        rowsOnly = false,
-        rows?: readonly Record<string, unknown>[],
     ): Promise<void> {
         await ready;
         if (destroyed || !renderer) return;
+        const rowsOnly = 'rows' in redraw;
+        const planned = rowsOnly && renderer.plansRows === true;
+        const next: ChartAssemblyInput = 'input' in redraw ? redraw.input
+            : planned || !redraw.rows ? currentInput
+            : { ...currentInput, data: { values: [...redraw.rows] } };
+        const nextAsking: typeof asking = {};
         if (!rowsOnly && (next === currentInput || JSON.stringify(next) === JSON.stringify(currentInput))) return;
         if (JSON.stringify(next.interaction_spec ?? null) !== JSON.stringify(currentInput.interaction_spec ?? null)) {
             throw new Error('setInput keeps the interactions the chart mounted with; mount the chart again to change interaction_spec.');
@@ -550,11 +568,11 @@ export function mountInteractiveChartSurface(
         body.append(stage);
         let mounted: InteractiveRenderer;
         try {
-            const shown = rows ?? (rowsOnly ? undefined : rowsFiltersLeave(
+            const shown = 'rows' in redraw ? (planned ? redraw.rows : undefined) : rowsFiltersLeave(
                 next.data.values ?? [],
                 filterDefs.map((definition) => ({ definition, filters: definition.filterControls.getFilters() })),
-            ));
-            mounted = await adapter.mount(stage, versioned(next), shown ? { rows: shown } : undefined);
+            );
+            mounted = await adapter.mount(stage, versioned(next), { onRebuild: asksThrough(nextAsking), ...(shown ? { rows: shown } : {}) });
         } catch (error) {
             stage.remove();
             release();
@@ -568,9 +586,9 @@ export function mountInteractiveChartSurface(
             throw new Error('setInput cannot draw a chart that scrolls its categories; mount it again instead.');
         }
         // The same chart built again for other rows keeps what its reader selected, hid and zoomed to.
-        const kept = rows ? (renderer.getRetainedUpdates?.() ?? []).filter((update) =>
+        const kept = planned ? (renderer.getRetainedUpdates?.() ?? []).filter((update) =>
             !hostLayers.has(update.id) && !filterDefs.some((definition) => definition.id === update.id)) : [];
-        if (!rows) for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
+        if (!planned) for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
         const jump: ChartUpdateTransition = { duration: 0 };
         const carried = new Map(hostLayers);
         const layer = document.createElement('div');
@@ -586,7 +604,7 @@ export function mountInteractiveChartSurface(
         try {
             if (carried.size > 0) await mounted.setUpdates?.([...carried.values()], { transition: jump });
             // A chart built again from its whole input holds its filters as the one it replaces did.
-            for (const definition of rowsOnly && !rows ? [] : filterDefs) {
+            for (const definition of rowsOnly && !planned ? [] : filterDefs) {
                 if (!rowsOnly) definition.filterControls.bindRows(next.data.values ?? []);
                 const filters = definition.filterControls.getFilters();
                 if (Object.keys(filters).length > 0) await applyFilter(definition, { filters }, 'host', mounted, jump);
@@ -630,6 +648,9 @@ export function mountInteractiveChartSurface(
         chart.remove();
         chart = stage;
         renderer = mounted;
+        // What the new chart asked while it took its layers is settled by the rows it was built for.
+        nextAsking.made = undefined;
+        asking = nextAsking;
         if (!rowsOnly) currentInput = next;
         listenTo(mounted);
         // The warnings are the drawn chart's: a new chart type may admit other interactions.
@@ -693,12 +714,17 @@ export function mountInteractiveChartSurface(
             }
             hostLayers.clear();
             for (const update of updates) hostLayers.set(update.id, update);
-            return renderer.setUpdates(updates, options);
+            const results = await renderer.setUpdates(updates, options);
+            if (!asking.made) return results;
+            await redrawForRows(undefined, undefined, options?.transition);
+            return results.map(drawnRowsResult);
         },
         clearUpdate: async (id, options) => {
             await ready;
             hostLayers.delete(id);
-            if (!destroyed) await renderer?.clearUpdate?.(id, options);
+            if (destroyed) return;
+            await renderer?.clearUpdate?.(id, options);
+            await redrawForRows(undefined, undefined, options?.transition);
         },
         setInput,
         getState: () => (destroyed ? undefined : renderer?.getState?.()),

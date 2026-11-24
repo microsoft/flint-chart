@@ -124,11 +124,11 @@ export interface InteractiveRenderer {
     /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
     reveal?(): Promise<void>;
     /**
-     * Whether the plan for these rows is a chart built differently from this one. A renderer that
-     * answers plans its whole input for the rows it shows, so rows it is built again for are
-     * handed to `mount` as `rows`.
+     * True where the renderer plans its whole input for the rows it shows: rows it is built again
+     * for are handed to `mount` as `rows`, and it asks through `onRebuild` for a chart built for
+     * rows it is left with.
      */
-    rebuildsFor?(rows: readonly Record<string, unknown>[]): boolean;
+    readonly plansRows?: boolean;
     /** What the chart draws, for a morph to another chart. */
     morphScene?(): MorphScene | undefined;
     /**
@@ -145,11 +145,17 @@ export interface InteractiveRendererAdapter {
     /**
      * `reveal` mounts the chart in its empty state where its transition asks for a first paint; `renderer.reveal()` then shows it.
      * `rows` are the rows the chart first shows where a filter narrows the input's, so it is built for them.
+     * `onRebuild` takes the rows the chart holds (the input's where undefined) once a change leaves
+     * it rows it is not built for; the chart keeps what it drew, and the caller mounts one for those rows.
      */
     mount(
         container: HTMLElement,
         input: ChartAssemblyInput,
-        options?: { reveal?: boolean; rows?: readonly Record<string, unknown>[] },
+        options?: {
+            reveal?: boolean;
+            rows?: readonly Record<string, unknown>[];
+            onRebuild?(rows: readonly Record<string, unknown>[] | undefined): void;
+        },
     ): Promise<InteractiveRenderer>;
 }
 

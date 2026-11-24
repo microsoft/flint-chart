@@ -131,8 +131,10 @@ export interface VegaInteractionPlan {
     overlayScales?: Partial<Record<'x' | 'y' | 'color', string>>;
     /** Mutable compiled inline source used by `set-data`. */
     mutableDataSource?: string;
-    /** Whether the plan for these rows is a chart built differently from this one, so they cannot be swapped in. */
-    rebuildsFor?: (rows: readonly Record<string, unknown>[]) => boolean;
+    /** Whether the plan for these rows (the input's, where none are given) is a chart built differently from this one, so they cannot be swapped in. */
+    rebuildsFor?: (rows: readonly Record<string, unknown>[] | undefined) => boolean;
+    /** Takes the rows the chart holds once a change leaves it rows it is not built for; the chart then keeps what it drew. */
+    onRebuild?: (rows: readonly Record<string, unknown>[] | undefined) => void;
     /** The rows the chart shows while no update sets others. */
     initialDataRows?: readonly Record<string, unknown>[];
     /** The rows the chart is built showing, where a filter's first rows are not `initialDataRows`. */
