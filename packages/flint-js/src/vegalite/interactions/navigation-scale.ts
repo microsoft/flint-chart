@@ -104,7 +104,7 @@ export interface VegaNavigationController {
     apply(update: NavigationUpdate, options?: NavigationApplyOptions): boolean;
     /** Resolves once a running viewport motion has rendered its last frame. */
     settled?(): Promise<void>;
-    /** True where the update's window, on an axis it sets, lies wholly outside the domain the axis shows now. */
+    /** True where the update's window, on an axis it sets, reaches outside the domain the axis shows now. */
     misses?(update: NavigationUpdate): boolean;
     /** Scale-like inverters for navigation axes that have no Vega scale (geo). */
     scale?(name: string): { invert?(value: number): unknown } | undefined;
@@ -267,7 +267,11 @@ export function createVegaNavigationController(
                 const window = update.value[axis]?.map(numericValue);
                 if (!window) return false;
                 const shown = liveDomain(states[axis]!).map(numericValue);
-                return Math.max(...window) < Math.min(...shown) || Math.min(...window) > Math.max(...shown);
+                const low = Math.min(...shown);
+                const high = Math.max(...shown);
+                // A window at the very end of the axis is inside it, whatever the rounding.
+                const slack = (high - low) * 0.005;
+                return Math.min(...window) < low - slack || Math.max(...window) > high + slack;
             });
         },
     };

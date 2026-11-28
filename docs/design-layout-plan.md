@@ -368,8 +368,10 @@ narrow them, and each control offers the values those rows hold (a held value th
 let go, and a field that always shows one value moves to its first). A host that wants another slice
 of the same data moves the filter with `dispatch`. `setUpdates` replaces the host's updates and
 leaves the reader's, on either path. A new input is built for the rows the host's updates name,
-which stay the chart's data until the host clears them. On either path a zoom window is kept while the new rows reach into it and released when
-it lies wholly outside what the axis now spans, so a change of rows never leaves an empty plot.
+which stay the chart's data until the host clears them. On either path a zoom window is kept while it still lies inside what the axis spans for the new
+rows, and released when any of it reaches outside, so the axis then shows its new range: a reader
+zoomed into a stream of rows keeps the window as rows arrive, and rows with a smaller range than
+the window are never left half off the plot.
 The playground's Updates and rebuilds page (`animation/updates`) shows each case on a live chart.
 `tests/filter-rebuilds.test.ts` lists the sampled filter steps that rebuild (a label layer that fits
 only some rows, a card per row); the list may only shrink. A layout value written into the spec as a

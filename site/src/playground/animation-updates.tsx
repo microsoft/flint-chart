@@ -79,7 +79,7 @@ export function UpdateFlow() {
               width={250}
               height={100}
               title="Zoom after new rows"
-              lines={[{ text: 'kept while a row is in view,' }, { text: 'released when none is', key: true }]}
+              lines={[{ text: 'kept while it fits the new range,' }, { text: 'released when it does not', key: true }]}
             />
             {flow(`M965 ${MIDDLE - 54}V${TOP + 48}`, true)}
             {flow(`M965 ${MIDDLE + 46}V${BOTTOM - 60}`, true)}
@@ -439,12 +439,13 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
           id="zoom"
           title="A zoom, kept or released"
           op="navigate · set-viewport · set-data"
-          note="Scroll over the plot to zoom the value axis, or use the buttons. New rows keep the window while a bar reaches into it; when none does, the chart returns to its rows."
+          note="Scroll over the plot to zoom the value axis, or use the buttons. New rows keep the window while it still lies inside their axis range, as rows streaming in do; when any of it reaches outside, the axis shows its new range."
           input={INPUTS.zoom}
           steps={[
-            ['2024, Zoom 40 to 65, then 2016', 'in place, zoom kept'],
-            ['Low rows', 'in place, zoom released'],
-            ['2024, Zoom 40 to 65, Clear rows', 'built again, zoom kept'],
+            ['2024, Zoom 20 to 40, then 2016', 'in place, zoom kept'],
+            ['2024, Zoom 40 to 65, then 2016', 'in place, zoom released: 65 is past the new range'],
+            ['2024, Zoom 20 to 40, then Low rows', 'in place, zoom released'],
+            ['2024, Zoom 20 to 40, Clear rows', 'built again, zoom kept'],
             ['Low rows', 'built again, zoom released'],
           ]}
           {...shared}
@@ -452,6 +453,7 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
             <>
               {rowButtons(run, [['2024', yearRows(2024)], ['2016', yearRows(2016)], ['Low rows', LOW]])}
               {clearRows(run)}
+              {zoomTo(run, 'Zoom 20 to 40', [20, 40])}
               {zoomTo(run, 'Zoom 40 to 65', [40, 65])}
               {zoomTo(run, 'Whole axis', null)}
             </>
