@@ -434,15 +434,19 @@ function pinLegendDomains(
     return live;
 }
 
-/** Where a row stands among the rows of its mark that the key fields cannot tell apart. */
+/** A row's key fields joined, and where it stands among the rows of its mark that they cannot tell apart. */
+const INTERACTION_KEY_FIELDS = '__flint_interaction_key_fields';
 const INTERACTION_TWIN = '__flint_interaction_twin';
 
 function keyTransforms(fields: readonly string[]): Record<string, any>[] {
     return [
-        { calculate: keyExpression(fields), as: INTERACTION_KEY },
+        { calculate: keyExpression(fields), as: INTERACTION_KEY_FIELDS },
         // Rows equal in every key field are still separate marks: each after the first is named by its place among them.
-        { window: [{ op: 'row_number', as: INTERACTION_TWIN }], groupby: [INTERACTION_KEY] },
-        { calculate: `datum.${INTERACTION_TWIN} > 1 ? datum.${INTERACTION_KEY} + '#' + datum.${INTERACTION_TWIN} : datum.${INTERACTION_KEY}`, as: INTERACTION_KEY },
+        { window: [{ op: 'row_number', as: INTERACTION_TWIN }], groupby: [INTERACTION_KEY_FIELDS] },
+        {
+            calculate: `datum.${INTERACTION_TWIN} > 1 ? datum.${INTERACTION_KEY_FIELDS} + '#' + datum.${INTERACTION_TWIN} : datum.${INTERACTION_KEY_FIELDS}`,
+            as: INTERACTION_KEY,
+        },
         // Hiding filters rows rather than blanking marks, so implicit domains, stacks and
         // aggregates redraw against what is left. Domains Flint pinned explicitly are unaffected.
         { filter: `!(length(data('${HIDDEN_STORE}')) && indata('${HIDDEN_STORE}', 'key', datum.${INTERACTION_KEY}))` },
