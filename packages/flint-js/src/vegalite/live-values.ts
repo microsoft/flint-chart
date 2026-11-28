@@ -5,7 +5,7 @@
  * `bindLiveValues` replaces each layout-valued leaf of the spec with a reference into the
  * `LIVE_VALUES_SIGNAL` object and keeps an unbound copy. `liveValuesChange` compares that copy
  * with the next spec, shaped the same way: when the two have the same shape and differ only in
- * bound leaves, plain signal values, the view size or the canvas furniture, it returns what to
+ * bound leaves, plain signal values, the view size and padding or the canvas furniture, it returns what to
  * push; otherwise the change is structural and the chart has to be compiled again.
  *
  * Vega encodes some guide parts, such as key labels, on enter only, so a view runs a push with
@@ -36,6 +36,10 @@ const ENCODED = new Set([
     'strokeWidth', 'padAngle', 'angle', 'lineHeight', 'dx', 'dy', 'x', 'y', 'x2', 'y2', 'xc', 'yc',
 ]);
 const SKIPPED = new Set(['data', 'signals', 'usermeta', 'projections']);
+/** Top-level properties the view holds itself, which a change sets on the view. */
+const VIEW_OWNED = new Set(['signals', 'usermeta', 'width', 'height', 'padding']);
+const isPadding = (value: unknown): boolean => typeof value === 'number'
+    || Boolean(value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((side) => typeof side === 'number'));
 /** Sections a list property is read in. */
 const SECTIONS = new Set(['axes', 'scales', 'title', 'legends', 'config', 'marks']);
 
@@ -67,6 +71,8 @@ export interface LiveValuesChange {
     datasets: Record<string, readonly unknown[]>;
     width?: number;
     height?: number;
+    /** The room the view keeps around the chart, when it changed. */
+    padding?: number | { left?: number; top?: number; right?: number; bottom?: number };
     /** Whether the canvas furniture the spec carries changed. */
     furniture: boolean;
 }
@@ -125,7 +131,7 @@ function walk(
     for (const key of Object.keys(node)) {
         const value = node[key];
         const at = `${path}.${key}`;
-        if (SKIPPED.has(key)) continue;
+        if (SKIPPED.has(key) || (path === '' && key === 'padding')) continue;
         const live = liveValue(key, value, section, inEncode);
         if (live !== NO_VALUE) {
             visit(at, node, { name: '', key, section, inEncode }, live);
@@ -182,8 +188,12 @@ export function liveValuesChange(live: LiveValues, next: Node): LiveValuesChange
     const { unbound, keys } = live;
     const change: LiveValuesChange = { values: {}, signals: {}, datasets: {}, furniture: false };
     for (const key of new Set([...Object.keys(unbound), ...Object.keys(next)])) {
-        if (key === 'signals' || key === 'usermeta' || key === 'width' || key === 'height') continue;
+        if (VIEW_OWNED.has(key)) continue;
         if (!(key in unbound) || !(key in next)) return null;
+    }
+    if (!same(unbound.padding, next.padding)) {
+        if (!isPadding(next.padding)) return null;
+        change.padding = next.padding;
     }
     if (!same(unbound.usermeta, next.usermeta)) change.furniture = true;
     for (const dimension of ['width', 'height'] as const) {
@@ -233,7 +243,7 @@ export function liveValuesChange(live: LiveValues, next: Node): LiveValuesChange
         if (ak.length !== Object.keys(b as Node).length) { structural = true; return; }
         for (const key of ak) {
             if (!(key in (b as Node))) { structural = true; return; }
-            if (path === '' && (key === 'signals' || key === 'usermeta' || key === 'width' || key === 'height')) continue;
+            if (path === '' && VIEW_OWNED.has(key)) continue;
             compare((a as Node)[key], (b as Node)[key], path === '' ? `.${key}` : `${path}.${key}`);
         }
     };

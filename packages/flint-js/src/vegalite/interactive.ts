@@ -921,6 +921,7 @@ export function createVegaInteractiveRenderer(
                     }
                     if (change.width !== undefined) view.width(change.width);
                     if (change.height !== undefined) view.height(change.height);
+                    if (change.padding !== undefined) view.padding(change.padding as any);
                     framePlot = replanned.plot;
                     currentPlot = framePlot;
                     stepsFor = new WeakMap();
