@@ -183,7 +183,10 @@ the drawn rows, and both frames of a change are keyed by the identity the old ro
 with. A mark whose items one identity field tells apart on its own (a label at each series' end)
 is matched by that field (unless the new items repeat it, when they are matched by their whole
 identity), and a mark derived by a rule (a theme's first and last point of each series) states
-what each of its items is, so both move with their series.
+what each of its items is, so both move with their series. Rows the chart's fields cannot tell
+apart (two years of one country with the same value, on a chart that draws no year) are still
+separate marks: each after the first is named by its place among them, so every drawn mark can
+be selected, listed in the state and matched on its own.
 
 Everything that must follow an element through a change reads the same identity. A held
 selection, a hidden series and a note re-find their elements among the new rows: a `where` or a
