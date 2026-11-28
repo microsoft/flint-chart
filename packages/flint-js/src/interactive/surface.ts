@@ -544,6 +544,9 @@ export function mountInteractiveChartSurface(
         }
     }
 
+    /** What a chart's reader committed on it (a selection, hidden series, a zoom), each as it was given. */
+    const readerLayers = (of: InteractiveRenderer): ChartUpdate[] =>
+        (of.getHeldUpdates?.() ?? []).flatMap((entry) => (entry.reader ? [entry.reader] : []));
     const trackHostLayer = (update: ChartUpdate, phase: ChartChangePhase | undefined): void => {
         if (phase === undefined || phase === 'commit') hostLayers.set(update.id, update);
     };
@@ -638,7 +641,9 @@ export function mountInteractiveChartSurface(
         body.append(stage);
         let mounted: InteractiveRenderer;
         try {
-            const shown = 'rows' in redraw ? (planned ? redraw.rows : undefined) : filteredRows(next.data.values ?? []);
+            // A new input is built for the rows it will show: those the host's layers name, or else its own, as the filters narrow them.
+            const named = hostRows();
+            const shown = 'rows' in redraw ? (planned ? redraw.rows : undefined) : filteredRows(named ?? next.data.values ?? []) ?? named;
             mounted = await adapter.mount(stage, versioned(next), { onRebuild: asksThrough(nextAsking), ...(shown ? { rows: shown } : {}) });
         } catch (error) {
             stage.remove();
@@ -679,7 +684,7 @@ export function mountInteractiveChartSurface(
                     const layer = update && filterLayer(update);
                     return layer && layer.ops.length > 0 ? [layer] : [];
                 });
-                const layers = [...[...carried.values()].map(narrowedLayer), ...filtered, ...held.flatMap((entry) => (entry.reader ? [entry.reader] : []))];
+                const layers = [...[...carried.values()].map(narrowedLayer), ...filtered, ...readerLayers(renderer)];
                 await mounted.takeHeldUpdates?.(layers.sort((a, b) => placeOf(a) - placeOf(b)));
             } else {
                 if (!rowsOnly) bindFilters(next);
@@ -795,7 +800,12 @@ export function mountInteractiveChartSurface(
             hostLayers.clear();
             for (const update of updates) hostLayers.set(update.id, update);
             bindFilters();
-            const results = await renderer.setUpdates(updates.map(narrowedLayer), options);
+            // The host's updates are replaced; what the reader committed stays, less a window a new update frames over.
+            const framed = updates.some((update) => update.ops.some((op) => op.op === 'set-viewport'));
+            const kept = readerLayers(renderer)
+                .map((update) => (framed ? { ...update, ops: update.ops.filter((op) => op.op !== 'set-viewport') } : update))
+                .filter((update) => update.ops.length > 0);
+            const results = (await renderer.setUpdates([...updates.map(narrowedLayer), ...kept], options)).slice(0, updates.length);
             await refilter(renderer, { duration: 0 });
             if (!asking.made) return results;
             await redrawForRows(undefined, undefined, options?.transition);

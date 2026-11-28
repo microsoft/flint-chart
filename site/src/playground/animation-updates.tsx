@@ -388,17 +388,13 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
           id="selection"
           title="The reader's selection"
           op="click-highlight · set-data"
-          note="Click a bar first. The emphasis is the reader's, and it survives the chart being built again under it."
+          note="Click a bar first. The emphasis is the reader's: it survives the chart being built again under it, and the host replacing its own updates."
           input={INPUTS.selection}
           steps={[
             ['Click a bar, then 2000', 'built again, still emphasized'],
+            ['2008', 'in place, the emphasis follows its country'],
+            ['Only 2016', 'in place, still emphasized'],
             ['Clear rows', 'built again, still emphasized'],
-            ['2000, then Only 2016', 'in place, emphasis lost'],
-            ['Click a bar, 2008, then Clear rows', 'built again, emphasis lost'],
-          ]}
-          gaps={[
-            'setUpdates replaces everything the chart holds when it applies in place, the reader\'s selection included. When it builds the chart again, the selection is kept. The two paths should agree.',
-            'A selection that followed its country through a rows change in place (2000 to 2008) is not found again when the chart is built for all four years.',
           ]}
           {...shared}
           controls={(run) => (
@@ -487,15 +483,14 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
           id="retype"
           title="A new spec"
           op="setInput"
-          note="Bars become lollipops. An emphasis the host sent carries to the new chart; a bar the reader clicked does not."
+          note="Bars become lollipops. What the host sent carries to the new chart, its rows included; a bar the reader clicked does not."
           input={INPUTS.retype}
           steps={[
             ['Emphasize Japan, then Lollipop', 'built again, still emphasized'],
             ['Clear, Bar, click a bar, then Lollipop', 'built again, the click is gone'],
             ['Bar, 2000, then Lollipop', 'built again, shows 2000'],
-            ['Bar', 'built again, shows all four years'],
+            ['Bar', 'built again, still shows 2000'],
           ]}
-          gaps={['The host\'s rows are dropped when the new spec\'s first build does not fit them: with 2000 held, going from Lollipop back to Bar shows all four years, though the host still holds the 2000 rows.']}
           {...shared}
           controls={(run) => (
             <>

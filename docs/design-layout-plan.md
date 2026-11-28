@@ -366,7 +366,9 @@ brushed region do not carry. An update that names rows is held even while a late
 ones shown. A filter is not one of those layers: rows a host names are the chart's data, the filters
 narrow them, and each control offers the values those rows hold (a held value they no longer have is
 let go, and a field that always shows one value moves to its first). A host that wants another slice
-of the same data moves the filter with `dispatch`. On either path a zoom window is kept while the new rows reach into it and released when
+of the same data moves the filter with `dispatch`. `setUpdates` replaces the host's updates and
+leaves the reader's, on either path. A new input is built for the rows the host's updates name,
+which stay the chart's data until the host clears them. On either path a zoom window is kept while the new rows reach into it and released when
 it lies wholly outside what the axis now spans, so a change of rows never leaves an empty plot.
 The playground's Updates and rebuilds page (`animation/updates`) shows each case on a live chart.
 `tests/filter-rebuilds.test.ts` lists the sampled filter steps that rebuild (a label layer that fits

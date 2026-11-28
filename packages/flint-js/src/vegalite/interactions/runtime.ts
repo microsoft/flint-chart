@@ -747,8 +747,9 @@ export function mountVegaInteractions(
         resolveAssistDistance(eligible, assistDistance);
     const retainedUpdates = new Map<string, ChartUpdate>();
     const previewUpdates = new Map<string, ChartUpdate>();
-    /** Each held update as it was given, so the chart built in this one's place can take it again. */
-    const givenAs = new WeakMap<ChartUpdate, ChartUpdate>();
+    /** Each update as it was given, by its id in the layer that holds it, so the chart built in this one's place can take it again. */
+    const givenRetained = new Map<string, ChartUpdate>();
+    const givenPreviewed = new Map<string, ChartUpdate>();
     const hiddenLegendDomains = new Map<string, { legend: LegendTargetValue; opacity: number }>();
     const changeListeners = new Set<(change: ChartChangeReport) => void>();
     let lastPreviewKey: string | undefined;
@@ -1339,10 +1340,7 @@ export function mountVegaInteractions(
                 retainedUpdates.delete(id);
                 continue;
             }
-            const given = givenAs.get(update);
-            const kept = { ...update, ops };
-            retainedUpdates.set(id, kept);
-            if (given) givenAs.set(kept, { ...given, ops: given.ops.filter((op) => op.op !== 'set-viewport') });
+            retainedUpdates.set(id, { ...update, ops });
         }
         return released;
     };
@@ -2085,7 +2083,7 @@ export function mountVegaInteractions(
         // update, so the newest viewport retires every other retained one.
         if (hasViewportOp(update)) supersedeRetainedViewports(retainedUpdates, update.id);
         destination.set(update.id, presented);
-        givenAs.set(presented, update);
+        (destination === retainedUpdates ? givenRetained : givenPreviewed).set(update.id, update);
         if (legendSelection) selectedLegend = legendSelection;
         pendingTransition = options?.transition && options.transition.duration > 0
             ? { id: update.id, duration: options.transition.duration }
@@ -2161,6 +2159,8 @@ export function mountVegaInteractions(
             const pending = previewUpdates.get(interaction.id);
             if (pending) {
                 retainedUpdates.set(interaction.id, pending);
+                const given = givenPreviewed.get(interaction.id);
+                if (given) givenRetained.set(interaction.id, given);
                 previewUpdates.delete(interaction.id);
                 await renderUpdates();
             }
@@ -3899,7 +3899,7 @@ export function mountVegaInteractions(
             const resolved = resolveUpdate(update, true);
             const presented = presentUpdate(resolved.update, context());
             retainedUpdates.set(update.id, presented);
-            givenAs.set(presented, update);
+            givenRetained.set(update.id, update);
             results.push(resolved.result);
         }
         const transition = commitTransition(options?.transition);
@@ -3948,8 +3948,10 @@ export function mountVegaInteractions(
         },
         setUpdates: replaceUpdates,
         getHeldUpdates: () => [...retainedUpdates].map(([id, held]) => {
-            const reader = canvasInteractions.some((interaction) => interaction.id === id) ? givenAs.get(held) : undefined;
-            return reader ? { id, reader } : { id };
+            const given = canvasInteractions.some((interaction) => interaction.id === id) ? givenRetained.get(id) : undefined;
+            // A window the chart let go of since is not the reader's any more.
+            const ops = given?.ops.filter((op) => op.op !== 'set-viewport' || hasViewportOp(held)) ?? [];
+            return given && ops.length > 0 ? { id, reader: { ...given, ops } } : { id };
         }),
         takeHeldUpdates: (updates) => {
             windowsCarried = true;
