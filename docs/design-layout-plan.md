@@ -363,7 +363,10 @@ update a host removes or replaces (back to every row where no update names any).
 shown are the same on either path: the host's updates, the filters, and the reader's committed
 updates (a selection, hidden series, a zoom), each as it was given; a gesture under way and a
 brushed region do not carry. An update that names rows is held even while a later one's rows are the
-ones shown. On either path a zoom window is kept while the new rows reach into it and released when
+ones shown. A filter is not one of those layers: rows a host names are the chart's data, the filters
+narrow them, and each control offers the values those rows hold (a held value they no longer have is
+let go, and a field that always shows one value moves to its first). A host that wants another slice
+of the same data moves the filter with `dispatch`. On either path a zoom window is kept while the new rows reach into it and released when
 it lies wholly outside what the axis now spans, so a change of rows never leaves an empty plot.
 The playground's Updates and rebuilds page (`animation/updates`) shows each case on a live chart.
 `tests/filter-rebuilds.test.ts` lists the sampled filter steps that rebuild (a label layer that fits

@@ -12,11 +12,12 @@ import type {
     ViewportState,
 } from './types';
 import { isExternalInteraction, type FlintInteractionEventDetail } from './interactions';
-import { describeFilterFields, isFilterControls, requiredDefaults, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
+import { describeFilterFields, isFilterControls, requiredDefaults, sameFilterValue, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
+import type { FilterValue } from '../core/interaction-contracts';
 import { isContextMenu, mountContextMenu } from './context-menu';
 import { transitionBetween } from './morph';
 import { transitionDuration, transitionEasing } from './transition';
-import { mountFilterEmptyNotice, mountFilterStrip, resolveFilterPlacement } from './filter-controls-dom';
+import { mountFilterEmptyNotice, mountFilterStrip, resolveFilterPlacement, type MountedFilterStrip } from './filter-controls-dom';
 import type { ChartUpdate, ChartUpdateResult } from './language/updates';
 
 let generatedChartId = 0;
@@ -317,9 +318,62 @@ export function mountInteractiveChartSurface(
     });
 
     /** The rows the filters leave the chart showing, each under the filters `held` gives it: the last control that narrows them decides. */
-    const filteredRows = (of: Rows, held = (definition: FilterControlsDef) => definition.filterControls.getFilters()): Rows | undefined =>
+    const filterStrips = new Map<FilterControlsDef, MountedFilterStrip>();
+    /** The filters a control holds once its options follow other rows, until the chart takes them. */
+    const followedFilters = new Map<FilterControlsDef, Record<string, FilterValue>>();
+    const heldFilters = (definition: FilterControlsDef): Readonly<Record<string, FilterValue>> => {
+        const followed = followedFilters.get(definition);
+        return followed ? { ...definition.filterControls.getDefaults(), ...followed } : definition.filterControls.getFilters();
+    };
+    const filteredRows = (of: Rows, held = heldFilters): Rows | undefined =>
         filterDefs.reduce<Rows | undefined>((shown, definition) => definition.filterControls.shownRows(held(definition), of) ?? shown, undefined);
     const firstRows = filteredRows(input.data.values ?? [], startingFilters);
+    const namesRows = (op: ChartUpdate['ops'][number]): boolean => op.op === 'set-data' && op.source === 'main';
+    const rowsOf = (update: ChartUpdate): Rows | undefined => {
+        const op = update.ops.find(namesRows);
+        return op?.op === 'set-data' ? op.value.rows : undefined;
+    };
+    /** The rows the host's layers name for the chart, the last layer's where several do. */
+    const hostRows = (): Rows | undefined => [...hostLayers.values()].reduce<Rows | undefined>((rows, update) => rowsOf(update) ?? rows, undefined);
+    /** A host's layer as the chart takes it: the rows it names are the data, which the filters narrow. */
+    const narrowedLayer = (update: ChartUpdate): ChartUpdate => {
+        const rows = rowsOf(update);
+        const shown = rows && filteredRows(rows);
+        return shown
+            ? { ...update, ops: update.ops.map((op) => (op.op === 'set-data' && namesRows(op) ? { ...op, value: { ...op.value, rows: shown } } : op)) }
+            : update;
+    };
+    /** A filter's update as the chart takes it: under rows the host names, the host's layer carries the rows the filter leaves. */
+    const filterLayer = (update: ChartUpdate): ChartUpdate => (hostRows() ? { ...update, ops: update.ops.filter((op) => !namesRows(op)) } : update);
+    const optionsOf = (descriptors: readonly { field: string; values: readonly unknown[] }[]): string =>
+        JSON.stringify(descriptors.map((descriptor) => [descriptor.field, descriptor.values]));
+    /**
+     * Binds the filters to the data they narrow: the rows the host names, or else the input's. Each
+     * control then offers the values of those rows, and lets go of a held value they no longer have;
+     * a field that always shows one value moves to the first.
+     */
+    const bindFilters = (base: ChartAssemblyInput = currentInput): void => {
+        const rows = hostRows() ?? base.data.values ?? [];
+        for (const definition of filterDefs) {
+            definition.filterControls.bindRows(rows);
+            const descriptors = describeFilterFields(
+                { ...base, data: { values: [...rows] } },
+                definition.filterControls.options,
+                interactions.filter((interaction) => interaction !== definition),
+            );
+            if (optionsOf(descriptors) === optionsOf(descriptorsFor.get(definition) ?? [])) continue;
+            descriptorsFor.set(definition, descriptors);
+            const kept = Object.fromEntries(Object.entries(definition.filterControls.getFilters()).flatMap(([field, value]) => {
+                const offered = descriptors.find((descriptor) => descriptor.field === field)?.values;
+                if (!offered || !('in' in value)) return [[field, value]];
+                const present = value.in.filter((held) => offered.some((candidate) => sameFilterValue(candidate, held)));
+                return present.length > 0 ? [[field, { in: present }]] : [];
+            }));
+            definition.filterControls.setDefaults(requiredDefaults(descriptors, kept));
+            followedFilters.set(definition, kept);
+            if (filterStrips.has(definition)) mountStrip(definition);
+        }
+    };
     /** The rows the chart on screen asked a new chart for, until that chart is drawn. */
     let asking: { rows?: Rows | undefined; made?: true } = {};
     const asksThrough = (ask: typeof asking) => (rows: Rows | undefined): void => {
@@ -404,19 +458,44 @@ export function mountInteractiveChartSurface(
         source: 'reader' | 'host',
         target: InteractiveRenderer | undefined = renderer,
         transition: ChartUpdateTransition | false | undefined = definition.transition,
+        changed = true,
     ): Promise<ChartUpdateResult | null> => {
         if (destroyed || !target?.getInteractionContext) return null;
-        const narrowed = definition.handle(payload, target.getInteractionContext());
-        if (!narrowed) return null;
-        if (!target.applyUpdate) return unsupportedUpdate(narrowed);
-        const result = await target.applyUpdate(narrowed, {
-            interactionId: definition.id,
-            source,
-            ...(transition !== undefined ? { transition } : {}),
-        });
+        const handled = definition.handle(payload, target.getInteractionContext());
+        if (!handled) return null;
+        followedFilters.delete(definition);
+        if (!target.applyUpdate) return unsupportedUpdate(handled);
+        const narrowed = filterLayer(handled);
+        const moved = transition !== undefined ? { transition } : {};
+        const result = await target.applyUpdate(narrowed, { interactionId: definition.id, source, ...moved });
+        // Filters that changed narrow the host's rows anew.
+        if (changed) for (const layer of hostLayers.values()) if (rowsOf(layer)) await target.applyUpdate(narrowedLayer(layer), moved);
         syncRails();
         return target === renderer ? redrawForRows(narrowed, result, transition) : result;
     };
+    /** Sends each control's filters to the chart again, after the data they narrow changed. */
+    const refilter = async (target: InteractiveRenderer | undefined = renderer, transition?: ChartUpdateTransition | false): Promise<void> => {
+        for (const definition of filterDefs) {
+            const filters = heldFilters(definition);
+            if (Object.keys(filters).length === 0 && !followedFilters.has(definition)) continue;
+            await applyFilter(definition, { filters }, 'host', target, transition, false);
+        }
+    };
+    function mountStrip(definition: FilterControlsDef): void {
+        filterStrips.get(definition)?.destroy();
+        filterStrips.delete(definition);
+        const descriptors = descriptorsFor.get(definition) ?? [];
+        if (descriptors.length === 0) return;
+        filterStrips.set(definition, mountFilterStrip({
+            root,
+            descriptors,
+            runtime: definition.filterControls,
+            placement: resolveFilterPlacement(definition.filterControls.options.placement),
+            // A step the control times itself (a field that plays) still jumps where the chart's motion is off.
+            dispatch: (payload, shown) => applyFilter(definition, payload, 'reader', undefined,
+                transitionDuration(definition.transition, options.transition) > 0 ? shown?.transition ?? definition.transition : false),
+        }));
+    }
     async function mountFilters(mounted: InteractiveRenderer): Promise<void> {
         if (filterDefs.length === 0) return;
         if (mounted.viewports.length > 0 && !mounted.getViewports
@@ -431,6 +510,7 @@ export function mountInteractiveChartSurface(
             console.warn(`[flint-chart] ${chartId}: ${warning.code}: ${warning.message}`);
             return;
         }
+        if (hostRows()) bindFilters();
         for (const definition of filterDefs) {
             // A required field holds its `initial` value, or else its first, and Clear returns to it.
             definition.filterControls.setDefaults(requiredDefaults(descriptorsFor.get(definition) ?? [], definition.filterControls.getFilters()));
@@ -458,19 +538,9 @@ export function mountInteractiveChartSurface(
             plotBox,
             onClear: () => { for (const definition of filterDefs) void applyFilter(definition, { reset: true }, 'reader'); },
         }));
-        if (drawnFilters.length === 0) return;
         for (const definition of drawnFilters) {
-            const descriptors = descriptorsFor.get(definition) ?? [];
-            if (descriptors.length === 0) continue;
-            strips.push(mountFilterStrip({
-                root,
-                descriptors,
-                runtime: definition.filterControls,
-                placement: resolveFilterPlacement(definition.filterControls.options.placement),
-                // A step the control times itself (a field that plays) still jumps where the chart's motion is off.
-                dispatch: (payload, shown) => applyFilter(definition, payload, 'reader', undefined,
-                    transitionDuration(definition.transition, options.transition) > 0 ? shown?.transition ?? definition.transition : false),
-            }));
+            mountStrip(definition);
+            strips.push({ destroy: () => filterStrips.get(definition)?.destroy() });
         }
     }
 
@@ -606,17 +676,15 @@ export function mountInteractiveChartSurface(
                 const filtered = filterDefs.flatMap((definition) => {
                     const filters = definition.filterControls.getFilters();
                     const update = context && Object.keys(filters).length > 0 ? definition.handle({ filters }, context) : null;
-                    return update ? [update] : [];
+                    const layer = update && filterLayer(update);
+                    return layer && layer.ops.length > 0 ? [layer] : [];
                 });
-                const layers = [...carried.values(), ...filtered, ...held.flatMap((entry) => (entry.reader ? [entry.reader] : []))];
+                const layers = [...[...carried.values()].map(narrowedLayer), ...filtered, ...held.flatMap((entry) => (entry.reader ? [entry.reader] : []))];
                 await mounted.takeHeldUpdates?.(layers.sort((a, b) => placeOf(a) - placeOf(b)));
             } else {
-                if (carried.size > 0) await mounted.setUpdates?.([...carried.values()], { transition: jump });
-                for (const definition of rowsOnly ? [] : filterDefs) {
-                    definition.filterControls.bindRows(next.data.values ?? []);
-                    const filters = definition.filterControls.getFilters();
-                    if (Object.keys(filters).length > 0) await applyFilter(definition, { filters }, 'host', mounted, jump);
-                }
+                if (!rowsOnly) bindFilters(next);
+                if (carried.size > 0) await mounted.setUpdates?.([...carried.values()].map(narrowedLayer), { transition: jump });
+                if (!rowsOnly) await refilter(mounted, jump);
             }
             if (destroyed) {
                 discard();
@@ -665,7 +733,7 @@ export function mountInteractiveChartSurface(
         warnings.splice(0, warnings.length, ...(options.warnings ?? []), ...(mounted.warnings ?? []));
         root.setAttribute('aria-label', options.ariaLabel ?? next.chart_spec.title ?? 'Interactive chart');
         // Host calls made while the two charts traded places reached the chart that left.
-        for (const [id, update] of hostLayers) if (carried.get(id) !== update) await mounted.applyUpdate?.(update, { transition: jump });
+        for (const [id, update] of hostLayers) if (carried.get(id) !== update) await mounted.applyUpdate?.(narrowedLayer(update), { transition: jump });
         for (const id of carried.keys()) if (!hostLayers.has(id)) await mounted.clearUpdate?.(id);
     }
 
@@ -712,8 +780,12 @@ export function mountInteractiveChartSurface(
             await ready;
             if (destroyed || !renderer?.applyUpdate) return unsupportedUpdate(update);
             trackHostLayer(update, applyOptions?.phase);
-            const result = await renderer.applyUpdate(update, applyOptions);
-            return applyOptions?.phase === 'preview' ? result : redrawForRows(update, result, applyOptions?.transition);
+            const preview = applyOptions?.phase === 'preview';
+            const data = !preview && rowsOf(update) !== undefined;
+            if (data) bindFilters();
+            const result = await renderer.applyUpdate(narrowedLayer(update), applyOptions);
+            if (data) await refilter(renderer, { duration: 0 });
+            return preview ? result : redrawForRows(update, result, applyOptions?.transition);
         },
         setUpdates: async (updates, options) => {
             await ready;
@@ -722,15 +794,22 @@ export function mountInteractiveChartSurface(
             }
             hostLayers.clear();
             for (const update of updates) hostLayers.set(update.id, update);
-            const results = await renderer.setUpdates(updates, options);
+            bindFilters();
+            const results = await renderer.setUpdates(updates.map(narrowedLayer), options);
+            await refilter(renderer, { duration: 0 });
             if (!asking.made) return results;
             await redrawForRows(undefined, undefined, options?.transition);
             return results.map(drawnRowsResult);
         },
         clearUpdate: async (id, options) => {
             await ready;
+            const cleared = hostLayers.get(id);
             hostLayers.delete(id);
             if (destroyed) return;
+            if (cleared && rowsOf(cleared)) {
+                bindFilters();
+                await refilter(renderer, options?.transition);
+            }
             await renderer?.clearUpdate?.(id, options);
             await redrawForRows(undefined, undefined, options?.transition);
         },

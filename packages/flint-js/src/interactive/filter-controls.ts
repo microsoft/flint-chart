@@ -101,7 +101,7 @@ export interface FilterControlsRuntime {
     readonly options: Readonly<FilterControlsOptions>;
     getFilters(): Readonly<Record<string, FilterValue>>;
     subscribe(listener: () => void): () => void;
-    /** The rows `filter` mode narrows; the surface binds them at mount. */
+    /** The rows `filter` mode narrows: the input's, or those a host names. */
     bindRows(rows: readonly Record<string, unknown>[]): void;
     /** True when filters are set and no bound row passes them all. */
     isEmpty(): boolean;

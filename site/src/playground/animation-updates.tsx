@@ -68,7 +68,7 @@ export function UpdateFlow() {
               width={250}
               height={120}
               title="Hand over, in order"
-              lines={[{ text: '- host updates' }, { text: '- filter rows' }, { text: "- reader's selection, zoom" }]}
+              lines={[{ text: '- host updates' }, { text: '- filters, over the rows' }, { text: "- reader's selection, zoom" }]}
             />
             {flow(`M1090 ${BOTTOM}H1130`)}
             <Process x={1130} y={BOTTOM - 48} width={210} height={96} title="Swap" lines={['the old chart fades or', 'morphs into the new']} />
@@ -111,6 +111,8 @@ const ALL: Row[] = YEARS.flatMap((Year) => NATIONS.map(([Country, Region, base, 
   ({ Year, Country, Region, Output: Math.round(base * (1 + growth) ** (Year - 2000)) })));
 const yearRows = (year: number): Row[] => ALL.filter((row) => row.Year === year);
 const LOW: Row[] = yearRows(2000).map((row) => ({ ...row, Output: Math.round(row.Output / 4) }));
+const HALVED: Row[] = ALL.map((row) => ({ ...row, Output: Math.round(row.Output / 2) }));
+const RECENT: Row[] = ALL.filter((row) => row.Year >= 2016);
 const THREE: Row[] = yearRows(2024).filter((row) => ['Japan', 'India', 'Poland'].includes(row.Country));
 const FOURTEEN: Row[] = [...yearRows(2008), ...yearRows(2008).map((row) => ({ ...row, Country: `${row.Country} B`, Output: Math.round(row.Output * 0.6) }))];
 
@@ -119,6 +121,7 @@ const KNOWN: readonly (readonly [string, string])[] = [
   [signature(ALL), 'all four years'],
   ...YEARS.map((year) => [signature(yearRows(year)), `${year}`] as const),
   [signature(LOW), 'low rows'],
+  ...YEARS.map((year) => [signature(HALVED.filter((row) => row.Year === year)), `${year}, halved`] as const),
   [signature(THREE), 'three countries'],
   [signature(FOURTEEN), 'fourteen countries'],
 ];
@@ -352,28 +355,35 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
         />
         <UpdateCase
           id="filter"
-          title="Host rows over a filter"
-          op="set-data · filter controls"
-          note="The filter and the host both hold rows; the one held last is shown. The host's rows stay on top when the reader moves the filter under them, in place or built again."
+          title="The host's rows under a filter"
+          op="dispatch · set-data · filter controls"
+          note="A host that wants another year of the same data moves the filter, as a reader would. Rows the host sends are new data: the filter narrows them, and its options follow the values they hold."
           input={INPUTS.filter}
           steps={[
-            ['Pick a year in the filter', 'in place, shows that year'],
-            ['2024, then pick 2000 in the filter', 'in place, still shows 2024'],
-            ['All years', 'built again, shows all four years'],
-            ['2024 again', 'built again, shows 2024'],
-            ['Clear rows', 'shows the filter\'s year'],
+            ['Show 2024', 'in place, the filter moves to 2024'],
+            ['Halved rows', 'in place, shows 2024 halved'],
+            ['Pick 2008 in the filter', 'in place, shows 2008 halved'],
+            ['Two years only', 'the filter offers 2016 and 2024, and moves to 2016'],
+            ['Clear rows', 'the filter offers four years again, shows 2016'],
           ]}
           {...shared}
           controls={(run) => (
             <>
-              {rowButtons(run, [['2024', yearRows(2024)], ['All years', ALL]])}
+              <button
+                type="button"
+                onClick={() => run('dispatch · filter 2024', (surface) => {
+                  const filter = surface.interactions?.find((interaction) => 'filterControls' in interaction);
+                  return filter && surface.dispatch(filter.id, { filters: { Year: { in: [2024] } } });
+                })}
+              >Show 2024</button>
+              {rowButtons(run, [['Halved rows', HALVED], ['Two years only', RECENT]])}
               {clearRows(run)}
             </>
           )}
         />
       </Group>
 
-      <Group title="What the new chart keeps" note="A chart built again takes every update the old one held, in the order they came: the host's, the filter's and the reader's. Only rows can cause the build; everything else rides along.">
+      <Group title="What the new chart keeps" note="A chart built again takes every update the old one held, in the order they came: the host's and the reader's, with the filters narrowing the rows. Only rows can cause the build; everything else rides along.">
         <UpdateCase
           id="selection"
           title="The reader's selection"
