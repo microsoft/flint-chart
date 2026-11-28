@@ -365,7 +365,7 @@ updates (a selection, hidden series, a zoom), each as it was given; a gesture un
 brushed region do not carry. An update that names rows is held even while a later one's rows are the
 ones shown. On either path a zoom window is kept while the new rows reach into it and released when
 it lies wholly outside what the axis now spans, so a change of rows never leaves an empty plot.
-`scripts/test-rows-rebuild.mjs` checks both paths in a browser.
+The playground's Updates and rebuilds page (`animation/updates`) shows each case on a live chart.
 `tests/filter-rebuilds.test.ts` lists the sampled filter steps that rebuild (a label layer that fits
 only some rows, a card per row); the list may only shrink. A layout value written into the spec as a
 number, not a signal, keeps its mounted value across a step that stays in place.

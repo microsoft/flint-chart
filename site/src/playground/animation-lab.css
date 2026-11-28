@@ -382,3 +382,69 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.uu-steps {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 10px 16px 10px 34px;
+  border-top: 1px solid #edf0f2;
+  color: #4b525a;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.uu-steps em {
+  color: #66707a;
+  font-style: normal;
+}
+
+.uu-steps em::before {
+  content: ' → ';
+}
+
+.uu-gap {
+  margin: 0;
+  padding: 8px 16px 10px;
+  border-top: 1px solid #edf0f2;
+  background: #fff8e6;
+  color: #5c4a12;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.uu-gap strong {
+  margin-right: 6px;
+  font-weight: 650;
+}
+
+.uu-readout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 9px 16px 11px;
+  border-top: 1px solid #edf0f2;
+  color: #66707a;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.uu-path {
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #eef1f3;
+  color: #2d3439;
+  font-weight: 650;
+}
+
+.uu-path[data-path='in place'] {
+  background: #dcefe1;
+  color: #14532d;
+}
+
+.uu-path[data-path='built again'] {
+  background: #dde8f6;
+  color: #12406e;
+}

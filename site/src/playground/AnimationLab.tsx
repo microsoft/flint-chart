@@ -12,6 +12,7 @@ import {
 import { Case, chart, versionPicker, versions, where, type Renderer } from './animation-case';
 import { BespokeCases, ChartTypeGallery, IdentityCases } from './animation-gallery';
 import { MorphCases } from './animation-morph';
+import { UpdateCases, UpdateFlow } from './animation-updates';
 import { SenateMorph } from './animation-senate';
 import { AnimationTabs, type AnimationView } from './AnimationTabs';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
@@ -75,6 +76,10 @@ const HEADINGS: Record<Exclude<AnimationView, 'design'>, { title: string; lede: 
   'chart-change': {
     title: 'Animation: chart to chart',
     lede: 'A new chart type is a new spec, not an update. setInput mounts it beside the chart on screen, and marks that name the same element morph into each other.',
+  },
+  updates: {
+    title: 'Animation: updates and rebuilds',
+    lede: 'A chart that still fits its rows changes in place; one that does not is built again, and the new chart takes over what the old one held. Each card below is one case: press its buttons in the order listed and read which path the chart took under it.',
   },
   wall: {
     title: 'Animation: demo wall',
@@ -307,6 +312,13 @@ export function AnimationLab({ view }: { view: Exclude<AnimationView, 'design'> 
         <Section title="States dissolve into votes, votes regroup into bars" note="2026 U.S. Senate results, provisional counts from Fox News retrieved 7 November 2026. One dot is 100,000 votes. Marks pair by state: a state splits into its dots, and a state's dots gather into its party's segment.">
           <SenateMorph {...shared} />
         </Section>
+        </>
+      )}
+
+      {view === 'updates' && (
+        <>
+          <UpdateFlow />
+          <UpdateCases {...shared} />
         </>
       )}
 

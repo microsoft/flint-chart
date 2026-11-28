@@ -20,7 +20,7 @@ const centre = (key: keyof typeof column): number => column[key].x + column[key]
 const PLAN_BUS = 1362;
 const OUTPUT_BUS = 1710;
 
-function Artifact({ x, y, width, height, title, lines = [], centred }: {
+export function Artifact({ x, y, width, height, title, lines = [], centred }: {
   x: number;
   y: number;
   width: number;
@@ -50,7 +50,7 @@ function Artifact({ x, y, width, height, title, lines = [], centred }: {
   );
 }
 
-function Process({ x, y, width, height, title, qualifier, lines = [] }: {
+export function Process({ x, y, width, height, title, qualifier, lines = [] }: {
   x: number;
   y: number;
   width: number;

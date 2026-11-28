@@ -149,6 +149,7 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="animation" element={<AnimationDesign />} />
           <Route path="animation/principles" element={<AnimationLab view="principles" />} />
           <Route path="animation/chart-change" element={<AnimationLab view="chart-change" />} />
+          <Route path="animation/updates" element={<AnimationLab view="updates" />} />
           <Route path="animation/wall" element={<AnimationLab view="wall" />} />
           <Route path="update-animation" element={<Navigate to="../animation" replace />} />
           <Route path="interaction-coverage" element={<InteractionCoverageLab />} />
