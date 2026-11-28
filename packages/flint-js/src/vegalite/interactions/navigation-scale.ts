@@ -104,6 +104,8 @@ export interface VegaNavigationController {
     apply(update: NavigationUpdate, options?: NavigationApplyOptions): boolean;
     /** Resolves once a running viewport motion has rendered its last frame. */
     settled?(): Promise<void>;
+    /** True where the update's window, on an axis it sets, lies wholly outside the domain the axis shows now. */
+    misses?(update: NavigationUpdate): boolean;
     /** Scale-like inverters for navigation axes that have no Vega scale (geo). */
     scale?(name: string): { invert?(value: number): unknown } | undefined;
     /** The detail level the chart draws now, on projected charts with runtime levels. */
@@ -259,5 +261,14 @@ export function createVegaNavigationController(
             return true;
         },
         settled: () => active?.done ?? Promise.resolve(),
+        misses(update): boolean {
+            if (active) return false;
+            return affectedAxes(update.axes).some((axis) => {
+                const window = update.value[axis]?.map(numericValue);
+                if (!window) return false;
+                const shown = liveDomain(states[axis]!).map(numericValue);
+                return Math.max(...window) < Math.min(...shown) || Math.min(...window) > Math.max(...shown);
+            });
+        },
     };
 }

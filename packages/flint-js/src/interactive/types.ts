@@ -98,6 +98,12 @@ export interface ChartLayout {
     block?: LayoutBox;
 }
 
+/** An update a chart holds: its id, and where its reader made it on the chart, the update as it was given. */
+export interface HeldUpdate {
+    readonly id: string;
+    readonly reader?: ChartUpdate;
+}
+
 export interface InteractiveRenderer {
     /** The layout the chart was drawn with, where the backend plans one. */
     readonly layout?: ChartLayout;
@@ -119,8 +125,10 @@ export interface InteractiveRenderer {
     applyUpdate?(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
     setUpdates?(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
     clearUpdate?(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
-    /** The updates the chart holds from its reader's gestures on it, each as it was given and in the order they apply. */
-    getReaderUpdates?(): readonly ChartUpdate[];
+    /** What the chart holds, in the order it applies: each update's id, and a reader's own update as it was given. */
+    getHeldUpdates?(): readonly HeldUpdate[];
+    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for. */
+    takeHeldUpdates?(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
     /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
     reveal?(): Promise<void>;
     /**

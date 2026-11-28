@@ -46,7 +46,7 @@ import { normalizeInspectGuideOptions } from '../../interactive/guides';
 import { wheelZoomFactor } from '../../interactive/gestures/navigation';
 import type { CanvasInteractionEvent, DomainGeometry } from '../../interactive/language/events';
 import type { ChartAnnotation, ChartHiddenValue, ChartStateEntry, DomainValue } from '../../core/interaction-contracts';
-import type { ChartChangeReport, ChartTransition, ChartUpdateApplyOptions, ChartUpdateTransition } from '../../interactive/types';
+import type { ChartChangeReport, ChartTransition, ChartUpdateApplyOptions, ChartUpdateTransition, HeldUpdate } from '../../interactive/types';
 import { runMotion, transitionDuration, transitionEasing, type Motion, type ResolvedTransition } from '../../interactive/transition';
 import { MAX_MOVING_ITEMS, planOrder, planStages, valueOrder, type ItemOrder } from '../../interactive/motion-plan';
 import {
@@ -434,8 +434,10 @@ export interface VegaInteractionController {
     reportChange(change: Omit<ChartChangeReport, 'state'>): void;
     applyUpdate(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
     setUpdates(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
-    /** The updates the chart holds from its reader's gestures on it, each as it was given and in the order they apply. */
-    getReaderUpdates(): readonly ChartUpdate[];
+    /** What the chart holds, in the order it applies: each update's id, and a reader's own update as it was given. */
+    getHeldUpdates(): readonly HeldUpdate[];
+    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for. */
+    takeHeldUpdates(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
     /** Shows the first paint of a chart that mounted in its empty state. */
     reveal(): Promise<void>;
     clearUpdate(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
@@ -1235,6 +1237,7 @@ export function mountVegaInteractions(
 
     const resolveUpdate = (
         update: ChartUpdate,
+        held = false,
     ): { update: ChartUpdate; result: ChartUpdateResult } => {
         const unresolvedTargets: UpdateTarget[] = [];
         const unsupportedOps: ChartUpdateOp['op'][] = [];
@@ -1304,7 +1307,7 @@ export function mountVegaInteractions(
             } else if (op.op === 'set-data') {
                 if ((!plan.mutableDataSource && !plan.reshapeRows) || op.source !== 'main'
                     || (!plan.mutableDataSource && plan.reshapeRows?.(op.value.rows) === null)
-                    || plan.rebuildsFor?.(op.value.rows)) unsupportedOps.push(op.op);
+                    || (!(held && plan.onRebuild) && plan.rebuildsFor?.(op.value.rows))) unsupportedOps.push(op.op);
                 else ops.push(op);
             } else {
                 ops.push(op);
@@ -1324,6 +1327,25 @@ export function mountVegaInteractions(
         };
     };
 
+    let windowsCarried = false;
+    /** Releases each held window that lies outside what the axis spans without it; true where one was. */
+    const releaseMissedViewports = (): boolean => {
+        let released = false;
+        for (const [id, update] of [...retainedUpdates]) {
+            const ops = update.ops.filter((op) => !(op.op === 'set-viewport' && navigationController.misses?.(op)));
+            if (ops.length === update.ops.length) continue;
+            released = true;
+            if (ops.length === 0) {
+                retainedUpdates.delete(id);
+                continue;
+            }
+            const given = givenAs.get(update);
+            const kept = { ...update, ops };
+            retainedUpdates.set(id, kept);
+            if (given) givenAs.set(kept, { ...given, ops: given.ops.filter((op) => op.op !== 'set-viewport') });
+        }
+        return released;
+    };
     // A retained region survives a pan or zoom; new rows or a new category order clear it.
     let shownLayout: { rows: unknown; order: string } | undefined;
     // Assigned once the surface is built, below; `renderUpdates` may run before then, so it cannot be a const.
@@ -1389,7 +1411,8 @@ export function mountVegaInteractions(
                 view.change(name, changeset().remove(() => true).insert([...values]));
             }
         }
-        if (rowsChange && (plan.mutableDataSource || plan.reshapeRows)) {
+        const rowsDrawn = rowsChange && (plan.mutableDataSource || plan.reshapeRows);
+        if (rowsDrawn) {
             for (const [name, value] of Object.entries(plan.plannedEnds?.(hostRows) ?? {})) view.signal(name, value);
             renderedDataRows = dataRows;
             layoutMayMove = true;
@@ -1399,6 +1422,13 @@ export function mountVegaInteractions(
             identityCache = undefined;
             refreshHeldTargets();
             displayUpdates = shownUpdates();
+        }
+        // A window held from other rows that these rows do not reach would show an empty plot.
+        if (rowsDrawn || windowsCarried) {
+            const windows = [...retainedUpdates.values()].some(hasViewportOp);
+            if (windows && !rowsDrawn) await view.runAsync();
+            windowsCarried = false;
+            if (windows && releaseMissedViewports()) displayUpdates = shownUpdates();
         }
         for (const update of displayUpdates) {
             for (const op of update.ops) {
@@ -2041,7 +2071,7 @@ export function mountVegaInteractions(
         options?: Omit<ChartUpdateApplyOptions, 'transition'> & { transition?: ResolvedTransition },
         waitForTransition = true,
     ): Promise<ChartUpdateResult> => {
-        const resolved = resolveUpdate(update);
+        const resolved = resolveUpdate(update, destination === retainedUpdates);
         // Nothing in it the chart can take: it holds what it drew, and there is nothing to move.
         if (resolved.result.status === 'unsupported' && resolved.result.unsupportedOps.length > 0) return resolved.result;
         // A viewport-only update presents nothing that needs the scene's
@@ -3839,6 +3869,9 @@ export function mountVegaInteractions(
     };
     const heldWithout = (id: string): ChartUpdate[] =>
         [...retainedUpdates].filter(([held]) => held !== id).map(([, update]) => update);
+    const heldWith = (update: ChartUpdate): ChartUpdate[] => (retainedUpdates.has(update.id)
+        ? [...retainedUpdates].map(([id, held]) => (id === update.id ? update : held))
+        : [...retainedUpdates.values(), update]);
     const clearUpdate = async (id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void> => {
         if (outgrown(heldWithout(id))) return;
         if (id === regionInteraction?.id) regionGesture?.reset();
@@ -3853,11 +3886,17 @@ export function mountVegaInteractions(
         nextUpdates: readonly ChartUpdate[],
         options?: Pick<ChartUpdateApplyOptions, 'transition'>,
     ): Promise<readonly ChartUpdateResult[]> => {
-        if (outgrown(nextUpdates)) return nextUpdates.map((update) => resolveUpdate(update).result);
+        if (outgrown(nextUpdates)) return nextUpdates.map((update) => resolveUpdate(update, true).result);
+        return holdUpdates(nextUpdates, options);
+    };
+    const holdUpdates = async (
+        nextUpdates: readonly ChartUpdate[],
+        options?: Pick<ChartUpdateApplyOptions, 'transition'>,
+    ): Promise<readonly ChartUpdateResult[]> => {
         retainedUpdates.clear();
         const results: ChartUpdateResult[] = [];
         for (const update of nextUpdates) {
-            const resolved = resolveUpdate(update);
+            const resolved = resolveUpdate(update, true);
             const presented = presentUpdate(resolved.update, context());
             retainedUpdates.set(update.id, presented);
             givenAs.set(presented, update);
@@ -3898,8 +3937,7 @@ export function mountVegaInteractions(
                 && !previewUpdates.has(update.id)) {
                 return held.result;
             }
-            // Rows an update names are refused where the chart cannot draw them; rows it leaves the chart with are handed on.
-            if (mainRows([update]) === undefined && outgrown(heldWithout(update.id))) return resolveUpdate(update).result;
+            if (outgrown(heldWith(update))) return resolveUpdate(update, true).result;
             previewUpdates.delete(update.id);
             const transition = commitTransition(options?.transition);
             const result = await storeUpdate(update, retainedUpdates, null, { ...options, transition });
@@ -3909,10 +3947,14 @@ export function mountVegaInteractions(
             return result;
         },
         setUpdates: replaceUpdates,
-        getReaderUpdates: () => [...retainedUpdates].flatMap(([id, held]) => {
-            const given = canvasInteractions.some((interaction) => interaction.id === id) ? givenAs.get(held) : undefined;
-            return given ? [given] : [];
+        getHeldUpdates: () => [...retainedUpdates].map(([id, held]) => {
+            const reader = canvasInteractions.some((interaction) => interaction.id === id) ? givenAs.get(held) : undefined;
+            return reader ? { id, reader } : { id };
         }),
+        takeHeldUpdates: (updates) => {
+            windowsCarried = true;
+            return holdUpdates(updates, { transition: { duration: 0 } });
+        },
         clearUpdate,
         reveal,
         rerender: renderUpdates,

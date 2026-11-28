@@ -582,8 +582,6 @@ export function mountInteractiveChartSurface(
             if (destroyed || superseded()) return;
             throw new Error('setInput cannot draw a chart that scrolls its categories; mount it again instead.');
         }
-        // The same chart built again for other rows keeps what its reader selected, hid and zoomed to.
-        const kept = planned ? renderer.getReaderUpdates?.() ?? [] : [];
         if (!planned) for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
         const jump: ChartUpdateTransition = { duration: 0 };
         const carried = new Map(hostLayers);
@@ -598,14 +596,28 @@ export function mountInteractiveChartSurface(
             release();
         };
         try {
-            if (carried.size > 0) await mounted.setUpdates?.([...carried.values()], { transition: jump });
-            // A chart built again from its whole input holds its filters as the one it replaces did.
-            for (const definition of rowsOnly && !planned ? [] : filterDefs) {
-                if (!rowsOnly) definition.filterControls.bindRows(next.data.values ?? []);
-                const filters = definition.filterControls.getFilters();
-                if (Object.keys(filters).length > 0) await applyFilter(definition, { filters }, 'host', mounted, jump);
+            if (planned) {
+                // The same chart built again for other rows holds what the one it replaces held, in
+                // that order: the host's layers, the filters, and what its reader selected, hid and zoomed to.
+                const held = renderer.getHeldUpdates?.() ?? [];
+                const place = new Map(held.map((entry, index) => [entry.id, index]));
+                const placeOf = (update: ChartUpdate): number => place.get(update.id) ?? held.length;
+                const context = mounted.getInteractionContext?.();
+                const filtered = filterDefs.flatMap((definition) => {
+                    const filters = definition.filterControls.getFilters();
+                    const update = context && Object.keys(filters).length > 0 ? definition.handle({ filters }, context) : null;
+                    return update ? [update] : [];
+                });
+                const layers = [...carried.values(), ...filtered, ...held.flatMap((entry) => (entry.reader ? [entry.reader] : []))];
+                await mounted.takeHeldUpdates?.(layers.sort((a, b) => placeOf(a) - placeOf(b)));
+            } else {
+                if (carried.size > 0) await mounted.setUpdates?.([...carried.values()], { transition: jump });
+                for (const definition of rowsOnly ? [] : filterDefs) {
+                    definition.filterControls.bindRows(next.data.values ?? []);
+                    const filters = definition.filterControls.getFilters();
+                    if (Object.keys(filters).length > 0) await applyFilter(definition, { filters }, 'host', mounted, jump);
+                }
             }
-            for (const update of kept) await mounted.applyUpdate?.(update, { source: 'reader', interactionId: update.id, transition: jump });
             if (destroyed) {
                 discard();
                 return;

@@ -869,8 +869,11 @@ export function createVegaInteractiveRenderer(
                         unsupportedOps: [...new Set(update.ops.map((op) => op.op))],
                     }));
                 },
-                getReaderUpdates() {
-                    return interactionController?.getReaderUpdates() ?? [];
+                getHeldUpdates() {
+                    return interactionController?.getHeldUpdates() ?? [];
+                },
+                async takeHeldUpdates(updates) {
+                    return interactionController ? interactionController.takeHeldUpdates(updates) : [];
                 },
                 async clearUpdate(id, options) {
                     await interactionController?.clearUpdate(id, options);

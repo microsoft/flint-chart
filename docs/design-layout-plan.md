@@ -359,8 +359,13 @@ with what is mounted, apart from layout values (`structureOf`): where the two ar
 swaps the rows and pushes the plan's signals; otherwise the surface builds the same input again for
 those rows and the two charts trade places, as a new input does. The chart makes that comparison
 for the rows it is left holding, however they changed: rows an update names, a cleared filter, an
-update a host removes or replaces (back to every row where no update names any). The chart built in its place takes the reader's committed updates again (a selection, hidden series, a
-zoom), each as it was given; a gesture under way and a brushed region do not carry.
+update a host removes or replaces (back to every row where no update names any). The chart built in its place holds what the one it replaces held, in the same order, so the rows
+shown are the same on either path: the host's updates, the filters, and the reader's committed
+updates (a selection, hidden series, a zoom), each as it was given; a gesture under way and a
+brushed region do not carry. An update that names rows is held even while a later one's rows are the
+ones shown. On either path a zoom window is kept while the new rows reach into it and released when
+it lies wholly outside what the axis now spans, so a change of rows never leaves an empty plot.
+`scripts/test-rows-rebuild.mjs` checks both paths in a browser.
 `tests/filter-rebuilds.test.ts` lists the sampled filter steps that rebuild (a label layer that fits
 only some rows, a card per row); the list may only shrink. A layout value written into the spec as a
 number, not a signal, keeps its mounted value across a step that stays in place.
