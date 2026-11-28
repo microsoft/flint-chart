@@ -467,9 +467,14 @@ export function mountInteractiveChartSurface(
         if (!target.applyUpdate) return unsupportedUpdate(handled);
         const narrowed = filterLayer(handled);
         const moved = transition !== undefined ? { transition } : {};
-        const result = await target.applyUpdate(narrowed, { interactionId: definition.id, source, ...moved });
-        // Filters that changed narrow the host's rows anew.
-        if (changed) for (const layer of hostLayers.values()) if (rowsOf(layer)) await target.applyUpdate(narrowedLayer(layer), moved);
+        // Where the host's layers carry the rows, they are what moves: the filter's own update lands at once.
+        const carried = changed ? [...hostLayers.values()].filter((layer) => rowsOf(layer)) : [];
+        const result = await target.applyUpdate(narrowed, {
+            interactionId: definition.id,
+            source,
+            ...(carried.length > 0 ? { transition: { duration: 0 } } : moved),
+        });
+        for (const layer of carried) await target.applyUpdate(narrowedLayer(layer), moved);
         syncRails();
         return target === renderer ? redrawForRows(narrowed, result, transition) : result;
     };
