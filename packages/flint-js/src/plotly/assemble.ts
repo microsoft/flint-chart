@@ -43,7 +43,7 @@ import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate'
 import { applyPivot, applyTransform, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { plGetTemplateDef } from './templates';
 import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
-import { computeZeroDecision, zeroMarkType } from '../core/semantic-types';
+import { computeZeroDecision, zeroMarkType, zeroSemanticType } from '../core/semantic-types';
 import { filterOverflow } from '../core/filter-overflow';
 import { computeLayout, computeChannelBudgets, deriveStretchCaps, planBandLabels, resolveBaseSize, resolveFacetColumnsOption } from '../core/compute-layout';
 import { decideColorMaps } from '../core/color-decisions';
@@ -209,7 +209,11 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
                 .map(r => r[cs.field])
                 .filter((v: any) => v != null && typeof v === 'number' && !isNaN(v));
             cs.zero = computeZeroDecision(
-                cs.semanticAnnotation.semanticType, channel, effectiveMarkType, numericValues,
+                zeroSemanticType(
+                    cs.semanticAnnotation.semanticType, data, cs.field,
+                    channelSemantics[channel === 'y' ? 'x' : 'y']?.field, channelSemantics.color?.field ?? channelSemantics.detail?.field, effectiveMarkType,
+                ),
+                channel, effectiveMarkType, numericValues,
             );
         }
     }
@@ -647,7 +651,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     plDrawLargestFirst(figure);
     // Plotly draws no key to a size channel: one is drawn beside the chart's other key.
     const sizeField = channelSemantics.size?.field;
-    if (sizeField && !hasFacet) plSizeKey(figure, input.field_display_names?.[sizeField] ?? sizeField);
+    if (sizeField && !hasFacet) plSizeKey(figure, input.field_display_names?.[sizeField] ?? sizeField, design.legend?.compact?.size);
     for (const trace of figure.data ?? []) { delete trace?._sizeValues; delete trace?._sizeField; }
     // Each continuous axis starts and ends on a labelled tick, as Vega-Lite's nice domains do.
     plNiceAxes(figure);

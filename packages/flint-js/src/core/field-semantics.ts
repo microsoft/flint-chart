@@ -63,6 +63,13 @@ export interface SemanticAnnotation {
     unit?: string;
 
     /**
+     * Where the unit is written: `title` (the default) in the axis title, the ticks carrying it only
+     * where no title is drawn; `ticks` on the axis labels; `none` nowhere. Overrides the theme's
+     * `annotation.unitPlacement`.
+     */
+    unitPlacement?: UnitPlacement;
+
+    /**
      * The value a diverging colour scale should pivot on — what the reader is
      * being asked to compare against.
      *
@@ -302,6 +309,41 @@ export interface DisplayUnit {
     placement: 'value' | 'field';
     /** Currency symbols precede values; other compact units follow them. */
     position: 'prefix' | 'suffix';
+    /**
+     * The values are counted in thousands, millions, billions or trillions (`unit: 'm'` on a
+     * population): `power` is the power of 1000, `word` the scale as a title says it.
+     */
+    scale?: { power: 1 | 2 | 3 | 4; word: 'thousands' | 'millions' | 'billions' | 'trillions' };
+}
+
+/** Declared units that state a scale, by their power of 1000. */
+const SCALE_UNITS: Record<string, 1 | 2 | 3 | 4> = {
+    k: 1, K: 1, thousand: 1, thousands: 1,
+    m: 2, M: 2, mn: 2, mil: 2, million: 2, millions: 2,
+    bn: 3, billion: 3, billions: 3,
+    tn: 4, trillion: 4, trillions: 4,
+};
+const SCALE_WORDS = ['thousands', 'millions', 'billions', 'trillions'] as const;
+/** The suffixes a scale prints on a number: millions are always `M`, never an `m` that reads as metres. */
+export const SCALE_SUFFIXES = ['k', 'M', 'B', 'T'] as const;
+/** Types whose `m` or `k` is a unit of their own (minutes, Kelvin), never a scale. */
+const UNSCALED_TYPES = new Set(['Temperature', 'Duration', 'Percentage', 'PercentageChange']);
+/** A field measured in metres, where `m` is the unit and not millions. */
+const LENGTH_NAME = /\b(height|length|distance|depth|elevation|altitude|width|radius|diameter|metres?|meters?)\b/i;
+
+/**
+ * The kind of unit, which decides where it is written: a `sign` belongs to the number ($, %); a
+ * `scale` says what the numbers count in (millions); a `measurement` names what is measured (kg,
+ * years) and is written once, in the title.
+ */
+export function unitKind(unit: DisplayUnit): 'sign' | 'scale' | 'measurement' {
+    if (unit.scale) return 'scale';
+    return unit.position === 'prefix' || unit.text === '%' ? 'sign' : 'measurement';
+}
+
+/** What goes between a number and its unit: a word stands apart (`420 ppm`), a sign or a scale suffix does not (`50%`, `500M`). */
+export function unitSeparator(text: string): string {
+    return /^[A-Za-z]/.test(text) && !(SCALE_SUFFIXES as readonly string[]).includes(text) ? ' ' : '';
 }
 
 /**
@@ -309,12 +351,19 @@ export interface DisplayUnit {
  * annotation. A semantic type or suggestive field name is not permission to
  * print a unit.
  */
-export function resolveDisplayUnit(annotation?: SemanticAnnotation): DisplayUnit | undefined {
+export function resolveDisplayUnit(annotation?: SemanticAnnotation, fieldName?: string): DisplayUnit | undefined {
     const declared = annotation?.unit?.trim();
     if (!declared) return undefined;
 
     const currency = CURRENCY_MAP[declared.toUpperCase()] ?? CURRENCY_MAP[declared];
     if (currency) return { text: currency, placement: 'value', position: 'prefix' };
+
+    // A population or an amount `in m` is counted in millions; a height `in m` is in metres.
+    const power = SCALE_UNITS[declared] ?? (declared.length > 2 ? SCALE_UNITS[declared.toLowerCase()] : undefined);
+    const semanticType = typeof annotation?.semanticType === 'string' ? annotation.semanticType : '';
+    if (power && !UNSCALED_TYPES.has(semanticType) && !(declared === 'm' && fieldName && LENGTH_NAME.test(fieldName))) {
+        return { text: SCALE_SUFFIXES[power - 1], placement: 'value', position: 'suffix', scale: { power, word: SCALE_WORDS[power - 1] } };
+    }
 
     // A one-letter unit keeps its case: `M` is millions, not metres.
     const compact = UNIT_SUFFIX_MAP[declared]
@@ -328,10 +377,60 @@ export function resolveDisplayUnit(annotation?: SemanticAnnotation): DisplayUnit
     return { text: declared, placement: 'field', position: 'suffix' };
 }
 
+/** Where a field's unit is written; see {@link SemanticAnnotation.unitPlacement}. */
+export type UnitPlacement = 'title' | 'ticks' | 'none';
+
+/** Spellings of one unit a title may use, lower-cased. A unit outside these is matched as written, singular or plural. */
+const UNIT_SPELLINGS: readonly (readonly string[])[] = [
+    ['%', 'percent', 'percentage', 'pct'],
+    ['$', 'usd', 'dollar', 'dollars', 'us$'], ['€', 'eur', 'euro', 'euros'], ['£', 'gbp'], ['¥', 'jpy', 'cny', 'yen', 'yuan'],
+    ['k', 'thousand', 'thousands', '000s', "'000s", "'000"],
+    ['m', 'mn', 'mil', 'million', 'millions'], ['b', 'bn', 'billion', 'billions'], ['t', 'tn', 'trillion', 'trillions'],
+    ['ms', 'msec', 'millisecond', 'milliseconds'], ['s', 'sec', 'secs', 'second', 'seconds'], ['min', 'mins', 'minute', 'minutes'],
+    ['hr', 'hrs', 'h', 'hour', 'hours'], ['d', 'day', 'days'], ['wk', 'wks', 'week', 'weeks'], ['mo', 'month', 'months'],
+    ['yr', 'yrs', 'year', 'years'],
+    ['m', 'metre', 'metres', 'meter', 'meters'], ['km', 'kilometre', 'kilometres', 'kilometer', 'kilometers'],
+    ['kg', 'kgs', 'kilogram', 'kilograms'], ['g', 'gram', 'grams'], ['lb', 'lbs'],
+    ['°c', 'celsius'], ['°f', 'fahrenheit'], ['km/h', 'kph', 'kmh'], ['mph'],
+];
+
+/**
+ * Whether a title already says the unit, so it is not written again: a word of the title is one of
+ * the unit's spellings, in any case and number (`Days` for `days`, `in millions` for a scale of
+ * millions, `Revenue ($)` for USD).
+ */
+export function titleNamesUnit(title: string, unit: string | DisplayUnit): boolean {
+    const text = (typeof unit === 'string' ? unit : unit.text).trim().toLocaleLowerCase();
+    if (!text) return true;
+    const scale = typeof unit === 'string' ? undefined : unit.scale?.word;
+    const spellings = new Set<string>([text, ...(scale ? [scale] : [])]);
+    for (const group of UNIT_SPELLINGS) if (group.includes(text) || (scale && group.includes(scale))) group.forEach((word) => spellings.add(word));
+    const singular = (word: string) => (word.length > 3 ? word.replace(/s$/, '') : word);
+    const wanted = new Set([...spellings].map(singular));
+    const lower = title.toLocaleLowerCase();
+    if ([...spellings].some((word) => lower.includes(`(${word})`))) return true;
+    return lower.split(/[^\p{L}\p{N}%$€£¥°/']+/u).some((word) => word && wanted.has(singular(word)));
+}
+
+/** The unit as a title writes it: a scale by its word (`millions`), anything else as declared. */
+export function unitTitleText(unit: DisplayUnit): string {
+    return unit.scale?.word ?? unit.text;
+}
+
+/**
+ * Whether a field's number format already writes the unit: a `%` pattern its percent sign, a
+ * currency format its symbol. Such a unit is on every number, and needs no other place.
+ */
+export function formatPrintsUnit(format: { pattern?: string; prefix?: string; suffix?: string } | string | undefined, unit: string): boolean {
+    const spec = typeof format === 'string' ? { pattern: format } : format ?? {};
+    if (unit === '%' && /%$/.test(spec.pattern ?? '')) return true;
+    return spec.prefix?.trim() === unit || spec.suffix?.trim() === unit;
+}
+
 /** Append a field-level unit once, preserving labels that already name it. */
 export function titleWithDisplayUnit(title: string, unit?: DisplayUnit): string {
     if (unit?.placement !== 'field') return title;
-    if (title.toLocaleLowerCase().includes(`(${unit.text.toLocaleLowerCase()})`)) return title;
+    if (titleNamesUnit(title, unit.text)) return title;
     return `${title} (${unit.text})`;
 }
 

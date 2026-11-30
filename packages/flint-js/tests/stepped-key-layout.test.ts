@@ -122,7 +122,7 @@ describe('a stepped key on a squeezed chart', () => {
         ['Switzerland', 8.1], ['Norway', 6.9], ['United States', 5.7], ['Euro area', 5.5], ['UK', 4.9], ['Brazil', 4.5],
         ['Mexico', 3.9], ['China', 3.5], ['Japan', 3.2], ['Egypt', 2.7], ['South Africa', 2.6], ['India', 2.5],
     ];
-    const bigMac = (width = 360, height = 240) => assembleVegaLite({
+    const bigMac = (width = 400, height = 240) => assembleVegaLite({
         data: { values: PRICES.map(([Country, Price]) => ({ Country, Price, 'vs US price': Math.round((Price / 5.7 - 1) * 100) / 100 })) },
         semantic_types: { Country: 'Country', Price: 'Quantity', 'vs US price': 'PercentageChange' },
         chart_spec: {

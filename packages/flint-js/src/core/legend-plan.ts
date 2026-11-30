@@ -8,6 +8,8 @@ import { format as formatNumber } from 'd3-format';
 import { niceTicks } from './ruler';
 import { DEFAULT_BASE_SIZE } from './compute-layout';
 import { exactFormat, printFormatted } from './sample-format';
+import type { FormatSpec } from './field-semantics';
+import { compactPrint, formatCompact, type CompactRule } from './number-compact';
 
 /** A key the chart may draw, and what the plan decides about it. */
 export interface PlannedKey {
@@ -27,10 +29,26 @@ export interface PlannedKey {
     samples?: number[];
     /** The samples as the key prints them: in the field's format, precise enough for each. */
     sampleLabels?: string[];
+    /** The sample labels are compacted (250M, 1B), so a backend prints them as planned rather than in the field's format. */
+    sampleLabelsCompact?: boolean;
+    /**
+     * A colour ramp's span and how its numbers print: its stops are a ruler's ({@link rampStops}),
+     * chosen once the ramp's length is known, and printed as a size key's are.
+     */
+    ramp?: RampKey;
     /** The categories a colour key keeps by name, largest share first, and the entry the rest share. */
     fold?: { kept: unknown[]; others: string };
     /** The labels a key that names categories lists, in order. */
     entries?: string[];
+}
+
+/** A colour ramp a key draws: the values it spans and how its numbers print. */
+export interface RampKey {
+    lo: number;
+    hi: number;
+    integersOnly?: boolean;
+    format?: FormatSpec;
+    compact?: CompactRule;
 }
 
 /** The keys a chart draws and how much room they take, beside where it names its series. */
@@ -55,33 +73,30 @@ export interface LegendPlan extends LegendPlacementPlan {
 }
 
 /**
- * How many anchors a size key spends when the house has not said: enough to fix the mapping and
- * show that area, not radius, carries the value; few enough that the key stays a key.
+ * How many anchors a size key spends when the house has not said, whatever room it has: a small,
+ * a middle and a large fix the mapping and show that area, not radius, carries the value; more only
+ * spend room (a key above the plot wraps onto a second row) to tell the reader nothing new.
  */
 export const SIZE_KEY_SWATCHES = 3;
-/** The round steps a sampled key value takes, of a power of ten. */
-const NICE_STEPS = [1, 2, 2.5, 5];
+/** The round values a key lists of each power of ten, roundest first: 1, then 2, 2.5 and 5. */
+const ROUND_TIERS: readonly (readonly number[])[] = [[1], [2, 2.5, 5]];
+/** How far from its target a stop may stand and still be chosen for being rounder or inside the data. */
+const NEAR_TARGET = Math.log(1.35);
 /** How far apart two sampled values' symbols stand in width, as a share of the largest's. */
 const SAMPLE_SEPARATION = 0.12;
-
-/** The most entries a size key lists, however much room it has: past this a key is a table. */
-export const SIZE_KEY_MAX_SWATCHES = 5;
-/** The run of the plot's edge one size-key entry is given, in px. */
-const SIZE_KEY_SPACING = 80;
-
-/**
- * How many round values a size key lists: one for every 80 px of the edge it stands on — the
- * plot's height beside it, its width above or below — from three, which tell the reader the scale,
- * to five, past which the key reads as a table.
- */
-export function sizeKeySwatches(orient: string | undefined, plot: { width: number; height: number }): number {
-    const run = orient === 'top' || orient === 'bottom' ? plot.width : plot.height;
-    return Math.min(SIZE_KEY_MAX_SWATCHES, Math.max(SIZE_KEY_SWATCHES, Math.round(run / SIZE_KEY_SPACING)));
-}
 const CONNECTED_MARKS = new Set(['line', 'area', 'trail']);
 const NAMING_CHANNELS = new Set<KeyChannel>(['color', 'fill', 'stroke', 'shape', 'size', 'opacity']);
 
-/** A few round numbers spanning what a field holds, spaced quadratically, largest last; none past zero or below. */
+/**
+ * A few round numbers spanning what a field holds, smallest first: a key reads the marks drawn, as a
+ * ruler over them would, though the scale sizes every mark from zero. Its ends are the guides of a
+ * ruler stepping the span in `count`, at or just past the data's least and largest, each where its
+ * symbol draws about the size of that mark ({@link VICINITY}), else the guide just inside: 4.5–7.7
+ * keys 4 · 6 · 8, not 3 · 5 · 7 or 1 · 2.5 · 5; 0–101 keys up to 100, not 150. Near zero, the
+ * smallest is spaced up from it (1M–917M keys 100M, never 0). Between them, the roundest values near
+ * targets even in width, each clearly apart from its neighbours. Where no two stand apart, the
+ * data's own least and largest.
+ */
 export function roundSample(rows: any[], field: string, count: number, integersOnly = false): number[] | undefined {
     let max = -Infinity;
     let min = Infinity;
@@ -92,38 +107,74 @@ export function roundSample(rows: any[], field: string, count: number, integersO
         if (v < min) min = v;
     }
     if (!Number.isFinite(max) || max <= 0) return undefined;
-    // Round values a reader takes in at a glance — 1, 2, 2.5, 5 of a power of ten — up to the largest.
-    const ladder: number[] = [];
-    for (let exp = Math.floor(Math.log10(max)); exp >= Math.floor(Math.log10(max)) - 3; exp--) {
-        for (const step of [...NICE_STEPS].reverse()) {
-            // Rounded off the float the power leaves (0.1 × 3 is not 0.3), so 25 is an integer.
-            const v = Number((step * 10 ** exp).toPrecision(12));
-            // A field that counts (its semantic type whole numbers: a count, a rank) is keyed in whole
-            // numbers: no 2.5 people, no half a ship.
-            if (integersOnly && (v < 1 || !Number.isInteger(v))) continue;
-            if (v <= max * 1.0001 && !ladder.includes(v)) ladder.push(v);
-        }
-    }
-    // Targets even in a symbol's width (the square root of its area), from the largest down; each
-    // takes the round value nearest it whose symbol stands clearly smaller than the last one's, so a
-    // key lists fewer where the values cannot hold more apart.
+    const low = Math.max(min, 0);
+    const ends = (): number[] => (min > 0 && min < max ? [min, max] : [max]);
+    // Each symbol stands clearly apart in width (the square root of its area) from the next.
     const apart = Math.sqrt(max) * SAMPLE_SEPARATION;
-    const out: number[] = [];
-    for (let i = count - 1; i >= 0; i--) {
-        const t = count === 1 ? 1 : (i + 1) / count;
-        const target = Math.max(min, 0) + (max - Math.max(min, 0)) * t * t;
-        const last = out[out.length - 1];
-        const options = ladder.filter((v) => last === undefined || (v < last && Math.sqrt(last) - Math.sqrt(v) >= apart));
-        if (!options.length) break;
-        out.push(options.reduce((best, v) => (Math.abs(Math.log(v / target)) < Math.abs(Math.log(best / target)) ? v : best)));
+    const separate = (a: number, b: number) => Math.abs(Math.sqrt(a) - Math.sqrt(b)) >= apart;
+    const close = (value: number, end: number) => value > 0 && Math.max(Math.sqrt(value / end), Math.sqrt(end / value)) <= VICINITY;
+    const off = (value: number, target: number) => Math.abs(Math.log(value / target));
+    const at = (k: number, step: number) => Number((k * step).toPrecision(12));
+
+    let step = rulerStep(max - low, count);
+    // A field that counts (its semantic type whole numbers: a count, a rank) is keyed in whole
+    // numbers: no 2.5 people, no half a ship.
+    if (integersOnly) step = Math.max(1, Math.round(step));
+    if (!(step > 0)) return ends();
+    const outer = at(Math.ceil(max / step - 1e-9), step);
+    const inner = at(Math.floor(max / step + 1e-9), step);
+    const largest = close(outer, max) ? outer : close(inner, max) ? inner : undefined;
+    if (largest === undefined) return ends();
+    // Its smallest, where the data stands away from zero, the guide at or just under its least; near
+    // zero, a value spaced up from it instead.
+    let smallest: number | undefined;
+    if (count > 1 && low > 0 && off(low, low + (max - low) / (count * count)) <= NEAR_TARGET) {
+        smallest = [at(Math.floor(low / step + 1e-9), step), at(Math.ceil(low / step - 1e-9), step)]
+            .find((value) => close(value, low) && value < largest && separate(value, largest));
     }
+
+    // Round values a reader takes in at a glance between the ends: 1, 2, 2.5 or 5 of a power of ten,
+    // and the ruler's own guides.
+    const ladder: { value: number; tier: number }[] = [];
+    for (let k = Math.floor(largest / step) - 1; k >= 1 && at(k, step) >= low; k--) ladder.push({ value: at(k, step), tier: ROUND_TIERS.length });
+    for (let exp = Math.floor(Math.log10(largest)); exp >= Math.floor(Math.log10(largest)) - 4; exp--) {
+        ROUND_TIERS.forEach((digits, tier) => {
+            for (const digit of digits) {
+                // Rounded off the float the power leaves (0.1 × 3 is not 0.3), so 25 is an integer.
+                const value = Number((digit * 10 ** exp).toPrecision(12));
+                if (integersOnly && (value < 1 || !Number.isInteger(value))) continue;
+                if (value >= low && value < largest) {
+                    const known = ladder.find((rung) => rung.value === value);
+                    if (known) known.tier = Math.min(known.tier, tier); else ladder.push({ value, tier });
+                }
+            }
+        });
+    }
+    const roundest = (options: { value: number; tier: number }[], target: number) =>
+        options.reduce((a, b) => ((b.tier - a.tier || off(b.value, target) - off(a.value, target)) < 0 ? b : a));
+    const out: number[] = [largest];
+    for (let i = count - 2; i >= (smallest !== undefined ? 1 : 0); i--) {
+        const t = (i + 1) / count;
+        const target = low + (max - low) * t * t;
+        const last = out[out.length - 1];
+        const options = ladder.filter(({ value }) => value < last && separate(value, last)
+            && (smallest === undefined || (value > smallest && separate(value, smallest))));
+        if (!options.length) break;
+        const nearTarget = options.filter(({ value }) => off(value, target) <= NEAR_TARGET);
+        out.push(nearTarget.length ? roundest(nearTarget, target).value : options.reduce((a, b) => (off(b.value, target) < off(a.value, target) ? b : a)).value);
+    }
+    if (smallest !== undefined) out.push(smallest);
     out.reverse();
     // The smallest value keyed just off the data's least, where that least is itself round, is the
     // least: what the reader meets in the data (a crew that dwindles to one man keys 1, not 2).
-    if (out.length > 0 && min > 0 && min < out[0] && out[0] / min <= LEAST_SNAP && isRound(min, integersOnly)) out[0] = min;
-    return out.length > 1 ? out : undefined;
+    if (smallest === undefined && min > 0 && min < out[0] && out[0] / min <= LEAST_SNAP && isRound(min, integersOnly)) out[0] = min;
+    // Values too close for two round ones to look different (4.5–4.9 from zero): the data's own
+    // least and largest, which show how little the sizes differ, rather than a scale from zero.
+    return out.length > 1 ? out : ends();
 }
 
+/** How much wider or narrower than the data's least or largest mark a key's end symbol may draw: about the same size. */
+const VICINITY = 1.1;
 /** How far above the data's least a key's smallest value may stand and still be moved onto it. */
 const LEAST_SNAP = 3;
 
@@ -131,13 +182,75 @@ const LEAST_SNAP = 3;
 function isRound(value: number, integersOnly: boolean): boolean {
     if (integersOnly && !Number.isInteger(value)) return false;
     const exp = Math.floor(Math.log10(value));
-    return NICE_STEPS.some((step) => Number((step * 10 ** exp).toPrecision(12)) === Number(value.toPrecision(12)));
+    return ROUND_TIERS.flat().some((digit) => Number((digit * 10 ** exp).toPrecision(12)) === Number(value.toPrecision(12)));
 }
 
-/** Each sampled value as its key prints it: the field's format, raised to the precision the samples need. */
-function sampleLabels(samples: number[], fmt: ChannelSemantics['format']): string[] {
+const RAMP_CHANNELS = new Set<KeyChannel>(['color', 'fill', 'stroke']);
+/** The room each labelled stop on a colour ramp takes, in px: a 200 px ramp lists about five. */
+export const RAMP_STOP_SPACING = 40;
+
+/** A colour ramp's span over the rows, with the field's format and the compaction a ruler on it takes. */
+function rampKey(rows: any[], field: string, semantics: ChannelSemantics | undefined, compact: CompactRule | undefined): RampKey | undefined {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (const row of rows ?? []) {
+        const v = Number(row?.[field]);
+        if (row?.[field] == null || !Number.isFinite(v)) continue;
+        if (v < lo) lo = v;
+        if (v > hi) hi = v;
+    }
+    if (!(hi > lo)) return undefined;
+    return {
+        lo, hi,
+        ...(semantics?.tickConstraint?.integersOnly === true ? { integersOnly: true } : {}),
+        ...(semantics?.format ? { format: semantics.format } : {}),
+        ...(compact ? { compact } : {}),
+    };
+}
+
+/**
+ * The stops a colour ramp labels, as a ruler over its span ticks it: a 1-2-5 step of a power of ten
+ * at about one stop per {@link RAMP_STOP_SPACING} px of its length, inside the span, printed as a
+ * size key's values are — compacted as the house's rulers are, else exact in the field's format.
+ * Undefined where the span holds fewer than two.
+ */
+export function rampStops(ramp: RampKey, length: number): Pick<PlannedKey, 'samples' | 'sampleLabels' | 'sampleLabelsCompact'> | undefined {
+    const count = Math.max(2, Math.round(length / RAMP_STOP_SPACING));
+    let step = rulerStep(ramp.hi - ramp.lo, count);
+    if (ramp.integersOnly) step = Math.max(1, step);
+    if (!(step > 0)) return undefined;
+    const samples: number[] = [];
+    for (let k = Math.ceil(ramp.lo / step - 1e-9); k * step <= ramp.hi + step * 1e-9; k++) samples.push(Number((k * step).toPrecision(12)));
+    if (samples.length < 2) return undefined;
+    const printed = sampleLabels(samples, ramp.format, ramp.compact);
+    return { samples, sampleLabels: printed.labels, ...(printed.compact ? { sampleLabelsCompact: true } : {}) };
+}
+
+/** The 1-2-5 step of a power of ten that cuts a span into about `count` intervals, as a ruler's ticks (d3's tickStep). */
+function rulerStep(span: number, count: number): number {
+    if (!(span > 0) || count < 1) return 0;
+    const raw = span / count;
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const error = raw / power;
+    return Number(((error >= Math.sqrt(50) ? 10 : error >= Math.sqrt(10) ? 5 : error >= Math.sqrt(2) ? 2 : 1) * power).toPrecision(12));
+}
+
+/** Each sampled value as its key prints it: compacted as the house's rulers are, else the field's format raised to the precision the samples need. */
+function sampleLabels(samples: number[], fmt: FormatSpec | undefined, rule: CompactRule | undefined): { labels: string[]; compact?: true } {
+    const compacted = rule ? compactKeyLabels(samples, rule, fmt) : undefined;
+    if (compacted) return { labels: compacted, compact: true };
     const exact = exactFormat(samples, fmt);
-    return samples.map((value) => printFormatted(value, exact));
+    return { labels: samples.map((value) => printFormatted(value, exact)) };
+}
+
+/**
+ * A key's sampled values compacted under a ruler's rule (250M, 1B), as a ruler's ticks print, with
+ * the field's prefix and suffix; undefined where the rule leaves them whole.
+ */
+export function compactKeyLabels(samples: number[], rule: CompactRule, fmt?: FormatSpec): string[] | undefined {
+    const print = compactPrint(samples, { ...rule, decimals: undefined }, 'exact');
+    if (!print) return undefined;
+    return samples.map((value) => `${fmt?.prefix ?? ''}${formatCompact(value, print, formatNumber)}${fmt?.suffix ?? ''}`);
 }
 
 /** The ticks a key to a field's values lists where none are sampled: a scale's five or so, from zero for a size. */
@@ -179,6 +292,8 @@ export interface LegendInputs {
     structure: ChartStructure;
     /** The theme's decisions; undefined where no theme is applied. */
     design?: DesignDecisions;
+    /** How a key to values prints its numbers, as the rulers do, themed or not. */
+    keyCompact?: DesignDecisions['legend']['compact'];
     channelSemantics: Record<string, ChannelSemantics>;
     orders: Partial<Record<string, CategoryOrder>>;
     rows: any[];
@@ -265,8 +380,8 @@ export function canvasSqueeze(
  * theme that names series some other way (or not at all) drops the keys that name series and keeps
  * the keys to values, which nothing else explains; a theme that leaves series titles off drops
  * those titles, while a key to values keeps its title, a number naming nothing until it says what
- * it counts, and every key keeps its title where a chart draws several. A size key is sampled at round values, one for every 80 px of the edge it stands on,
- * from three to five, never more than the house allows; an opacity key only where the house says how many. A horizontal ramp the house does not size runs 45% of the
+ * it counts, and every key keeps its title where a chart draws several. A size key is sampled at three round values,
+ * fewer where the house allows fewer; an opacity key only where the house says how many. A horizontal ramp the house does not size runs 45% of the
  * block, between 80 and 200 px, and a top key clears a flat y title by its line and 12 px. A colour
  * ramp keeps Vega's 16 px on a canvas with the house's room (else Flint's 400 × 320) or more, and on a
  * smaller one slims by the share of that room it has, to 8 px at the least.
@@ -287,21 +402,28 @@ export function planLegend(inputs: LegendInputs): LegendPlan {
         const printedOnAxis = Boolean(key.field) && design?.legend.titlePolicy !== 'always' && (['x', 'y'] as const).some((axis) =>
             structure[axis]?.fields.includes(key.field!) && typeof inputs.axisTitles?.[axis] === 'string' && design?.axes[axis]?.title.show !== false);
         const untitled = Boolean(design) && named && (!design!.legend.title || madeByChart || printedOnAxis) && governed && !valueKey;
-        const cap = !named || !key.field || key.type !== 'quantitative' ? undefined
-            : sized ? Math.min(design?.legend.maxSwatches ?? Infinity, sizeKeySwatches(placement.orient, plot))
+        // A key to values is sampled wherever it is drawn, a house that names no series in a key included.
+        const cap = !show || !key.field || key.type !== 'quantitative' ? undefined
+            : sized ? Math.min(design?.legend.maxSwatches ?? Infinity, SIZE_KEY_SWATCHES)
                 : key.channel === 'opacity' ? design?.legend.maxSwatches : undefined;
         const samples = cap
             ? roundSample(rows, key.field!, cap, inputs.channelSemantics[key.channel]?.tickConstraint?.integersOnly === true)
             : undefined;
+        const printed = samples ? sampleLabels(samples, inputs.channelSemantics[key.channel]?.format,
+            key.channel === 'size' || key.channel === 'opacity' ? inputs.keyCompact?.[key.channel] : undefined) : undefined;
         const fold = design && key.channel === 'color' && key.field && !key.via ? foldedColour(inputs, key.field, design) : undefined;
+        const ramp = show && key.field && key.type === 'quantitative' && RAMP_CHANNELS.has(key.channel)
+            ? rampKey(rows, key.field, inputs.channelSemantics[key.channel] ?? inputs.channelSemantics.color, inputs.keyCompact?.color)
+            : undefined;
         const planned: PlannedKey = {
             channel: key.channel,
             ...(key.field ? { field: key.field } : {}),
             ...(key.via ? { via: key.via } : {}),
             ...(key.type ? { type: key.type } : {}),
             valueKey, show, untitled,
-            ...(samples ? { samples, sampleLabels: sampleLabels(samples, inputs.channelSemantics[key.channel]?.format) } : {}),
+            ...(samples && printed ? { samples, sampleLabels: printed.labels, ...(printed.compact ? { sampleLabelsCompact: true } : {}) } : {}),
             ...(fold ? { fold } : {}),
+            ...(ramp ? { ramp } : {}),
         };
         const entries = show ? keyEntries(planned, key.entries, inputs) : undefined;
         return entries ? { ...planned, entries } : planned;
@@ -399,7 +521,7 @@ export function keysToLayout(plan: LegendPlan, inputs: KeyLayoutInputs): Array<K
     const font = styled ? l!.label.font ?? 'sans-serif' : 'sans-serif';
     const titleFont = styled ? l!.titleText?.font ?? font : font;
     const symbolSize = themed && design && emphasisDots(design, structure) ? ((l!.label.fontSize ?? 10) * 0.8) ** 2 : undefined;
-    const corner = themed && named && (orient === 'top-right' || orient === 'top-left');
+    const corner = themed && named && ['top-right', 'top-left', 'bottom-left', 'bottom-right'].includes(orient);
     const stated = new Map((structure.keys ?? []).map((key) => [key.channel, key.title]));
     return plan.keys.map((key) => {
         if (!key.show) return undefined;

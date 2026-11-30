@@ -1,10 +1,10 @@
 import { planKeyLayout, type KeyLayout, type KeyToLayout, type LegendLayoutPlan, type TextMeasurer } from '../core/legend-layout';
 import type { LayoutResult } from '../core/types';
-import type { LegendPlan } from '../core/legend-plan';
+import { compactKeyLabels, rampStops, type LegendPlan, type RampKey } from '../core/legend-plan';
 import { KEY_CHANNELS } from '../core/structure';
 import { rendererTextMeasurer } from '../core/text-width';
 import { caseLabelExpr } from '../core/text-case';
-import { exactLegendLabels } from './exact-labels';
+import { sampledKeyLegend } from './exact-labels';
 import { plannedKeyFor } from './theme';
 
 
@@ -54,12 +54,24 @@ function keyLegend(legend: any, layout: KeyLayout, labels: string[] | undefined,
             if (out.clipHeight === undefined && out.labelBaseline === undefined && !out.encoding?.symbols) {
                 const fontSize = layout.labelFontSize;
                 const lineHeight = Math.ceil(fontSize * 1.2);
-                const maxLines = Math.max(...layout.labelLines.map((lines) => lines.length));
                 const horizontal = ['top', 'bottom'].includes(layout.orient) && layout.direction !== 'vertical';
-                const rowHeight = Math.max(fontSize + (maxLines - 1) * lineHeight, Math.sqrt(layout.symbolSize ?? 100)) + 4;
-                if (horizontal) out.clipHeight = rowHeight;
+                const rowHeight = (lines: number) => Math.max(fontSize + (lines - 1) * lineHeight, Math.sqrt(layout.symbolSize ?? 100)) + 4;
+                if (horizontal) {
+                    // Each row stands as tall as its own longest name: a row of one-line names takes one line.
+                    const columns = Math.max(1, out.columns ?? layout.labelLines.length);
+                    const rows: number[] = [];
+                    layout.labelLines.forEach((lines, index) => {
+                        const row = Math.floor(index / columns);
+                        rows[row] = Math.max(rows[row] ?? 1, lines.length);
+                    });
+                    const heights = rows.map(rowHeight);
+                    out.clipHeight = heights.every((height) => height === heights[0])
+                        ? heights[0]
+                        : { expr: `${JSON.stringify(heights)}[floor(datum.index / ${columns})]` };
+                }
                 out.labelBaseline = 'top';
-                out.gridAlign = out.gridAlign ?? (horizontal ? 'all' : 'each');
+                // Rows and columns each take their own size, as planned: a row as tall as its longest name.
+                out.gridAlign = out.gridAlign ?? 'each';
                 out.encoding = {
                     ...out.encoding,
                     labels: { y: { value: 2 }, lineHeight: { value: lineHeight } },
@@ -77,6 +89,21 @@ function keyLegend(legend: any, layout: KeyLayout, labels: string[] | undefined,
 
 /** Colour scales whose key Vega-Lite draws as a stepped ramp, dropping the key's own `gradientLength`. */
 const BINNED_SCALES = new Set(['quantize', 'quantile', 'threshold', 'bin-ordinal']);
+/** Ramps whose stops a ruler's even steps place: a linear scale (the default), not a log or power one. */
+const LINEAR_RAMP = new Set([undefined, 'linear']);
+/** Vega-Lite's ramp length where nothing states one, in px. */
+const VEGA_GRADIENT_LENGTH = 200;
+
+/** A stepped colour key's breaks, compacted as the house's rulers are (200M, 1B), where the rule shortens them. */
+function compactBreaks(encoding: any, ramp: RampKey): void {
+    const breaks = encoding.scale?.domain;
+    if (!ramp.compact || !Array.isArray(breaks) || !breaks.every((v: unknown) => typeof v === 'number' && Number.isFinite(v))) return;
+    const labels = compactKeyLabels(breaks, ramp.compact, ramp.format);
+    if (!labels) return;
+    const { format: _format, ...legend } = encoding.legend;
+    void _format;
+    encoding.legend = { ...legend, labelExpr: breaks.reduceRight((rest: string, value: number, i: number) => `datum.value === ${value} ? ${JSON.stringify(labels[i])} : ${rest}`, 'datum.label') };
+}
 
 /**
  * A stepped ramp standing up beside the plot runs the length the plan gave it, or where the plan
@@ -164,15 +191,23 @@ export function vlWriteKeyLayout(
             const keyLayout = index >= 0 ? layout.keys[index] : undefined;
             if (!key || !keyLayout) continue;
             encoding.legend = keyLegend(encoding.legend, keyLayout, key.entries, layout.offsets?.[keyLayout.orient as 'top']);
-            // Vega-Lite labels a continuous ramp given a length under 200 px at its two raw ends
-            // (−53,901 and 43,635); a ramp shortened to the plot keeps round values, one per 40 px.
-            if (keyLayout.gradientLength !== undefined && !BINNED_SCALES.has(encoding.scale?.type)
-                && encoding.legend.values === undefined && encoding.legend.tickCount === undefined) {
-                encoding.legend = { ...encoding.legend, tickCount: Math.max(2, Math.round(keyLayout.gradientLength / 40)) };
+            // A colour ramp labels a ruler's round values over its span, one per 40 px of its length, printed
+            // as a size key's are (compacted as the house's rulers are, else exact). Vega-Lite would label
+            // a ramp under 200 px at its two raw ends (−53,901 and 43,635), in its own tick format.
+            if (key.ramp && encoding.legend.values === undefined && encoding.legend.tickCount === undefined && encoding.legend.labelExpr === undefined) {
+                if (BINNED_SCALES.has(encoding.scale?.type)) compactBreaks(encoding, key.ramp);
+                else if (LINEAR_RAMP.has(encoding.scale?.type)) {
+                    const domain = encoding.scale?.domain;
+                    const span = Array.isArray(domain) && domain.length === 2 && domain.every((v: unknown) => typeof v === 'number' && Number.isFinite(v))
+                        ? { lo: Math.min(domain[0], domain[1]), hi: Math.max(domain[0], domain[1]) } : {};
+                    const length = keyLayout.gradientLength ?? spec.config?.legend?.gradientLength ?? VEGA_GRADIENT_LENGTH;
+                    const stops = rampStops({ ...key.ramp, ...span }, length);
+                    if (stops) encoding.legend = { ...encoding.legend, ...sampledKeyLegend(encoding.legend, stops) };
+                }
             }
             // A key to values lists the round values the plan sampled, with or without a theme.
             if (key.samples && encoding.legend.values === undefined) {
-                encoding.legend = { ...encoding.legend, values: key.samples, ...exactLegendLabels(encoding.legend, key.samples) };
+                encoding.legend = { ...encoding.legend, ...sampledKeyLegend(encoding.legend, key) };
             }
             holdBinnedKeyLength(spec, encoding, keyLayout, layout.plot);
         }

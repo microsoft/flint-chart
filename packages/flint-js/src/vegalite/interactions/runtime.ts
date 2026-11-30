@@ -12,6 +12,7 @@ import {
 import type {
     CanvasInteractionDef,
     ChartOverlaySpec,
+    ReferenceAnnotationSpec,
     RegionAnnotationSpec,
     ChartUpdate,
     ChartUpdateOp,
@@ -1223,6 +1224,12 @@ export function mountVegaInteractions(
                 const problem = markupOverlay.check(op.value);
                 if (problem) unsupportedOps.push(op.op);
                 else ops.push(op);
+            } else if (op.op === 'annotate-reference' && op.value !== null) {
+                // A reference line is read off the chart's scales, as a region is.
+                const axis = op.value.y !== undefined ? 'y' : 'x';
+                const problem = markupOverlay.checkReference(axis, op.value[axis]);
+                if (problem) unsupportedOps.push(op.op);
+                else ops.push(op);
             } else if (op.op === 'annotate-enclosure' && op.value !== null) {
                 const targets = op.value.targets.flatMap((target) => {
                     const resolved = resolveUpdateTarget(target);
@@ -1605,18 +1612,22 @@ export function mountVegaInteractions(
         viewportResetControl.layout();
         const regions = new Map<string, RegionAnnotationSpec>();
         const enclosures = new Map<string, ResolvedEnclosure>();
+        const references = new Map<string, ReferenceAnnotationSpec>();
         for (const update of displayUpdates) {
             for (const op of update.ops) {
                 if (op.op === 'annotate-region') {
                     if (op.value === null) regions.delete(op.name);
                     else regions.set(op.name, op.value);
+                } else if (op.op === 'annotate-reference') {
+                    if (op.value === null) references.delete(op.name);
+                    else references.set(op.name, op.value);
                 } else if (op.op === 'annotate-enclosure') {
                     if (op.value === null) enclosures.delete(op.name);
                     else enclosures.set(op.name, op.value as ResolvedEnclosure);
                 }
             }
         }
-        markupOverlay.render(regions, enclosures);
+        markupOverlay.render(regions, enclosures, references);
         const annotations = effectiveAnnotationEntries(displayUpdates)
             .filter((entry) => entry.value.text !== undefined && entry.value.candidates);
         const annotationKeys = new Set(annotations.map((entry) => entry.key));

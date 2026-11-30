@@ -1,5 +1,5 @@
 import { groupDodge } from './band-dodge';
-import { resolveDisplayUnit, titleWithDisplayUnit } from './field-semantics';
+import { formatPrintsUnit, resolveDisplayUnit, titleNamesUnit, unitTitleText, type UnitPlacement } from './field-semantics';
 import type { ChannelSemantics, ChartEncoding } from './types';
 import type { CategoryOrder } from './channel-decisions';
 
@@ -109,6 +109,10 @@ export interface StructureContext {
     displayNames?: Record<string, string>;
     /** How the backend spells a data field in its spec. */
     spellField: (name: string) => string;
+    /** Where the theme writes units (`annotation.unitPlacement`). */
+    unitPlacement?: UnitPlacement;
+    /** Whether a field counted in millions prints at its real size (1.4B), so its title need not say the scale; see `printsScaleAtRealSize`. */
+    scaleAtRealSize?: boolean;
     chartProperties?: Record<string, any>;
     /** The mark the template draws as its main one. */
     templateMarkType?: string;
@@ -353,6 +357,10 @@ export function encodingTitle(
     semantics: ChannelSemantics | undefined,
     displayNames: Record<string, string> | undefined,
     spellField: (name: string) => string,
+    /** Where the theme writes units (`annotation.unitPlacement`); a field's own `unitPlacement` wins. */
+    unitPlacement?: UnitPlacement,
+    /** A field counted in millions prints at its real size (1.4B), so the title need not say the scale. */
+    scaleAtRealSize?: boolean,
 ): { title?: string | null; field?: string } {
     const name = encoding.field;
     let title: string | undefined;
@@ -373,13 +381,18 @@ export function encodingTitle(
         }
     }
     if (name && displayNames?.[name] && !title) title = displayNames[name];
-    // The author's own name for the channel, or none, stands as written.
-    if (encoding.title !== undefined) return { title: encoding.title, ...(field !== undefined ? { field } : {}) };
-    const unit = resolveDisplayUnit(semantics?.semanticAnnotation);
-    if ((channel === 'x' || channel === 'y') && semantics?.type === 'quantitative' && unit?.placement === 'field') {
+    // The author's own name for the channel stands as written (none where it is `null`), its unit added.
+    if (encoding.title !== undefined) title = encoding.title ?? undefined;
+    // A unit goes in the axis title by default, the author's or the field's, unless the title already
+    // says it or the number's own format writes it ($, %); the ticks carry it where no title is drawn.
+    const unit = resolveDisplayUnit(semantics?.semanticAnnotation, name);
+    const placement = semantics?.semanticAnnotation?.unitPlacement ?? unitPlacement ?? 'title';
+    if ((channel === 'x' || channel === 'y') && semantics?.type === 'quantitative' && unit && placement === 'title'
+        && !formatPrintsUnit(semantics?.format, unit.text) && !(unit.scale && scaleAtRealSize)) {
         const current = title ?? name;
-        if (current) title = titleWithDisplayUnit(current, unit);
+        if (current && current.trim() && !titleNamesUnit(current, unit)) title = `${current} (${unitTitleText(unit)})`;
     }
+    if (encoding.title === null) return { title: null, ...(field !== undefined ? { field } : {}) };
     return { ...(title !== undefined ? { title } : {}), ...(field !== undefined ? { field } : {}) };
 }
 
@@ -393,14 +406,14 @@ export function titleText(title: string | null | undefined, field: string | unde
 export function channelEncoding(context: StructureContext, channel: string): { title?: string | null; field?: string } {
     const given = context.encodings[channel];
     if (!given || Array.isArray(given)) return {};
-    return encodingTitle(channel, given, context.channelSemantics[channel], context.displayNames, context.spellField);
+    return encodingTitle(channel, given, context.channelSemantics[channel], context.displayNames, context.spellField, context.unitPlacement, context.scaleAtRealSize);
 }
 
 /**
  * The title each axis prints: the template's own where it sets one, else the title its encoding
  * carries (Count, a display name, a unit) or its field.
  */
-export function axisTitles(structure: ChartStructure, context: Pick<StructureContext, 'encodings' | 'channelSemantics' | 'displayNames' | 'spellField'>): Record<'x' | 'y', string | null | undefined> {
+export function axisTitles(structure: ChartStructure, context: Pick<StructureContext, 'encodings' | 'channelSemantics' | 'displayNames' | 'spellField' | 'unitPlacement' | 'scaleAtRealSize'>): Record<'x' | 'y', string | null | undefined> {
     const out: Record<'x' | 'y', string | null | undefined> = { x: undefined, y: undefined };
     for (const channel of ['x', 'y'] as const) {
         const stated = structure.axisTitles?.[channel];
@@ -411,7 +424,7 @@ export function axisTitles(structure: ChartStructure, context: Pick<StructureCon
         const given = context.encodings[channel];
         if (!given || Array.isArray(given)) continue;
         if (!given.field || !structure[channel]?.fields.includes(given.field)) continue;
-        const { title, field } = encodingTitle(channel, given, context.channelSemantics[channel], context.displayNames, context.spellField);
+        const { title, field } = encodingTitle(channel, given, context.channelSemantics[channel], context.displayNames, context.spellField, context.unitPlacement, context.scaleAtRealSize);
         out[channel] = titleText(title, field);
     }
     return out;

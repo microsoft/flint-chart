@@ -98,6 +98,7 @@ export type {
     HighlightStyle,
     ChartOverlaySpec,
     EnclosureAnnotationSpec,
+    ReferenceAnnotationSpec,
     RegionAnnotationSpec,
     ChartUpdate,
     ChartUpdateOp,

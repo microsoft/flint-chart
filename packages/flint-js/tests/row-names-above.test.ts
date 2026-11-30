@@ -9,7 +9,7 @@ import { rowNamesGeometry, rowNamesLeastStep } from '../src/core/plan';
 
 /**
  * A house may set the names of horizontal bars each on its own line above its bar (Datawrapper's
- * "labels on a separate line"): the band takes twice its room by the same stretch, and where the
+ * "labels on a separate line"): each band takes a name's line more by the same stretch, and where the
  * canvas cannot give it, the names stand beside as before.
  */
 
@@ -75,7 +75,7 @@ describe('names above their bars', () => {
         });
     });
 
-    it('stand beside where the stretch cannot give the bands twice their room', () => {
+    it('stand beside where the stretch cannot give the bands a line more', () => {
         const { plan } = vegaLiteStages(bars('datawrapper', { width: 300, height: 160 }));
         expect(plan.rowNames).toBeUndefined();
         expect(plan.report.some((note) => note.code === 'row-names-beside')).toBe(true);
@@ -137,6 +137,23 @@ describe('names above their bars', () => {
 });
 
 describe('a band holding a name over its bar', () => {
+    it('adds the name\'s line to a few wide bands, so the bars do not float in air over their names', () => {
+        // Two or three bars stretch to the widest band the house allows. Above them, a name takes its
+        // line off that band and the bar keeps the thickness it has beside: doubling the band instead
+        // gave each name the air of a whole bar over it.
+        const theme = (rowNames: string) => ({ extends: 'datawrapper', labels: { truncation: 'never', rowNames } });
+        for (const count of [2, 3]) {
+            const rows = SHORT.slice(0, count);
+            const beside = vegaLiteStages(bars(theme('beside'), undefined, 1.5, rows)).plan;
+            const { plan } = vegaLiteStages(bars(theme('above'), undefined, 1.5, rows));
+            const g = plan.rowNames!;
+            expect(g, String(count)).toBeDefined();
+            expect(g.step).toBeLessThanOrEqual(beside.layout.yStep + g.line + g.gap);
+            expect(Math.abs(g.bar - beside.layout.yStep * beside.design.marks.bandFraction)).toBeLessThanOrEqual(1);
+            expect(g.top).toBeLessThan(g.bar);
+        }
+    });
+
     it('holds the name, a gap, a readable bar and more air under the bar than over the name', () => {
         for (const fontSize of [10, 11, 12, 14]) for (const extra of [0, 6, 20]) {
             const step = rowNamesLeastStep(fontSize) + extra;

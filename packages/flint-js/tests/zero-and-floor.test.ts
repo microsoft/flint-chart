@@ -202,8 +202,9 @@ describe('what the axis lines are where the values float (structure.axis.floatin
             theme_spec: theme,
         } as any);
         const floorRule = (spec: any) => (spec.layer ?? []).some((layer: any) => layer.__themeSynthetic && layer.encoding?.y?.value === 'height');
-        // Datawrapper states its base with its own ink, so, unset, it draws it along any floor.
-        expect(floorRule(line('datawrapper'))).toBe(true);
+        // Datawrapper inks its base dark, yet off zero that line would read as zero: only a kept frame draws it there.
+        expect(floorRule(line('datawrapper'))).toBe(false);
+        expect(floorRule(line({ extends: 'datawrapper', structure: { axis: { floating: 'keep' } } }))).toBe(true);
         expect(floorRule(line({ extends: 'datawrapper', structure: { axis: { floating: 'omit' } } }))).toBe(false);
         expect(floorRule(line({ extends: 'datawrapper', structure: { axis: { floating: 'rangeFrame' } } }))).toBe(false);
     });
@@ -249,5 +250,33 @@ describe('a histogram takes the house rules a bar chart does', () => {
         expect(typeof hist.y.axis?.gridColor).toBe(typeof bar.y.axis?.gridColor);
         expect(hist.y.axis.gridColor.condition).toBeDefined();
         expect(hist.x.axis?.zindex).toBe(1);
+    });
+});
+
+describe('an index is read against its base, not zero', () => {
+    // Two stocks rebased to 100 on the first day, one rising to 174, one falling to 88.
+    const days = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2025, 6, 31 + i)).toISOString().slice(0, 10));
+    const rebased = (base = 100) => ['Alphabet', 'Microsoft'].flatMap((stock, s) => days.map((date, i) => ({
+        date, stock, value: i === 0 ? base : base * (1 + (s ? -0.12 : 0.74) * (i / 29)),
+    })));
+    const lowest = (rows: any[], type: string, chartType = 'Line Chart', color = 'stock') => {
+        const spec: any = assembleVegaLite({
+            data: { values: rows },
+            semantic_types: { date: 'Date', value: type, stock: 'Company' },
+            chart_spec: { chartType, encodings: { x: 'date', y: 'value', ...(color ? { color } : {}) }, baseSize: { width: 480, height: 300 } },
+        } as any);
+        const y = spec.encoding?.y ?? spec.layer.find((unit: any) => unit.encoding?.y?.field === 'value').encoding.y;
+        return y.scale?.domainMin ?? y.scale?.domain?.[0] ?? (y.scale?.zero === false ? 'fit' : 0);
+    };
+
+    it('fits the axis to an IndexNumber, as to a rebased Quantity whose every series starts at 100', () => {
+        expect(lowest(rebased(), 'IndexNumber')).not.toBe(0);
+        expect(lowest(rebased(), 'Quantity')).not.toBe(0);
+    });
+
+    it('keeps zero where the series do not all start at 100, where there is one series, and under bars', () => {
+        expect(lowest(rebased(90), 'Quantity')).toBe(0);
+        expect(lowest(rebased().filter((row) => row.stock === 'Alphabet'), 'Quantity', 'Line Chart', '')).toBe(0);
+        expect(lowest(rebased(), 'Quantity', 'Grouped Bar Chart')).toBe(0);
     });
 });

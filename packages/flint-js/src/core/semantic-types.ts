@@ -146,6 +146,7 @@ export const SemanticTypes = {
     // =========================================================================
     
     Number: 'Number',           // Measure not to be added up (or additivity unknown); totals are Count, Amount, Quantity or Profit
+    IndexNumber: 'IndexNumber', // A value against a base (100 = the start, or 2015 = 100); not a row index (that is ID)
     Unknown: 'Unknown',         // Cannot determine type
 } as const;
 
@@ -476,6 +477,45 @@ const DISTRIBUTION_CHARTS = new Set(['Boxplot', 'Violin Plot', 'Density Plot', '
 export function zeroMarkType(chartType: string | undefined, templateMarkType: string | undefined): string {
     if (chartType && DISTRIBUTION_CHARTS.has(chartType)) return 'boxplot';
     return templateMarkType || 'point';
+}
+
+/** The value a rebased series starts at. */
+const INDEX_BASE = 100;
+/** Generic measures an author may type an index as. */
+const INDEX_CANDIDATES = new Set(['Quantity', 'Number', 'Amount', 'Price']);
+
+/** A value to order rows by along the index axis: a number, or a date's time. */
+function orderOf(value: unknown): number {
+    if (typeof value === 'number') return value;
+    if (value instanceof Date) return value.getTime();
+    return Date.parse(String(value));
+}
+
+/**
+ * The type a measure's zero is decided for. An index is read against its base, not zero: where a
+ * generic measure (Quantity, Number, Amount, Price) has several series that each start at exactly 100
+ * at their first point along the index axis, it is decided as an `IndexNumber`, whatever it was typed.
+ * Bars keep their type: a bar is a length from zero.
+ */
+export function zeroSemanticType(
+    semanticType: string,
+    rows: readonly Record<string, unknown>[],
+    field: string,
+    orderField: string | undefined,
+    seriesField: string | undefined,
+    markType: string,
+): string {
+    if (!INDEX_CANDIDATES.has(semanticType) || !orderField || !seriesField) return semanticType;
+    if (['bar', 'area', 'rect'].includes(markType)) return semanticType;
+    const first = new Map<unknown, { at: number; value: unknown }>();
+    for (const row of rows) {
+        const at = orderOf(row[orderField]);
+        if (!Number.isFinite(at)) continue;
+        const seen = first.get(row[seriesField]);
+        if (!seen || at < seen.at) first.set(row[seriesField], { at, value: row[field] });
+    }
+    if (first.size < 2) return semanticType;
+    return [...first.values()].every(({ value }) => typeof value === 'number' && Math.abs(value - INDEX_BASE) < 1e-6) ? 'IndexNumber' : semanticType;
 }
 
 export function computeZeroDecision(

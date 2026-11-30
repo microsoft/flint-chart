@@ -94,10 +94,11 @@ export function applyAuthoredColorScaleVL(spec: any, ctl: AuthoredColorScale, ta
         if (ctl.reverse !== undefined) scale.reverse = ctl.reverse;
         if (ctl.domain) scale.domain = ctl.domain;
         enc.scale = scale;
-        // Bins over the data step at round values; over a domain the author stated, they cut it evenly.
+        // Bins over the data step at round values, or about a skewed diverging field's pivot at quantiles
+        // of the distance from it; over a domain the author stated, they cut it evenly.
         if (ctl.bins && !ctl.domain) {
             const ramp = Array.isArray(scale.range) ? scale.range : { scheme: scale.scheme?.name ?? 'viridis' };
-            stepColorScale(enc, ramp, ctl.bins, table, pivot, { exact: true, neutral });
+            stepColorScale(enc, ramp, ctl.bins, table, pivot, { exact: true, neutral, skew: ctl.bins });
         }
         if (BINNED.includes(enc.scale.type)) binned = true;
     }

@@ -147,7 +147,7 @@ T0 单独即可提供正确编码、基本聚合和零点基线类别。它无�
 | `Physical` | Quantity, Temperature |
 | `Proportion` | Percentage |
 | `SignedMeasure` | Profit, PercentageChange, Sentiment, Correlation |
-| `GenericMeasure` | Count, Number |
+| `GenericMeasure` | Count, Number, IndexNumber |
 | `Rank` | Rank |
 | `Score` | Score, Rating |
 | `Index` | Index |
@@ -191,7 +191,7 @@ Measure ──────┬── Amount ────────────�
               ├── Physical ─────────── Quantity, Temperature
               ├── Proportion ────────── Percentage
               ├── SignedMeasure ─────── Profit, PercentageChange, Sentiment, Correlation
-              └── GenericMeasure ────── Count, Number
+              └── GenericMeasure ────── Count, Number, IndexNumber
 
 Discrete ─────┬── Rank ─────────────── Rank
               ├── Score ────────────── Score, Rating

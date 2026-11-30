@@ -91,7 +91,10 @@ describe('axis titles', () => {
             };
             visit((view.scenegraph() as any).root);
             if (theme === 'datawrapper') {
-                expect(subtitles.join(' ')).toBe('All available items with positive prices in both months; yoy_year_change');
+                // The values are printed and the ruler is gone: the author's deck stands as written, and
+                // the title goes with its ruler (it carries no unit to keep).
+                expect(subtitles.join(' ')).toBe('All available items with positive prices in both months');
+                expect(axisTitles).not.toContain('yoy_year_change');
             } else {
                 expect(axisTitles).toContain('yoy_year_change');
                 expect(subtitles.join(' ')).toBe('All available items with positive prices in both months');
@@ -101,20 +104,24 @@ describe('axis titles', () => {
         }
     });
 
-    it('appends an omitted measure and its declared unit after the authored subtitle', () => {
+    it.each([
+        { subtitle: 'Two shipments in September', deck: 'Two shipments in September' },
+        { subtitle: undefined, deck: 'Mass (kg)' },
+    ])('leaves an authored subtitle as written, else names the omitted measure there ($subtitle)', ({ subtitle, deck }) => {
         const spec: any = assembleVegaLite({
             data: { values: [{ Item: 'A', Mass: 10 }, { Item: 'B', Mass: 20 }] },
             semantic_types: { Item: 'Category', Mass: { semanticType: 'Amount', unit: 'kg' } },
             chart_spec: {
                 chartType: 'Bar Chart',
                 title: 'Shipment comparison',
-                subtitle: 'Two shipments in September',
+                ...(subtitle ? { subtitle } : {}),
                 encodings: { x: 'Mass', y: 'Item' },
             },
             theme_spec: 'mckinsey',
         });
 
-        expect([spec.title.subtitle].flat().join(' ')).toBe('Two shipments in September; Mass (kg)');
+        // The printed values carry the kg, so an authored deck needs nothing after it.
+        expect([spec.title.subtitle].flat().join(' ')).toBe(deck);
         expect(axisTitle(spec, 'x')).toBeNull();
     });
 
@@ -166,7 +173,7 @@ describe('axis titles', () => {
     });
 
     it.each(Object.keys(THEME_PRESETS).flatMap(theme => [false, true].map(horizontal => ({ theme, horizontal }))))('renders the measure title and unit ($theme / horizontal: $horizontal)', async ({ theme, horizontal }) => {
-        const spec: any = assembleVegaLite({
+        const input: any = {
             data: { values: [
                 { Item: 'Bananas, per lb.', Change: 8.8 },
                 { Item: 'Bread, white, pan, per lb.', Change: -5.6 },
@@ -183,7 +190,8 @@ describe('axis titles', () => {
                 baseSize: { width: 480, height: 320 },
             },
             theme_spec: theme,
-        });
+        };
+        const spec: any = assembleVegaLite(input);
         const view = new View(parse(compile(spec).spec), { renderer: 'none' });
         try {
             await view.runAsync();
@@ -193,13 +201,17 @@ describe('axis titles', () => {
                 for (const child of item.items ?? []) visit(child);
             };
             visit((view.scenegraph() as any).root);
-            expect(titles.some(item => [item.text].flat().join(' ').includes('Price change (%)'))).toBe(true);
             const channel = horizontal ? 'x' : 'y';
-            if (spec._theme.decisions.axes[channel].title.placement === 'subtitle') {
-                expect(titles.some(item => item.mark.role === 'axis-title'
-                    && [item.text].flat().join(' ').includes('Price change (%)'))).toBe(false);
-                expect(titles.filter(item => item.mark.role === 'title-subtitle')
-                    .flatMap(item => [item.text].flat()).join(' ')).toBe('All available items with positive prices in both months; Price change (%)');
+            const deck = titles.filter(item => item.mark.role === 'title-subtitle').flatMap(item => [item.text].flat()).join(' ');
+            const onAxis = titles.some(item => item.mark.role === 'axis-title' && [item.text].flat().join(' ').includes('Price change (%)'));
+            // The author wrote a deck, so nothing but a unit is added to it: a drawn axis keeps its
+            // title, and one its printed values replaced leaves only its unit after the deck.
+            if (vegaLiteStages(input).plan.design.axes[channel]!.title.deckUnitOnly) {
+                expect(onAxis).toBe(false);
+                expect(deck).toBe('All available items with positive prices in both months (%)');
+            } else {
+                expect(onAxis).toBe(true);
+                expect(deck).toBe('All available items with positive prices in both months');
             }
         } finally {
             view.finalize();
@@ -405,7 +417,72 @@ describe('axis titles', () => {
         expect(spec.title.subtitle).toEqual(['Share (%)']);
     });
 
-    it.each([300, 400])('names both Economist measure axes in the subtitle at %i px', width => {
+    it('keeps a y-axis title flat above the y-axis (below a top legend) when there is no headline', () => {
+        const rows = [
+            { Year: 2000, Source: 'Fossil fuels', TWh: 7200 },
+            { Year: 2020, Source: 'Fossil fuels', TWh: 12000 },
+            { Year: 2000, Source: 'Renewables', TWh: 1800 },
+            { Year: 2020, Source: 'Renewables', TWh: 5400 },
+        ];
+        const untitled = vegaLiteStages({
+            data: { values: rows },
+            semantic_types: { Year: 'Year', TWh: 'Quantity', Source: 'Category' },
+            chart_spec: { chartType: 'Line Chart', encodings: { x: 'Year', y: 'TWh', color: 'Source' }, baseSize: { width: 520, height: 320 } },
+            theme_spec: 'datawrapper',
+        } as any);
+        expect(untitled.plan.design.axes.y?.title.placement).toBe('flatAboveAxis');
+        expect(untitled.plan.furniture.yTitle?.top).toBeGreaterThan(0);
+        expect((untitled.spec as any).title).toBeUndefined();
+        expect(axisTitle(untitled.spec, 'y')).not.toBeNull();
+
+        const titled = vegaLiteStages({
+            data: { values: rows },
+            semantic_types: { Year: 'Year', TWh: 'Quantity', Source: 'Category' },
+            chart_spec: { chartType: 'Line Chart', title: 'Electricity generation', encodings: { x: 'Year', y: 'TWh', color: 'Source' }, baseSize: { width: 520, height: 320 } },
+            theme_spec: 'datawrapper',
+        } as any);
+        expect(titled.plan.design.axes.y?.title.placement).toBe('subtitle');
+        expect((titled.spec as any).title.subtitle).toEqual(['TWh']);
+    });
+
+    it.each([
+        { name: 'percent points', share: (v: number) => v, semantic: { semanticType: 'Percentage', unit: '%' }, labels: ['65.7%', '16.0%'] },
+        { name: 'fractions', share: (v: number) => v / 100, semantic: { semanticType: 'Percentage', intrinsicDomain: [0, 1] }, labels: ['65.7%', '16.0%'] },
+    ])('keeps an authored subtitle whole and prints every value at one precision ($name)', async ({ share, semantic, labels }) => {
+        const rows = [['2000', 'Fossil fuels', 65.7], ['2000', 'Nuclear', 18.32], ['2000', 'Renewables', 15.99],
+            ['2020', 'Fossil fuels', 61.69], ['2020', 'Nuclear', 10.12], ['2020', 'Renewables', 28.19]]
+            .map(([year, source, value]) => ({ year, source, share: share(value as number) }));
+        const spec: any = assembleVegaLite({
+            data: { values: rows },
+            semantic_types: { share: semantic, source: 'Category', year: 'Year' },
+            field_display_names: { share: 'Share of reported generation' },
+            chart_spec: {
+                chartType: 'Stacked Bar Chart',
+                title: 'The reported electricity mix',
+                subtitle: 'Share of three reported sources, 2000 and 2020',
+                encodings: { x: { field: 'year' }, y: { field: 'share' }, color: { field: 'source' } },
+            },
+            theme_spec: 'nyt',
+        } as any);
+        // The values are printed and carry the %, so the ruler's title adds nothing to the author's deck.
+        expect([spec.title.subtitle].flat().join(' ')).toBe('Share of three reported sources, 2000 and 2020');
+        const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+        try {
+            await view.runAsync();
+            const printed: string[] = [];
+            const visit = (item: any): void => {
+                if (item.mark?.marktype === 'text' && !item.mark.role?.startsWith('axis') && !item.mark.role?.startsWith('title') && !item.mark.role?.startsWith('legend')) printed.push(String(item.text));
+                for (const child of item.items ?? []) visit(child);
+            };
+            visit((view.scenegraph() as any).root);
+            expect(printed).toEqual(expect.arrayContaining(labels));
+            expect(printed).not.toContain('16%');
+        } finally {
+            view.finalize();
+        }
+    });
+
+    it.each([300, 400])('names one Economist measure axis in the subtitle and keeps the other on its axis at %i px', width => {
         const spec = assembleVegaLite({
             data: { values: [
                 { Year: 1956, 'Miles/person': 3675, 'Gas price': 2.38 },
@@ -422,10 +499,12 @@ describe('axis titles', () => {
             theme_spec: THEME_PRESETS.economist.spec,
         } as any) as any;
 
-        expect(axisTitle(spec, 'x')).toBeNull();
-        expect(axisTitle(spec, 'y')).toBeNull();
-        expect([spec.title.subtitle].flat().join(' ')).toBe('X: Miles/person; Y: Gas price');
-        const enc = (spec.spec?.encoding ?? spec.encoding ?? spec.layer?.[0]?.encoding ?? {});
+        // The x title stays on its axis, set as the house sets titles it keeps there.
+        expect(spec._theme?.decisions?.axes?.x?.title.placement ?? 'flatAboveAxis').toBe('flatAboveAxis');
+        expect(JSON.stringify(spec)).toContain('Miles/person');
+        expect(axisTitle(spec, 'y') ?? null).toBeNull();
+        expect([spec.title.subtitle].flat().join(' ')).toBe('Gas price');
+        const enc = [spec.spec, spec, ...(spec.layer ?? [])].find((node: any) => node?.encoding?.y)?.encoding;
         expect(enc.y.axis.orient).toBe('right');
     });
 
@@ -830,7 +909,7 @@ describe('subtitle fitting', () => {
             // The names stand beside their bars, in the gutter the subtitle may run over.
             theme_spec: { extends: 'datawrapper', labels: { truncation: 'never', rowNames: 'beside' } },
         });
-        expect(spec.title.subtitle.join(' ')).toBe(`${subtitle}; yoy_change_pct`);
+        expect(spec.title.subtitle.join(' ')).toBe(subtitle);
         if (fits) expect(spec.title.subtitle).toHaveLength(1);
         else expect(spec.title.subtitle.length).toBeGreaterThan(1);
     });
@@ -863,7 +942,7 @@ describe('a closing rule at the foot', () => {
     }
 
     it('runs across the drawn graphic, the width the title spans, not a concatenated block', () => {
-        const spec = ruled();
+        const spec = ruled('Met Office');
         expect(spec.vconcat).toBeUndefined();
         const rule = closingRule(spec);
         expect(rule).toBeTruthy();
@@ -873,6 +952,21 @@ describe('a closing rule at the foot', () => {
         expect(rule.width).toBeUndefined();
         // Seated in the padding under the chart, a gap clear of it.
         expect(rule.bottom + rule.height).toBeLessThan(padding.bottom);
+    });
+
+    it('is not drawn with no source line to set off, and the plot keeps its room', () => {
+        const spec = ruled();
+        expect(closingRule(spec)).toBeUndefined();
+        const sourced = ruled('Met Office');
+        const unruled = assembleVegaLite({
+            data: { values: MONTHLY },
+            semantic_types: { Month: 'Month', Rainfall: 'Amount' },
+            chart_spec: { chartType: 'Bar Chart', title: 'Rain keeps falling', encodings: { x: 'Month', y: 'Rainfall' } },
+            theme_spec: { id: 'plain', label: 'Plain', ink: { surface: { canvas: '#ffffff' }, series: { single: '#333333' } } },
+        } as any) as any;
+        const plotHeight = (chart: any) => chart.height ?? chart.config?.view?.continuousHeight;
+        expect(plotHeight(spec)).toBe(plotHeight(unruled));
+        expect(plotHeight(sourced)).toBeLessThan(plotHeight(spec));
     });
 
     it('sits above a source line, which takes the foot', () => {

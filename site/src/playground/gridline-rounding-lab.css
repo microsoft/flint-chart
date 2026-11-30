@@ -1,0 +1,22 @@
+.gridline-range { display: grid; gap: 4px; font-size: 12px; }
+.gridline-range-track { position: relative; height: 18px; }
+.gridline-range-track::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px;
+  border-radius: 2px; background: #d9d9d9;
+}
+.gridline-range-fill { position: absolute; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: #3a3a3a; }
+/* Two range inputs share one track: only their thumbs take the pointer. */
+.gridline-range-track input[type='range'] {
+  position: absolute; inset: 0; width: 100%; margin: 0; background: none; pointer-events: none;
+  -webkit-appearance: none; appearance: none;
+}
+.gridline-range-track input[type='range']::-webkit-slider-runnable-track { background: none; height: 18px; }
+.gridline-range-track input[type='range']::-moz-range-track { background: none; }
+.gridline-range-track input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none; pointer-events: auto; width: 14px; height: 14px; margin-top: 2px;
+  border-radius: 50%; background: #3a3a3a; border: 2px solid #fff; box-shadow: 0 0 0 1px #3a3a3a; cursor: pointer;
+}
+.gridline-range-track input[type='range']::-moz-range-thumb {
+  pointer-events: auto; width: 14px; height: 14px; border-radius: 50%; background: #3a3a3a;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px #3a3a3a; cursor: pointer;
+}

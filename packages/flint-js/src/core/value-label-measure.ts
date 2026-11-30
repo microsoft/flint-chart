@@ -12,6 +12,7 @@ import { format as formatNumber } from 'd3-format';
 import type { TextMeasurer } from './legend-layout';
 import type { ResolvedText } from './theme/types';
 import { applyTextCase } from './text-case';
+import { unitSeparator } from './field-semantics';
 import { hostTextMeasurer, tableTextMeasurer } from './text-width';
 
 /** The air between a bar's end and a label printed past it, px. */
@@ -31,7 +32,7 @@ export function printValue(value: number, pattern?: string, unit?: string, compa
     const shown = compact ? formatCompact(value, compact, formatNumber) : pattern ? formatNumber(pattern)(value) : String(value);
     if (!unit) return shown;
     if (PREFIX_UNITS.has(unit)) return `${unit}${shown}`;
-    return /^[A-Za-z]/.test(unit) ? `${shown} ${unit}` : `${shown}${unit}`;
+    return `${shown}${unitSeparator(unit)}${unit}`;
 }
 
 /** How value labels are measured: as the host's renderer says, else from the width table. */
@@ -88,5 +89,6 @@ export function insideMinValue(
         if (px(value) < need(value)) return min ?? Infinity;
         min = Math.abs(value);
     }
-    return undefined;
+    // A bar of zero holds nothing: its label prints past the end even where every other bar holds its own.
+    return values.some((v) => v === 0) ? min ?? Infinity : undefined;
 }

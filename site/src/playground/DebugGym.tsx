@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { assembleECharts, assemblePlotly, assembleVegaLite, type ChartAssemblyInput } from 'flint-chart';
 import { mountChart, type ChartUpdate } from 'flint-chart/interactive';
 import { genEChartsSlopeTests, TEST_GENERATORS } from 'flint-chart/test-data';
@@ -10,8 +10,15 @@ import { ScaleToFit } from '../components/ScaleToFit';
 import { FlintView } from '../components/FlintView';
 import { testCaseToAssemblyInput, withHouse } from '../shared/test-case-utils';
 import { siteTheme } from '../shared/theme';
+import { BeforeAfter, GYM_WIDTH, GymEntry, GymGroup } from './GymEntry';
+import { STYLE_GUIDE_THEMES } from './new-theme-test/themes';
 import { ReleaseBlockers } from './ReleaseBlockers';
 import { KeyScaleGym } from './KeyScaleGym';
+import { SideKeyGym } from './SideKeyGym';
+import { useScrollToAt } from './useScrollToAt';
+import cpi from '../data/d3-vs-flint/cpi.json';
+import { APPS } from './d3-vs-flint/apps';
+import { dfFlintInput, type DfFlintProps } from './d3-vs-flint/df-flint';
 
 const rows = [
   ['惠普', 2025, 49933.56], ['惠普', 2026, 30973.54],
@@ -124,7 +131,7 @@ function legendTitle(option: any): any {
   );
 }
 
-function SlopeGym() {
+function EChartsSlopeEntry() {
   const [hostWidth, setHostWidth] = useState<(typeof SLOPE_WIDTHS)[number]>(800);
   const cases = useMemo(() => genEChartsSlopeTests().map((testCase) => {
     const input = testCaseToAssemblyInput(testCase, { width: 420, height: 280 });
@@ -133,45 +140,46 @@ function SlopeGym() {
   }), []);
 
   return (
-    <section style={{ width: 'min(100%, 1080px)' }}>
-      <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 8 }}>
-        <div>
-          <h2 style={{ margin: 0, fontSize: 16 }}>ECharts slope resize</h2>
-          <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-            Issue #98: the legend and its title stay pinned to the right gutter when the host resizes.
-          </p>
-        </div>
-        <div role="group" aria-label="Slope chart host width" style={{ display: 'inline-flex', padding: 2, borderRadius: 7, background: siteTheme.hover }}>
-          {SLOPE_WIDTHS.map((width) => (
-            <button
-              key={width}
-              type="button"
-              onClick={() => setHostWidth(width)}
-              aria-pressed={hostWidth === width}
-              style={{
-                border: 0,
-                borderRadius: 5,
-                padding: '4px 9px',
-                background: hostWidth === width ? siteTheme.surface : 'transparent',
-                boxShadow: hostWidth === width ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
-                color: siteTheme.text,
-                font: 'inherit',
-                fontSize: 11,
-                cursor: 'pointer',
-              }}
-            >
-              {width}px
-            </button>
-          ))}
-        </div>
-      </header>
+    <GymEntry
+      id="echarts-slope"
+      title="ECharts slope: the key stays pinned to the right gutter on resize"
+      status="check"
+      date="2026-08-18"
+      folded
+      summary={<>Issue #98. Switch the host width: the legend keeps <code>right: 16</code> and its title, centred over it, stays
+        measured from the right edge, whatever the width.</>}
+    >
+      <div role="group" aria-label="Slope chart host width" style={{ display: 'inline-flex', padding: 2, borderRadius: 7, background: siteTheme.hover, marginBottom: 8 }}>
+        {SLOPE_WIDTHS.map((width) => (
+          <button
+            key={width}
+            type="button"
+            onClick={() => setHostWidth(width)}
+            aria-pressed={hostWidth === width}
+            style={{
+              border: 0,
+              borderRadius: 5,
+              padding: '4px 9px',
+              background: hostWidth === width ? siteTheme.surface : 'transparent',
+              boxShadow: hostWidth === width ? '0 1px 2px rgba(0,0,0,0.12)' : 'none',
+              color: siteTheme.text,
+              font: 'inherit',
+              fontSize: 11,
+              cursor: 'pointer',
+            }}
+          >
+            {width}px
+          </button>
+        ))}
+      </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 10 }}>
         {cases.map(({ testCase, option }) => {
           const resized = { ...option, _width: hostWidth };
           const title = legendTitle(option);
+          // The key holds the right gutter; its title is centred over it, also measured from the right.
           const anchored = option.legend?.right === 16
             && option.legend?.left == null
-            && title?.right === 16
+            && typeof title?.right === 'number'
             && title?.left == null;
           return (
             <article key={testCase.title} style={{ ...cardStyle, padding: 10 }}>
@@ -182,14 +190,14 @@ function SlopeGym() {
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, marginTop: 4, fontSize: 11 }}>
                 <span style={{ color: siteTheme.textMuted }}>Host <code>{hostWidth}px</code></span>
                 <span style={{ color: anchored ? '#16794b' : '#b42318' }}>
-                  {anchored ? 'right: 16 ✓' : 'anchor failed'}
+                  {anchored ? 'anchored right ✓' : 'anchor failed'}
                 </span>
               </div>
             </article>
           );
         })}
       </div>
-    </section>
+    </GymEntry>
   );
 }
 
@@ -198,6 +206,102 @@ const SPENDING = [
   2.71, 2.68, 2.85, 3.34, 3.10, 3.02, 3.08, 3.23, 3.32, 3.37, 3.19, 3.31,
   3.27, 3.27, 3.50, 3.80, 4.10, 4.55, 4.92, 5.37,
 ];
+
+// Monthly prices from the d3-vs-flint CPI app, each as its change since its first month (%).
+const FACET_NAMES = ['Eggs', 'Ground beef', 'Chicken', 'Electricity', 'Bread', 'Gas', 'Bananas', 'Tomatoes', 'Milk', 'Oranges', 'Gasoline'];
+const FACET_ROWS = cpi.items.map((entry, index) => {
+  const first = Number(entry.points[0][1]);
+  return entry.points.map(([date, price]) => ({ item: FACET_NAMES[index], date: String(date), change: Math.round((Number(price) / first - 1) * 1000) / 10 }));
+});
+
+function FacetAxisCase({ panels, stringDates = false }: { panels: number; stringDates?: boolean }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [result, setResult] = useState<{ passed: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    if (!host.current) return;
+    const container = host.current;
+    let cancelled = false;
+    let view: View | undefined;
+    const run = async () => {
+      const input: ChartAssemblyInput = {
+        data: { values: FACET_ROWS.slice(0, panels).flat() },
+        semantic_types: { item: 'Category', date: 'Date', change: { semanticType: 'Percentage', unit: '%' } },
+        field_display_names: { item: ' ', date: ' ', change: ' ' },
+        chart_spec: {
+          chartType: 'Line Chart', encodings: { x: 'date', y: 'change', column: 'item' },
+          baseSize: { width: 932, height: 553 }, canvasSize: { width: 932, height: 553 },
+          chartProperties: { facetColumns: 4, showPoints: false },
+        },
+        theme_spec: { extends: 'nyt', type: { axisLabel: { size: 12 } }, legend: { show: 'never' } },
+      };
+      const compiled = compile(assembleVegaLite(input)).spec as Record<string, any>;
+      if (stringDates) {
+        const visit = (group: Record<string, any>): void => {
+          for (const axis of group.axes ?? []) {
+            const text = axis.encode?.labels?.update?.text;
+            if (axis.scale === 'x' && typeof text?.signal === 'string') {
+              text.signal = text.signal.replaceAll('datum.value', 'utcFormat(datum.value, "%Y-%m-%dT%H:%M:%S.%LZ")');
+            }
+          }
+          for (const child of group.marks ?? []) if (child.type === 'group') visit(child);
+        };
+        visit(compiled);
+      }
+      view = new View(parse(compiled, undefined, { ast: true }), {
+        renderer: 'svg', container, expr: expressionInterpreter,
+      });
+      await view.runAsync();
+      if (cancelled) return;
+      const labels = Array.from(container.querySelectorAll('.role-column-footer > g'),
+        footer => Array.from(footer.querySelectorAll('.role-axis-label text'), text => text.textContent).filter(Boolean));
+      const populated = panels % 4 || 4;
+      const passed = labels.length === 4 && labels.slice(0, populated).every(row => row[0] === '2005' && row.at(-1) === '2025')
+        && labels.slice(populated).every(row => row.length === 0);
+      setResult({ passed, text: passed
+        ? `Pass: 2005 and 2025 on all ${populated} bottom panels; no labels in empty slots`
+        : `Fail: bottom-panel labels ${labels.map(row => row.join(' / ') || '(empty)').join('; ')}` });
+    };
+    void run().catch(error => {
+      if (!cancelled) setResult({ passed: false, text: `Fail: ${String(error)}` });
+    });
+    return () => {
+      cancelled = true;
+      view?.finalize();
+      container.replaceChildren();
+    };
+  }, [panels, stringDates]);
+
+  return (
+    <article style={cardStyle} data-case={`facet-axis-${panels}-${stringDates ? 'strings' : 'dates'}`}>
+      <h3 style={{ margin: '0 0 4px', fontSize: 14 }}>{panels} panels · {stringDates ? 'serialized date labels' : 'native dates'}</h3>
+      <ScaleToFit height={560} minHeight={320} adaptiveHeight><div ref={host} /></ScaleToFit>
+      <div role="status" style={{ fontSize: 12, color: result ? (result.passed ? '#16794b' : '#b42318') : siteTheme.textMuted }}>
+        {result?.text ?? 'Checking facet labels...'}
+      </div>
+    </article>
+  );
+}
+
+function FacetAxisEntry() {
+  return (
+    <GymEntry
+      id="facet-axis-labels"
+      title="Small-multiple date axes keep their start and end years"
+      status="fixed"
+      date="2026-11-27"
+      summary={<>Real monthly prices of 11 grocery and energy items, 2005–2025, as the change since the first month. Each bottom
+        panel shows 2005 and 2025 inside its own width, and the unused slot of an 11-panel grid has no year label (8 panels
+        fill the grid). The check reads the drawn labels.</>}
+    >
+      <div style={{ display: 'grid', gap: 12 }}>
+        <FacetAxisCase panels={11} />
+        <FacetAxisCase panels={11} stringDates />
+        <FacetAxisCase panels={8} />
+      </div>
+    </GymEntry>
+  );
+}
 
 function spendingInput(chartType = 'Line Chart'): ChartAssemblyInput {
   return {
@@ -217,7 +321,7 @@ function spendingInput(chartType = 'Line Chart'): ChartAssemblyInput {
   };
 }
 
-function TemporalAxisGym() {
+function TemporalAxisCase() {
   const host = useRef<HTMLDivElement>(null);
   const [result, setResult] = useState<{ passed: boolean; text: string } | null>(null);
 
@@ -272,17 +376,30 @@ function TemporalAxisGym() {
   }, []);
 
   return (
-    <section style={{ width: 'min(100%, 1080px)' }}>
-      <h2 style={{ margin: '0 0 8px', fontSize: 16 }}>Temporal axis interpreter</h2>
-      <article style={{ ...cardStyle, maxWidth: 510 }} data-case="temporal-axis-interpreter">
-        <ScaleToFit height={360} minHeight={220} adaptiveHeight>
-          <div ref={host} />
-        </ScaleToFit>
-        <div role="status" style={{ marginTop: 6, fontSize: 12, color: result ? (result.passed ? '#16794b' : '#b42318') : siteTheme.textMuted }}>
-          {result?.text ?? 'Checking time labels...'}
-        </div>
-      </article>
-    </section>
+    <article style={{ ...cardStyle, maxWidth: 510 }} data-case="temporal-axis-interpreter">
+      <ScaleToFit height={360} minHeight={220} adaptiveHeight>
+        <div ref={host} />
+      </ScaleToFit>
+      <div role="status" style={{ marginTop: 6, fontSize: 12, color: result ? (result.passed ? '#16794b' : '#b42318') : siteTheme.textMuted }}>
+        {result?.text ?? 'Checking time labels...'}
+      </div>
+    </article>
+  );
+}
+
+function TemporalAxisEntry() {
+  return (
+    <GymEntry
+      id="temporal-axis"
+      title="Interactive time labels match static Vega"
+      status="check"
+      date="2026-10-05"
+      folded
+      summary={<>The interactive mount evaluates Vega expressions with the interpreter (no <code>eval</code>). Its time-axis
+        labels must match a static Vega render of the same chart, label for label.</>}
+    >
+      <TemporalAxisCase />
+    </GymEntry>
   );
 }
 
@@ -366,23 +483,23 @@ function toMs(value: unknown): number {
   return Number.NaN;
 }
 
-function TemporalValueGym() {
+function TemporalValueEntry() {
   return (
-    <section style={{ width: 'min(100%, 1080px)' }} data-gym="temporal-values">
-      <header style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>Temporal update values</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-          The same <code>set-style</code> emphasis on June 2025, keyed on the <code>Month</code> field in three value
-          forms. The parsed rows hold UTC epoch milliseconds, so only the last form resolves; the local-time form
-          misses by the browser's offset from UTC.
-        </p>
-      </header>
+    <GymEntry
+      id="temporal-values"
+      title="Update keys on a date field match UTC milliseconds"
+      status="check"
+      date="2026-10-07"
+      folded
+      summary={<>The same <code>set-style</code> emphasis on June 2025, keyed on <code>Month</code> three ways: source text, a
+        local-time <code>Date</code> and UTC milliseconds. Each must resolve to the June row.</>}
+    >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 10 }}>
         {KEY_VALUE_CASES.map((keyCase) => (
           <TemporalKeyCase key={keyCase.id} keyCase={keyCase} />
         ))}
       </div>
-    </section>
+    </GymEntry>
   );
 }
 
@@ -400,6 +517,19 @@ function settledFrames(): Promise<void> {
     new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
     new Promise<void>((resolve) => setTimeout(resolve, 500)),
   ]);
+}
+
+/** Resolves once most of `element` is in the window. */
+function onScreen(element: Element): Promise<void> {
+  return new Promise((resolve) => {
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.intersectionRatio >= 0.9)) {
+        observer.disconnect();
+        resolve();
+      }
+    }, { threshold: [0.9] });
+    observer.observe(element);
+  });
 }
 
 function pickingInput(caseId: string, themeId: string | undefined): ChartAssemblyInput {
@@ -433,9 +563,13 @@ function PickingCase({ caseId, themeId }: { caseId: string; themeId: string | un
         return;
       }
       const card = container.closest('article');
+      // elementFromPoint only sees the viewport: the probe waits for the reader to bring the card on
+      // screen rather than scrolling the page to it.
+      if (card) {
+        await onScreen(card);
+        if (cancelled) return;
+      }
       const probePoint = () => {
-        // elementFromPoint only sees the viewport.
-        target.scrollIntoView({ block: 'center' });
         const at = target.getPointAtLength(mark === 'line' ? target.getTotalLength() / 2 : 0);
         const box = target.getBoundingClientRect();
         const matrix = target.getScreenCTM()!;
@@ -443,7 +577,8 @@ function PickingCase({ caseId, themeId }: { caseId: string; themeId: string | un
           ? { x: matrix.a * at.x + matrix.c * at.y + matrix.e, y: matrix.b * at.x + matrix.d * at.y + matrix.f }
           : { x: box.left + box.width / 2, y: box.top + box.height / 2 };
         const clip = container.closest('[style*="overflow: hidden"]')?.getBoundingClientRect();
-        const inside = !clip || (point.x >= clip.left && point.x <= clip.right && point.y >= clip.top && point.y <= clip.bottom);
+        const inside = (!clip || (point.x >= clip.left && point.x <= clip.right && point.y >= clip.top && point.y <= clip.bottom))
+          && point.x >= 0 && point.y >= 0 && point.x <= window.innerWidth && point.y <= window.innerHeight;
         return { point, inside };
       };
       // ScaleToFit shrinks the chart a few frames after it renders; until then it spills over the
@@ -456,7 +591,7 @@ function PickingCase({ caseId, themeId }: { caseId: string; themeId: string | un
         probe = probePoint();
       }
       if (!probe.inside) {
-        setResult({ passed: false, text: `Info: the ${mark} probed stays outside the card's visible box (the chart was not scaled to fit; is the tab hidden?)` });
+        setResult({ passed: false, text: `Info: the ${mark} probed stays outside the card's visible box or the window (scrolled away, or the tab is hidden?)` });
         return;
       }
       const { point } = probe;
@@ -486,7 +621,7 @@ function PickingCase({ caseId, themeId }: { caseId: string; themeId: string | un
         <div ref={host} />
       </ScaleToFit>
       <div role="status" style={{ marginTop: 6, fontSize: 12, color: result ? (result.passed ? '#16794b' : '#b42318') : siteTheme.textMuted }}>
-        {result?.text ?? 'Probing pointer target...'}
+        {result?.text ?? 'Probes the pointer target once this card is on screen…'}
       </div>
     </article>
   );
@@ -574,40 +709,41 @@ function SelectAlignmentCase({ themeId }: { themeId: string | undefined }) {
   );
 }
 
-function SelectAlignmentGym() {
+function SelectAlignmentEntry() {
   return (
-    <section style={{ width: 'min(100%, 1080px)' }} data-gym="select-alignment">
-      <header style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>Region select alignment</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-          Under the Economist theme the landing showcase selects points offset from the drawn rectangle on the
-          canvas renderer. Each card drags the same box across an SVG and a canvas mount at full size and compares
-          the points each selects.
-        </p>
-      </header>
+    <GymEntry
+      id="select-alignment"
+      title="A region drag selects the same points on SVG and canvas"
+      status="check"
+      date="2026-10-09"
+      folded
+      summary={<>Under the Economist theme the canvas renderer selected points offset from the drawn rectangle. Each card
+        drags the same box across an SVG and a canvas mount and compares what each selects.</>}
+    >
       <div style={{ display: 'grid', gap: 10 }}>
         {PICKING_THEMES.map((themeId) => <SelectAlignmentCase key={themeId ?? 'plain'} themeId={themeId} />)}
       </div>
-    </section>
+    </GymEntry>
   );
 }
 
-function ThemePickingGym() {
+function ThemePickingEntry() {
   return (
-    <section style={{ width: 'min(100%, 1080px)' }} data-gym="theme-picking">
-      <header style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>Theme pointer picking</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-          Hover and click presets on the landing showcase stop responding under the Economist theme. Each card mounts
-          the same interactive chart with and without the theme and reports which element sits under a data mark.
-        </p>
-      </header>
+    <GymEntry
+      id="theme-picking"
+      title="Hover and click reach the data marks under a theme"
+      status="check"
+      date="2026-10-09"
+      folded
+      summary={<>Hover and click stopped responding under the Economist theme. Each card mounts the same interactive chart
+        with and without the theme and reports what sits under a data mark, once the card is on screen.</>}
+    >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: 10 }}>
         {PICKING_CASES.flatMap((item) => PICKING_THEMES.map((themeId) => (
           <PickingCase key={`${item.id}-${themeId ?? 'plain'}`} caseId={item.id} themeId={themeId} />
         )))}
       </div>
-    </section>
+    </GymEntry>
   );
 }
 
@@ -656,24 +792,43 @@ function CurveCase({ curve, theme }: { curve: string | undefined; theme: string 
   );
 }
 
-function PlotlyCurveGym() {
+function PlotlyCurveEntry() {
   return (
-    <section style={{ width: 'min(100%, 1080px)' }} data-gym="plotly-curve">
-      <header style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>#149 · Plotly keeps the chart&apos;s own curve under a theme</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-          Before the fix, Cartoon (<code>monotone</code>) and De Stijl (<code>step</code>) bent an explicit{' '}
-          <code>interpolate: &quot;linear&quot;</code> on Plotly. Now the chart&apos;s choice wins, and the theme&apos;s
-          curve applies only in the first column, where the chart asks for none. Rows: theme; columns: the chart&apos;s
-          interpolate. Each cell is drawn with Plotly and checks the compiled <code>line.shape</code>.
-        </p>
-      </header>
+    <GymEntry
+      id="plotly-curve"
+      title="Plotly keeps the chart’s own curve under a theme"
+      status="fixed"
+      date="2026-10-21"
+      folded
+      summary={<>Issue #149. Cartoon (<code>monotone</code>) and De Stijl (<code>step</code>) used to bend an explicit{' '}
+        <code>interpolate: &quot;linear&quot;</code>. Now the chart&apos;s choice wins; the theme&apos;s curve applies only in the
+        first column, where the chart asks for none. Rows: theme; columns: the chart&apos;s interpolate.</>}
+    >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
         {CURVE_THEMES.flatMap((theme) => CURVES.map((curve) => (
           <CurveCase key={`${theme ?? 'plain'}-${curve ?? 'unset'}`} curve={curve} theme={theme} />
         )))}
       </div>
-    </section>
+    </GymEntry>
+  );
+}
+
+/** A drawn chart's own size in px, unaffected by the card scaling it to fit. */
+function ownSize(svg: SVGSVGElement): { width: number; height: number } | null {
+  const width = Number(svg.getAttribute('width'));
+  const height = Number(svg.getAttribute('height'));
+  return width && height ? { width: Math.round(width), height: Math.round(height) } : null;
+}
+
+/** A chart drawn at its own size in its dashed canvas box, the two scaled together to fit the column. */
+function InBox({ box, children, hostRef }: { box: { width: number; height: number }; children: ReactNode; hostRef?: RefObject<HTMLDivElement> }) {
+  return (
+    <ScaleToFit height={box.height * 1.6} adaptiveHeight padding={0}>
+      <div style={{ position: 'relative', width: 'max-content', minWidth: box.width, minHeight: box.height }}>
+        <div ref={hostRef} style={{ position: 'relative', zIndex: 1 }}>{children}</div>
+        <div style={{ position: 'absolute', left: 0, top: 0, width: box.width, height: box.height, outline: '2px dashed #d93f0b', pointerEvents: 'none', zIndex: 2 }} />
+      </div>
+    </ScaleToFit>
   );
 }
 
@@ -720,8 +875,9 @@ function BoxCase({ theme, stretch }: { theme: string | undefined; stretch: numbe
     const timer = setInterval(() => {
       const svg = host.current?.querySelector('svg');
       if (!svg) return;
-      const rect = svg.getBoundingClientRect();
-      setDrawn((now) => (now && now.width === Math.round(rect.width) && now.height === Math.round(rect.height) ? now : { width: Math.round(rect.width), height: Math.round(rect.height) }));
+      const rect = ownSize(svg);
+      if (!rect) return;
+      setDrawn((now) => (now && now.width === rect.width && now.height === rect.height ? now : rect));
     }, 250);
     return () => clearInterval(timer);
   }, [input]);
@@ -738,34 +894,120 @@ function BoxCase({ theme, stretch }: { theme: string | undefined; stretch: numbe
         {fit ? <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>fit: {fit.message.replace(/^.*— laid out with /, '')}</div> : null}
       </div>
       {/* Drawn at its own size: the dashed frame is the canvas the host asked for. */}
-      <div style={{ position: 'relative', width: box.width, minHeight: box.height }}>
-        <div ref={host} style={{ position: 'relative', zIndex: 1 }}>
-          <FlintView spec={input} renderer="svg" compact />
-        </div>
-        <div style={{ position: 'absolute', left: 0, top: 0, width: box.width, height: box.height, outline: '2px dashed #d93f0b', pointerEvents: 'none', zIndex: 2 }} />
-      </div>
+      <InBox box={box} hostRef={host}>
+        <FlintView spec={input} renderer="svg" compact />
+      </InBox>
     </div>
   );
 }
 
-function CanvasBoxGym() {
+function CanvasBoxEntry() {
   return (
-    <section style={{ width: 'min(100%, 1720px)' }} data-gym="canvas-box">
-      <header style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>Canvas box · long row names under each house</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-          Ten long titles, sorted by views and coloured by format, at base 400 × 300. Rows: the stretch the host
-          allows (the canvas is base × stretch, the dashed frame); columns: the house. Each chart is drawn at its own
-          size, never scaled to fit, so a chart past its frame shows as a host that does not scale would show it. The
-          verdict is the canvas fit&apos;s: inside its box, or within what a host scales it to legibly (70%).
-        </p>
-      </header>
+    <GymEntry
+      id="canvas-box"
+      title="Long row names stay inside the canvas box in every house"
+      status="check"
+      date="2026-10-24"
+      folded
+      summary={<>Ten long titles at base 400 × 300. Rows: the stretch the host allows (the dashed frame); columns: the house.
+        Charts are drawn at their own size; the verdict is the canvas fit&apos;s: inside the box, or legible when the host
+        scales it down (70% or more).</>}
+    >
       {BOX_STRETCHES.map((stretch) => (
-        <div key={stretch} style={{ display: 'flex', gap: 10, overflowX: 'auto', marginBottom: 10, alignItems: 'flex-start' }}>
+        <div key={stretch} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 10, marginBottom: 10, alignItems: 'start' }}>
           {BOX_THEMES.map((theme) => <BoxCase key={`${stretch}-${theme ?? 'plain'}`} theme={theme} stretch={stretch} />)}
         </div>
       ))}
-    </section>
+    </GymEntry>
+  );
+}
+
+// ---------------------------------------------------------------- stacked key
+const AREAS = ['Applications', 'Computer Vision', 'Data-centric AI', 'Deep Learning', 'General Machine Learning', 'Optimization',
+  'Probabilistic Methods', 'Reinforcement Learning', 'Social Aspects', 'Theory', 'Unspecified'];
+const AREA_PAPERS: Array<[string, number, number[]]> = [
+  ['Company author', 3265, [642, 698, 133, 414, 196, 139, 39, 245, 282, 105, 372]],
+  ['No identified company author', 5832, [1132, 953, 129, 815, 476, 361, 177, 371, 584, 464, 370]],
+];
+const AREA_COLORS: Record<string, string> = {
+  Unspecified: '#d0d0d0', Applications: '#18a1cd', 'Computer Vision': '#c71e1d', 'Deep Learning': '#fa8c00',
+  'Social Aspects': '#09bb9f', 'Data-centric AI': '#15607a', 'General Machine Learning': '#00dca6',
+  'Probabilistic Methods': '#ffca76', Optimization: '#009076', 'Reinforcement Learning': '#1d81a2', Theory: '#ffe59c',
+};
+const STACK_KEY_CASES = [
+  { id: 'auto', label: 'As asked: 11 areas, the key placed by Flint', areas: AREAS.length, keyTop: false },
+  { id: 'top', label: 'The key pinned above by the author', areas: AREAS.length, keyTop: true },
+  { id: 'few', label: 'Three areas: the key fits one row above', areas: 3, keyTop: false },
+] as const;
+
+function stackKeyInput(areas: number, keyTop: boolean): ChartAssemblyInput {
+  const kept = AREAS.slice(0, areas);
+  return {
+    data: {
+      values: AREA_PAPERS.flatMap(([status, total, papers]) => kept.map((area) => ({
+        research_area: area, share: papers[AREAS.indexOf(area)] / total, group_label: `${status} (n=${total})`,
+      }))),
+    },
+    semantic_types: { research_area: 'Category', share: { semanticType: 'Percentage', intrinsicDomain: [0, 1] } },
+    chart_spec: {
+      chartType: 'Stacked Bar Chart',
+      encodings: {
+        x: { field: 'share' },
+        y: { field: 'group_label' },
+        color: { field: 'research_area', colors: AREA_COLORS, ...(keyTop ? { legend: { orient: 'top' } } : {}) },
+      },
+      title: 'Research-area mix by company-author participation',
+      subtitle: 'Identified company affiliations, not company-led research. Source: neurips.cc; ROR; OpenAlex; AI affiliation parsing',
+      baseSize: { width: 400, height: 300 },
+      canvasSize: { width: 600, height: 450 },
+    },
+    options: { addTooltips: true, maxStretch: 1.5 },
+    theme_spec: 'datawrapper',
+  } as ChartAssemblyInput;
+}
+
+function StackKeyCase({ item }: { item: (typeof STACK_KEY_CASES)[number] }) {
+  const input = useMemo(() => stackKeyInput(item.areas, item.keyTop), [item]);
+  const read = useMemo(() => {
+    const spec = assembleVegaLite(input) as any;
+    const bar = (spec.layer ?? []).find((unit: any) => unit.mark?.type === 'bar');
+    const notes = (spec._theme?.report ?? []).filter((note: any) => /row-names|canvas|value-labels-hidden/.test(note.code));
+    return { step: spec.height?.step, bar: bar?.mark?.height, key: bar?.encoding?.color?.legend?.orient ?? 'top', notes };
+  }, [input]);
+  return (
+    <div style={{ border: `1px solid ${siteTheme.border}`, borderRadius: 6, padding: 8, background: '#fff' }}>
+      <div style={{ fontSize: 11, marginBottom: 6 }}>
+        <strong>{item.label}</strong>
+        <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>
+          key <code>{read.key}</code> · band <code>{read.step ?? '—'}px</code> · bar <code>{read.bar ?? '—'}px</code>
+        </div>
+        {read.notes.map((note: any) => (
+          <div key={note.code} style={{ color: siteTheme.textMuted, marginTop: 2 }}><code>{note.code}</code> {note.message}</div>
+        ))}
+      </div>
+      {/* Drawn at its own size: the dashed frame is the 600 × 450 canvas the host asked for. */}
+      <InBox box={{ width: 600, height: 450 }}>
+        <FlintView spec={input} renderer="svg" compact />
+      </InBox>
+    </div>
+  );
+}
+
+function StackedKeyEntry() {
+  return (
+    <GymEntry
+      id="stacked-key"
+      title="A key of eleven names stands in rows above the bars"
+      status="fixed"
+      date="2026-11-27"
+      summary={<>Two 100% bars of eleven research areas (Datawrapper, 600 × 450, the dashed frame). Beside the plot the key
+        outgrew the canvas and shrank the drawing; it now stands in rows above, each row as tall as its longest name. Still
+        open: the canvas fit counts a tall header against the chart.</>}
+    >
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 380px), 1fr))', gap: 10, alignItems: 'start' }}>
+        {STACK_KEY_CASES.map((item) => <StackKeyCase key={item.id} item={item} />)}
+      </div>
+    </GymEntry>
   );
 }
 
@@ -819,50 +1061,760 @@ function CardCaseView({ item }: { item: CardCase }) {
   );
 }
 
-function McpRedrawGym() {
+function McpRedrawEntry() {
   return (
-    <section style={{ width: 'min(100%, 1080px)' }} data-gym="mcp-redraw">
-      <header style={{ marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>MCP · cards the Agent Host draws again</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-          VS Code&apos;s Agent Host rebuilds a card&apos;s result from <code>content</code> and{' '}
-          <code>structuredContent</code> and drops <code>_meta</code>, where <code>show</code> puts the chart. Now{' '}
-          <code>show</code> also puts a small inline chart in <code>structuredContent</code>. Each card simulates that
-          rebuilt result and the card&apos;s read path; the size and file rules mirror <code>fitsInResult</code> in{' '}
-          <code>packages/flint-mcp/src/board.ts</code>.
-        </p>
-      </header>
+    <GymEntry
+      id="mcp-redraw"
+      title="MCP cards the Agent Host draws again"
+      status="open"
+      date="2026-10-21"
+      folded
+      summary={<>VS Code&apos;s Agent Host rebuilds a card from <code>content</code> and <code>structuredContent</code> and drops{' '}
+        <code>_meta</code>, where <code>show</code> puts the chart. <code>show</code> now also puts a small inline chart in{' '}
+        <code>structuredContent</code>; large or file-backed charts wait for microsoft/vscode#343243. Each card simulates the
+        rebuilt result (rules mirror <code>fitsInResult</code> in <code>flint-mcp/src/board.ts</code>).</>}
+    >
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 10 }}>
         {CARD_CASES.map((item) => <CardCaseView key={item.id} item={item} />)}
       </div>
-    </section>
+    </GymEntry>
+  );
+}
+
+// ---------------------------------------------------------------- shrink trigger
+type ShrinkCase = { id: string; generator: string; title: string; theme: string; box: { width: number; height: number }; rescue: Record<string, unknown>; rescueLabel: string };
+const SHRINK_CASES: ShrinkCase[] = [
+  { id: 'nyt', generator: 'Line/Area Stretch', title: 'Line B: 12 dates × 20 series (240 pts)', theme: 'nyt',
+    box: { width: 570, height: 510 }, rescue: { keys: 'top' }, rescueLabel: 'keys moved to a row above' },
+  { id: 'de-stijl', generator: 'Line/Area Stretch', title: 'Line B: 12 dates × 20 series (240 pts)', theme: 'de-stijl',
+    box: { width: 600, height: 480 }, rescue: { plotSpace: { height: 480 } }, rescueLabel: 'plot refit taller into the room left' },
+  { id: 'cartoon', generator: 'Scatter Plot', title: 'Q×Q +color(N,20)+size(Q) hugeRange (20 pts)', theme: 'cartoon',
+    box: { width: 570, height: 480 }, rescue: { oneKey: { index: 0, to: 'bottom', title: 'Segment' } }, rescueLabel: 'the colour key moved below' },
+];
+
+/** A generated case as the gallery sweep compiles it: its fields by name, its own options, in a house. */
+function shrinkInput(item: ShrinkCase, rescue?: Record<string, unknown>): ChartAssemblyInput | null {
+  const testCase: any = (TEST_GENERATORS as Record<string, () => any[]>)[item.generator]?.().find((t: any) => t.title === item.title);
+  if (!testCase) return null;
+  const names = new Map(testCase.fields.map((field: any) => [field.id, field.name]));
+  const encodings: Record<string, any> = {};
+  for (const [channel, encoding] of Object.entries<any>(testCase.encodingMap)) {
+    const field = names.get(encoding?.fieldID);
+    if (field) encodings[channel] = { field, ...(encoding.aggregate ? { aggregate: encoding.aggregate } : {}) };
+  }
+  return {
+    data: { values: testCase.data },
+    semantic_types: Object.fromEntries(Object.entries<any>(testCase.metadata).map(([field, meta]) => [field, meta.semanticType])),
+    theme_spec: item.theme,
+    chart_spec: { chartType: testCase.chartType, encodings, chartProperties: testCase.chartProperties },
+    // The rescue the old shape flag picked, laid out as it was; the fit itself off so it stands.
+    options: { ...testCase.assembleOptions, ...(rescue ? { canvasFit: 'off', canvasTreatment: rescue } : {}) },
+  } as ChartAssemblyInput;
+}
+
+function FramedChart({ input, box, label }: { input: ChartAssemblyInput; box: { width: number; height: number }; label: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [drawn, setDrawn] = useState<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const svg = host.current?.querySelector('svg');
+      if (!svg) return;
+      const rect = ownSize(svg);
+      if (!rect) return;
+      setDrawn((now) => (now && now.width === rect.width && now.height === rect.height ? now : rect));
+    }, 250);
+    return () => clearInterval(timer);
+  }, [input]);
+  // What a host that scales the drawing into its box shows it at.
+  const scale = drawn ? Math.min(1, box.width / drawn.width, box.height / drawn.height) : undefined;
+  return (
+    <div style={{ border: `1px solid ${siteTheme.border}`, borderRadius: 6, padding: 8, background: '#fff' }}>
+      <div style={{ fontSize: 11, marginBottom: 6 }}>
+        <strong>{label}</strong> · box {box.width} × {box.height} · drawn <code>{drawn ? `${drawn.width} × ${drawn.height}` : '…'}</code>
+        {scale !== undefined ? <> · shown at <strong style={{ color: scale >= 0.9 ? '#1a7f37' : '#9a6700' }}>{Math.round(scale * 100)}%</strong></> : null}
+      </div>
+      <InBox box={box} hostRef={host}>
+        <FlintView spec={input} renderer="svg" compact />
+      </InBox>
+    </div>
+  );
+}
+
+function ShrinkTriggerEntry() {
+  return (
+    <GymEntry
+      id="shrink-trigger"
+      title="“Shown smaller” alone does not ask the canvas fit for a rescue"
+      status="decided"
+      date="2026-11-27"
+      summary={<>The canvas fit rescues a chart only when something is flagged: chrome over 40% of a side, labels over 40% of
+        the plot, a drawing pushed past 1.35× its box&apos;s shape, or one shrunk below 70%. A legible chart shown at 80% raises
+        none, so these three keep their plan; the old rescue drew them no larger. Each chart is drawn at its own size in its
+        box (dashed).</>}
+    >
+      {SHRINK_CASES.map((item) => {
+        const now = shrinkInput(item);
+        const rescued = shrinkInput(item, item.rescue);
+        if (!now || !rescued) return <div key={item.id} style={{ color: '#b42318', fontSize: 12 }}>Case not found: {item.generator} · {item.title}</div>;
+        return (
+          <div key={item.id} style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 12, margin: '0 0 4px' }}><strong>{item.theme}</strong> · {item.title}</div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 10, alignItems: 'start' }}>
+              <FramedChart input={now} box={item.box} label="After: no flag, no rescue" />
+              <FramedChart input={rescued} box={item.box} label={`Before: ${item.rescueLabel}`} />
+            </div>
+          </div>
+        );
+      })}
+    </GymEntry>
+  );
+}
+
+// ---------------------------------------------------------------- tick density
+const ENERGY = ['Fossil fuels', 'Renewables', 'Nuclear'].flatMap((Source, s) => Array.from({ length: 21 }, (_, i) => ({
+  Year: `${2000 + i}-01-01`, Source,
+  TWh: Math.round([7200 + i * 260 - (i > 18 ? 300 : 0), 1700 + i * i * 9, 2000 + Math.sin(i / 3) * 80][s]),
+})));
+const DENSITIES = ['sparse', 'normal', 'dense'] as const;
+const DENSITY_SIZES = [{ width: 320, height: 220 }, { width: 520, height: 320 }, { width: 860, height: 420 }];
+
+function densityInput(density: string, size: { width: number; height: number }): ChartAssemblyInput {
+  return {
+    data: { values: ENERGY },
+    semantic_types: { Year: 'Date', Source: 'Category', TWh: 'Quantity' },
+    chart_spec: { chartType: 'Line Chart', encodings: { x: 'Year', y: 'TWh', color: 'Source' }, baseSize: size, canvasSize: size },
+    theme_spec: { extends: 'datawrapper', structure: { axis: { measure: { tickDensity: density } } } },
+  } as ChartAssemblyInput;
+}
+
+function TickDensityEntry() {
+  return (
+    <GymEntry
+      id="tick-density"
+      title="Tick density counts guides, held between px gaps"
+      status="fixed"
+      date="2026-11-29"
+      summary={<>A name now aims at a count of intervals, whatever the size: <code>sparse</code> about 3, <code>normal</code> about
+        6, <code>dense</code> about 12, the gap held between px bounds (72–240, 40–140, 28–80) so a small chart is not crowded nor
+        a large one stranded. Where the nearest round step stands guides too close, a sparser one is taken unless it leaves
+        much more empty. Date axes count the same way: two decades read 2000 · 2010 · 2020 sparse, 2000 · 2005 · … · 2020 normal. Before, a name was a fixed gap
+        (60 / 45 / 30 px) and a date axis took the densest step that fit. Columns: density; rows: canvas size.</>}
+    >
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
+        {DENSITY_SIZES.flatMap((size) => DENSITIES.map((density) => (
+          <figure key={`${density}-${size.width}`} style={{ margin: 0, minWidth: 0 }}>
+            <figcaption style={{ fontSize: 11, color: siteTheme.textMuted, marginBottom: 4 }}><strong>{density}</strong> · {size.width} × {size.height}</figcaption>
+            <ScaleToFit height={size.height} minHeight={120} adaptiveHeight padding={0}>
+              <FlintView spec={densityInput(density, size)} renderer="svg" compact showWarnings={false} />
+            </ScaleToFit>
+          </figure>
+        )))}
+      </div>
+    </GymEntry>
+  );
+}
+
+// ---------------------------------------------------------------- dot opacity (policy 2)
+function DotOpacityBeforePreview({ input, opacity = 0.7 }: { input: ChartAssemblyInput; opacity?: number }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = host.current;
+    if (!container) return;
+    let view: View | undefined;
+    let cancelled = false;
+    const spec = assembleVegaLite(input) as Record<string, any>;
+    const patch = (node: any) => {
+      if (!node || typeof node !== 'object') return;
+      if (node.mark && typeof node.mark === 'object' && node.mark.point && typeof node.mark.point === 'object') {
+        node.mark = { ...node.mark, point: { ...node.mark.point, opacity } };
+      }
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) value.forEach(patch);
+        else if (value && typeof value === 'object') patch(value);
+      }
+    };
+    patch(spec);
+    if (spec.config) {
+      for (const family of ['point', 'circle', 'square'] as const) {
+        if (spec.config[family]) spec.config[family] = { ...spec.config[family], opacity };
+      }
+      if (spec.config.line?.point && typeof spec.config.line.point === 'object') {
+        spec.config.line = { ...spec.config.line, point: { ...spec.config.line.point, opacity } };
+      }
+    }
+    view = new View(parse(compile(spec as any).spec, undefined, { ast: true }), { renderer: 'svg', container, expr: expressionInterpreter });
+    void view.runAsync().catch(() => { if (!cancelled) container.textContent = 'Failed to draw'; });
+    return () => { cancelled = true; view?.finalize(); container.replaceChildren(); };
+  }, [input, opacity]);
+  return <div ref={host} />;
+}
+
+function DotOpacityEntry() {
+  const { lineSpec, sparseSpec, crowdedEconSpec, crowdedNytSpec } = useMemo(() => {
+    const seriesNames = ['Automotive', 'Banking', 'Construction', 'Defense', 'Energy', 'Gaming', 'Healthcare', 'Jewelry'];
+    const lineRows = seriesNames.flatMap((Series, s) =>
+      Array.from({ length: 10 }, (_, t) => ({
+        Date: `202${Math.floor(t / 4)}-${String((t % 4) * 3 + 1).padStart(2, '0')}-01`,
+        Series,
+        Value: Math.round(70 + s * 38 + Math.sin(t * 0.7 + s) * 26),
+      })),
+    );
+    const sparseRows = Array.from({ length: 24 }, (_, i) => ({
+      id: `p${i}`,
+      x: Math.round(12 + ((i * 37) % 86)),
+      y: Math.round(15 + ((i * 53) % 82)),
+      group: ['North', 'South', 'East'][i % 3],
+    }));
+    const crowdedRows = Array.from({ length: 160 }, (_, i) => ({
+      id: `c${i}`,
+      x: Math.round(10 + (i * 0.52) + Math.sin(i * 1.7) * 8),
+      y: Math.round(14 + (i * 0.48) + Math.cos(i * 2.1) * 9),
+      group: ['North', 'South'][i % 2],
+    }));
+    const scatterInput = (values: any[], theme_spec: string): ChartAssemblyInput => ({
+      data: { values },
+      semantic_types: { x: 'Quantity', y: 'Quantity', group: 'Category', id: 'Category' },
+      chart_spec: {
+        chartType: 'Scatter Plot',
+        encodings: { x: 'x', y: 'y', color: 'group', detail: 'id' },
+        baseSize: { width: 420, height: 260 },
+        canvasSize: { width: 420, height: 260 },
+      },
+      theme_spec,
+    });
+    return {
+      lineSpec: {
+        data: { values: lineRows },
+        semantic_types: { Date: 'Date', Value: 'Quantity', Series: 'Category' },
+        chart_spec: {
+          chartType: 'Line Chart',
+          encodings: { x: 'Date', y: 'Value', color: 'Series' },
+          baseSize: { width: 480, height: 300 },
+          canvasSize: { width: 480, height: 300 },
+        },
+        theme_spec: 'nyt',
+      } as ChartAssemblyInput,
+      sparseSpec: scatterInput(sparseRows, 'economist'),
+      crowdedEconSpec: scatterInput(crowdedRows, 'economist'),
+      crowdedNytSpec: scatterInput(crowdedRows, 'nyt'),
+    };
+  }, []);
+
+  return (
+    <GymEntry
+      id="dot-opacity-policy"
+      title="Dot opacity answers overlap instead of Vega-Lite's blanket 0.7"
+      status="fixed"
+      date="2026-11-29"
+      summary={<>Vega-Lite defaults every unaggregated <code>point</code>, <code>circle</code>, and <code>square</code> mark
+        (including a line&apos;s vertex overlay) to <code>opacity: 0.7</code>. Now line vertices always stay solid (<code>1</code>),
+        sparse themed scatters keep their full ink (<code>1</code>), crowded unhaloed scatters ease down by actual touch share
+        (<code>crowdedPointOpacity</code>), and haloed scatters stay solid so their rings cleanly separate overlaps.</>}
+    >
+      <div style={{ display: 'grid', gap: 16 }}>
+        <section style={cardStyle}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>nyt · line vertices (solid vs Vega-Lite&apos;s 0.7)</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+            <figure style={{ margin: 0, minWidth: 0 }}>
+              <figcaption style={{ fontSize: 11, marginBottom: 4 }}>
+                <strong>Before</strong>
+                <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>Vega-Lite&apos;s 0.7 leaks onto line vertices: the opaque line cuts through every dot.</div>
+              </figcaption>
+              <ScaleToFit height={300} minHeight={180} adaptiveHeight padding={0}>
+                <DotOpacityBeforePreview input={lineSpec} opacity={0.7} />
+              </ScaleToFit>
+            </figure>
+            <figure style={{ margin: 0, minWidth: 0 }}>
+              <figcaption style={{ fontSize: 11, marginBottom: 4 }}>
+                <strong>After</strong>
+                <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>Line vertex dots stay solid (opacity 1) with crisp white halos.</div>
+              </figcaption>
+              <ScaleToFit height={300} minHeight={180} adaptiveHeight padding={0}>
+                <FlintView spec={lineSpec} renderer="svg" compact showWarnings={false} />
+              </ScaleToFit>
+            </figure>
+          </div>
+        </section>
+
+        <section style={cardStyle}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>economist · sparse scatter (24 pts, no overlap)</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+            <figure style={{ margin: 0, minWidth: 0 }}>
+              <figcaption style={{ fontSize: 11, marginBottom: 4 }}>
+                <strong>Before</strong>
+                <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>Blanket 0.7 washes out the palette on a tinted ground even with zero overlap.</div>
+              </figcaption>
+              <ScaleToFit height={260} minHeight={160} adaptiveHeight padding={0}>
+                <DotOpacityBeforePreview input={sparseSpec} opacity={0.7} />
+              </ScaleToFit>
+            </figure>
+            <figure style={{ margin: 0, minWidth: 0 }}>
+              <figcaption style={{ fontSize: 11, marginBottom: 4 }}>
+                <strong>After</strong>
+                <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>Sparse cloud stays solid (opacity 1), preserving true house inks.</div>
+              </figcaption>
+              <ScaleToFit height={260} minHeight={160} adaptiveHeight padding={0}>
+                <FlintView spec={sparseSpec} renderer="svg" compact showWarnings={false} />
+              </ScaleToFit>
+            </figure>
+          </div>
+        </section>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
+          <section style={cardStyle}>
+            <h3 style={{ margin: '0 0 2px', fontSize: 13 }}>Crowded unhaloed scatter (economist, 160 pts)</h3>
+            <p style={{ margin: '0 0 8px', fontSize: 11, color: siteTheme.textMuted }}>
+              Overlap triggers density-driven fade (<code>fade-from-crowding</code>) so piles darken naturally.
+            </p>
+            <ScaleToFit height={260} minHeight={160} adaptiveHeight padding={0}>
+              <FlintView spec={crowdedEconSpec} renderer="svg" compact showWarnings={false} />
+            </ScaleToFit>
+          </section>
+          <section style={cardStyle}>
+            <h3 style={{ margin: '0 0 2px', fontSize: 13 }}>Crowded haloed scatter (nyt, 160 pts)</h3>
+            <p style={{ margin: '0 0 8px', fontSize: 11, color: siteTheme.textMuted }}>
+              Halo house stays solid (opacity 1) so white rings cleanly separate overlapping dots.
+            </p>
+            <ScaleToFit height={260} minHeight={160} adaptiveHeight padding={0}>
+              <FlintView spec={crowdedNytSpec} renderer="svg" compact showWarnings={false} />
+            </ScaleToFit>
+          </section>
+        </div>
+      </div>
+    </GymEntry>
+  );
+}
+
+// ---------------------------------------------------------------- row-name truncation tradeoff
+function RowNameBeforePreview({ input, labelLimit, plotWidth }: { input: ChartAssemblyInput; labelLimit: number; plotWidth: number }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = host.current;
+    if (!container) return;
+    let view: View | undefined;
+    let cancelled = false;
+    const spec = assembleVegaLite(input) as Record<string, any>;
+    spec.width = plotWidth;
+    spec.config = { ...(spec.config ?? {}), axisY: { ...(spec.config?.axisY ?? {}), labelLimit } };
+    view = new View(parse(compile(spec as any).spec, undefined, { ast: true }), { renderer: 'svg', container, expr: expressionInterpreter });
+    void view.runAsync().catch(() => { if (!cancelled) container.textContent = 'Failed to draw'; });
+    return () => { cancelled = true; view?.finalize(); container.replaceChildren(); };
+  }, [input, labelLimit, plotWidth]);
+  return <div ref={host} />;
+}
+
+const ROW_TRADE_INSTITUTIONS = [
+  { institution: 'Stanford University', papers: 298, kind: 'University' },
+  { institution: 'Massachusetts Institute of Technology', papers: 282, kind: 'University' },
+  { institution: 'Carnegie Mellon University', papers: 238, kind: 'University' },
+  { institution: 'Google (United States)', papers: 235, kind: 'Company' },
+  { institution: 'University of California, Berkeley', papers: 224, kind: 'University' },
+  { institution: 'University of Illinois Urbana-Champaign', papers: 175, kind: 'University' },
+  { institution: 'Harvard University', papers: 171, kind: 'University' },
+  { institution: 'Meta (United States)', papers: 155, kind: 'Company' },
+  { institution: 'Amazon (United States)', papers: 151, kind: 'Company' },
+  { institution: 'New York University', papers: 150, kind: 'University' },
+];
+
+const ROW_TRADE_THEME = {
+  extends: 'datawrapper',
+  type: { axisLabel: { size: 13 }, valueLabel: { size: 13 } },
+  labels: { rowNames: 'beside' },
+  legend: { show: 'never' },
+};
+
+function rowTradeBar(
+  rows: Array<{ institution: string; papers: number; kind?: string }>,
+  size: { width: number; height: number },
+  theme: Record<string, any> = ROW_TRADE_THEME,
+): ChartAssemblyInput {
+  return {
+    data: { values: rows },
+    semantic_types: { papers: 'Count', institution: 'Category', kind: 'Category' },
+    field_display_names: { papers: ' ', institution: ' ', kind: ' ' },
+    theme_spec: theme as any,
+    chart_spec: {
+      chartType: 'Bar Chart',
+      encodings: {
+        x: { field: 'papers', title: null as any },
+        y: { field: 'institution', sortBy: 'papers', sortOrder: 'descending', title: null as any },
+        ...(rows[0]?.kind ? { color: 'kind' } : {}),
+      },
+      chartProperties: { showValueLabels: true },
+      baseSize: size,
+      canvasSize: size,
+    },
+  };
+}
+
+function RowNameTradeoffEntry() {
+  const institutions = useMemo(() => dvfInput('neurips', 'institutions'), []);
+  const edges = useMemo(() => {
+    const outlierName = 'Consortium for Advanced Interdisciplinary Computational Sciences and Systems Research';
+    const singleOutlier = ROW_TRADE_INSTITUTIONS.map((row, index) => (
+      index === 1 ? { ...row, institution: outlierName }
+        : index === 5 ? { ...row, institution: 'University of Michigan' }
+          : row
+    ));
+    const mixed = ROW_TRADE_INSTITUTIONS.map((row, index) => (
+      index === 9 ? { ...row, institution: outlierName } : row
+    ));
+    return [
+      {
+        id: 'narrow',
+        title: 'Narrow card (380 × 330) — same institutions',
+        note: 'Plot has no spare room to lend: tradeoff refuses to crush the bars and keeps the long names capped.',
+        height: 330,
+        spec: rowTradeBar(ROW_TRADE_INSTITUTIONS, { width: 380, height: 330 }),
+      },
+      {
+        id: 'outlier',
+        title: 'Single huge outlier (620 × 330, truncation: "never")',
+        note: 'One 83-char label alongside 9 normal names: truncating reclaims huge plot room, so the outlier is still cut.',
+        height: 330,
+        spec: rowTradeBar(singleOutlier, { width: 620, height: 330 }),
+      },
+      {
+        id: 'mixed',
+        title: 'Mixed: 2 near-misses + 1 huge outlier (620 × 330)',
+        note: 'Rescues MIT & UIUC (the two near-misses) while still cutting the single 83-char outlier.',
+        height: 330,
+        spec: rowTradeBar(mixed, { width: 620, height: 330 }),
+      },
+      {
+        id: 'row-limit',
+        title: 'Explicit labels.fit.rowLimit: 250 (460 × 300)',
+        note: 'Theme rowLimit is now respected (up to the half-chart ceiling) instead of being overridden by the adaptive cap.',
+        height: 300,
+        spec: rowTradeBar(ROW_TRADE_INSTITUTIONS.slice(0, 6), { width: 460, height: 300 }, {
+          ...ROW_TRADE_THEME,
+          labels: { rowNames: 'beside', fit: { rowLimit: 250 } },
+        }),
+      },
+    ];
+  }, []);
+
+  return (
+    <GymEntry
+      id="row-name-tradeoff"
+      title="Row names trade plot room against truncation cost"
+      status="fixed"
+      date="2026-11-29"
+      summary={<>Instead of a hard 0.6× plot-width cap, <code>adaptiveRowNameCap</code> weighs the plot room lost past the
+        tolerant cap against the cost of truncating labels (with a steeper wall below a 240 px comfort floor and at half the
+        chart, and higher cut resistance under <code>truncation: &quot;never&quot;</code>). Explicit <code>labels.fit.rowLimit</code> is
+        respected up to the half-chart ceiling, and <code>judgeCanvas</code> relaxes its y-label share flag from 38% to 47.5% on
+        roomy plots so canvas-fit agrees.</>}
+    >
+      <div style={{ display: 'grid', gap: 16 }}>
+        <section style={cardStyle}>
+          <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>neurips · institutions (620 × 330, datawrapper)</h3>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+            <figure style={{ margin: 0, minWidth: 0 }}>
+              <figcaption style={{ fontSize: 11, marginBottom: 4 }}>
+                <strong>Before</strong>
+                <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>
+                  Capped at 220 px (plot 366 px): MIT and UIUC cut to &quot;Massachusetts Institute of Technol…&quot; and &quot;University of Illinois Urbana-Champ…&quot;.
+                </div>
+              </figcaption>
+              {institutions && (
+                <ScaleToFit height={330} minHeight={180} adaptiveHeight padding={0}>
+                  <RowNameBeforePreview input={institutions} labelLimit={220} plotWidth={366} />
+                </ScaleToFit>
+              )}
+            </figure>
+            <figure style={{ margin: 0, minWidth: 0 }}>
+              <figcaption style={{ fontSize: 11, marginBottom: 4 }}>
+                <strong>After</strong>
+                <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>
+                  Near-misses absorbed on a roomy plot (plot ~355 px): 0 names cut, scale 1, no canvas-fit flags.
+                </div>
+              </figcaption>
+              {institutions && (
+                <ScaleToFit height={330} minHeight={180} adaptiveHeight padding={0}>
+                  <FlintView spec={institutions} renderer="svg" compact showWarnings={false} />
+                </ScaleToFit>
+              )}
+            </figure>
+          </div>
+        </section>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 14 }}>
+          {edges.map((edge) => (
+            <section key={edge.id} style={cardStyle}>
+              <h3 style={{ margin: '0 0 2px', fontSize: 13 }}>{edge.title}</h3>
+              <p style={{ margin: '0 0 8px', fontSize: 11, color: siteTheme.textMuted }}>{edge.note}</p>
+              <ScaleToFit height={edge.height} minHeight={180} adaptiveHeight padding={0}>
+                <FlintView spec={edge.spec} renderer="svg" compact showWarnings={false} />
+              </ScaleToFit>
+            </section>
+          ))}
+        </div>
+      </div>
+    </GymEntry>
+  );
+}
+
+// ---------------------------------------------------------------- ruler restep review
+interface RulerOverride { domain: [number, number]; values: number[] }
+
+/** A d3-vs-flint case's default Flint input (without the updates its app lays on after). */
+function dvfInput(appId: string, caseId: string): ChartAssemblyInput | undefined {
+  const element = APPS.find((app) => app.id === appId)?.cases.find((item) => item.id === caseId)?.flint as
+    { props?: DfFlintProps & { spec?: ChartAssemblyInput } } | undefined;
+  if (!element?.props) return undefined;
+  return element.props.spec ?? dfFlintInput(element.props).spec;
+}
+
+/** Sets the measure axis Flint planned (its stated domain and guides) to another ruler. */
+function patchRuler(node: any, ruler: RulerOverride): void {
+  if (!node || typeof node !== 'object') return;
+  if (typeof node.scale?.domainMin === 'number' && Array.isArray(node.axis?.values)) {
+    node.scale = { ...node.scale, domainMin: ruler.domain[0], domainMax: ruler.domain[1] };
+    // Vega thins stated values down to the axis's tickCount: the count must follow them.
+    node.axis = { ...node.axis, values: ruler.values, tickCount: ruler.values.length };
+  }
+  for (const value of Object.values(node)) patchRuler(value, ruler);
+}
+
+function RulerPreview({ input, ruler }: { input: ChartAssemblyInput; ruler?: RulerOverride }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = host.current;
+    if (!container) return;
+    let view: View | undefined;
+    let cancelled = false;
+    const spec = assembleVegaLite(input) as Record<string, any>;
+    if (ruler) patchRuler(spec, ruler);
+    view = new View(parse(compile(spec as any).spec, undefined, { ast: true }), { renderer: 'svg', container, expr: expressionInterpreter });
+    void view.runAsync().catch(() => { if (!cancelled) container.textContent = 'Failed to draw'; });
+    return () => { cancelled = true; view?.finalize(); container.replaceChildren(); };
+  }, [input, ruler]);
+  return <div ref={host} />;
+}
+
+const RESTEP_CASES: Array<{ app: string; id: string; title: string; before: RulerOverride; was: string; now: string }> = [
+  {
+    app: 'stocks', id: 'indexed', title: 'stocks · indexed (datawrapper, sparse)',
+    before: { domain: [50, 200], values: [50, 100, 150, 200] }, was: '50 · 100 · 150 · 200 — 34% empty',
+    now: '75 · 100 · … · 200 by 25 — 21% empty. Every 20 would draw six intervals, past the sparse band of five.',
+  },
+  {
+    app: 'cpi', id: 'price', title: 'cpi · price (eggs, sparse)',
+    before: { domain: [0, 8], values: [0, 2, 4, 6, 8] }, was: '$0 · $2 · $4 · $6 · $8 — 22% empty',
+    now: 'Unchanged, on the edge: every $1 would draw seven intervals, past the band; a $7 end (the peak passes $6 by a tenth of a step) needs 32 px for its label and stands 31.9 px on the 223 px plot the layout settles on. From 226 px it reads $0 · $2 · $4 · $6 · $7.',
+  },
+  {
+    app: 'sakila', id: 'stores', title: 'sakila · stores (horizontal bars)',
+    before: { domain: [0, 15000], values: [0, 5000, 10000, 15000] }, was: '$0 · $5K · $10K · $15K — 29% empty',
+    now: 'Unchanged. $2.5K steps would crowd the flush end label ($12.5K needs 46 px), and a $12K end would stand 31 px from $10K.',
+  },
+];
+
+function RulerRestepEntry() {
+  const inputs = useMemo(() => RESTEP_CASES.map((item) => dvfInput(item.app, item.id)), []);
+  const pane = (input: ChartAssemblyInput | undefined, label: string, text: string, ruler?: RulerOverride) => (
+    <figure style={{ margin: 0, minWidth: 0 }}>
+      <figcaption style={{ fontSize: 11, marginBottom: 4 }}><strong>{label}</strong><div style={{ color: siteTheme.textMuted, marginTop: 2 }}>{text}</div></figcaption>
+      {input && <ScaleToFit height={300} minHeight={160} adaptiveHeight padding={0}><RulerPreview input={input} ruler={ruler} /></ScaleToFit>}
+    </figure>
+  );
+  return (
+    <GymEntry
+      id="ruler-restep-review"
+      title="A sparse axis stays sparse: a finer step within its band, else a short labelled end"
+      status="fixed"
+      date="2026-11-29"
+      summary={<>Where a few guides leave more than a fifth of the plot empty, a finer step may draw no more intervals than
+        the top of the house's density band (sparse 5, normal 9), counting in 2.5s where they print whole, so a sparse axis never
+        reads as a normal one. Where none fits and the data passes a guide by a third of a step or less, that end stops short on
+        a finer round value, labelled, a label's room on; the step inside stands. An end holding something drawn past the data
+        (a label moved past a bar, a dot) keeps its full step. Before is redrawn by setting the old axis on Flint's spec; the
+        app's annotations are left out. The CPI facets stay as they are: at 128 px even a short end has no room for its label.
+        The rule's own cases are pinned in measure-ruler tests.</>}
+    >
+      <div style={{ display: 'grid', gap: 18 }}>
+        {RESTEP_CASES.map((item, index) => (
+          <section key={item.id} style={cardStyle}>
+            <h3 style={{ margin: '0 0 8px', fontSize: 14 }}>{item.title}</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+              {pane(inputs[index], 'Before', item.was, item.before)}
+              {pane(inputs[index], 'After', item.now)}
+            </div>
+          </section>
+        ))}
+      </div>
+    </GymEntry>
+  );
+}
+
+// ---------------------------------------------------------------- mark separator
+const SECTOR_SHARE = [
+  { Sector: 'Technology', Share: 31 }, { Sector: 'Finance', Share: 34 }, { Sector: 'Healthcare', Share: 41 },
+  { Sector: 'Energy', Share: 50 }, { Sector: 'Retail', Share: 24 },
+];
+const SECTOR_MIX = ['North', 'South'].flatMap((Region, r) => ['Equities', 'Bonds', 'Cash'].map((Asset, a) => ({ Region, Asset, Share: [[55, 30, 15], [35, 45, 20]][r][a] })));
+
+const SEPARATOR_HOUSES: Array<{ id: string; label: string; theme: unknown }> = [
+  { id: 'morningstar', label: 'Morningstar (style guide)', theme: STYLE_GUIDE_THEMES.find((item) => item.id === 'morningstar')?.theme },
+  { id: 'swiss', label: 'Swiss', theme: 'swiss' },
+  { id: 'apple', label: 'Apple', theme: 'apple' },
+  { id: 'material', label: 'Material', theme: 'material' },
+  { id: 'de-stijl', label: 'De Stijl', theme: 'de-stijl' },
+];
+
+/** The house with its mark separator turned off. */
+function withoutSeparator(theme: unknown): unknown {
+  return typeof theme === 'string'
+    ? { extends: theme, marks: { separator: { presence: 'omit' } } }
+    : { ...(theme as Record<string, any>), marks: { ...(theme as Record<string, any>).marks, separator: { presence: 'omit' } } };
+}
+
+function separatorInput(theme: unknown, stacked: boolean): ChartAssemblyInput {
+  return {
+    data: { values: stacked ? SECTOR_MIX : SECTOR_SHARE },
+    semantic_types: stacked ? { Region: 'Category', Asset: 'Category', Share: 'Percentage' } : { Sector: 'Category', Share: 'Percentage' },
+    chart_spec: stacked
+      ? { chartType: 'Stacked Bar Chart', encodings: { x: 'Region', y: 'Share', color: 'Asset' }, baseSize: { width: 300, height: 240 } }
+      : { chartType: 'Bar Chart', encodings: { x: 'Sector', y: 'Share' }, baseSize: { width: 440, height: 240 } },
+    theme_spec: theme,
+  } as ChartAssemblyInput;
+}
+
+function SeparatorPane({ caption, input }: { caption: string; input: ChartAssemblyInput }) {
+  return (
+    <figure style={{ margin: 0, minWidth: 0 }}>
+      <figcaption style={{ fontSize: 11, color: siteTheme.textMuted, marginBottom: 4 }}>{caption}</figcaption>
+      <ScaleToFit height={300} minHeight={120} adaptiveHeight padding={0}>
+        <FlintView spec={input} renderer="svg" compact showWarnings={false} />
+      </ScaleToFit>
+    </figure>
+  );
+}
+
+function MarkSeparatorEntry() {
+  return (
+    <GymEntry
+      id="mark-separator"
+      title="The mark separator stays on bars that touch nothing"
+      status="decided"
+      date="2026-11-29"
+      folded
+      summary={<>A house&apos;s <code>marks.separator</code> strokes every bar, so plain bars that already stand apart are
+        shaved by a pixel or two and lifted off their baseline. The difference is too small to be worth a rule: the separator
+        stays as it is. Left: as drawn; middle: separator off; right: the stacked bars it holds apart. De Stijl&apos;s black
+        stroke is its frame; Pop&apos;s black edge is its <code>outline</code>.</>}
+    >
+      <div style={{ display: 'grid', gap: 12 }}>
+        {SEPARATOR_HOUSES.map((house) => (
+          <article key={house.id} style={{ ...cardStyle, padding: 10 }} data-case={`separator-${house.id}`}>
+            <h3 style={{ margin: '0 0 6px', fontSize: 13 }}>{house.label}</h3>
+            {house.theme ? (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 0.7fr', gap: 14, alignItems: 'start' }}>
+                <SeparatorPane caption="Now: plain bars, stroked" input={separatorInput(house.theme, false)} />
+                <SeparatorPane caption="Separator off" input={separatorInput(withoutSeparator(house.theme), false)} />
+                <SeparatorPane caption="Stacked: where it holds segments apart" input={separatorInput(house.theme, true)} />
+              </div>
+            ) : <p style={{ fontSize: 12, color: '#b42318' }}>Theme not found.</p>}
+          </article>
+        ))}
+      </div>
+    </GymEntry>
+  );
+}
+
+const morningstar = STYLE_GUIDE_THEMES.find((theme) => theme.id === 'morningstar');
+const morningstarCase = (gap: string) => morningstar?.gaps.find((item) => item.id === gap)?.flint;
+
+function HeaderRuleEntry() {
+  const cases = [
+    { gap: 'semantic-colors', caption: 'Horizontal bars with a key' },
+    { gap: 'signature', caption: 'Vertical bars' },
+  ];
+  return (
+    <GymEntry
+      id="header-rule"
+      title="The rule under the title spans the drawn chart"
+      status="fixed"
+      date="2026-11-29"
+      summary={<>Morningstar&apos;s <code>headerRule</code> now runs from the left of the category labels to the right of the key,
+        like the title. Before, it started at the plot&apos;s left edge and ran an estimated width, so it overshot the plot or
+        stopped short of the key.</>}
+    >
+      <BeforeAfter after={
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 14 }}>
+          {cases.map(({ gap, caption }) => {
+            const input = morningstarCase(gap);
+            return (
+              <figure key={gap} style={{ margin: 0, minWidth: 0 }}>
+                <figcaption style={{ fontSize: 12, color: siteTheme.textMuted, marginBottom: 6 }}>{caption}</figcaption>
+                {input
+                  ? <ScaleToFit height={340} minHeight={160} adaptiveHeight padding={0}><FlintView spec={input} renderer="svg" compact showWarnings={false} /></ScaleToFit>
+                  : <p style={{ fontSize: 12, color: '#b42318' }}>Case not found.</p>}
+              </figure>
+            );
+          })}
+        </div>
+      } />
+    </GymEntry>
+  );
+}
+
+function YearTypeEntry() {
+  return (
+    <GymEntry
+      id="year-type"
+      title="A Year field colours by category, not a gradient"
+      status="fixed"
+      date="2026-08-18"
+      folded
+      summary={<>Same two-year data, one difference: <code>年度: Year</code> resolves to ordinal and keys as swatches; left
+        untyped, the numeric <code>年度</code> stays quantitative and keys as a gradient.</>}
+    >
+      <BeforeAfter
+        after={<CasePanel typed />}
+        before={<CasePanel typed={false} />}
+        afterLabel="With the Year type"
+        beforeLabel="Without it"
+      />
+    </GymEntry>
   );
 }
 
 export function DebugGym() {
+  useScrollToAt();
   return (
-    <div className="dev-page" style={{ gap: 12 }}>
-      <header className="dev-page-heading" style={{ width: 'min(100%, 1080px)' }}>
+    <div className="dev-page" style={{ gap: 18 }}>
+      <header className="dev-page-heading" style={{ width: GYM_WIDTH }}>
         <h1>Debug gym</h1>
-        <p style={{ margin: '4px 0 0', fontSize: 12, color: siteTheme.textMuted }}>
-          Same two-year data, one variable: <code>年度: Year</code> resolves to ordinal; an untyped numeric
-          <code> 年度</code> remains quantitative.
+        <p style={{ margin: '4px 0 0', fontSize: 13, color: siteTheme.textMuted, maxWidth: 860, lineHeight: 1.5 }}>
+          Fixes and decisions, newest first: what changed in a sentence or two, the chart after, and before where it can still be
+          drawn. Older entries and live checks are folded at the bottom; open one to draw it.
         </p>
       </header>
+      <DotOpacityEntry />
+      <RowNameTradeoffEntry />
+      <RulerRestepEntry />
+      <TickDensityEntry />
+      <MarkSeparatorEntry />
+      <HeaderRuleEntry />
+      <SideKeyGym />
+      <ShrinkTriggerEntry />
+      <FacetAxisEntry />
+      <StackedKeyEntry />
       <KeyScaleGym />
       <ReleaseBlockers />
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 420px), 1fr))', gap: 12, width: 'min(100%, 1080px)' }}>
-        <CasePanel typed />
-        <CasePanel typed={false} />
-      </div>
-      <CanvasBoxGym />
-      <PlotlyCurveGym />
-      <McpRedrawGym />
-      <SlopeGym />
-      <TemporalAxisGym />
-      <TemporalValueGym />
-      <ThemePickingGym />
-      <SelectAlignmentGym />
+      <GymGroup title="Older" note="Folded; each draws its charts when opened.">
+        <CanvasBoxEntry />
+        <PlotlyCurveEntry />
+        <McpRedrawEntry />
+        <SelectAlignmentEntry />
+        <ThemePickingEntry />
+        <TemporalValueEntry />
+        <TemporalAxisEntry />
+        <YearTypeEntry />
+        <EChartsSlopeEntry />
+      </GymGroup>
     </div>
   );
 }

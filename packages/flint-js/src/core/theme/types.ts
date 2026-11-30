@@ -107,11 +107,32 @@ export interface AxisRole {
     placement?: 'default' | 'opposite' | 'leading' | 'trailing' | 'top' | 'bottom' | 'left' | 'right';
     tickLabels?: 'all' | 'observed' | 'endpoints' | 'sparse';
     /**
-     * How finely a *measure* ruler is graduated: one gradation per 60 / 45 / 30px
-     * of axis, floored at three. A hint — the renderer still rounds to its own
-     * 1/2/5/10 step, so a dense ask on a short axis can land on half units.
+     * How finely a *measure* ruler is graduated. A name aims at a count of intervals, held between px
+     * gaps so a small chart is not crowded nor a large one stranded: `sparse` about 3 (72–240 px apart),
+     * `normal` about 6 (40–140 px, the default), `dense` about 12 (28–80 px). A number is a fixed gap
+     * in px. Flint takes the round step nearest that gap on the axis as drawn, never one much denser.
      */
-    tickDensity?: 'sparse' | 'normal' | 'dense';
+    tickDensity?: 'sparse' | 'normal' | 'dense' | number;
+    /**
+     * How many guides a measure ruler may draw (ONS: 6 to 10 gridlines; WHO: 3 to 6 ticks). The step
+     * nearest `tickDensity` that keeps the count inside the range is taken; a range the axis cannot hold
+     * gives way to the spacing.
+     */
+    guides?: { min?: number; max?: number };
+    /** The round steps a measure ruler counts in: `1-2-5` (the default), or also 2.5 (0, 250, 500). */
+    steps?: '1-2-5' | '1-2-2.5-5';
+    /**
+     * Where a measure ruler's free ends fall: `guide` (the default) on the first guide at or past the
+     * data; `data` at the data itself, unlabelled (Datawrapper's "Exact" range). `bars` names the
+     * marks that stand on a baseline (bars, columns, areas), `lines` lines and dots.
+     */
+    ends?: 'guide' | 'data' | { bars?: 'guide' | 'data'; lines?: 'guide' | 'data' };
+    /**
+     * Whether the ruler may draw more guides than `tickDensity` asks where its few guides leave much of
+     * the plot empty: `auto` (the default) or `never` (IBM Carbon: "never change axis ticks increments
+     * to accommodate data availability").
+     */
+    restep?: 'auto' | 'never';
     /**
      * Drop the axis entirely when every mark already prints its own value.
      * The scale is then carried by the numbers, not by a ruler beside them.
@@ -564,9 +585,9 @@ export interface ThemeLabels {
     truncation?: 'never' | 'ellipsis' | 'wrap';
     /**
      * Where the names of horizontal bars stand. `beside` (the default): down the y axis, left of the
-     * bars. `above`: each on its own line over its bar, the full width of the chart theirs — the
-     * bands take twice their room, by the same stretch, and where the canvas cannot hold that the
-     * names stand beside. `auto`: above only where, beside, a name would be cut or wrapped. One bar
+     * bars. `above`: each on its own line over its bar, the full width of the chart theirs — each
+     * band takes a name's line more, and where the canvas cannot hold that the names stand
+     * beside. `auto`: above only where, beside, a name would be cut or wrapped. One bar
      * to a band only: grouped bars and small multiples keep their names beside.
      */
     rowNames?: 'beside' | 'above' | 'auto';
@@ -657,6 +678,13 @@ export interface ThemeLegend {
 }
 
 export interface ThemeDataLabels {
+    /**
+     * The house's habit where the chart does not say (`showValueLabels`). Values printed beside a
+     * value axis repeat it, so the habit applies only where the house drops the axis for them
+     * (`axis.measure.suppressWhenValuesPrinted`), and on charts with no value axis: a pie of five
+     * slices or fewer, cells coloured by the measure. `whenTheyFit` also keeps the axis where the
+     * bars run along time, are dodged, or stack more than three series.
+     */
     show?: 'always' | 'whenTheyFit' | 'never';
     placement?: 'atMark' | 'outsideMark' | 'column';
     inkMode?: 'fixed' | 'matchSeries' | 'contrastWithMark';
@@ -695,7 +723,17 @@ export interface ThemeAnnotation {
      * to its offset above the plot.
      */
     axisTitleGap?: number;
+    /**
+     * Write the unit in the axis title even where it is placed on the ticks (`unitPlacement: 'ticks'`)
+     * or the number's own format prints it (`$` from a currency format).
+     */
     unitsInAxisTitle?: boolean;
+    /**
+     * Where units are written: `title` (the default) in the axis title, the ticks carrying the unit only
+     * where no title is drawn; `ticks` on the axis labels; `none` nowhere. A field's own
+     * `unitPlacement` in its semantic annotation wins. Which ticks carry it is `unit`'s call.
+     */
+    unitPlacement?: 'title' | 'ticks' | 'none';
     numberFormat?: {
         precision?: 'auto' | 'integer' | 'one' | 'two';
         signed?: boolean;
@@ -704,17 +742,28 @@ export interface ThemeAnnotation {
         /**
          * Number compaction (1,250,000 → 1.25M). The theme says whether, how and where; the field
          * says whether it may be — by its semantic type (`types`) and its unit (a value already in
-         * millions, `Population (m)`, is never compacted again). Unset, `thousands: "suffix"`
-         * compacts value labels value by value, as before; otherwise nothing is compacted.
+         * millions, `Population (m)`, is never compacted again). How readily is `compact.show`:
+         * `sparingly` by default (from a million), `readily` where the house writes thousands as a
+         * suffix and says no more (with the ruler in one unit), `never` where it refuses. Compacted labels print one decimal below 10 of their unit and none above
+         * (`$6.6M`, `$826M`), more where two values would print alike, unless `precision` says.
          */
         compact?: {
-            /** `auto` (the default once `compact` is stated) compacts where the largest value reaches `threshold`. */
-            show?: 'auto' | 'never';
+            /**
+             * How readily numbers are compacted, rulers (measure axes, keys to values) and value labels alike:
+             * `never` — never, whatever their length; `sparingly` (the default) — only once they run long,
+             * from a million, and a value label too wide for its band from a thousand; `readily` — from ten
+             * thousand. A stated `threshold` sets where either starts. `auto` is the former name of `readily`.
+             */
+            show?: 'never' | 'sparingly' | 'readily' | 'auto';
             /** `short` k/M/B/T (default), `upper` K/M/B/T (BI), `lower` k/m/b/t, `editorial` k/m/bn/tn, `si` k/M/G/T. */
             style?: CompactStyle;
-            /** `scale` (default): one unit for a whole ruler or label set, from its largest value; `value`: each its own. */
+            /**
+             * `scale`: one unit for a whole ruler or label set, from its largest value; `value`: each its own.
+             * Unset, a ruler takes one unit and value labels each their own (`$1B`, `$125M`, `$1.6M`). A label
+             * set in one unit never prints a non-zero value as 0 or two values alike: those sets take their own.
+             */
             per?: 'scale' | 'value';
-            /** The least largest value that is compacted. Default 10,000. */
+            /** The least largest value that is compacted. Default a million where `sparingly`, ten thousand where `readily`. */
             threshold?: number;
             /** Where: measure-axis ticks, value labels, or both (default). Tooltips always print the full value. */
             on?: Array<'axis' | 'labels'>;
@@ -1276,11 +1325,22 @@ export interface ResolvedAxis {
          * that keeps every axis title in the deck, whose headline is free to say something else).
          */
         unlessNamed?: boolean | 'deck';
+        /** The axis is not drawn and the author wrote a deck: only the title's unit goes after it, where nothing else states it. */
+        deckUnitOnly?: boolean;
+        /** Where a title the house moves into the deck goes when it stays on its axis instead. */
+        axisPlacement?: 'rotated' | 'flatAboveAxis' | 'inline';
     } & ResolvedText;
     /** Preferred tick count; undefined = let the renderer choose. */
     tickCount?: number;
-    /** The px between labels a measure axis is graduated at. */
-    tickSpacing?: number;
+    /** The gap between guides a measure axis aims at: a count of intervals held between px bounds (see `tickGap`). */
+    tickSpacing?: { count?: number; min: number; max: number };
+    /** How the house rules a measure axis beyond its spacing: `structure.axis.measure` guides, steps, ends and restep. */
+    ruler?: {
+        guides?: { min?: number; max?: number };
+        steps?: '1-2-5' | '1-2-2.5-5';
+        ends?: 'guide' | 'data' | { bars?: 'guide' | 'data'; lines?: 'guide' | 'data' };
+        restep?: 'auto' | 'never';
+    };
     /**
      * Which ticks carry a label. `all` leaves the choice to the renderer's own
      * scale; the rest ask for the values the data actually holds, thinned or
@@ -1291,8 +1351,13 @@ export interface ResolvedAxis {
     indexing?: boolean;
     /** A rule at zero, drawn only where the value axis crosses it. */
     zeroRule?: ResolvedRule;
-    /** Suffix/prefix policy for the measure this axis carries. */
-    unit?: { text: string; where: 'never' | 'firstTick' | 'lastTick' | 'firstAndLast' | 'everyTick' };
+    /** The field's unit, said after the author's deck because neither the title, the ticks nor the value labels carry it. */
+    unitInDeck?: string;
+    /**
+     * Suffix/prefix policy for the measure this axis carries. `unlessTitled`: the ticks carry the
+     * unit only where the axis title (or the deck it moved to) does not, a blank title being none.
+     */
+    unit?: { text: string; where: 'never' | 'firstTick' | 'lastTick' | 'firstAndLast' | 'everyTick'; unlessTitled?: boolean };
     /** How the ticks of a measure the theme compacts are shortened; the unit is chosen from the ticks. */
     compact?: CompactRule;
     /** Fainter lines between the labelled gridlines, where this axis's grid carries them. */
@@ -1371,6 +1436,8 @@ export interface ResolvedLegend {
     gradientLength?: number;
     /** The most entries a key to values may spend. */
     maxSwatches?: number;
+    /** How a key to values (a size, an opacity, a colour ramp or stepped colour key) prints its numbers, by channel: as the house's rulers do, where the field may be compacted. */
+    compact?: Partial<Record<'size' | 'opacity' | 'color', CompactRule>>;
     /** A symbol the house states for every entry of a key to categories; unset, the mark's own. */
     swatch?: 'square' | 'circle' | 'line';
     /** How several keys stand, as the theme prefers; unset leaves it to the plan. */
@@ -1437,6 +1504,13 @@ export interface ResolvedDataLabels {
      * where these rows do not print it, and the signal decides whether it shows.
      */
     liveSignal?: string;
+    /**
+     * The measure axes whose ruler the printed values replace (`axis.measure.suppressWhenValuesPrinted`).
+     * With `liveSignal` the ruler stays built, and the live layout hides it where the values print.
+     */
+    replacesRuler?: ('x' | 'y')[];
+    /** Each stack's total prints past its end: the values replace the ruler, so nothing else reads it. */
+    totals?: boolean;
     /**
      * Whether this chart could carry value labels *at all* — structurally
      * labelable, and not so dense that the numbers would be unreadable however
@@ -1554,11 +1628,8 @@ export interface DesignDecisions {
     /** Bound axes, keyed by screen channel. */
     axes: { x?: ResolvedAxis; y?: ResolvedAxis };
     frame: ResolvedRule;
-    /**
-     * The rule the marks stand on. `anyFloor`: the house states it strongly — emphasised, or with
-     * its own ink or weight — so it is drawn along the axis's floor even where that is not zero.
-     */
-    baseline: ResolvedRule & { anyFloor?: boolean };
+    /** The rule the marks stand on: at zero, or along a floor that is not zero only where `floating` is `keep`. */
+    baseline: ResolvedRule;
     /** What the axis lines are where the value scale floats (`structure.axis.floating`); unset, inferred from the axes. */
     floating?: 'omit' | 'keep' | 'rangeFrame';
     series: ResolvedSeriesInk;

@@ -1,8 +1,10 @@
 import type { ChartAnalysis } from './analyze';
 import type { AssembleOptions, CanvasTreatment, ChannelSemantics, ChartEncoding, ChartWarning, LayoutDeclaration, LayoutResult, OverflowResult, PlanStage, PlotPlanContext } from './types';
 import type { DesignDecisions, ThemeReport, ThemeSpec } from './theme/types';
+import { resolveDisplayUnit, titleNamesUnit, unitTitleText } from './field-semantics';
 import { computeChannelBudgets, computeLayout, DEFAULT_MAX_STRETCH, deriveStretchCaps, planBandLabels, resolveFacetColumnsOption } from './compute-layout';
-import { fontWeightOf, groundTheme, headlineText, resolveBandFraction, resolvedGroupSpacing, resolveThemeFontSize, resolveValueLabelChoice, themeBodyFamily } from './theme/ground';
+import { fontWeightOf, groundTheme, headlineText, resolveBandFraction, resolvedGroupSpacing, resolveThemeFontSize, resolveValueLabelChoice, themeBodyFamily, tickGap } from './theme/ground';
+import { mostIntervals } from './tick-spacing';
 import { filterOverflow } from './filter-overflow';
 import { axisRoles, type AxisFieldFacts } from './axis-roles';
 import { applyTextCase } from './text-case';
@@ -26,7 +28,8 @@ import { keyGaps, titleGapPx } from './header-gaps';
 import { FALLBACK_WIDEN, naturalAspectRange, widenRange } from './natural-shape';
 import { encodingTitle } from './structure';
 import { format as formatNumber } from 'd3-format';
-import { chartBlock, fittedTitleWidth, heightAfterTitle, keysBesideWidth, nearestCentredShift, planTitle, type TitlePlan } from './title-plan';
+import { compactPrint, formatCompact, printsScaleAtRealSize } from './number-compact';
+import { chartBlock, fittedTitleWidth, heightAfterTitle, keysBesideWidth, nearestCentredShift, planTitle, settleDeckTitles, type TitlePlan } from './title-plan';
 import { planRules, withRules, type ClosingRule } from './rule-plan';
 import { plotHeightAfter } from './title-fit';
 import { planAxisLabels, resolveLabelOverflow, type AxisLabelPlan } from './axis-labels';
@@ -34,7 +37,7 @@ import { timeAxisStacks, timeRowRoom } from './temporal-ticks';
 import { sequenceKindOf } from './label-sequence';
 import { LAYOUT_COSTS } from './layout-costs';
 import { CANVAS_FIT_LIMITS, DRAWING_PADDING, LEGIBILITY_MARGIN, describeTreatment, plotFitScale, judgeCanvas, readingCost, treatmentCost, type CanvasFitEstimate, type CanvasFitResult, type CanvasParts } from './canvas-fit';
-import { measureReserve, NO_RESERVE, type FurnitureReserve, type FurnitureSpacing } from './furniture-reserve';
+import { measureReserve, NO_RESERVE, xLabelOverhang, type FurnitureReserve, type FurnitureSpacing } from './furniture-reserve';
 import { facetViews, gapOf, shortenViews, viewsExtent, type ViewNode } from './views';
 import { denseLineWidth, linesPerPanel, panelCount } from './line-density';
 
@@ -247,6 +250,40 @@ function axisPositions(rows: any[], field: string, temporal: boolean, log: boole
     });
 }
 
+/** A dot as drawn on the plot: its centre in px from the plot's top-left and its radius. */
+type PlacedDot = { x: number; y: number; r: number };
+
+/** An even sample of at most {@link OVERLAP_SAMPLE} items, standing for the rest. */
+function evenSample<T>(items: readonly T[]): readonly T[] {
+    const step = Math.max(1, Math.floor(items.length / OVERLAP_SAMPLE));
+    return step > 1 ? items.filter((_, index) => index % step === 0) : items;
+}
+
+/** The share of dots that touch another: their circles, each at its own radius, overlap. */
+function touchingShare(dots: readonly PlacedDot[]): number {
+    const cell = Math.max(1e-9, 2 * Math.max(...dots.map((dot) => dot.r)));
+    const grid = new Map<string, number[]>();
+    const key = (cx: number, cy: number) => `${cx},${cy}`;
+    dots.forEach(({ x, y }, index) => {
+        const at = key(Math.floor(x / cell), Math.floor(y / cell));
+        const list = grid.get(at);
+        if (list) list.push(index); else grid.set(at, [index]);
+    });
+    let touching = 0;
+    dots.forEach(({ x, y, r }, index) => {
+        const cx = Math.floor(x / cell);
+        const cy = Math.floor(y / cell);
+        for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+                const hit = grid.get(key(cx + dx, cy + dy))?.some((other) => other !== index
+                    && (dots[other].x - x) ** 2 + (dots[other].y - y) ** 2 < (dots[other].r + r) ** 2);
+                if (hit) { touching++; return; }
+            }
+        }
+    });
+    return touching / dots.length;
+}
+
 /**
  * The share of dots that touch another at `size` px², placed by their own extent on the panel. The
  * extent fills the panel, so the count errs low, never high. Undefined where the dots are not placed
@@ -269,8 +306,7 @@ function dotTouchShare(
         if (xs[index] !== undefined && ys[index] !== undefined) placed.push([xs[index]!, ys[index]!]);
     }
     if (placed.length < 2) return undefined;
-    const step = Math.max(1, Math.floor(placed.length / OVERLAP_SAMPLE));
-    const sample = step > 1 ? placed.filter((_, index) => index % step === 0) : placed;
+    const sample = evenSample(placed);
     const extent = (pick: 0 | 1) => {
         let lo = Infinity;
         let hi = -Infinity;
@@ -279,28 +315,9 @@ function dotTouchShare(
     };
     const ex = extent(0);
     const ey = extent(1);
-    const px = sample.map(([x, y]) => [((x - ex.lo) / ex.span) * plot.width, ((y - ey.lo) / ey.span) * plot.height] as const);
-    const diameter = 2 * Math.sqrt(size / Math.PI);
-    const grid = new Map<string, number[]>();
-    const key = (cx: number, cy: number) => `${cx},${cy}`;
-    px.forEach(([x, y], index) => {
-        const cell = key(Math.floor(x / diameter), Math.floor(y / diameter));
-        const list = grid.get(cell);
-        if (list) list.push(index); else grid.set(cell, [index]);
-    });
-    let touching = 0;
-    px.forEach(([x, y], index) => {
-        const cx = Math.floor(x / diameter);
-        const cy = Math.floor(y / diameter);
-        for (let dx = -1; dx <= 1; dx++) {
-            for (let dy = -1; dy <= 1; dy++) {
-                const hit = grid.get(key(cx + dx, cy + dy))?.some((other) => other !== index
-                    && (px[other][0] - x) ** 2 + (px[other][1] - y) ** 2 < diameter * diameter);
-                if (hit) { touching++; return; }
-            }
-        }
-    });
-    return { share: touching / px.length, points: placed.length };
+    const r = Math.sqrt(size / Math.PI);
+    const dots = sample.map(([x, y]) => ({ x: ((x - ex.lo) / ex.span) * plot.width, y: ((y - ey.lo) / ey.span) * plot.height, r }));
+    return { share: touchingShare(dots), points: placed.length };
 }
 
 /**
@@ -333,19 +350,25 @@ function planPointSize(
 
 /**
  * How crowded a single panel's dots are at the size they are drawn: noted where more than 40% of 50 or
- * more dots touch another, so an author can choose what shows the pile-up (an opacity, a halo).
- * Undefined where the chart sets its own opacity, or the dots are not on two continuous axes.
+ * more dots touch another, so an author can choose what shows the pile-up (an opacity, a halo). The
+ * dots are those the template placed itself (a map's, projected, each at the size its scale gives),
+ * else those on two continuous axes. Undefined where the chart sets its own opacity, or neither places them.
  */
 function planCrowding(
     structure: ChartStructure, rows: any[], plot: { width: number; height: number }, size: number,
     channelSemantics: Record<string, ChannelSemantics>, typeOf: (channel: 'x' | 'y') => string | undefined,
-    chartProperties: Record<string, any> | undefined,
+    chartProperties: Record<string, any> | undefined, placed?: readonly PlacedDot[],
 ): LayoutPlan['crowding'] {
-    if (!structure.marks.some((mark) => DOT_MARKS.has(mark)) || rows.length < CROWDED_MIN_POINTS) return undefined;
+    if (!structure.marks.some((mark) => DOT_MARKS.has(mark)) || structure.marks.includes('line') || rows.length < CROWDED_MIN_POINTS) return undefined;
     if (chartProperties?.opacity != null || panelCount(rows, channelSemantics) > 1) return undefined;
-    const touch = dotTouchShare(rows, plot, size, channelSemantics, typeOf);
+    const sample = placed && placed.length >= 2 ? evenSample(placed) : undefined;
+    const touch = sample
+        ? { share: touchingShare(sample), points: placed!.length }
+        : dotTouchShare(rows, plot, size, channelSemantics, typeOf);
     if (!touch || touch.points < CROWDED_MIN_POINTS || touch.share <= CROWDED_SHARE) return undefined;
-    return { share: Math.round(touch.share * 100) / 100, points: touch.points, size };
+    // Dots sized by a value are noted at their mean area.
+    const area = sample ? Math.round(sample.reduce((sum, dot) => sum + Math.PI * dot.r ** 2, 0) / sample.length) : size;
+    return { share: Math.round(touch.share * 100) / 100, points: touch.points, size: area };
 }
 
 /** Vega-Lite's own line width, which an unthemed chart draws. */
@@ -422,6 +445,17 @@ export function pointOutlineWidth(design: DesignDecisions, size: number | undefi
 }
 
 /**
+ * Density-driven opacity for unhaloed standalone dots when no house opacity is declared:
+ * sparse clouds stay solid (1.0), and once more than 40% of dots touch another, opacity eases
+ * smoothly from 0.85 down to 0.65 so overlapping piles darken without washing out lone outliers.
+ */
+export function crowdedPointOpacity(share: number): number {
+    if (share <= CROWDED_SHARE) return 1;
+    const t = Math.min(1, Math.max(0, (share - CROWDED_SHARE) / (0.9 - CROWDED_SHARE)));
+    return Number((0.85 - t * 0.2).toFixed(2));
+}
+
+/**
  * The opacity a fading house's dots take once the plan has shrunk them. A smaller dot at the same
  * opacity inks less, and a lone dot fades out; holding diameter × opacity raises the opacity with the
  * lost diameter, so a lone dot stays readable while a pile still darkens. Holding area × opacity
@@ -430,6 +464,87 @@ export function pointOutlineWidth(design: DesignDecisions, size: number | undefi
 export function coupledPointOpacity(opacity: number, houseSize: number | undefined, size: number | undefined): number {
     if (opacity >= 1 || houseSize == null || size == null || size >= houseSize) return opacity;
     return Math.min(1, Number((opacity * Math.sqrt(houseSize / size)).toFixed(2)));
+}
+
+/**
+ * How far dots or bubbles near the edges of a continuous plot protrude past the plot box, in px,
+ * so legends standing beside or above the plot stay clear of large bubbles.
+ */
+function dotMarkOverhang(
+    structure: ChartStructure,
+    domains: LayoutPlan['domains'],
+    rulers: LayoutPlan['rulers'],
+    channelSemantics: Record<string, ChannelSemantics>,
+    sizes: LayoutPlan['sizes'],
+    pointSize: number | undefined,
+    outlineWidth: number | undefined,
+    rows: any[],
+    plot: { width: number; height: number },
+): Record<'left' | 'right' | 'top' | 'bottom', number> | undefined {
+    if (!rows.length || plot.width <= 0 || plot.height <= 0) return undefined;
+    if (!structure.marks.some((mark) => DOT_MARKS.has(mark))) return undefined;
+    const xField = channelSemantics.x?.field;
+    const yField = channelSemantics.y?.field;
+    if (!xField || !yField) return undefined;
+    const xDom = rulers.x?.domain ?? domains.x?.extent;
+    const yDom = rulers.y?.domain ?? domains.y?.extent;
+    if (!xDom || !yDom || !(xDom[1] > xDom[0]) || !(yDom[1] > yDom[0])) return undefined;
+    const xLog = channelSemantics.x?.scaleType === 'log' && xDom[0] > 0;
+    const yLog = channelSemantics.y?.scaleType === 'log' && yDom[0] > 0;
+    const sizeField = sizes?.quantitative ? channelSemantics.size?.field : undefined;
+    let sMin = Infinity;
+    let sMax = -Infinity;
+    if (sizeField) {
+        for (const row of rows) {
+            const v = Number(row?.[sizeField]);
+            if (Number.isFinite(v)) { sMin = Math.min(sMin, v); sMax = Math.max(sMax, v); }
+        }
+    }
+    const baseArea = pointSize ?? VEGA_DOT_SIZE;
+    const halfStroke = (outlineWidth ?? 0) / 2;
+    let left = 0;
+    let right = 0;
+    let top = 0;
+    let bottom = 0;
+    const toNum = (value: unknown, temporal: boolean) => {
+        if (value == null) return NaN;
+        if (temporal) return value instanceof Date ? value.getTime() : Date.parse(String(value));
+        return Number(value);
+    };
+    const xTemp = structure.x?.type === 'temporal';
+    const yTemp = structure.y?.type === 'temporal';
+    for (const row of rows) {
+        const xv = toNum(row?.[xField], xTemp);
+        const yv = toNum(row?.[yField], yTemp);
+        if (!Number.isFinite(xv) || !Number.isFinite(yv)) continue;
+        if ((xLog && xv <= 0) || (yLog && yv <= 0)) continue;
+        const tx = xLog ? Math.log(xv / xDom[0]) / Math.log(xDom[1] / xDom[0]) : (xv - xDom[0]) / (xDom[1] - xDom[0]);
+        const ty = yLog ? Math.log(yv / yDom[0]) / Math.log(yDom[1] / yDom[0]) : (yv - yDom[0]) / (yDom[1] - yDom[0]);
+        if (tx < -0.05 || tx > 1.05 || ty < -0.05 || ty > 1.05) continue;
+        let area = baseArea;
+        if (sizeField && sizes?.range && sMax > 0) {
+            const sv = Number(row?.[sizeField]);
+            if (Number.isFinite(sv)) {
+                const sLo = sMin >= 0 ? 0 : sMin;
+                const share = sMax > sLo ? Math.max(0, Math.min(1, (sv - sLo) / (sMax - sLo))) : 1;
+                area = sizes.range[0] + (sizes.range[1] - sizes.range[0]) * share;
+            }
+        }
+        const r = Math.sqrt(Math.max(1, area) / Math.PI) + halfStroke;
+        const cx = tx * plot.width;
+        const cy = (1 - ty) * plot.height;
+        right = Math.max(right, cx + r - plot.width);
+        left = Math.max(left, r - cx);
+        top = Math.max(top, r - cy);
+        bottom = Math.max(bottom, cy + r - plot.height);
+    }
+    if (left < 3 && right < 3 && top < 3 && bottom < 3) return undefined;
+    return {
+        left: left >= 3 ? Math.ceil(left) : 0,
+        right: right >= 3 ? Math.ceil(right) : 0,
+        top: top >= 3 ? Math.ceil(top) : 0,
+        bottom: bottom >= 3 ? Math.ceil(bottom) : 0,
+    };
 }
 
 /**
@@ -466,13 +581,15 @@ interface RulerContext {
     /** How the backend measures text it sets. */
     measure: TextMeasurer;
     points?: LayoutPlan['points'];
+    /** The rows value labels print, by which a label moved past a short bar's end is found. */
+    labelRows: any[];
 }
 
 /**
- * The ruler of each themed measure axis Flint can draw: one with a planned extent, read on a
+ * The ruler of each measure axis Flint can draw, themed or not: one with a planned extent, read on a
  * linear scale from rows as they are, not aggregated, binned, held to set ticks, ticked at
- * observed values, or ruled by the template itself. A gridded axis rounds its free ends to the
- * step. An ungridded one rounds as the backend's default does, except at an end value labels
+ * observed values, or ruled by the template itself. Free ends round within a headroom the theme's
+ * guide spacing sets (see `spacingRuler`), except, on an ungridded axis, at an end value labels
  * extend (unless a single semantic bound asks for rounding) and on dots that nothing anchors (no
  * bar, area, rule or zero rule), which the realization pads instead. An axis the structure keeps
  * unrounded keeps the data's span, as does a field whose semantics turn rounding off; dots tick
@@ -483,7 +600,7 @@ interface RulerContext {
  * axis can name.
  */
 function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRuler>> {
-    const { structure, design, domains, channelSemantics, encodings, axisLabels, valueLabels, length, measure, points } = context;
+    const { structure, design, domains, channelSemantics, encodings, axisLabels, valueLabels, length, measure, points, labelRows } = context;
     const out: Partial<Record<'x' | 'y', AxisRuler>> = {};
     for (const channel of ['x', 'y'] as const) {
         const axis = structure[channel];
@@ -508,10 +625,15 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
         const pattern = cs?.format?.pattern;
         const print = formatNumber(pattern ?? ',.12~g');
         const separation = labels.separation ?? Math.round(labels.fontSize * 0.6);
-        const text = (value: number) => `${cs?.format?.prefix ?? ''}${print(value)}${cs?.format?.suffix ?? ''}`;
+        // The ticks as they will print: a ruler the house compacts reads `$500M`, not `$500,000,000`.
+        const compact = decided.compact;
+        const texts = (values: number[]) => {
+            const shrunk = compact ? compactPrint(values, { ...compact, decimals: undefined }, 'exact') : undefined;
+            return values.map((value) => `${cs?.format?.prefix ?? ''}${shrunk ? formatCompact(value, shrunk, formatNumber) : print(value)}${cs?.format?.suffix ?? ''}`);
+        };
         const minSpacing = channel === 'x'
             ? (values: number[]) => {
-                const widths = values.map((value) => measure(labels.fontSize, labels.font ?? 'sans-serif', 'normal', 'normal')(text(value)));
+                const widths = texts(values).map((label) => measure(labels.fontSize, labels.font ?? 'sans-serif', 'normal', 'normal')(label));
                 let need = 0;
                 for (let index = 0; index + 1 < widths.length; index += 1) {
                     const first = index === 0;
@@ -524,11 +646,28 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
             : () => Math.ceil(labels.fontSize * 1.2) * (decided.label.flush ? 1.5 : 1) + separation;
         const minStep = Math.max(cs?.tickConstraint?.integersOnly ? cs.tickConstraint.minStep ?? 1 : 0, formatResolution(pattern));
         const [lo, hi] = domain.extent;
+        // The gap the house's density asks for on this axis as drawn.
+        const spacing = tickGap(decided.tickSpacing, length[channel]);
         const radius = points?.radius ?? 0;
         const overhang = padded && (fixed.min || fixed.max) && length[channel] > 2 * radius
             ? (radius * (hi - lo)) / (length[channel] - 2 * radius) : 0;
+        // Inside labels on bars too short to hold them print past the bar's end: the ruler clears them as it
+        // clears a dot. Bars are judged as drawn, shortened by the most room the ruler may leave at both ends.
+        const moved = valueLabels && !('refused' in valueLabels) && valueLabels.channel === channel && valueLabels.inside
+            ? fitInsideLabels(valueLabels, design, labelRows, {
+                length: Math.max(length[channel] / 2, length[channel] - spacing / 2), domain: domain.extent,
+            }).insideFit?.overflow
+            : undefined;
+        const dot = padded ? radius : 0;
+        // A house's ends by mark: `bars` where a mark stands on a baseline, `lines` for lines and dots.
+        const house = decided.ruler;
+        const anchored = structure.marks.some((mark) => ANCHORED_MARKS.has(mark));
+        const ends = typeof house?.ends === 'object' ? (anchored ? house.ends.bars : house.ends.lines) : house?.ends;
         const ruler = spacingRuler({
-            extent: domain.extent, fixed, toStep: grid, length: length[channel], spacing: decided.tickSpacing, minSpacing, minStep, overhang,
+            extent: domain.extent, fixed, grid, length: length[channel], spacing, minSpacing, minStep, overhang,
+            clearance: { min: Math.max(dot, moved?.start ?? 0), max: Math.max(dot, moved?.end ?? 0) },
+            guides: house?.guides, steps: house?.steps, ends, restep: house?.restep,
+            maxIntervals: mostIntervals(decided.tickSpacing, length[channel]),
         });
         if (ruler) out[channel] = ruler;
     }
@@ -978,7 +1117,8 @@ function withTreatment(context: PlanContext, treatment: CanvasTreatment, box: { 
     const room = treatment.contain;
     // Keys a contained layout holds at their edge are laid out as a fit that sets them there.
     const laid = room?.keys && !treatment.keys ? { ...treatment, keys: room.keys } : treatment;
-    const options = { ...context.options, canvasTreatment: laid };
+    const boxAspect = context.options?.boxAspect ?? (box.height > 0 ? box.width / box.height : undefined);
+    const options = { ...context.options, ...(boxAspect ? { boxAspect } : {}), canvasTreatment: laid };
     const scale = treatment.plotScale ?? 1;
     if (scale === 1 && !room) return { ...context, options };
     const base = context.size.baseSize;
@@ -1161,12 +1301,10 @@ function fitToCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanCont
             ...(free.height && grows(height, estimate.panel.height) ? { height: Math.floor(height + estimate.designed.height - estimate.panel.height) } : {}),
         };
         if (!plotSpace.width && !plotSpace.height) return undefined;
-        // Judged against the chart's own plot: what is around it is weighed against the shape the
-        // chart gave itself, so a plot grown to balance it reads as balancing it.
         const lay = (space: { width?: number; height?: number }) => {
             const treatment: CanvasTreatment = { ...(from?.treatment ?? {}), plotSpace: space };
             const planned = planLayoutOnce(analysis, withTreatment(context, treatment, box));
-            const after = judgeCanvas({ ...canvasParts(planned, analysis.channelSemantics, context, box), ownPanel: estimate.panel });
+            const after = judgeCanvas(canvasParts(planned, analysis.channelSemantics, context, box));
             return { treatment, planned, after };
         };
         let laid = lay(plotSpace);
@@ -1333,7 +1471,8 @@ function canvasParts(plan: LayoutPlan, channelSemantics: Record<string, ChannelS
         legend: plan.legend,
         title: printedTitle(context, plan.structure),
         titlePlan: plan.title,
-        deckAlone: whole,
+        // A deck printed with no headline (an axis title the house moves above the plot) is drawn either way.
+        deckAlone: true,
         rows: plan.rows,
         spacing: context.profile.spacing,
         measure: context.profile.measureText ?? tableTextMeasurer,
@@ -1359,7 +1498,8 @@ function canvasParts(plan: LayoutPlan, channelSemantics: Record<string, ChannelS
         reserve,
         chrome: { top: brokenTitle + headerRoom + rulesRoom, bottom: sourceRoom },
         keyRowWidth: whole ? keyRowSpan(plan, reserve) : Math.max(0, ...(plan.legend.layout?.footprint ?? []).filter((edge) => edge.orient === 'top' || edge.orient === 'bottom').map((edge) => edge.width)),
-        padding: plan.design.layout?.padding,
+        // A house pads the drawing its own way; without one, the renderer's default stands.
+        padding: context.theme ? plan.design.layout?.padding : undefined,
         box,
         base: context.size.baseSize,
     };
@@ -1556,17 +1696,28 @@ function planLayoutOnce(analysis: PlanAnalysis, context: PlanContext): LayoutPla
         }
     }
     // A house that sets the names of horizontal bars above them tries it once the names beside are
-    // known: where the bands can take twice their room within the stretch, the names stand above.
+    // known: where the bands can take a name's line more within the stretch, the names stand above.
     const above = rowNamesAboveTrial(first, prepared, pinned);
     if (above) ({ prepared, first } = above);
     // Labels too wide for their band widen the bands, into the room the canvas has (L3). A label
     // whose type grows with the plot can need a little more once the plot is wider; a few passes settle it.
     const unwidened = { prepared, first };
-    for (let pass = 0; pass < 3; pass++) {
-        const labelBands = widenBandsForLabels(first, prepared, context);
-        if (!labelBands) break;
-        prepared = labelBands;
-        first = planAroundPlot(prepared, pinned ?? NO_RESERVE);
+    const widen = (from: { prepared: PreparedPlan; first: LayoutPlan }) => {
+        let out = from;
+        for (let pass = 0; pass < 3; pass++) {
+            const labelBands = widenBandsForLabels(out.first, out.prepared, context);
+            if (!labelBands) break;
+            out = { prepared: labelBands, first: planAroundPlot(labelBands, pinned ?? NO_RESERVE) };
+        }
+        return out;
+    };
+    ({ prepared, first } = widen(unwidened));
+    // A house that compacts sparingly shortens the labels only now, wider bands having failed them:
+    // from the bands as they were, widened again if the shorter labels still need it.
+    if (!first.design.dataLabels.show && unwidened.first.design.dataLabels.bandNeed && !unwidened.prepared.options.shortenValueLabels) {
+        const shortened = { ...unwidened.prepared, options: { ...unwidened.prepared.options, shortenValueLabels: true } };
+        const retried = widen({ prepared: shortened, first: planAroundPlot(shortened, pinned ?? NO_RESERVE) });
+        if (retried.first.design.dataLabels.show) ({ prepared, first } = retried);
     }
     // Wider bands that still do not print their labels buy nothing: the chart keeps its bands.
     if (prepared !== unwidened.prepared && !first.design.dataLabels.show) {
@@ -1642,8 +1793,6 @@ export interface RowNamesAbove {
 
 /** The least a bar under its name is thick, in px. */
 const ROW_NAME_MIN_BAR = 6;
-/** The y band a name above its bar takes: twice the house band, by the same stretch. */
-const ROW_NAMES_ABOVE_SCALE = 2;
 
 /** A name's height, its gap to its bar, and the least air between a bar and the next name. */
 function rowNameRoom(fontSize: number): { line: number; gap: number; air: number } {
@@ -1660,23 +1809,24 @@ export function rowNamesLeastStep(fontSize: number): number {
 }
 
 /**
- * A band holding a name over its bar, from its top: air, the name, a small gap, the bar as thick as
- * the house makes a bar in half the band, and a gap. All the band has to spare is air over the name,
- * so each name stands nearer its own bar than the one before. Undefined where the band cannot hold
- * a name and a readable bar.
+ * A band holding a name over its bar, from its top: air, the name, a small gap, the bar, and a gap.
+ * The name takes its line and gap off the band; the bar is as thick as the house makes a bar in the
+ * rest, so it matches the bar it would be with the name beside, and what is left is air over the
+ * name, so each name stands nearer its own bar than the one before. Undefined where the band cannot
+ * hold a name and a readable bar.
  */
 export function rowNamesGeometry(step: number, fontSize: number, fraction: number, width: number): RowNamesAbove | undefined {
     if (step < rowNamesLeastStep(fontSize)) return undefined;
     const { line, gap, air } = rowNameRoom(fontSize);
-    const bar = Math.max(ROW_NAME_MIN_BAR, Math.min(step - line - gap - air, Math.round((step / ROW_NAMES_ABOVE_SCALE) * fraction)));
+    const bar = Math.max(ROW_NAME_MIN_BAR, Math.min(step - line - gap - air, Math.round((step - line - gap) * fraction)));
     const top = step - line - gap - bar - gap;
     return { step, fontSize, line, gap, bar, top, width: Math.round(width) };
 }
 
 /**
  * Names above their bars, where the house sets them there and the chart is one bar to a band down
- * y: the plan laid out again with each band twice its room, kept where the bands hold it within the
- * stretch and each band a line and a readable bar. `auto` asks only where the names beside were cut
+ * y: the plan laid out again with each band a name's line more, kept where the bands hold it within
+ * the stretch and each band a line and a readable bar. `auto` asks only where the names beside were cut
  * or wrapped. Otherwise the plan with the names beside stands.
  */
 function rowNamesAboveTrial(first: LayoutPlan, prepared: PreparedPlan, pinned: FurnitureReserve | undefined): { prepared: PreparedPlan; first: LayoutPlan } | undefined {
@@ -1697,11 +1847,12 @@ function rowNamesAboveTrial(first: LayoutPlan, prepared: PreparedPlan, pinned: F
     const say = (code: string, message: string): ThemeReport => ({ stage: 'realize', path: 'labels.rowNames', code, message });
     // The note goes with the plan it explains, so every pass laid out from it keeps it.
     const noted = (plan: PreparedPlan, note: ThemeReport): PreparedPlan => ({ ...plan, report: [...plan.report, note] });
-    const trial = noted({ ...prepared, options: { ...prepared.options, rowNamesAbove: { scale: ROW_NAMES_ABOVE_SCALE, minStep: rowNamesLeastStep(fontSize) } } },
+    const { line, gap } = rowNameRoom(fontSize);
+    const trial = noted({ ...prepared, options: { ...prepared.options, rowNamesAbove: { room: line + gap, minStep: rowNamesLeastStep(fontSize) } } },
         say('row-names-above', `each name stands on its own line above its bar, the full width of the chart its own${long ? ' — beside, the longest would have been cut or wrapped' : ''}`));
     const laid = planAroundPlot(trial, pinned ?? NO_RESERVE);
     if (!laid.layout.rowNamesAboveFit || !laid.rowNames) {
-        const note = say('row-names-beside', `the names stand beside their bars: above them, each band needs twice its room, which the canvas's stretch cannot give ${layout.yNominalCount} of them`);
+        const note = say('row-names-beside', `the names stand beside their bars: above them, each band needs a line more, which the canvas's stretch cannot give ${layout.yNominalCount} of them`);
         return { prepared: noted(prepared, note), first: { ...first, report: [...first.report, note] } };
     }
     // The bands hold within the stretch, but the title, keys and axis stand in the same box: names
@@ -1787,6 +1938,73 @@ interface PreparedPlan {
  * The plan from the plot outward, the banded axes fitting their steps to the canvas less the room
  * kept for the furniture. Furniture may take a chart's margins, never most of its plot.
  */
+/**
+ * Where each axis's declared unit is read, settled once the titles' words are known: the title, else
+ * the ticks (a themed axis whose labels are drawn tags them), else the value labels, else after the
+ * author's deck. A unit with nowhere to go is reported, so the agent can name it, never dropped silently.
+ */
+function settleUnits(
+    design: DesignDecisions,
+    titles: Record<'x' | 'y', string | null | undefined>,
+    channelSemantics: Record<string, ChannelSemantics>,
+    context: { themed: boolean; single: boolean; deck?: string },
+): ChartWarning[] {
+    const warnings: ChartWarning[] = [];
+    for (const channel of ['x', 'y'] as const) {
+        const axis = design.axes[channel];
+        const cs = channelSemantics[channel];
+        if (!axis || !cs) continue;
+        const unit = resolveDisplayUnit(cs.semanticAnnotation, cs.field);
+        if (!unit) continue;
+        // A scale the numbers carry compacted (1.4B) is read wherever a number is drawn.
+        const compactsScale = Boolean(unit.scale && axis.compact?.multiplier);
+        if (compactsScale && ((context.themed && axis.label.show !== false) || design.dataLabels.show)) continue;
+        // Ground leaves no tick unit where the field has none to show: none declared, a share, a unit
+        // the number's format writes, or one the author placed nowhere.
+        if (!axis.unit && !compactsScale) continue;
+        const title = titles[channel];
+        if (axis.title.show && typeof title === 'string' && title.trim() && titleNamesUnit(title, unit)) continue;
+        if (context.themed && axis.label.show !== false) continue;
+        if (design.dataLabels.show && design.dataLabels.unit?.trim() === unit.text) continue;
+        const deck = context.deck?.trim();
+        if (context.themed && context.single && deck) {
+            if (!titleNamesUnit(deck, unit)) design.axes[channel] = { ...axis, unitInDeck: unitTitleText(unit) };
+            continue;
+        }
+        warnings.push({
+            severity: 'info', code: 'unit-not-drawn',
+            message: `The ${channel} unit "${unitTitleText(unit)}" of ${cs.field} is drawn nowhere: the axis title is hidden or blank, `
+                + 'the tick labels are off and no value label carries it. Name it in the axis title or the subtitle, '
+                + 'or set unitPlacement: "none" on the field to leave it out.',
+        });
+    }
+    return warnings;
+}
+
+/** The name each axis is given before a unit is added: the author's title, else the field's display name, else the field. */
+function axisNames(encodings: Record<string, ChartEncoding | ChartEncoding[] | undefined>, displayNames: Record<string, string> | undefined): Partial<Record<'x' | 'y', string>> {
+    const out: Partial<Record<'x' | 'y', string>> = {};
+    for (const channel of ['x', 'y'] as const) {
+        const encoding = encodings[channel];
+        if (!encoding || Array.isArray(encoding)) continue;
+        const name = typeof encoding.title === 'string' ? encoding.title : encoding.field ? displayNames?.[encoding.field] ?? encoding.field : undefined;
+        if (name?.trim()) out[channel] = name;
+    }
+    return out;
+}
+
+/** The axes the author turned off on their encodings, whole or their labels. */
+function hiddenAxes(encodings: Record<string, ChartEncoding | ChartEncoding[] | undefined>): Partial<Record<'x' | 'y', 'axis' | 'labels'>> {
+    const out: Partial<Record<'x' | 'y', 'axis' | 'labels'>> = {};
+    for (const channel of ['x', 'y'] as const) {
+        const encoding = encodings[channel];
+        if (!encoding || Array.isArray(encoding)) continue;
+        if (encoding.axis === false) out[channel] = 'axis';
+        else if (encoding.labels === false) out[channel] = 'labels';
+    }
+    return out;
+}
+
 function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): LayoutPlan {
     const { analysis, context, declaration, overflow: overflowResult, facetGrid: facetGridResult } = prepared;
     const report = [...prepared.report];
@@ -1797,6 +2015,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     const ceiling = size.canvasSize ?? size.baseSize;
     const effectiveOptions: AssembleOptions = {
         ...prepared.options,
+        ...(chartProperties?.equalAxes === true ? { equalAxes: true } : {}),
         bandStepFitCapacityX: Math.max(ceiling.width * 0.6, ceiling.width - reserve.width),
         bandStepFitCapacityY: Math.max(ceiling.height * 0.6, ceiling.height - reserve.height),
         ...(prepared.options.sparseFill
@@ -1941,6 +2160,8 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         encodings,
         displayNames: chartDisplayNames(context.fieldDisplayNames, analysis.staticSeries ?? undefined),
         spellField: profile.spellField,
+        unitPlacement: theme?.annotation?.unitPlacement,
+        scaleAtRealSize: printsScaleAtRealSize(theme),
     });
 
     const segmented = segmentedBands(structure, values, [channelSemantics.column?.field, channelSemantics.row?.field]);
@@ -1962,6 +2183,9 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         namesOnMarks: chartProperties?.showSeriesInLabel === true,
         seriesOneInk: structure.series?.oneInk === true,
         channelSemantics,
+        hiddenAxes: hiddenAxes(encodings),
+        axisNames: axisNames(encodings, chartDisplayNames(context.fieldDisplayNames, analysis.staticSeries ?? undefined)),
+        themed: Boolean(theme),
         resolvedTypes: declaration.resolvedTypes as Record<string, string> | undefined,
         axisFlags: declaration.axisFlags,
         positional: {
@@ -1983,6 +2207,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         labelOverflow: chartProperties?.labelOverflow,
         geometryKinds: template.geometryKinds,
         liveLayoutSignal: options.liveLayoutSignal,
+        ...(effectiveOptions.shortenValueLabels ? { shortenValueLabels: true } : {}),
     });
     // Names above their bars are drawn by their own layer: the axis prints none, and keeps no room for them.
     const rowNames = effectiveOptions.rowNamesAbove && design.axes.y
@@ -2015,6 +2240,11 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         present,
         xRuler: typeOf('x') === 'temporal' || typeOf('x') === 'quantitative',
     });
+    // A time axis counts its periods at its house's density.
+    for (const channel of ['x', 'y'] as const) {
+        const spacing = design.axes[channel]?.tickSpacing;
+        if (typeOf(channel) === 'temporal' && spacing) axisLabels[channel] = { ...axisLabels[channel], tickSpacing: spacing };
+    }
     for (const channel of ['x', 'y'] as const) {
         const pin = { ...declaration.axisLabels?.[channel], ...context.pins?.axisLabels?.[channel] };
         if (Object.keys(pin).length) axisLabels[channel] = pinAxisLabels(axisLabels[channel], pin);
@@ -2074,6 +2304,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     }
     const titles = axisTitles(structure, {
         encodings, channelSemantics, displayNames: chartDisplayNames(context.fieldDisplayNames, analysis.staticSeries ?? undefined), spellField: profile.spellField,
+        unitPlacement: theme?.annotation?.unitPlacement, scaleAtRealSize: printsScaleAtRealSize(theme),
     });
     // An axis title is cased once, here, so it is measured, moved into a deck and drawn the same.
     for (const channel of ['x', 'y'] as const) {
@@ -2081,6 +2312,20 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         const textCase = design.axes[channel]?.title.textCase;
         if (typeof title === 'string' && textCase) titles[channel] = applyTextCase(title, textCase);
     }
+    // Which titles the house's deck takes, now their words are known (settleDeckTitles).
+    if (theme && !composite && !layoutResult.facet) {
+        const deckType = design.title.deck;
+        const deckWidth = (profile.measureText ?? tableTextMeasurer)(deckType.fontSize ?? 11, deckType.font ?? design.font ?? 'sans-serif', deckType.fontWeight ?? 'normal', 'normal');
+        design.axes = settleDeckTitles(design.axes, titles, {
+            authored: context.title?.subtitle?.join(' '),
+            // Long is past one line of the block the title spans, not of the plot: a sparse plot is narrow.
+            room: chartBlock({ structure, design, layout: layoutResult, axisLabels, axisTitles: titles, plot, rows: values, themed: true }) ?? plot.width,
+            fits: (text) => deckWidth(applyTextCase(text, deckType.textCase)),
+        });
+    }
+    const unitWarnings = settleUnits(design, titles, channelSemantics, {
+        themed: Boolean(theme), single: !composite, deck: context.title?.subtitle?.join(' '),
+    });
     // A title longer than its axis wraps onto two lines at the axis's length, a second line past it
     // cut, rather than run past the plot and stretch the drawing to hold it. One view's axes only.
     const axisTitleFit: Partial<Record<'x' | 'y', AxisTitleFit>> = {};
@@ -2089,11 +2334,21 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             const text = titles[channel];
             const title = design.axes[channel]?.title;
             if (typeof text !== 'string' || !text || (theme && (!title?.show || (title.placement && title.placement !== 'rotated')))) continue;
+            if (hiddenAxes(encodings)[channel] === 'axis') continue;
             const fontSize = (theme ? title?.fontSize : undefined) ?? layoutResult.titleFontSize;
             const widthOf = (profile.measureText ?? tableTextMeasurer)(fontSize, title?.font ?? design.font ?? 'sans-serif', title?.fontWeight ?? 'bold', 'normal');
             const fit = fitAxisTitle(text, channel === 'x' ? plot.width : plot.height, widthOf, fontSize);
             if (fit) axisTitleFit[channel] = fit;
         }
+    }
+    // On a headline-less chart whose legend stands on top, a y-axis title promoted into the empty
+    // subtitle slot would float orphaned above the legend; keep it flat directly above the y-axis.
+    const hasHeadline = Boolean(printedTitle(context, structure)?.text);
+    const topLegendExpected = design.legend.show !== false
+        && (effectiveOptions.canvasTreatment?.keys === 'top' || (!effectiveOptions.canvasTreatment?.keys && design.legend.placement === 'top'))
+        && Boolean(channelSemantics.color?.field || channelSemantics.size?.field || channelSemantics.shape?.field || channelSemantics.strokeDash?.field);
+    if (theme && !hasHeadline && topLegendExpected && design.axes.y?.title.show && design.axes.y.title.placement === 'subtitle') {
+        design.axes.y = { ...design.axes.y, title: { ...design.axes.y.title, placement: 'flatAboveAxis' } };
     }
     const wrapAsked = context.options?.titleWrap;
     const titleInputs = {
@@ -2184,7 +2439,15 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     const pointSize = theme ? planPointSize(design, structure, values, plot, channelSemantics, report) : undefined;
     // A house that already fades its dots shows the pile-up; the note is for charts that do not.
     const fadedByHouse = theme && (design.marks.point?.opacity ?? 1) < 1;
-    const crowding = fadedByHouse ? undefined : planCrowding(structure, values, plot, pointSize ?? VEGA_DOT_SIZE, channelSemantics, typeOf, chartProperties);
+    // Dots a template placed itself (a map's, projected) at the size they draw: area from zero with
+    // the value, else the planned dot.
+    const placedDots = overhang?.points?.map((point) => ({
+        x: point.x, y: point.y,
+        r: Math.sqrt((point.share !== undefined && sizes?.quantitative
+            ? sizes.range[0] + (sizes.range[1] - sizes.range[0]) * point.share
+            : pointSize ?? VEGA_DOT_SIZE) / Math.PI),
+    }));
+    const crowding = fadedByHouse ? undefined : planCrowding(structure, values, plot, pointSize ?? VEGA_DOT_SIZE, channelSemantics, typeOf, chartProperties, placedDots);
     const lineWidth = planLineWidth(theme ? design : undefined, structure, values, plot, channelSemantics, report);
     const points = theme ? pointPadding(structure, design, values, pointSize, domains, bandSpans, typeOf, channelSemantics, plot) : undefined;
     const furniture = planFurniture({
@@ -2194,9 +2457,9 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     });
     // Facet panels share their scales, so each panel draws the ruler a single plot of its size would;
     // a template's own composite, and a y each wrapped panel scales for itself, keep theirs.
-    const measured = theme && !template.composite && !options.liveLayoutSignal ? measureRulers({
+    const measured = !template.composite ? measureRulers({
         structure, design, domains, channelSemantics, encodings, axisLabels, valueLabels,
-        length: drawnLengths(plot, titlePlan, valueLabels), measure: measureText, points,
+        length: drawnLengths(plot, titlePlan, valueLabels), measure: measureText, points, labelRows: barRows,
     }) : {};
     const rulers: typeof measured = furniture.facets.independentY ? { ...(measured.x ? { x: measured.x } : {}) } : measured;
     // Inside labels are checked one by one against the axis as it will be drawn.
@@ -2208,7 +2471,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     const channelTitles: Partial<Record<string, string>> = {};
     for (const [channel, encoding] of Object.entries(encodings)) {
         if (!encoding) continue;
-        const { title } = encodingTitle(channel, encoding, channelSemantics[channel], displayNames, profile.spellField);
+        const { title } = encodingTitle(channel, encoding, channelSemantics[channel], displayNames, profile.spellField, theme?.annotation?.unitPlacement, printsScaleAtRealSize(theme));
         if (typeof title === 'string') channelTitles[channel] = title;
     }
     const facetColumns = facetGridResult?.columns ?? (nominalCounts.column || 1);
@@ -2223,11 +2486,35 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // A chart of several views is titled and keyed across all of them.
     const extent = composite && views ? viewsExtent(views) : undefined;
     if (extent) titlePlan = context.pins?.title ?? planTitle({ ...titleInputs, viewsWidth: extent.width });
+    // Where the keys stand: a map keeps its key inside, at the clearest corner its marks leave, its
+    // points judged at the size they draw (and their ring).
+    const pointBoxes = (placedDots ?? []).map(({ x, y, r }) => ({ x: x - r - 1, y: y - r - 1, width: 2 * r + 2, height: 2 * r + 2 }));
+    const markBoxes = overhang?.marks || overhang?.points ? [...(overhang.marks ?? []), ...pointBoxes] : undefined;
+    const legendPlacement = planLegendPlacement({
+        design, structure, channelSemantics, orders, rows: values,
+        value: runValueScale(structure, domains, rulers, channelSemantics.y, design, values, Boolean(theme)),
+        ...(composite ? {} : { plot }),
+        ...(overhang?.fills ? { fills: true } : {}),
+        ...(markBoxes ? { marks: markBoxes } : {}),
+        ...(template.keyInside && theme && !composite ? { keyInside: template.keyInside } : {}),
+    });
+    // The source line at the foot, planned before the rules: a rule at the foot sets it off.
+    const sourcePlan = planSource({
+        design, source: context.source, block: chartBlock({ ...titleInputs, ...(extent ? { viewsWidth: extent.width } : {}) }) ?? size.baseSize.width,
+        measure: tableTextMeasurer,
+        credit: template.credit?.(plotContext),
+    });
+    if (sourcePlan && reserve.parts.footer) sourcePlan.reserved = true;
+    // A title block for a rule below it to close: a headline, a deck (with any axis titles moved into
+    // it) or a figure label.
+    const hasTitleBlock = Boolean(titleInputs.title?.text?.trim() || titlePlan?.deck?.trim() || context.label);
     // The rules a theme closes the block with, and the height they and a broken title take from
     // the plot, where its height is stated rather than counted in bands.
     const rules = theme ? planRules({
         design, structure, views,
         block: chartBlock({ ...titleInputs, ...(extent ? { viewsWidth: extent.width } : {}) }, false) ?? 0,
+        titled: hasTitleBlock,
+        sourced: Boolean(sourcePlan),
     }) : undefined;
     if (rules && 'refused' in rules) report.push({ stage: 'realize', path: 'furniture', code: rules.refused, message: rules.message });
     const bandedY = (type: string | undefined) => type === 'nominal' || type === 'ordinal';
@@ -2235,12 +2522,6 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     const ruled = rules && 'rules' in rules ? rules : undefined;
     // The header's edge band and the line above the headline come out of the plot too, and so does
     // the source line at the foot.
-    const sourcePlan = planSource({
-        design, source: context.source, block: chartBlock({ ...titleInputs, ...(extent ? { viewsWidth: extent.width } : {}) }) ?? size.baseSize.width,
-        measure: tableTextMeasurer,
-        credit: template.credit?.(plotContext),
-    });
-    if (sourcePlan && reserve.parts.footer) sourcePlan.reserved = true;
     const headerRoom = (header ? header.edge + header.line : 0) + (sourcePlan && !sourcePlan.reserved ? sourcePlan.room : 0);
     // A time axis whose inline labels would run into the next panel's — or whose theme asks for
     // it — names its periods on a second row, and the plot gives that row its height.
@@ -2255,7 +2536,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         const stacked = timeAxisStacks({
             rows: values, field: timeField, semanticType: channelSemantics.x?.semanticAnnotation?.semanticType,
             span: plot.width, seam: facetColumns > 1 ? gapOf(furniture.facets.spacing, 0).column : undefined,
-            fontSize: labels.fontSize, settings, timeContext: labels.timeContext,
+            fontSize: labels.fontSize, settings, timeContext: labels.timeContext, spacing: labels.tickSpacing,
         });
         axisLabels.x = { ...labels, timeContext: stacked ? 'stacked' : 'inline', ...(stacked ? { timeRowRoom: timeRowRoom(labels.fontSize) } : {}) };
     }
@@ -2273,13 +2554,9 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     };
     let viewsDrawn = drawViews(titlePlan);
     const legend = planLegend({
-        placement: planLegendPlacement({
-            design, structure, channelSemantics, orders, rows: values,
-            value: runValueScale(structure, domains, rulers, channelSemantics.y, design, values, Boolean(theme)),
-            ...(composite ? {} : { plot }),
-            ...(overhang?.fills ? { fills: true } : {}),
-        }),
+        placement: legendPlacement,
         structure, design: theme ? design : undefined, channelSemantics, orders, rows: values,
+        ...(design.legend.compact ? { keyCompact: design.legend.compact } : {}),
         layout: layoutResult, plot, composite, flatYTitle: (furniture.yTitle?.top ?? 0) > 0, axisTitles: titles,
         canvas: size.requested,
         ...(theme && (theme as ThemeSpec).compileDefaults?.baseSize ? { roomy: (theme as ThemeSpec).compileDefaults!.baseSize } : {}),
@@ -2307,6 +2584,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
                     ? [{ rule: 'theme furniture', value: `${asked.length} asked` }, { rule: rules.refused, value: 'none', note: rules.message }]
                     : [
                         { rule: 'theme furniture', value: `${asked.length} asked`, read: { edges: asked.map((item) => ((item.anchor ?? 'topLeft').startsWith('top') ? 'top' : 'bottom')).join(', ') } },
+                        { rule: 'something to divide', value: `${ruled?.rules.length ?? 0} drawn`, read: { title: hasTitleBlock, source: Boolean(sourcePlan) }, note: 'a rule below the title is drawn only under a title block, a rule at the foot only over a source line' },
                         { rule: 'block', value: px(ruled?.rules[0]?.width ?? 0), read: { plot: px(extent?.width ?? plot.width) }, note: 'a rule runs the width of the block the title spans: the plot widened a little for its axes, plus the category labels beside it' },
                         { rule: 'room', value: px(ruled?.room ?? 0), read: { fromPlot: plotGives }, note: plotGives ? 'each rule and its gap are taken out of the plot\'s height' : 'a banded y counts its height in bands, so the rules add to it instead' },
                     ],
@@ -2316,7 +2594,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     for (const key of legend.keys) {
         const encoding = encodings[key.channel];
         if (!encoding) continue;
-        const { title, field } = encodingTitle(key.channel, encoding, channelSemantics[key.channel], displayNames, profile.spellField);
+        const { title, field } = encodingTitle(key.channel, encoding, channelSemantics[key.channel], displayNames, profile.spellField, theme?.annotation?.unitPlacement, printsScaleAtRealSize(theme));
         // `null` is the author's: the key prints no title.
         const name = title !== undefined ? title : encoding.aggregate ? undefined : field;
         if (name !== undefined) keyTitles[key.channel] = name;
@@ -2342,15 +2620,33 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             ...(treatment.names ? { sideWidth: treatment.names.keyWidth } : {}),
         };
     }
+    // The x axis under the plot, which keys beside it may run down over, and how far its last label runs past the plot's edge.
+    const xOnTop = (encodings.x as { axis?: { orient?: string } } | undefined)?.axis?.orient === 'top';
+    let pastPlot: ((plotWidth: number) => number) | undefined;
     if (legend.keyInputs?.some((key) => key && (key.orient === 'top' || key.orient === 'bottom' || key.moveTo === 'top' || key.moveTo === 'bottom' || !key.fixed))) {
         // The y labels and title beside the plot: a row of keys above or below it may run over them, as the title does.
-        const { parts } = measureReserve({
-            along: { width: true, height: false },
+        // And what stands around the plot besides the keys, so they are weighed against the room the box leaves.
+        const reserveInputs = {
+            along: { width: true, height: true },
             structure, design, themed: Boolean(theme), layout: layoutResult, channelSemantics, axisLabels, axisTitles: titles, axisTitleFit,
             domains, rulers, furniture, legend, title: context.title, titlePlan, rows: values,
             spacing: profile.spacing, measure: measureText,
-        });
-        legend.preferences = { ...legend.preferences, besidePlot: { start: (parts.yLabels ?? 0) + (parts.yTitle ?? 0), end: 0 } };
+        };
+        const { parts } = measureReserve(reserveInputs);
+        if (!xOnTop) pastPlot = (plotWidth: number) => xLabelOverhang(reserveInputs, plotWidth);
+        // The drawing's padding counts too, on both sides, as the canvas fit measures it.
+        const padding = 2 * ((theme ? design.layout?.padding : undefined) ?? DRAWING_PADDING);
+        const sum = (names: Array<keyof typeof parts>) => names.reduce((total, name) => total + (parts[name] ?? 0), padding);
+        legend.preferences = {
+            ...legend.preferences,
+            besidePlot: { start: (parts.yLabels ?? 0) + (parts.yTitle ?? 0), end: 0 },
+            // The x axis under the plot, which keys beside it may run down over; none where it stands on top.
+            ...(xOnTop ? {} : { belowPlot: (parts.xLabels ?? 0) + (parts.xTitle ?? 0) }),
+            room: {
+                box: boxOf(context),
+                around: { width: sum(['yLabels', 'yTitle', 'seriesEnd']), height: sum(['xLabels', 'xTitle', 'title', 'flatYTitle', 'facetHeaders']) },
+            },
+        };
     }
     if (gapScale < 1) legend.preferences = { ...legend.preferences, gapScale };
     if (extent || !template.composite) {
@@ -2365,6 +2661,16 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         // header block with them, its gap moved below the keys.
         const labelFontSize = Math.max(0, ...legend.layout.keys.map((key) => key?.labelFontSize ?? 0)) || 11;
         const titled = Boolean(printedTitle(context, structure)?.text) && (!theme || design.title.position !== 'bottom');
+        const dotOverhang = composite || effectiveOptions.canvasTreatment?.plotScale ? undefined : dotMarkOverhang(
+            structure, domains, rulers, channelSemantics, sizes, pointSize, pointOutlineWidth(design, pointSize), values, plot,
+        );
+        const room = legend.preferences?.room;
+        const sideKeyW = legend.layout.footprint.filter((edge) => edge.orient === 'left' || edge.orient === 'right').reduce((sum, edge) => sum + edge.width, 0);
+        const stackKeyH = legend.layout.footprint.filter((edge) => edge.orient === 'top' || edge.orient === 'bottom').reduce((sum, edge) => sum + edge.height, 0);
+        const spare = room && !effectiveOptions.canvasTreatment ? {
+            width: Math.max(0, room.box.width - legend.layout.plot.width - room.around.width - sideKeyW - (dotOverhang?.right ?? 0) - 2 * profile.spacing.keyOffset),
+            height: Math.max(0, room.box.height - legend.layout.plot.height - room.around.height - stackKeyH - (dotOverhang?.top ?? 0) - 2 * profile.spacing.keyOffset),
+        } : undefined;
         const gaps = keyGaps({
             labelFontSize,
             density: theme?.layout?.density,
@@ -2374,11 +2680,28 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             topKeys: legend.layout.footprint.some((edge) => edge.orient === 'top'),
             titleGap: theme ? houseTitleGap : profile.spacing.titleOffset,
             scale: gapScale,
+            ...(spare ? { spare } : {}),
             // A top key standing clear of a flat y title stays where it stood.
             ...(legend.titleClearance !== undefined ? { atLeast: { top: profile.spacing.keyOffset + legend.titleClearance } } : {}),
         });
-        // A key beside the plot stands its gap past what the chart draws outside it.
+        // A key beside the plot stands its gap past what the chart draws outside it (e.g. radar spokes, overhanging bubbles).
         if (overhang) for (const edge of ['left', 'right', 'top', 'bottom'] as const) gaps.offsets[edge] += overhang[edge];
+        if (dotOverhang) {
+            for (const edge of ['left', 'right', 'top', 'bottom'] as const) {
+                if (dotOverhang[edge] > 0) {
+                    gaps.offsets[edge] = Math.max(gaps.offsets[edge], 8 + Math.round(dotOverhang[edge] * gapScale));
+                }
+            }
+        }
+        // A top tick label on a continuous y-axis is centred on the top gridline (y = 0) and rises
+        // half a line above it; ensure a top key clears that overhang by at least the plot gap floor.
+        const yTopTickOverhang = structure.y && (structure.y.type === 'quantitative' || structure.y.type === 'temporal')
+            && design.axes.y?.label.show !== false && !design.axes.y?.label.flush
+            ? Math.ceil((axisLabels.y.fontSize ?? 11) / 2)
+            : 0;
+        if (yTopTickOverhang > 0 && legend.layout.footprint.some((edge) => edge.orient === 'top')) {
+            gaps.offsets.top = Math.max(gaps.offsets.top, 8 + yTopTickOverhang);
+        }
         legend.layout.offsets = gaps.offsets;
         if (gaps.headerGap !== undefined) legend.layout.headerGap = gaps.headerGap;
     }
@@ -2387,6 +2710,15 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     if (titlePlan && keysBeside > 0 && !context.pins?.title) {
         titlePlan = planTitle({ ...titleInputs, ...(extent ? { viewsWidth: extent.width } : {}), keysBeside }) ?? titlePlan;
         viewsDrawn = drawViews(titlePlan);
+    }
+    // Vega sets keys at the right past the plot and its y axis, not past the x axis's labels: keys
+    // running down beside the x axis — past the plot as drawn, once the title has taken its lines —
+    // stand their gap past its last label too.
+    const keyed = legend.layout;
+    if (pastPlot && keyed?.offsets) {
+        const drawnHeight = viewsDrawn?.kind === 'view' ? viewsDrawn.height : keyed.plot.height;
+        const past = keyed.footprint.some((edge) => edge.orient === 'right' && edge.height > drawnHeight) ? pastPlot(keyed.plot.width) : 0;
+        if (past > 0) keyed.offsets = { ...keyed.offsets, right: keyed.offsets.right + past };
     }
     if (titlePlan) {
         const h = titlePlan.headline;
@@ -2437,7 +2769,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         rows: values,
         nominalCounts,
         viewports: overflowResult.viewports,
-        warnings: overflowResult.warnings,
+        warnings: [...overflowResult.warnings, ...unitWarnings],
         report,
         reasons,
     };

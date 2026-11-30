@@ -66,8 +66,12 @@ export interface ChartEncoding {
     mid?: number;
     /** Colour channel: the measure extent the ramp spans, `[low, high]`, in place of the data's. */
     domain?: [number, number];
-    /** Colour channel: quantize a continuous measure into this many bins; `0` keeps the ramp continuous. */
-    bins?: number;
+    /**
+     * Colour channel: step a continuous measure into about this many classes; `0` keeps the ramp
+     * continuous. `'auto'` (the default) lets Flint choose: a diverging measure a few values stretch
+     * far out is classed at quantiles of its distance from the pivot, anything else stays continuous.
+     */
+    bins?: number | 'auto';
     /** Colour channel: colours bound to values, for this chart (the field's `colors`): `{ "Win": "#2a9d8f" }`. */
     colors?: Record<string, string>;
     /**
@@ -75,6 +79,13 @@ export interface ChartEncoding {
      * theme still decides whether a key is titled at all: a name given here renames it where it is.
      */
     title?: string | null;
+    /**
+     * `false` hides this channel's axis: its labels, ticks, line and title (gridlines stay the theme's
+     * call). Where the axis carried the field's unit, it moves to the value labels or the deck.
+     */
+    axis?: boolean;
+    /** `false` hides this axis's tick labels only; ticks, line and title stay. */
+    labels?: boolean;
 }
 
 /**
@@ -478,6 +489,8 @@ export interface LayoutResult {
      * within the stretch the canvas allows.
      */
     rowNamesAboveFit?: boolean;
+    /** Target plot aspect ratio (width ÷ height) from banking or explicit `equalAxes`, for continuous x/y plots. */
+    idealAspect?: number;
 
     /** Number of banded continuous items on each axis (0 if not banded-continuous) */
     xContinuousAsDiscrete: number;
@@ -502,6 +515,11 @@ export interface LayoutResult {
      * {@link titleFontSize}. Backends should use this for legend text.
      */
     legendFontSize: number;
+    /**
+     * The tick-label ceiling the canvas allowed before any band shrank its names: below the
+     * backend's base on a small (sub)plot. A tick size under it was shrunk for crowded bands.
+     */
+    tickBase?: number;
 
     /** Facet layout (if applicable) */
     facet?: {
@@ -1015,6 +1033,16 @@ export interface PlotOverhang {
     bottom: number;
     /** The marks fill the plot, as a pie or a radar does: no corner of it is free for a key. */
     fills?: boolean;
+    /**
+     * Where the marks stand, as boxes in plot px from its top-left, where the chart's axes do not
+     * say (a map's projected points and regions): a key inside the plot takes a corner none covers.
+     */
+    marks?: ReadonlyArray<{ x: number; y: number; width: number; height: number }>;
+    /**
+     * Points at their place in plot px (a map's, projected), each with its value as a share of the
+     * size field's largest where the points are sized: the plan draws each at the size its scale gives.
+     */
+    points?: ReadonlyArray<{ x: number; y: number; share?: number }>;
 }
 
 export interface ChartTemplateDef {
@@ -1175,6 +1203,13 @@ export interface ChartTemplateDef {
      * plan, at the planned plot.
      */
     planOverhang?: (context: PlotPlanContext, plot: { width: number; height: number }) => PlotOverhang | undefined;
+
+    /**
+     * A key inside the plot is this chart's first choice, whatever edge the house ranks: a map's key
+     * stands in its emptiest corner (the open sea), taking nothing from the map's width. Where every
+     * corner holds marks, or where they are not known, the key takes the house's own placement.
+     */
+    keyInside?: 'prefer';
 
     /**
      * The views this chart type draws and how they stand, where it composes them itself rather
@@ -1611,6 +1646,13 @@ export interface AssembleOptions {
      */
     references?: readonly number[];
     /**
+     * The labels of the reference lines the chart is drawn with (`annotate-reference` with text): the
+     * plot gives a gutter beside it (right, for a line across y) or over it (for a line across x),
+     * as wide as the longest label, so each label reads past the plot's end at its line. Set by the
+     * interactive Vega-Lite renderer from the first updates.
+     */
+    referenceLabels?: readonly { axis: 'x' | 'y'; text: string }[];
+    /**
      * Enclosures the chart is drawn with from the start, as `annotate-enclosure` sets them: where a
      * dot they enclose sits at the edge of a continuous axis, the axis is padded by the px the outline
      * needs, so it is drawn whole. Set by the interactive Vega-Lite renderer from the first updates.
@@ -1748,11 +1790,16 @@ export interface AssembleOptions {
      */
     labelStep?: { x?: number; y?: number };
     /**
-     * Internal: the names down y stand on their own line above each bar. The y band starts at
-     * `scale` times the house band, never under `scale` times the least step nor `minStep` — a
-     * name's line, its bar and the air between — by the same stretch.
+     * Internal: value labels too wide for their band are shortened in the house's compact style. A
+     * house that compacts sparingly does so only once wider bands could not hold them; the plan sets it then.
      */
-    rowNamesAbove?: { scale: number; minStep?: number };
+    shortenValueLabels?: boolean;
+    /**
+     * Internal: the names down y stand on their own line above each bar. Each y band is the house
+     * band and `room` px — a name's line and its gap to the bar — never under `minStep`: a name's
+     * line, a readable bar and the air between.
+     */
+    rowNamesAbove?: { room: number; minStep?: number };
     /**
      * What the layout does when the chart will not read well in its canvas: the title, keys, labels
      * and chrome taking the chart area's room, the drawing overflowing its box past legibility, or
@@ -1856,6 +1903,14 @@ export interface AssembleOptions {
      * independently based on their own density.)
      */
     maintainContinuousAxisRatio?: boolean;
+    /**
+     * When true on a continuous scatter/dot plot, lock the plot's aspect ratio to equal pixels per
+     * data unit (`xSpan / ySpan`, 1:1 square when x and y share the same span), preserved through
+     * canvas-fit and legend refits.
+     */
+    equalAxes?: boolean;
+    /** Original canvas box aspect ratio (width ÷ height) before `contain` shrinks one side for furniture. */
+    boxAspect?: number;
     /**
      * Gas-pressure tuning for continuous axes (default: scatter-plot settings).
      * - A single number overrides markCrossSection (σ) for both axes.

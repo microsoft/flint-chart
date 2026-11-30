@@ -12,6 +12,7 @@
  * Grounding is allowed to downgrade. It is not allowed to do so silently.
  */
 
+import { measureTickSpacing, tickGap } from '../tick-spacing';
 import type {
     DesignDecisions,
     GeometryKind,
@@ -54,13 +55,13 @@ import {
     sampleRamp,
     sampleRampBins,
 } from './presence.js';
-import { resolveDisplayUnit } from '../field-semantics.js';
+import { formatPrintsUnit, resolveDisplayUnit, titleNamesUnit, unitKind, unitTitleText } from '../field-semantics.js';
 import { getRegistryEntry, isRegistered } from '../type-registry.js';
 import { alreadyNamed } from '../title-plan.js';
 import { namedAsItsKind, selfNamingKind } from '../self-naming-values.js';
 import { inferValueLabelFormat } from './value-label-format.js';
 import { categoriesSplitBySign, categorySignRoles } from './series-sign.js';
-import { COMPACT_SUFFIXES, DEFAULT_COMPACT_TYPES, compactApplies, compactPrint, type CompactPrint, type CompactRule } from '../number-compact.js';
+import { COMPACT_SUFFIXES, DEFAULT_COMPACT_TYPES, compactApplies, compactPrint, evenLabelPrecision, printsScaleAtRealSize, type CompactPrint, type CompactRule } from '../number-compact.js';
 import { deepMerge } from './merge.js';
 import { overflowStaysFlat, resolveLabelOverflow } from '../axis-labels.js';
 import { sequenceKindOf } from '../label-sequence.js';
@@ -94,6 +95,12 @@ export interface GroundingContext {
     seriesOneInk?: boolean;
     /** Per-channel resolved semantics (phase 0). */
     channelSemantics: Record<string, any>;
+    /** Axes the author turned off on the encoding: the whole axis (`axis: false`) or its labels (`labels: false`). */
+    hiddenAxes?: Partial<Record<'x' | 'y', 'axis' | 'labels'>>;
+    /** The name each axis is given, the author's or the field's, before any unit is added to it. */
+    axisNames?: Partial<Record<'x' | 'y', string>>;
+    /** Whether a theme is applied: only then are the numbers drawn compacted. */
+    themed?: boolean;
     /** Encoding types after template-driven conversion (e.g. Q→O for bars). */
     resolvedTypes?: Record<string, string>;
     axisFlags?: { x?: { banded?: boolean }; y?: { banded?: boolean } };
@@ -167,6 +174,9 @@ export interface GroundingContext {
 
     /** The signal through which a live layout re-plans value labels for the rows in view. */
     liveLayoutSignal?: string;
+
+    /** Value labels too wide for their band may be shortened though the house compacts only sparingly: wider bands could not hold them. */
+    shortenValueLabels?: boolean;
 
     /**
      * The geometries the chart template builds. Geometry the template cannot
@@ -420,18 +430,15 @@ export function headlineText(title: { text?: unknown; subtitle?: unknown } | str
 }
 
 /**
- * How many ticks a measure axis carries along `span` pixels. How finely a ruler is graduated is a
- * house matter: roughly one label every 45px reads as ordinary, one every 60px as quiet. Three is
- * the floor; two gradations is not a ruler.
+ * How many ticks a measure axis carries along `span` pixels, at the gap its house's density asks for
+ * there. Three is the floor; two gradations is not a ruler.
  */
-export function measureTickCount(span: number, density: 'sparse' | 'normal' | 'dense' | undefined): number {
-    return Math.max(3, Math.round(span / measureTickSpacing(density)));
+export { measureTickSpacing, tickGap };
+
+export function measureTickCount(span: number, density: 'sparse' | 'normal' | 'dense' | number | undefined): number {
+    return Math.max(3, Math.round(span / tickGap(measureTickSpacing(density), span)));
 }
 
-/** The px between labels a measure axis is graduated at for a house's density. */
-export function measureTickSpacing(density: 'sparse' | 'normal' | 'dense' | undefined): number {
-    return density === 'sparse' ? 60 : density === 'dense' ? 30 : 45;
-}
 
 /** The face a theme sets text in where a role names none of its own. */
 export function themeBodyFamily(theme: Pick<ThemeSpec, 'type'>): string | undefined {
@@ -747,14 +754,10 @@ function percentOfWhole(ctx: GroundingContext, channel: string): string | undefi
     return n >= 3 && Math.abs(sum - 100) < 0.5 ? '%' : undefined;
 }
 
-/** Whether a number format already writes the unit: a d3 `%` pattern prints its own percent sign. */
-function formatPrintsUnit(pattern: string | undefined, unit: string): boolean {
-    return unit === '%' && /%$/.test(pattern ?? '');
-}
 
 function displayUnit(ctx: GroundingContext, channel: string) {
     const sem = ctx.channelSemantics?.[channel];
-    return resolveDisplayUnit(sem?.semanticAnnotation);
+    return resolveDisplayUnit(sem?.semanticAnnotation, sem?.field);
 }
 
 /**
@@ -888,6 +891,43 @@ function deriveSignals(ctx: GroundingContext, b: Bindings): Signals {
 // ---------------------------------------------------------------------------
 // Grounding
 // ---------------------------------------------------------------------------
+
+/** The most slices a pie takes its values on by a house's habit. */
+const HABIT_SLICES = 5;
+/** The most series a stack takes its values on by a house's `whenTheyFit` habit. */
+const HABIT_STACK_SERIES = 3;
+
+/**
+ * Why a house's habit of printing values does not apply to this chart, or nothing where it does.
+ * Values printed beside a ruler say what it says twice, so the habit holds only where the house gives
+ * the ruler up for them (`axis.measure.suppressWhenValuesPrinted`), and on a pie, which has none, of a
+ * few slices. Under `whenTheyFit` the ruler stays where the bars run along time (the reading is the
+ * trend), where bars are dodged (no band has one value to print) and where a stack has many series.
+ */
+function habitRefusalOf(
+    ctx: GroundingContext, b: Bindings, s: Signals, policy: 'always' | 'whenTheyFit', dropsRuler: boolean,
+): string | undefined {
+    if (dropsRuler && policy === 'always') return undefined;
+    if (s.isPartToWhole && !s.hasBandedAxis) {
+        const slices = s.seriesCount > 1 ? s.seriesCount : ctx.table.length;
+        return slices > HABIT_SLICES ? `${slices} slices is past ${HABIT_SLICES}` : undefined;
+    }
+    // Cells that carry the measure on colour have no value axis for their numbers to repeat.
+    if (b.measureChannels.length === 0) return undefined;
+    if (!dropsRuler) return 'the house keeps its value axis, and values printed beside it would say what it says twice';
+    const cat = b.categoricalChannel;
+    if (!cat || !s.hasBandedAxis) return undefined;
+    const semanticType = ctx.channelSemantics?.[cat]?.semanticAnnotation?.semanticType;
+    const entry = typeof semanticType === 'string' ? getRegistryEntry(semanticType) : undefined;
+    if (channelType(ctx, cat) === 'temporal' || (entry?.t0 === 'Temporal' && entry.t1 !== 'Duration')) {
+        return 'the bars run along time, where the value axis reads the trend';
+    }
+    const dodged = s.seriesCount > 1 && (cat === 'y' ? ctx.layout.yStepUnit === 'group' : ctx.layout.xStepUnit === 'group');
+    if (dodged) return `the bars group ${s.seriesCount} to a band, so no band has one value to print`;
+    const stacked = ctx.stacked || ctx.positional?.stacked;
+    if (stacked && s.seriesCount > HABIT_STACK_SERIES) return `each stack splits into ${s.seriesCount} segments, past ${HABIT_STACK_SERIES}`;
+    return undefined;
+}
 
 export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDecisions {
     const report: ThemeReport[] = [];
@@ -1072,13 +1112,9 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     const frame = ruleFrom(structure.frame, structureInk.frame ?? structureInk.axis, 'omit');
     // The rule the marks stand on is drawn only where the house states it (A7).
     // A base is at zero: along a floor that is not zero, it would claim a base the chart does not
-    // have. Only a house that states it strongly — emphasised, or with its own ink or weight — draws
-    // it there too.
-    const baselineOwn = typeof structure.baseline === 'object' && structure.baseline !== null ? structure.baseline : undefined;
-    const baselineStrong = structure.baseline === 'emphasised' || baselineOwn?.presence === 'emphasised'
-        || baselineOwn?.color !== undefined || baselineOwn?.weight !== undefined;
+    // have, however strongly the house inks it; only a kept frame (`floating: 'keep'`) draws it there.
     const baseline = structure.baseline !== undefined
-        ? { ...ruleFrom(structure.baseline, structureInk.axis, 'full'), ...(baselineStrong ? { anyFloor: true } : {}) }
+        ? ruleFrom(structure.baseline, structureInk.axis, 'full')
         : { show: false, color: 'transparent', width: 0 };
 
     const truncation = theme.labels?.truncation ?? 'ellipsis';
@@ -1111,7 +1147,14 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         // reading values off. So the index axis takes the categorical line
         // even when what it carries is a number.
         const indexing = role === 'categorical' || channel === indexChannel;
-        const lineSpec = indexing ? { ...(structure.axis?.categorical ?? roleSpec), ...sideSpec } : spec;
+        // A plain scatter's dots — no line runs through them in order, and a fit drawn over them is
+        // no path — are read against both axes alike: where the house rules its measure axes with a
+        // line, the horizontal one draws it too, though the house draws none under categories.
+        const crossRead = role === 'measure'
+            && (ctx.chartType === 'Regression' || !ctx.markTypes.some((m) => m === 'line' || m === 'trail' || m === 'area'));
+        const measureRuled = roleSpec?.line !== undefined && roleSpec.line !== 'omit';
+        const lineSpec = indexing && !(crossRead && measureRuled)
+            ? { ...(structure.axis?.categorical ?? roleSpec), ...sideSpec } : spec;
         // The axis's own ink, else the structure's (AX1).
         const axisInk = lineSpec?.color ?? spec?.color ?? structureInk.axis;
 
@@ -1156,22 +1199,34 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         const span = channel === 'x' ? ctx.layout.subplotWidth : ctx.layout.subplotHeight;
         const tickCount = role === 'measure' ? measureTickCount(span, spec?.tickDensity) : undefined;
 
-        // A house that drops axis titles drops the only place the unit was
-        // written. Where it asks for the unit on the ticks instead, the tag is
-        // recovered from what the chart already knows the field to be — but
-        // only where the axis still counts in that unit. A normalized stack
-        // reads in shares, whatever the field was measured in.
-        const unitPolicy = theme.annotation?.unit ?? 'never';
+        // Where a unit is written. By default in the axis title (`Age (years)`, `Population (millions)`),
+        // as the title builder appends it, unless the title already says it; where no title is drawn
+        // (the house omits it, the author blanked it), the ticks carry it instead, so it is never lost.
+        // A unit the number's own format writes ($ from a currency format, % from a percent one) is on
+        // every number already. A house, or a field, may ask for the ticks (`unitPlacement: 'ticks'`)
+        // or for no unit at all (`'none'`). The house's `unit` says which ticks carry it; unstated, a
+        // sign or a scale suffix (`$`, `%`, `M`) goes on every tick, a word (`years`) on the last only.
+        // A normalized stack reads in shares, whatever the field was measured in, so it has none.
+        const stated = theme.annotation?.unit;
+        const unitPolicy = stated ?? 'never';
         const inFieldUnits = ctx.stacked !== 'normalize' && !ctx.partToWhole;
         const unit = role === 'measure' && inFieldUnits ? displayUnit(ctx, channel) : undefined;
-        const unitTag = unitPolicy !== 'never' && unit?.placement === 'value'
-            && !formatPrintsUnit(ctx.channelSemantics?.[channel]?.format?.pattern, unit.text) ? unit.text : undefined;
-
-        // Where the house keeps its axis titles, the title is the natural place
-        // for the unit — `Weight (lb)` — and the ticks stay bare numbers.
-        const titleUnit = showTitle && unit && (
-            axisTitlesPolicy === 'omit' || unit.placement === 'field' || theme.annotation?.unitsInAxisTitle === true
-        ) ? unit.text : undefined;
+        const asked = theme.annotation?.unitsInAxisTitle === true;
+        const placement = ctx.channelSemantics?.[channel]?.semanticAnnotation?.unitPlacement ?? theme.annotation?.unitPlacement ?? 'title';
+        let tickUnit: { text: string; where: Exclude<typeof unitPolicy, 'never'>; unlessTitled?: boolean } | undefined;
+        let titleUnit: string | undefined;
+        if (unit && unitKind(unit) === 'scale' && (!ctx.themed || printsScaleAtRealSize(theme))) {
+            // A scale is the numbers' own (500M, 1.4B), compacted after the axes are built: a title
+            // saying "(millions)" over numbers that read 340M would say it twice, asked or not. A house
+            // that never compacts keeps the numbers as stored, so the scale is placed as any unit is.
+        } else if (unit && placement !== 'none' && !formatPrintsUnit(ctx.channelSemantics?.[channel]?.format, unit.text)) {
+            const short = unit.text.length <= 2 || /^[^A-Za-z]+$/.test(unit.text) || unitKind(unit) === 'scale';
+            const where = stated && stated !== 'never' ? stated : short ? 'everyTick' : 'lastTick';
+            tickUnit = { text: unit.text, where, ...(placement === 'title' ? { unlessTitled: true } : {}) };
+            if (showTitle && (placement === 'title' || asked)) titleUnit = unitTitleText(unit);
+        } else if (unit && asked && showTitle) {
+            titleUnit = unitTitleText(unit);
+        }
 
         // The gap between a label and the plot is the same gap whether or not a
         // tick is drawn in it. Where there is one, the tick spans the first part
@@ -1217,28 +1272,44 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
                 ...(showTitle ? { placement: axisTitlesPolicy === 'omit' ? 'subtitle' as const : theme.annotation?.axisTitlePlacement } : {}),
                 // A title the house moves into the deck is dropped where the author's deck already says it.
                 ...(showTitle && axisTitlesPolicy === 'omit' ? { unlessNamed: 'deck' as const } : {}),
+                ...(showTitle && axisTitlesPolicy === 'omit' && theme.annotation?.axisTitlePlacement
+                    ? { axisPlacement: theme.annotation.axisTitlePlacement } : {}),
                 ...(showTitle && theme.annotation?.axisTitleGap != null
                     ? { gap: Math.max(0, theme.annotation.axisTitleGap) }
                     : {}),
                 ...(titleUnit ? { unit: titleUnit } : {}),
             },
             tickCount,
-            ...(role === 'measure' ? { tickSpacing: measureTickSpacing(spec?.tickDensity) } : {}),
+            // A measure ruler graduates at its house's density; a date axis indexing the chart counts its
+            // periods at its own, else the house's.
+            tickSpacing: measureTickSpacing(spec?.tickDensity ?? (role === 'categorical' ? structure.axis?.measure?.tickDensity : undefined)),
+            ...(role === 'measure' && (spec?.guides || spec?.steps || spec?.ends || spec?.restep) ? {
+                ruler: {
+                    ...(spec.guides ? { guides: spec.guides } : {}),
+                    ...(spec.steps ? { steps: spec.steps } : {}),
+                    ...(spec.ends ? { ends: spec.ends } : {}),
+                    ...(spec.restep ? { restep: spec.restep } : {}),
+                },
+            } : {}),
             tickLabels: sideSpec?.tickLabels ?? (indexing ? structure.axis?.categorical : roleSpec)?.tickLabels,
             indexing,
             ...(indexing || !zeroRule ? {} : { zeroRule }),
-            unit: unitTag ? { text: unitTag, where: unitPolicy } : undefined,
+            unit: tickUnit,
         };
     }
 
     const axes: DesignDecisions['axes'] = {};
     for (const ch of bindings.measureChannels) axes[ch] = buildAxis(ch, 'measure');
-    // A measure ruler the theme compacts, where the field may be: the unit is chosen from its ticks.
     const axisCompact = groundCompactRule(theme);
-    if (axisCompact?.on.includes('axis')) {
-        for (const ch of bindings.measureChannels) {
-            if (axes[ch] && ctx.stacked !== 'normalize' && compactApplies(compactFacts(ctx, ch), axisCompact.types)) axes[ch]!.compact = axisCompact;
-        }
+    for (const ch of bindings.measureChannels) {
+        const compact = rulerCompact(ctx, theme, ch, axisCompact);
+        if (axes[ch] && compact) axes[ch]!.compact = compact;
+    }
+    // A key to values — a size, an opacity, a colour ramp — prints its numbers as the rulers do.
+    const keyCompact: NonNullable<DesignDecisions['legend']['compact']> = {};
+    for (const ch of ['size', 'opacity', 'color'] as const) {
+        const compact = ctx.channelSemantics?.[ch]?.field ? rulerCompact(ctx, theme, ch, axisCompact) : undefined;
+        if (compact) keyCompact[ch] = compact;
     }
     if (bindings.categoricalChannel) {
         axes[bindings.categoricalChannel] = buildAxis(bindings.categoricalChannel, 'categorical');
@@ -1368,10 +1439,18 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     // `on` becomes `always` rather than an unconditional print, so it inherits
     // the density guard below — a control that can bury a chart in unreadable
     // numbers is not a control, it is a trap.
+    // The house's habit (`show` with no answer from the chart) prints values only where it gives
+    // the ruler up for them: printed beside a ruler they say what it says twice, which the style
+    // guides that rule on it forbid. A pie has no ruler, so a few slices take their values.
+    const habit = ctx.valueLabels === undefined && (dl.show === 'always' || dl.show === 'whenTheyFit');
+    const habitRefusal = habit
+        ? habitRefusalOf(ctx, bindings, signals, dl.show as 'always' | 'whenTheyFit', Boolean(structure.axis?.measure?.suppressWhenValuesPrinted))
+        : undefined;
     const dlShowPolicy: 'always' | 'whenTheyFit' | 'never' | undefined =
         ctx.valueLabels === 'off' ? 'never'
             : ctx.valueLabels === 'on' ? 'always'
-                : dl.show;
+                : habitRefusal ? 'never'
+                    : dl.show;
     if (ctx.valueLabels === 'on' || ctx.valueLabels === 'off') {
         if (dl.show !== undefined && dlShowPolicy !== dl.show) {
             say('dataLabels.show', 'value-labels-overridden',
@@ -1427,6 +1506,9 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
                         ? 'the measure is not on an axis — there is no position to print a value at'
                         : 'no banded axis to key values to — one number per datum would be noise, not a label');
     }
+    if (habitRefusal && labelable) {
+        say('dataLabels.show', 'value-labels-not-drawn', `the house's \`${dl.show}\` is not applied — ${habitRefusal}; set \`showValueLabels\` to print them anyway`);
+    }
 
     // How wide the printed number itself is. Needed before the fit checks
     // below, not after them: on a dodged chart the number's own width is what
@@ -1466,7 +1548,7 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     const labelsCompactable = Boolean(compactRule?.on.includes('labels')) && !normalizedStack
         && compactApplies(compactFacts(ctx, bindings.measureChannels[0]), compactRule!.types);
     let compactLabels: CompactPrint | undefined = labelsCompactable
-        ? compactPrint(labelValues, compactRule!, 'significant') : undefined;
+        ? evenLabelPrecision(compactPrint(labelValues, { ...compactRule!, per: compactRule!.labelPer ?? compactRule!.per }, 'significant'), labelValues) : undefined;
     // A field the house's compaction does not reach (a share, a value already in millions) prints
     // whole, its thousands grouped, rather than in d3's suffix format.
     if (compactRule && !labelsCompactable && /~s$/.test(numberFormat ?? '')) numberFormat = inferValueLabelFormat(labelValues, ',');
@@ -1476,9 +1558,19 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     const valueUnitChannel = bindings.measureChannels[0]
         ?? (['theta', 'size', 'radius'] as const).find((ch) => ctx.channelSemantics?.[ch]?.field);
     const valueDisplayUnit = normalizedStack ? undefined : displayUnit(ctx, valueUnitChannel ?? '');
-    const labelUnit = valueDisplayUnit?.placement === 'value' && !formatPrintsUnit(numberFormat, valueDisplayUnit.text)
+    // A scale is not a tag on the number: the label prints at its real size (1.4B), or bare where a title says it.
+    let labelUnit = valueDisplayUnit?.placement === 'value' && !valueDisplayUnit.scale && !formatPrintsUnit(numberFormat, valueDisplayUnit.text)
         ? valueDisplayUnit.text
         : undefined;
+    const labelScale = normalizedStack ? undefined : scaleOf(ctx, theme, valueUnitChannel);
+    if (labelScale) {
+        compactLabels = evenLabelPrecision(compactPrint(labelValues, {
+            // Numbers Flint converts from millions never print two values alike, whatever the house allows.
+            ...(compactRule ?? SCALE_COMPACT), per: compactRule?.labelPer ?? 'value', threshold: 1000, multiplier: labelScale.multiplier, distinct: true,
+        }, 'significant'), labelValues);
+        // Where the house leaves a set whole (two values would print alike), each keeps the scale as a tag: 1,429M.
+        if (!compactLabels) labelUnit = valueDisplayUnit!.text;
+    }
     if (compactLabels?.per === 'value' && theme.annotation?.numberFormat?.signed) compactLabels = { ...compactLabels, signed: true };
     // Measured in the label's own font, weight and case (L1), as `value-label-measure` prints it.
     let printedLabels = normalizedStack
@@ -1541,13 +1633,12 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     const needFor = () => (across ? acrossPx : dodged ? labelTextPx + LABEL_GAP : labelTextPx);
     let widthNeeded = needFor();
     let slotHoldsNumber = !widthIsBinding || (across ? barWidth : labelSlot) >= widthNeeded;
-    // L3, the first remedy: a number too wide for its band is shortened (1,234,567 → 1.23M), where
-    // the house has not said how thousands are written and the value is not a share.
-    const measureSemantics = bindings.measureChannels[0] ? ctx.channelSemantics[bindings.measureChannels[0]] : undefined;
-    const shareField = typeof measureSemantics?.format?.suffix === 'string' && measureSemantics.format.suffix.includes('%');
-    // A house that compacts shortens a number too wide for its band in its own style, from a thousand.
-    if (!slotHoldsNumber && widthIsBinding && labelsCompactable && !compactLabels && valueMaxAbs >= 1000) {
-        const shorter = compactPrint(labelValues, { ...compactRule!, threshold: 1000 }, 'significant');
+    // L3, a remedy: a number too wide for its band is shortened (1,234,567 → 1.23M) in the house's
+    // compact style, from a thousand — first, where the house compacts readily; where it compacts
+    // sparingly, only once wider bands could not hold it; never where it never compacts.
+    if (!slotHoldsNumber && widthIsBinding && labelsCompactable && !compactLabels && valueMaxAbs >= 1000
+        && (compactLevel(theme) === 'readily' || ctx.shortenValueLabels)) {
+        const shorter = evenLabelPrecision(compactPrint(labelValues, { ...compactRule!, per: compactRule!.labelPer ?? compactRule!.per, threshold: 1000 }, 'significant'), labelValues);
         const measured = shorter ? measureValueLabels(labelValues, { unit: labelUnit, compact: shorter, text: valueLabel }) : undefined;
         if (shorter && measured && measured.widest < printedLabels.widest) {
             const was = printedLabels.text(valueMaxAbs);
@@ -1559,26 +1650,6 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
             widthNeeded = needFor();
             slotHoldsNumber = (across ? barWidth : labelSlot) >= widthNeeded;
             if (dlShow) say('dataLabels', 'value-labels-shortened', `\`${was}\` is wider than its band — printed as \`${measured.text(valueMaxAbs)}\`, in the house's compact style`);
-        }
-    }
-    if (!slotHoldsNumber && widthIsBinding && !normalizedStack && !shareField && valueMaxAbs >= 1000 && !compactRule
-        && theme.annotation?.numberFormat?.compact?.show !== 'never'
-        && theme.annotation?.numberFormat?.thousands === undefined && !/[s%]$/.test(numberFormat ?? '')) {
-        const shorter = inferValueLabelFormat(labelValues, '~s');
-        const measured = shorter ? measureValueLabels(labelValues, { format: shorter, unit: labelUnit, text: valueLabel }) : undefined;
-        if (shorter && measured && measured.widest < printedLabels.widest) {
-            const was = printedLabels.text(valueMaxAbs);
-            numberFormat = shorter;
-            printedLabels = measured;
-            valueLabelWidthPx = measured.widest + 2 * LABEL_INSET;
-            acrossPx = measured.widest + 2 * LABEL_SIDE;
-            labelTextPx = measured.widest;
-            widthNeeded = needFor();
-            slotHoldsNumber = (across ? barWidth : labelSlot) >= widthNeeded;
-            if (dlShow) {
-                say('dataLabels', 'value-labels-shortened',
-                    `\`${was}\` is wider than its band — printed as \`${measured.text(valueMaxAbs)}\`, since the house does not say how thousands are written`);
-            }
         }
     }
     // A stacked bar shares its band between the segments the *other* way: the
@@ -1713,6 +1784,42 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
             `the bar is ${Math.round(barWidth)}px wide but the number is ${Math.round(acrossPx)}px — it moves above the bar, where the gaps between bars give it room`);
     }
 
+    // An axis the author turned off: its labels, or the whole of it (labels, ticks, line and title).
+    for (const ch of ['x', 'y'] as const) {
+        const hide = ctx.hiddenAxes?.[ch];
+        const ax = axes[ch];
+        if (!hide || !ax) continue;
+        ax.label = { ...ax.label, show: false };
+        if (hide === 'axis') {
+            ax.ticks = { ...ax.ticks, show: false, size: 0 };
+            ax.domain = { ...ax.domain, show: false };
+            ax.title = { ...ax.title, show: false };
+        }
+    }
+
+    // A house that prints values instead of its ruler leaves them the only reading of the measure,
+    // so a stack either carries every segment's number, and its total, or keeps the ruler. Where
+    // some segment is too thin for its number, the house's habit falls back to the ruler; a chart
+    // that asked for the values keeps them, and the ruler stays to read the thin ones by. Only the
+    // house drops the ruler: without one, a reader loses where the bars start.
+    const dropsRuler = structure.axis?.measure?.suppressWhenValuesPrinted === true;
+    let keepRuler = false;
+    if (dlShow && dropsRuler && stacked && thinSegments > 0) {
+        if (ctx.valueLabels === 'on') {
+            keepRuler = true;
+            say('axis.measure.suppressWhenValuesPrinted', 'value-axis-kept',
+                `${thinSegments} of ${totalSegments} segments are too thin for their numbers — the value axis stays so they can be read`);
+        } else {
+            dlShow = false;
+            say('dataLabels.show', 'value-labels-not-drawn',
+                `${thinSegments} of ${totalSegments} segments are too thin for their numbers, and without the value axis they could not be read — the axis stays instead of the numbers`);
+        }
+    }
+    // With the ruler gone, a stack's total is read nowhere else: it prints past the stack's end. A
+    // normalized stack's total is the whole, and a stack with negative segments has no one end.
+    const stackTotals = dlShow && dropsRuler && !keepRuler && Boolean(stacked) && !normalizedStack
+        && !liveSignal && !labelValues.some((v) => v < 0);
+
     if (dlShow && legendShow && legendSpec.suppressWhenValuesPrinted) {
         // A printed value is not a name. It replaces a legend that was itself
         // a value key — a ramp — but never one that carried series names, and
@@ -1731,19 +1838,26 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     // only thing naming the quantity, and taking it away with the gradations
     // leaves a grid of anonymous numbers. What the title says is still the
     // title policy's call; this only stops the ruler dragging it out — and,
-    // with the ruler gone, moves the title into the deck (L6).
-    if (dlShow && structure.axis?.measure?.suppressWhenValuesPrinted) {
+    // with the ruler gone, moves the title into the deck (L6). Under a live layout the values print
+    // only in the windows that have room for them, so the ruler stays built and the live layout
+    // hides it exactly where they print (`replacesRuler` with `liveSignal`).
+    const replacedRulers: ('x' | 'y')[] = [];
+    if ((dlShow || liveSignal) && dropsRuler && !keepRuler) {
         for (const ch of bindings.measureChannels) {
             const ax = axes[ch];
             if (!ax) continue;
-            ax.label.show = false;
-            ax.grid = { show: false, color: 'transparent', width: 0 };
-            ax.ticks = { ...ax.ticks, show: false, size: 0 };
-            ax.domain = { ...ax.domain, show: false };
+            replacedRulers.push(ch);
+            if (!liveSignal) {
+                ax.label.show = false;
+                ax.grid = { show: false, color: 'transparent', width: 0 };
+                ax.ticks = { ...ax.ticks, show: false, size: 0 };
+                ax.domain = { ...ax.domain, show: false };
+            }
             // Without its ruler the title would float alone under the bars (L6). It still names the
             // quantity, so it moves into the deck — unless the headline or the deck already says it.
             if (ax.title.show && ax.title.placement !== 'subtitle') {
-                ax.title = { ...ax.title, placement: 'subtitle', unlessNamed: true };
+                const kept = ax.title.placement;
+                ax.title = { ...ax.title, placement: 'subtitle', unlessNamed: true, ...(kept ? { axisPlacement: kept } : {}) };
                 say(`axes.${ch}.title`, 'axis-title-to-deck',
                     'the values are printed and the ruler is gone, so its title moves into the deck rather than float under the bars');
             }
@@ -2095,6 +2209,7 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
             titleText: keyTitle,
             gradientLength: legendSpec.gradientLength,
             maxSwatches: legendSpec.maxSwatches,
+            ...(Object.keys(keyCompact).length ? { compact: keyCompact } : {}),
             ...(legendSpec.swatch && legendSpec.swatch !== 'auto' ? { swatch: legendSpec.swatch } : {}),
             ...(legendSpec.arrangement ? { arrangement: legendSpec.arrangement } : {}),
             ...(legendSpec.titlePosition ? { titlePosition: legendSpec.titlePosition } : {}),
@@ -2119,6 +2234,8 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
             ...(bandNeed ? { bandNeed } : {}),
             ...(segmentMinValue !== undefined ? { segmentMinValue } : {}),
             ...(liveSignal ? { liveSignal } : {}),
+            ...(replacedRulers.length ? { replacesRuler: replacedRulers } : {}),
+            ...(stackTotals ? { totals: true } : {}),
         },
         // A house that dots the end of a line is saying where the story stops.
         // Only the policy is decided here: whether the chart *has* a line to
@@ -2727,34 +2844,106 @@ function groundNumberFormat(
     // semantics decided how that number reads, and re-deriving it here would
     // print a share of a share.
     if (isPercent) return house;
-    if (formatPrintsUnit(sem?.format?.pattern, '%')) return sem!.format!.pattern;
+    // A fraction the field prints as a percent keeps its percent sign, but not the axis's digits:
+    // those follow the data's own decimals (`.2~%` prints 0.657 and 0.6169 as `65.7%` and `61.69%`).
+    // The labels take the digits their percent points need, one precision for the set.
+    if (formatPrintsUnit(sem?.format?.pattern, '%')) {
+        const points = inferValueLabelFormat(values.map((v) => v * 100), house);
+        const parts = points ? /^(\+?)(,?)(?:\.(\d+)f|d)$/.exec(points) : null;
+        return parts ? `${parts[1]}${parts[2]}.${parts[3] ?? 0}%` : sem!.format!.pattern;
+    }
     return inferValueLabelFormat(values, house);
 }
 
 /**
  * The theme's number compaction. A stated `compact` compacts where its largest value reaches the
- * threshold, one unit per ruler or label set; `thousands: "suffix"` alone keeps its old reading —
- * value labels, each value its own suffix, from a thousand — with billions written B, not SI's G.
+ * threshold: a ruler in one unit, value labels each in their own unless the house states `per`;
+ * `thousands: "suffix"` alone compacts value labels each in their own suffix from a thousand, and
+ * the ruler with them in one unit, with billions written B, not SI's G.
+ */
+/** The compaction a field counted in thousands or millions takes where the house states none. */
+const SCALE_COMPACT: CompactRule = { suffixes: COMPACT_SUFFIXES.short, per: 'value', threshold: 1000, on: ['axis', 'labels'], types: DEFAULT_COMPACT_TYPES, distinct: true };
+
+/**
+ * A channel whose field is counted in thousands or millions (`unit: 'm'`), printed compacted at its real
+ * size: what a stored value is multiplied by. None where no theme draws the numbers (the title says
+ * it then), where the field's unit is placed nowhere, or where the axis's own title already says the
+ * scale (`Population (m)`): the numbers then stay as stored, read against it.
+ */
+function scaleOf(ctx: GroundingContext, theme: ThemeSpec, channel: string | undefined): { multiplier: number } | undefined {
+    if (!channel || !printsScaleAtRealSize(ctx.themed ? theme : undefined) || ctx.stacked === 'normalize' || ctx.partToWhole) return undefined;
+    const sem = ctx.channelSemantics?.[channel];
+    const unit = displayUnit(ctx, channel);
+    if (!unit?.scale) return undefined;
+    const placement = sem?.semanticAnnotation?.unitPlacement ?? theme.annotation?.unitPlacement;
+    if (placement === 'none') return undefined;
+    // Asked for on the ticks, the numbers carry it whatever the titles say.
+    if (placement === 'ticks') return { multiplier: 10 ** (3 * unit.scale.power) };
+    // Only the axis's own title counts: a subtitle is read apart from the ruler.
+    const named = (channel === 'x' || channel === 'y') ? ctx.axisNames?.[channel] : undefined;
+    if (named && titleNamesUnit(named, unit)) return undefined;
+    return { multiplier: 10 ** (3 * unit.scale.power) };
+}
+
+/**
+ * The compaction a ruler's numbers take — an axis's ticks, or a key to values' (a size key's
+ * 250M, 1B), which reads as a ruler: the house's, where it compacts its rulers and the field may be
+ * compacted; a measure counted in thousands or millions prints at its real size (1.4B, 340M), in the
+ * house's suffixes, whether or not the house compacts. None on a normalized stack's shares.
+ */
+function rulerCompact(ctx: GroundingContext, theme: ThemeSpec, channel: string, rule: CompactRule | undefined): CompactRule | undefined {
+    const scale = scaleOf(ctx, theme, channel);
+    if (scale) return { ...(rule ?? SCALE_COMPACT), threshold: 1000, multiplier: scale.multiplier };
+    if (rule?.on.includes('axis') && ctx.stacked !== 'normalize' && compactApplies(compactFacts(ctx, channel), rule.types)) return rule;
+    return undefined;
+}
+
+/** The largest value from which each level compacts, where the house states no `threshold`. */
+const COMPACT_FROM = { sparingly: 1_000_000, readily: 10_000 } as const;
+
+/**
+ * How readily a house compacts its numbers: as it says (`auto`, the old word, is `readily`); a house
+ * that writes thousands as a suffix and says no more compacts readily; any other, sparingly.
+ */
+function compactLevel(theme: ThemeSpec): 'never' | 'sparingly' | 'readily' {
+    const nf = theme.annotation?.numberFormat;
+    const show = nf?.compact?.show;
+    if (show === 'never' || show === 'sparingly' || show === 'readily') return show;
+    if (show === 'auto' || (!nf?.compact && nf?.thousands === 'suffix')) return 'readily';
+    return 'sparingly';
+}
+
+/**
+ * The compaction a house's numbers take, rulers and value labels alike: none where it never
+ * compacts; sparingly (the default), from a million up — and a value label too wide for its band
+ * shortened from a thousand; readily, from ten thousand. A stated threshold or target wins.
  */
 function groundCompactRule(theme: ThemeSpec): CompactRule | undefined {
     const nf = theme.annotation?.numberFormat;
+    const level = compactLevel(theme);
+    if (level === 'never') return undefined;
     const stated = nf?.compact;
-    if (stated?.show === 'never') return undefined;
     const decimals = nf?.precision === 'integer' ? 0 : nf?.precision === 'one' ? 1 : nf?.precision === 'two' ? 2 : undefined;
     if (stated) {
         return {
             ...(decimals !== undefined ? { decimals } : {}),
             suffixes: COMPACT_SUFFIXES[stated.style ?? 'short'] ?? COMPACT_SUFFIXES.short,
-            per: stated.per ?? 'scale',
-            threshold: Math.max(1000, stated.threshold ?? 10000),
+            // Each number in its own unit (500M, 1B), ruler and labels alike, unless the house says one for all.
+            per: stated.per ?? 'value',
+            labelPer: stated.per ?? 'value',
+            threshold: Math.max(1000, stated.threshold ?? COMPACT_FROM[level]),
             on: stated.on?.length ? stated.on : ['axis', 'labels'],
             types: stated.types?.length ? stated.types : DEFAULT_COMPACT_TYPES,
         };
     }
+    // The ruler compacts with its labels, in one unit, so ticks and labels read alike ($400M beside $826M).
     if (nf?.thousands === 'suffix') {
-        return { suffixes: COMPACT_SUFFIXES.short, per: 'value', threshold: 1000, on: ['labels'], types: DEFAULT_COMPACT_TYPES, distinct: true };
+        return { suffixes: COMPACT_SUFFIXES.short, per: 'value', threshold: 1000, on: ['axis', 'labels'], types: DEFAULT_COMPACT_TYPES, distinct: true };
     }
-    return undefined;
+    return {
+        ...(decimals !== undefined ? { decimals } : {}),
+        suffixes: COMPACT_SUFFIXES.short, per: 'value', threshold: COMPACT_FROM[level], on: ['axis', 'labels'], types: DEFAULT_COMPACT_TYPES, distinct: true,
+    };
 }
 
 /**

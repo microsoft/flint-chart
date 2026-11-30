@@ -46,7 +46,7 @@ SemanticTypes: dict[str, str] = {
 
     # Range / fallback
     "Range": "Range",
-    "Number": "Number", "Unknown": "Unknown",
+    "Number": "Number", "IndexNumber": "IndexNumber", "Unknown": "Unknown",
 }
 
 

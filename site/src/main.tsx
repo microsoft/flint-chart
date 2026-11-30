@@ -47,6 +47,8 @@ import { ZoomClippingLab } from './playground/ZoomClippingLab';
 import { OverlayContainmentLab } from './playground/OverlayContainmentLab';
 import { LayoutInspector } from './playground/LayoutInspector';
 import { LayoutPlanLab } from './playground/LayoutPlanLab';
+import { GridlineRoundingLab } from './playground/GridlineRoundingLab';
+import { ValueStopsLab } from './playground/ValueStopsLab';
 import { FlintInteractive, InteractionGallery } from './routes/InteractionGallery';
 import { AdvancedInteractions } from './routes/AdvancedInteractions';
 import { ClickFocusLab } from './playground/ClickFocusLab';
@@ -61,7 +63,11 @@ import { InteractiveDataReportLab } from './playground/InteractiveDataReportLab'
 import { FullTestCases } from './playground/FullTestCases';
 import { DebugGym } from './playground/DebugGym';
 import { DenseMarks } from './playground/DenseMarks';
+import { D3VsFlint } from './playground/d3-vs-flint/D3VsFlint';
+import { D3Gap } from './playground/d3-vs-flint/D3Gap';
+import { SlopeGym } from './playground/SlopeGym';
 import { DensityLab } from './playground/DensityLab';
+import { AspectRatioLab } from './playground/AspectRatioLab';
 import { LegendLab } from './playground/LegendLab';
 import { BinningLab } from './playground/binning/BinningLab';
 import { AnnotationCaptionLab } from './playground/AnnotationCaptionLab';
@@ -69,6 +75,8 @@ import { MutedAnnotations } from './playground/MutedAnnotations';
 import { BaselineLab } from './playground/BaselineLab';
 import { TooltipCompare } from './playground/TooltipCompare';
 import { BaselineSweep } from './playground/BaselineSweep';
+import { EstimateAudit } from './playground/EstimateAudit';
+import { Wip } from './playground/Wip';
 import { BackendLayoutLab } from './playground/backend-layout/BackendLayoutLab';
 import { EvalPage } from './routes/eval/Eval';
 import { TabbedLab } from './playground/TabbedLab';
@@ -190,6 +198,8 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="overlay-containment" element={<Navigate to="../viewport?tab=overlay" replace />} />
           <Route path="layout-inspector" element={<LayoutInspector />} />
           <Route path="layout-plan" element={<LayoutPlanLab />} />
+          <Route path="gridline-rounding" element={<GridlineRoundingLab />} />
+          <Route path="value-stops" element={<ValueStopsLab />} />
           <Route path="interaction-test-cases" element={<ClickFocusLab />} />
           <Route path="click-focus" element={<Navigate to="../interaction-test-cases" replace />} />
           <Route path="annotation-lab" element={<AnnotationLab />} />
@@ -208,6 +218,10 @@ function AppRoutes({ locale }: { locale: Locale }) {
             { id: 'rules', label: 'Density rules', element: <DensityLab /> },
             { id: 'd3', label: 'D3 vs Flint', element: <DenseMarks /> },
           ]} />} />
+          <Route path="aspect-ratio" element={<AspectRatioLab />} />
+          <Route path="d3-vs-flint" element={<D3VsFlint />} />
+          <Route path="d3-gap" element={<D3Gap />} />
+          <Route path="slope-gym" element={<SlopeGym />} />
           <Route path="legend" element={<LegendLab />} />
           <Route path="binning" element={<Navigate to="../colour?tab=binned" replace />} />
           <Route path="annotation-captions" element={<AnnotationCaptionLab />} />
@@ -215,6 +229,8 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="baseline" element={<BaselineLab />} />
           <Route path="tooltip-compare" element={<TooltipCompare />} />
           <Route path="baseline-sweep" element={<BaselineSweep />} />
+          <Route path="estimate-audit" element={<EstimateAudit />} />
+          <Route path="wip" element={<Wip />} />
           <Route path="mcp-eval" element={<Navigate to="../eval/mcp" replace />} />
           {import.meta.env.DEV && (
             <Route path="eval" element={<EvalPage />}>

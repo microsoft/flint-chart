@@ -79,7 +79,7 @@ const theme: ThemeSpec = {
   structure: {
     axis: {
       categorical: { line: 'full', lineWeight: 1, ticks: 'omit', labelGap: 6 },
-      measure: { line: 'full', lineWeight: 1, ticks: 'omit', labelGap: 6, tickDensity: 'sparse' },
+      measure: { line: 'full', lineWeight: 1, ticks: 'omit', labelGap: 6, tickDensity: 'sparse', restep: 'never' },
     },
     grid: { measure: 'quiet', category: 'quiet', style: 'solid', weight: 1, zero: 'full' },
     frame: 'omit',

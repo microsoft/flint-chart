@@ -242,12 +242,44 @@ describe('legend title and entry wrapping', () => {
         }
     });
 
+    it('stands each row of a key above the plot as tall as its own longest name', async () => {
+        // One name wrapping onto a second line made every row two lines tall.
+        const names = ['North', 'South', 'East', 'West', 'Residential customers on fixed tariffs', 'Large industrial and commercial accounts', 'Retail', 'Online', 'Wholesale'];
+        const spec: any = assembleVegaLite({
+            data: { values: ['A', 'B', 'C'].flatMap((cat, r) => names.map((Segment, k) => ({ cat, Segment, v: 10 + r + k }))) },
+            semantic_types: { cat: 'Category', Segment: 'Category', v: 'Quantity' },
+            chart_spec: { chartType: 'Stacked Bar Chart', encodings: { x: 'v', y: 'cat', color: { field: 'Segment', legend: { orient: 'top' } } }, baseSize: { width: 420, height: 260 } },
+            theme_spec: 'datawrapper',
+        } as any);
+        const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+        await view.runAsync();
+        const tops = new Map<number, number>();
+        const lines = new Map<number, number>();
+        const visit = (scene: any, offset: number) => {
+            for (const item of scene.items ?? []) {
+                if (scene.role === 'legend-label') {
+                    const y = Math.round(offset + item.y);
+                    tops.set(y, y);
+                    lines.set(y, Math.max(lines.get(y) ?? 0, [].concat(item.text).length));
+                }
+                for (const child of item.items ?? []) visit(child, scene.marktype === 'group' ? offset + (item.y ?? 0) : offset);
+            }
+        };
+        visit((view.scenegraph() as any).root, 0);
+        view.finalize();
+        const rows = [...tops.keys()].sort((a, b) => a - b);
+        expect(rows.map((y) => lines.get(y))).toEqual([1, 2, 1]);
+        // A one-line row is a line and its padding shorter than the two-line row after it.
+        expect(rows[2] - rows[1]).toBeGreaterThan(rows[1] - rows[0] + 10);
+    });
+
     it('wraps phrase-long names beside a narrow plot rather than take its room', () => {
         const segments = ['Residential customers on fixed tariffs', 'Small and medium-sized businesses', 'Large industrial and commercial accounts'];
         const keyed = (width: number) => assembleVegaLite({
             data: { values: ['North', 'South', 'East'].flatMap((Region, r) => segments.map((Segment, k) => ({ Region, Segment, Revenue: 30 + r * 12 + k * 9 }))) },
             semantic_types: { Region: 'Category', Segment: 'Category', Revenue: 'Amount' },
-            chart_spec: { chartType: 'Grouped Bar Chart', encodings: { x: 'Region', y: 'Revenue', group: 'Segment' }, baseSize: { width, height: 240 } },
+            // A canvas with room beside the plot, so the key stands there.
+            chart_spec: { chartType: 'Grouped Bar Chart', encodings: { x: 'Region', y: 'Revenue', group: 'Segment' }, baseSize: { width, height: 240 }, canvasSize: { width: width + 320, height: 360 } },
             options: { canvasFit: 'off' },
         } as any) as any;
         const narrow = keyed(180);
@@ -754,7 +786,7 @@ describe('a legend row is packed, not ruled into columns', () => {
         'Prefer not to say', 'Not applicable',
     ];
 
-    const survey = (responses: string[], width: number): any => assembleVegaLite({
+    const survey = (responses: string[], width: number, size: { height?: number; canvasSize?: { width: number; height: number }; top?: boolean } = {}): any => assembleVegaLite({
         data: {
             values: ['Scientists', 'The military', 'The police', 'The press', 'Congress']
                 .flatMap((Institution) => responses.map((Response) => ({
@@ -764,9 +796,10 @@ describe('a legend row is packed, not ruled into columns', () => {
         semantic_types: { Institution: 'Category', Response: 'Category', Share: 'Quantity' },
         chart_spec: {
             chartType: 'Stacked Bar Chart',
-            encodings: { x: 'Share', y: 'Institution', color: 'Response' },
+            encodings: { x: 'Share', y: 'Institution', color: size.top ? { field: 'Response', legend: { orient: 'top' } } : 'Response' },
             title: 'Confidence in US institutions',
-            baseSize: { width, height: 300 },
+            baseSize: { width, height: size.height ?? 300 },
+            ...(size.canvasSize ? { canvasSize: size.canvasSize } : {}),
         },
         theme_spec: 'swiss',
     } as any) as any;
@@ -795,8 +828,15 @@ describe('a legend row is packed, not ruled into columns', () => {
     });
 
     it('wraps harder as the block narrows', () => {
-        const wide = legendOf(survey(many, 900))?.columns ?? many.length;
-        const narrow = legendOf(survey(many, 400))?.columns ?? many.length;
+        const wide = legendOf(survey(many, 900, { top: true }))?.columns ?? many.length;
+        const narrow = legendOf(survey(many, 400, { top: true }))?.columns ?? many.length;
         expect(narrow).toBeLessThanOrEqual(wide);
+    });
+
+    it('stands the key where its box leaves room: above a plot as wide as its box, beside one with room at its side', () => {
+        // Beside the wide plot the key outgrew the box, and the drawing was shown shrunk; above it,
+        // it fits. A taller plot in a wider box has the room beside it, and keeps the key there.
+        expect(legendOf(survey(many, 400))?.orient).toBe('top');
+        expect(legendOf(survey(many, 300, { height: 500, canvasSize: { width: 750, height: 600 } }))?.orient).toBe('right');
     });
 });

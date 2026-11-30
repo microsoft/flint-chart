@@ -260,3 +260,6 @@
 .fc-probe .cf-stage { padding: 12px 16px; }
 .fc-probe .cf-probe-event { border-radius: 0 0 8px 8px; }
 .fc-error { margin: 0; color: #b42318; font-size: 12px; white-space: pre-wrap; }
+
+/* Debug gym: folded entries draw their own disclosure arrow. */
+.gym-entry-summary::-webkit-details-marker { display: none; }

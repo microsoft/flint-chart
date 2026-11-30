@@ -65,7 +65,7 @@ const theme: ThemeSpec = {
   structure: {
     axis: {
       categorical: { line: 'omit', ticks: 'omit' },
-      measure: { line: 'omit', ticks: 'omit', tickDensity: 'dense' },
+      measure: { line: 'omit', ticks: 'omit', tickDensity: 'dense', guides: { max: 10 }, steps: '1-2-2.5-5' },
     },
     // “Zero gridline 1.5px Solid Grey 40”: its own weight and ink, a step up from the grid (GR2).
     grid: { measure: 'full', category: 'omit', style: 'solid', weight: 1, zero: { presence: 'full', weight: 1.5, color: GREY40 } },

@@ -209,9 +209,11 @@ string shorthand, expanded to `{ field: "<string>" }`):
 | `reverse` | `true` / `false` | `color` only: run the color scale the other way round |
 | `mid` | number | `color` only: where a diverging scale pivots, for this chart (the field's `divergingMidpoint`) |
 | `domain` | `[low, high]` | `color` only: the measure extent the ramp spans, in place of the data's |
-| `bins` | integer ≥ 2, or `0` | `color` only: quantize a continuous measure into that many steps; `0` keeps the ramp continuous |
+| `bins` | `'auto'` (default), integer ≥ 2, or `0` | `color` only: step a continuous measure into about that many classes; `0` keeps the ramp continuous. `'auto'` keeps it continuous unless a diverging field has a few values far out, then classes it at quantiles of the distance from the midpoint (an info warning `color-classed-skewed` says so; set `0` to undo) |
 | `colors` | `{ value: color }` | `color` only: colors bound to category values, for this chart (the field's `colors`) |
 | `title` | a string, or `null` | The name the channel's axis or key prints in place of the field's; `null` prints none |
+| `axis` | `false` | `x`/`y` only: hide the axis (labels, ticks, line and title); its unit moves to the value labels or after your subtitle, or a warning says it is drawn nowhere |
+| `labels` | `false` | `x`/`y` only: hide the axis's tick labels and keep its ticks, line and title |
 
 You usually don't need `type`, `aggregate`, or `sortOrder` — they're
 inferred from the semantic type. Set them only with specific intent.
@@ -266,7 +268,7 @@ more. Pick the most specific type for each field. Full registered set:
 | Temporal (granule) | `Year`, `Quarter`, `Month`, `Week`, `Day`, `Hour`, `YearMonth`, `YearQuarter`, `YearWeek`, `Decade` |
 | Temporal (span) | `Duration` |
 | Measure (amount) | `Amount`, `Price`, `Quantity`, `Count` |
-| Measure (generic) | `Number` — a measure whose values should not be added up (or whose additivity is unknown); use `Count`, `Amount`, `Quantity` or `Profit` for totals |
+| Measure (generic) | `Number` — a measure whose values should not be added up (or whose additivity is unknown); use `Count`, `Amount`, `Quantity` or `Profit` for totals; `IndexNumber` — a value against a base (a series rebased to 100 at its start, a CPI with 2015 = 100), read against the base, so its axis need not reach zero. Not a row index or position: that is `ID` |
 | Measure (proportion) | `Percentage` |
 | Measure (signed/diverging) | `Profit`, `PercentageChange`, `Sentiment`, `Correlation` |
 | Measure (physical) | `Temperature` |
@@ -282,6 +284,7 @@ What choosing well gets you (automatically):
 
 - `Price` / `Amount` → currency formatting, zero baseline, sequential color
 - `Temperature` → diverging color scheme, no forced zero baseline
+- `IndexNumber` → no forced zero baseline on lines (series that all start at exactly 100 are read so too)
 - `Correlation` → fixed `[-1, 1]` diverging domain
 - `Rank` → reversed axis (1 on top), discrete color
 - `Date` / `DateTime` → temporal axis with auto-granularity formatting
@@ -309,10 +312,22 @@ understates what you know:
   such as `Duration`, a field name such as `life_expectancy`, or values that
   merely look plausible are not enough evidence by themselves.
   - Prefer canonical codes: `"USD"`, `"°C"`, `"kg"`, `"km/h"`, `"min"`.
-  - Conventional compact units are normalized and may appear beside values
-    (`USD` → `$`, `hours` → `hr`).
-  - Lexical units such as `"years"` are stated once beside the field name as
-    `field (years)`, not repeated after every value.
+  - Conventional compact units are normalized (`USD` → `$`, `hours` → `hr`).
+    `"m"`, `"mn"`, `"bn"` on a count or amount mean millions and billions:
+    themed, the numbers print at their real size (`1.4B`, `340M`) and no
+    title says millions; where the axis title already says it
+    (`Population (m)`), the numbers stay as stored.
+  - Flint writes the unit once, in the axis title (`Age (years)`,
+    `Population (millions)`), yours or the field's; where no title is drawn
+    (hidden, or blanked with `" "`), the ticks carry it. A title that already
+    says the unit (`Days`, `Visits (in millions)`) is trusted and gets
+    nothing appended, so write the title either with the unit or without it,
+    not half of it. A unit the number format already prints (`$` on a
+    currency) is not repeated, and a sign the axis title shows (`Revenue ($)`,
+    `Share (%)`) leaves the ticks bare.
+  - To put the unit on the tick labels instead, or nowhere, set
+    `"unitPlacement": "ticks"` or `"none"` on the field (or
+    `annotation.unitPlacement` in the theme).
   - Do not put explanatory phrases in `unit`. Put qualifications such as
     `"per working-age resident"` or `"constant 2024 prices"` in the subtitle.
   - Omit `unit` when its meaning, scale, or denominator is uncertain. Flint

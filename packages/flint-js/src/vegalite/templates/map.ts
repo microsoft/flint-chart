@@ -1,7 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { BoundaryFile, BoundaryIds, ChartCredit, ChartTemplateDef, ChartPropertyDef, InstantiateContext, OptionEvalContext, PlotPlanContext } from '../../core/types';
+import { BoundaryFile, BoundaryIds, ChartCredit, ChartTemplateDef, ChartPropertyDef, InstantiateContext, OptionEvalContext, PlotOverhang, PlotPlanContext } from '../../core/types';
 import {
     BOUNDARY_IDS, BOUNDARY_NAMES, BOUNDARY_URLS, DISPUTED_FEATURE, FILE_KEY_FIELD, NAMED_ATTRIBUTION, boundaryFile, fileAntarctica, fileAttribution,
     fileCredit, fileData, fileIds, fileKeyExpr, fileKeyResolver, fileScope, isBoundaryFile, namedCredit, namedWorldUrl,
@@ -13,7 +13,7 @@ import {
 } from '../../chart-types/geo';
 import {
     ANTARCTICA_ID, US_FRAME_ASPECT, WORLD_ALL, boxTarget, countryBox, facingRotation, frameOf, frontFacingExpr,
-    isWorldFeature, mapPlotSize, projectedAspect, regionalProjection, shapedFrame, type FrameLevel, type FrameProjection, type GeoBox,
+    isWorldFeature, mapPlotSize, planProjection, projectedAspect, regionalProjection, shapedFrame, turnedWorld, type FrameLevel, type FrameProjection, type GeoBox,
 } from '../../chart-types/geo-frame';
 import { continentAt, continentOf, type Continent } from '../../chart-types/geo-continents';
 import { routeProperties } from '../../chart-types/map-routes';
@@ -241,6 +241,11 @@ function projectionProperties(applicable: (ctx: OptionEvalContext) => boolean): 
                 })),
             ],
             defaultValue: undefined,
+            // Any centre is taken, not only the presets: a world turned to 15°E keeps Tonga beside Fiji.
+            accepts: (value) => Array.isArray(value) && value.length === 2
+                && value.every((part) => typeof part === 'number' && Number.isFinite(part))
+                && Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 90,
+            acceptsLabel: 'any [longitude, latitude] in degrees',
             check: (ctx) => ({ applicable: applicable(ctx) }),
         },
     ];
@@ -300,7 +305,7 @@ function worldFrame(
     const projection: FrameProjection = !framed.world && !chosen && !rotate
         ? regionalProjection(framed.box)
         : { type, ...(rotate ? { rotate } : {}) };
-    const box = framed.world ? framed.box : shapedFrame(framed.box, projection.type, projection.rotate, projection.parallels);
+    const box = framed.world ? turnedWorld(framed.box, projection.rotate) : shapedFrame(framed.box, projection.type, projection.rotate, projection.parallels);
     return {
         scope: 'world',
         projection: { ...projection, fit: boxTarget(box) },
@@ -314,6 +319,63 @@ function worldFrame(
 
 /** The least share of the canvas a map's plot keeps on each side, however much its furniture takes (the plan's 40% cap). */
 const PLOT_FLOOR = 0.6;
+
+/**
+ * Where a map's marks stand in its plot — each point at its projected place, with its value's share
+ * of the largest where it is sized (the plan draws it at its scale's size), each region by its
+ * projected box — for a key to find a corner they leave clear. None where the fit is not known here.
+ */
+function frameMarks(frame: MapFrame, plot: { width: number; height: number }, points: ReadonlyArray<[number, number, number | undefined]>, boxes: readonly GeoBox[]): PlotOverhang | undefined {
+    const project = planProjection(frame.projection, [plot.width, plot.height], points.map(([lon, lat]) => [lon, lat] as const));
+    if (!project) return undefined;
+    const placed: { x: number; y: number; share?: number }[] = [];
+    for (const [lon, lat, share] of points) {
+        const at = project([lon, lat]);
+        if (at) placed.push({ x: at[0], y: at[1], ...(share !== undefined ? { share } : {}) });
+    }
+    const marks: { x: number; y: number; width: number; height: number }[] = [];
+    for (const box of boxes) {
+        const at = boxTarget(box).geometry.coordinates.map(([lon, lat]) => project([lon, lat])).filter((p): p is [number, number] => Boolean(p));
+        if (!at.length) continue;
+        const xs = at.map((p) => p[0]);
+        const ys = at.map((p) => p[1]);
+        marks.push({ x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) });
+    }
+    return { left: 0, right: 0, top: 0, bottom: 0, marks, points: placed };
+}
+
+/** The point map's points as longitude, latitude and, where sized, the value's share of the largest. */
+function pointMarks(ctx: PlotPlanContext): Array<[number, number, number | undefined]> {
+    const lonField = ctx.channelSemantics.longitude?.field;
+    const latField = ctx.channelSemantics.latitude?.field;
+    if (!lonField || !latField) return [];
+    const rows = ctx.fullTable ?? ctx.table ?? [];
+    const sizeField = ctx.channelSemantics.size?.field;
+    const largest = sizeField ? Math.max(0, ...rows.map((row) => Math.abs(Number(row?.[sizeField]))).filter(Number.isFinite)) : 0;
+    const points: Array<[number, number, number | undefined]> = [];
+    for (const row of rows) {
+        const lon = Number(row?.[lonField]);
+        const lat = Number(row?.[latField]);
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+        const value = sizeField ? Math.abs(Number(row?.[sizeField])) : NaN;
+        points.push([lon, lat, largest > 0 && Number.isFinite(value) ? value / largest : undefined]);
+    }
+    return points;
+}
+
+/** The world choropleth's regions, by the boxes of the countries its rows name. */
+function choroplethBoxes(ctx: PlotPlanContext): GeoBox[] {
+    const idField = ctx.channelSemantics.id?.field;
+    if (!idField) return [];
+    const resolve = keyTypeResolver(ctx.chartProperties?.keyType) ?? resolveCountry;
+    const boxes = new Map<number, GeoBox>();
+    for (const row of ctx.fullTable ?? ctx.table ?? []) {
+        const id = resolve(row?.[idField]);
+        const box = id === undefined ? undefined : countryBox(id);
+        if (box) boxes.set(id!, box);
+    }
+    return [...boxes.values()];
+}
 
 /**
  * The plot a map is drawn in: its frame's shape, as large as the canvas holds — the base stretched
@@ -959,6 +1021,8 @@ const classProperties: ChartPropertyDef[] = [
 export const mapDef: ChartTemplateDef = {
     chart: "Map",
     fillsCanvas: true,
+    keyInside: 'prefer',
+    planOverhang: (ctx, plot) => frameMarks(pointFrame(ctx), plot, pointMarks(ctx), []),
     template: {
         layer: [
             {
@@ -1059,10 +1123,13 @@ export const mapDef: ChartTemplateDef = {
                 message: `${labels.dropped} of ${labels.placed + labels.dropped} points are left unlabelled: their labels had no room beside them. Label fewer points, or give the map more room.`,
             }];
         }
+        // The dots' own opacity, as a scatter's: where they pile up, the chart shows it by their fade.
+        const opacity = ctx.chartProperties?.opacity;
+        const dots = pointLayer(spec);
+        if (dots && typeof opacity === 'number' && opacity < 1) dots.mark = { ...(typeof dots.mark === 'string' ? { type: dots.mark } : dots.mark), opacity };
         // Last, once every step has found the dots by their circle mark. A shape tells the dots apart:
         // a circle mark draws only circles, a filled point any symbol.
         if (ctx.resolvedEncodings.shape?.field) {
-            const dots = pointLayer(spec);
             if (dots) dots.mark = { ...(typeof dots.mark === 'string' ? { type: dots.mark } : dots.mark), type: 'point', filled: true };
         }
     },
@@ -1070,6 +1137,7 @@ export const mapDef: ChartTemplateDef = {
     properties: [
         regionProperty, boundariesProperty(wouldBeWorld), ...projectionProperties(wouldBeWorld), fitProperty(wouldBeWorld), ...groundProperties,
         ...routeProperties,
+        { key: 'opacity', label: 'Opacity', type: 'continuous', min: 0.1, max: 1, step: 0.1, defaultValue: 1 },
     ] as ChartPropertyDef[],
 };
 
@@ -1355,6 +1423,12 @@ function keepRegionsWithoutData(spec: any): void {
 export const choroplethDef: ChartTemplateDef = {
     chart: "Choropleth",
     fillsCanvas: true,
+    keyInside: 'prefer',
+    planOverhang: (ctx, plot) => {
+        if (customChoroplethLevels(ctx.chartProperties)) return undefined;
+        const b = choroplethBoundaries(ctx);
+        return b.scope === 'world' && !b.file ? frameMarks(choroplethWorldFrame(ctx), plot, [], choroplethBoxes(ctx)) : undefined;
+    },
     template: {
         mark: { type: "geoshape", stroke: "white", strokeWidth: 0.5 },
         encoding: {},

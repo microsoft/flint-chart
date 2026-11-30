@@ -47,6 +47,7 @@
 import { noteSpecUpdates } from '../core/spec-updates';
 import { authoredColorScale, schemeName, withEncodingColorAnnotations, colorNeutralBand } from '../core/color-controls';
 import { applyAuthoredColorScaleVL, restoreColorScales, snapshotColorScales } from './color-controls';
+import { classSkewedColorScales, divergingColorPivots } from './color-classes';
 import {
     ChartEncoding,
     ChartTemplateDef,
@@ -64,7 +65,7 @@ import { groupDodge } from '../core/band-dodge';
 import { applyPivot, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { vlGetTemplateDef } from './templates';
 import { getRegistryEntry } from '../core/type-registry';
-import type { SemanticAnnotation } from '../core/field-semantics';
+import type { SemanticAnnotation, UnitPlacement } from '../core/field-semantics';
 import { resolveBaseSize, withCanvasSize } from '../core/compute-layout';
 import { gapOf, plotViews, type ViewNode } from '../core/views';
 import { plotHeightAfter } from '../core/title-fit';
@@ -74,18 +75,19 @@ import { vegaLiteDepartures } from './honour';
 import type { PlanDeparture } from '../core/honour';
 import { escapeVlFieldName } from './field-name';
 import type { CategoryOrder } from '../core/channel-decisions';
-import { templateStatesAxisLabels, vlApplyLayoutToSpec, vlApplyTooltips, vlFinalizeTemporalAxes, vlListTooltipFields } from './instantiate-spec';
+import { templateStatesAxisLabels, vlApplyLayoutToSpec, vlApplyTooltips, vlFinalizeTemporalAxes, vlHideEmptyFacetLabels, vlListTooltipFields } from './instantiate-spec';
 import { normalizeChartProperties } from '../core/normalize-properties';
 import { resolveChartDefaults, resolveCompileDefaults, resolveGeometry, resolveValueLabelChoice } from '../core/theme/ground';
 import { resolveThemeSpec } from '../core/theme/presets';
 import { chartChrome, withChrome } from '../core/theme/chrome';
-import { alignBandOrders, applyHeaderFurniture, applySourceLine, realizeThemeVegaLite, realizeValueLabelsVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
+import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, placeRulesBelowTitle, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
 import { applyChartValueColors } from './value-colors';
 import { vlCaseKeyLabels, vlWriteKeyLayout } from './key-layout';
-import { vlReserveEnclosureRoom, vlReserveNoteRoom } from './note-room';
+import { vlReserveEnclosureRoom, vlReserveNoteRoom, vlReserveReferenceGutter } from './note-room';
 import { familyMeasure, rendererTextMeasurer } from '../core/text-width';
 import { themeBodyFamily } from '../core/theme/ground';
 import { chartDisplayNames, encodingTitle, TIGHT_X_MARKS, titleText, type BuiltFacts, type ChartStructure } from '../core/structure';
+import { printsScaleAtRealSize } from '../core/number-compact';
 import { heightAfterTitle, type TitlePlan } from '../core/title-plan';
 
 // ---------------------------------------------------------------------------
@@ -393,7 +395,7 @@ function instantiateVegaLite(
     const resolvedEncodings = buildVLEncodings(
         encodings, channelSemantics, declaration, data,
         canvasSize, semanticTypes, templateMarkType, chartTemplate,
-        fieldDisplayNames, chartProperties, plan.orders, plan.sizes,
+        fieldDisplayNames, chartProperties, plan.orders, plan.sizes, prepared.themeSpec?.annotation?.unitPlacement, printsScaleAtRealSize(prepared.themeSpec),
     );
 
     // --- Align sort/domain arrays to converted data types ---
@@ -602,6 +604,8 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
 
     let themeDecisions: any;
     const authoredColor = authoredColorScale(input.chart_spec.encodings as Record<string, unknown>);
+    // Diverging pivots, read before a theme's ramp clears them.
+    const colorPivots = divergingColorPivots(vgObj);
     if (themeSpec) {
         const authoredScales = authoredColor ? snapshotColorScales(vgObj, authoredColor) : undefined;
         const realizeReport = realizeThemeVegaLite(vgObj, design, values, plan, colorNeutralBand(channelSemantics));
@@ -612,6 +616,7 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
             report: [...themePresets.report, ...chartDefaultsReport, ...geometryReport, ...design.report, ...realizeReport],
         };
     } else {
+        realizeRulerCompactVegaLite(vgObj, design, values);
         realizeValueLabelsVegaLite(vgObj, design, values, plan.title, plan.valueLabels, plan.legend.layout?.footprint, plan.legend.layout?.offsets?.right);
         if (vgObj.title && vgObj.config?.title?.offset === undefined) {
             vgObj.config = { ...vgObj.config, title: { ...vgObj.config?.title, offset: UNTHEMED_TITLE_OFFSET } };
@@ -634,7 +639,14 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     applyHeaderFurniture(vgObj, plan.header);
     applySourceLine(vgObj, plan.source);
     drawDeckWithoutHeadline(vgObj);
-    if (plan.crowding) warnings.push(crowdingWarning(plan.crowding));
+    const overlapHandled = Boolean(
+        themeDecisions?.report.some((entry) => entry.code === 'fade-from-crowding')
+        || (themeSpec && design.marks.point?.haloDots && design.marks.point.haloColor && !design.marks.outline && design.marks.point.filled !== false
+            && !themeDecisions?.report.some((entry) => entry.code === 'halo-dropped-small-dots')),
+    );
+    if (plan.crowding && !overlapHandled) warnings.push(crowdingWarning(plan.crowding));
+    const themeLabels = themeSpec ? themeValueLabelsWarning(design, plan.valueLabels, input.chart_spec.chartProperties) : undefined;
+    if (themeLabels) warnings.push(themeLabels);
     const liveLabels = design.dataLabels.liveSignal;
     if (liveLabels) {
         vgObj.params = [...(vgObj.params ?? []), {
@@ -659,15 +671,32 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     chartTemplate.postProcess?.(vgObj, instantiateContext);
     // The author's colour controls win over every default and the theme's ramp.
     if (authoredColor) applyAuthoredColorScaleVL(vgObj, authoredColor, values, colorNeutralBand(channelSemantics, authoredColor.field));
+    // A diverging ramp a few far values would wash out is classed, unless the author set its domain or bins
+    // or the house reads the field one way.
+    if (!themeSpec || design.series.mode === 'diverging') {
+        const keep = new Set(authoredColor && (authoredColor.domain || authoredColor.bins !== undefined) ? [authoredColor.field] : []);
+        const classed = classSkewedColorScales(vgObj, values, colorPivots, keep);
+        if (classed.length) {
+            vgObj.config = vgObj.config ?? {};
+            fitBinnedKeyLength(vgObj, vgObj.config, values);
+        }
+        for (const c of classed) warnings.push(skewClassedWarning(c));
+    }
     vlFinalizeTemporalAxes(vgObj, instantiateContext);
+    vlHideEmptyFacetLabels(vgObj, values);
     // A stacked time axis's second row, which the plan gave room for, comes out of the plot.
     if (plan.axisLabels.x.timeRowRoom) takeFromPlotHeight(vgObj, plan.axisLabels.x.timeRowRoom);
     vlWriteKeyLayout(vgObj, plan.legend, plan.plot, plan.layout, VEGA_LITE_LAYOUT.measureText!);
     vlWriteAxisTitles(vgObj, plan.axisTitleFit);
     vlCaseKeyLabels(vgObj, plan.legend);
     vlListTooltipFields(vgObj);
-    vlReserveNoteRoom(vgObj, { notes: plan.options.notes, regions: plan.options.regions, references: plan.options.references }, values, plan.plot, plan.axisLabels, VEGA_LITE_LAYOUT.measureText!);
+    vlReserveNoteRoom(vgObj, { notes: plan.options.notes, regions: plan.options.regions, references: plan.options.references }, values, plan.plot, plan.axisLabels, VEGA_LITE_LAYOUT.measureText!, plan.domains.y?.bounds?.max !== undefined);
     vlReserveEnclosureRoom(vgObj, plan.options.enclosures, values, plan.plot, input.semantic_types);
+    vlReserveReferenceGutter(vgObj, plan.options.referenceLabels, plan.axisLabels, VEGA_LITE_LAYOUT.measureText!, plan.plot);
+    vlHideAuthoredAxes(vgObj, encodings);
+    vlDropSignsTheTitleSays(vgObj);
+    // Last: the title and the top margin are final.
+    placeRulesBelowTitle(vgObj);
     const plotAsPlanned = plotSizeFields(vgObj) === plannedPlotSize;
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -907,6 +936,18 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
 }
 
 /** A note that many dots overlap, and the explicit choices that show where they pile up. */
+/** A note that the colour was classed because a few values lie far out, and how to keep it continuous. */
+function skewClassedWarning(c: { field: string; breaks: number[]; outliers: number }): ChartWarning {
+    return {
+        severity: 'info',
+        code: 'color-classed-skewed',
+        field: c.field,
+        message: `A few values of ${c.field} lie far from the rest, so the diverging colour is classed at quantiles of their distance `
+            + `from the midpoint (breaks ${c.breaks.join(', ')}; ${c.outliers} value${c.outliers === 1 ? '' : 's'} in the end classes). `
+            + 'Set the colour encoding\'s bins: 0 for a continuous ramp, bins: n for n classes, or domain to fix its extent.',
+    };
+}
+
 function crowdingWarning(crowding: NonNullable<LayoutPlan['crowding']>): ChartWarning {
     return {
         severity: 'info',
@@ -915,6 +956,26 @@ function crowdingWarning(crowding: NonNullable<LayoutPlan['crowding']>): ChartWa
             + 'Smaller dots would not separate them; to show where they pile up, set chartProperties.opacity (e.g. 0.5), '
             + 'or give the theme a ring around dots (geometry.point.halo).',
     };
+}
+
+/**
+ * A note that the theme, not the spec, put the values on the marks — and, where its house drops the
+ * ruler for them, that the measure axis is gone — so the caller knows what was drawn and how to undo it.
+ */
+function themeValueLabelsWarning(
+    design: Pick<LayoutPlan['design'], 'dataLabels' | 'themeId'>, valueLabels: LayoutPlan['valueLabels'], authored: Record<string, unknown> | undefined,
+): ChartWarning | undefined {
+    const labels = design.dataLabels;
+    if (resolveValueLabelChoice(authored) != null) return undefined;
+    if (!(labels.show || labels.liveSignal) || !valueLabels || 'refused' in valueLabels) return undefined;
+    const where = (labels.show ? 'prints each value on its mark' : 'prints each value on its mark where the rows in view leave room')
+        + (labels.totals ? ', with each stack\'s total past its end,' : '');
+    const rulers = labels.replacesRuler ?? [];
+    const message = rulers.length
+        ? `The ${design.themeId} theme ${where} and drops the ${rulers.join(' and ')}-axis ruler (ticks, grid and line) for them. `
+            + 'Set chartProperties.showValueLabels: false to keep the ruler instead.'
+        : `The ${design.themeId} theme ${where}. Set chartProperties.showValueLabels: false to leave them off.`;
+    return { severity: 'info', code: 'value-labels-from-theme', message };
 }
 
 /** The deck's own type, as Vega-Lite names it on a title and in `config.title`, and the title key it becomes. */
@@ -1194,6 +1255,71 @@ export function getChartTransform(input: ChartAssemblyInput): TransformSurface |
  * template.instantiate() that constructs VL-specific syntax.
  */
 
+/**
+ * The axes the author turned off on their encodings (`axis: false`, `labels: false`), applied last so
+ * no later step (a fitted title, a theme's axis style) draws them back.
+ */
+function vlHideAuthoredAxes(spec: any, encodings: Record<string, ChartEncoding>): void {
+    for (const channel of ['x', 'y'] as const) {
+        const given = encodings[channel];
+        if (!given || Array.isArray(given) || (given.axis !== false && given.labels !== false)) continue;
+        const off = given.axis === false ? { labels: false, ticks: false, domain: false, title: null } : { labels: false };
+        const visit = (node: any) => {
+            if (!node || typeof node !== 'object') return;
+            const enc = node.encoding?.[channel];
+            // Every layer drawing on the channel shares its axis.
+            if (enc && enc.axis !== null && (enc.field !== undefined || enc.datum !== undefined || enc.value === undefined)) {
+                node.encoding[channel] = { ...enc, axis: { ...(enc.axis ?? {}), ...off } };
+            }
+            for (const key of ['layer', 'hconcat', 'vconcat', 'concat']) (node[key] ?? []).forEach(visit);
+            if (node.spec) visit(node.spec);
+        };
+        visit(spec);
+    }
+}
+
+/** The signs a tick may print that a title can state in their own right: `($)`, `(£)`, `(%)`. */
+const TITLE_SIGNS = ['$', '£', '€', '¥', '%'];
+
+/**
+ * A sign the axis title already shows (`GDP per capita ($)`, `Weight (%)`) is not printed again on
+ * every tick: the ruler reads `20,000`, `40%` becomes `40`. A word (`in dollars`) is not a sign, and
+ * the value labels keep theirs, read on their own.
+ */
+function vlDropSignsTheTitleSays(spec: any): void {
+    for (const channel of ['x', 'y'] as const) {
+        const encodings: any[] = [];
+        const visit = (node: any) => {
+            if (!node || typeof node !== 'object') return;
+            const enc = node.encoding?.[channel];
+            if (enc && enc.type === 'quantitative' && enc.axis !== null) encodings.push(enc);
+            for (const key of ['layer', 'hconcat', 'vconcat', 'concat']) (node[key] ?? []).forEach(visit);
+            if (node.spec) visit(node.spec);
+        };
+        visit(spec);
+        // The title drawn on the axis: the first one stated, else the field's name (Vega-Lite's own
+        // default); a title moved to the deck (null) is none.
+        const stated = encodings.find((enc) => enc.axis?.title !== undefined || enc.title !== undefined);
+        const raw = stated ? (stated.axis?.title !== undefined ? stated.axis.title : stated.title) : encodings[0]?.field;
+        const title = Array.isArray(raw) ? raw.join(' ') : raw;
+        if (typeof title !== 'string' || !title.trim()) continue;
+        for (const sign of TITLE_SIGNS) {
+            // The sign standing on its own (`($)`, `Share, %`), not inside a figure (`Top 1% share`).
+            const escaped = sign.replace(/[$]/g, '\\$&');
+            if (!new RegExp(`(^|[\\s(\\[,])${escaped}($|[\\s)\\],])`).test(title)) continue;
+            for (const enc of encodings) {
+                const axis = enc.axis ?? {};
+                const expr = typeof axis.labelExpr === 'string' ? axis.labelExpr : undefined;
+                // Percent also comes from a d3 pattern, or from Vega-Lite's own format for a normalized stack.
+                const prints = expr ? expr.includes(sign)
+                    : sign === '%' && ((typeof axis.format === 'string' && axis.format.includes('%')) || enc.stack === 'normalize');
+                if (!prints) continue;
+                enc.axis = { ...axis, labelExpr: `replace(${expr ?? 'datum.label'}, ${JSON.stringify(sign)}, '')` };
+            }
+        }
+    }
+}
+
 function buildVLEncodings(
     encodings: Record<string, ChartEncoding>,
     channelSemantics: Record<string, import('../core/types').ChannelSemantics>,
@@ -1207,6 +1333,8 @@ function buildVLEncodings(
     chartProperties?: Record<string, any>,
     orders: Partial<Record<string, CategoryOrder>> = {},
     sizes?: LayoutPlan['sizes'],
+    unitPlacement?: UnitPlacement,
+    scaleAtRealSize?: boolean,
 ): Record<string, any> {
     const resolvedEncodings: Record<string, any> = {};
 
@@ -1273,9 +1401,10 @@ function buildVLEncodings(
 
         }
 
-        // Size channel: set scale based on resolved encoding type
+        // Vega-Lite's size is already an area, so a linear scale from zero draws twice the value at
+        // twice the area; a sqrt scale on top would shrink 5× to barely 2× the area.
         if (channel === "size" && sizes) {
-            encodingObj.scale = sizes.quantitative ? { type: "sqrt", zero: true, range: sizes.range } : { range: sizes.range };
+            encodingObj.scale = sizes.quantitative ? { type: "linear", zero: true, range: sizes.range } : { range: sizes.range };
         }
 
         // --- Sorting ---
@@ -1302,8 +1431,14 @@ function buildVLEncodings(
             }
         }
 
-        const { title } = encodingTitle(channel, encoding, cs, fieldDisplayNames, escapeVlFieldName);
+        const { title } = encodingTitle(channel, encoding, cs, fieldDisplayNames, escapeVlFieldName, unitPlacement, scaleAtRealSize);
         if (title !== undefined) encodingObj.title = title;
+        // An axis the author turned off, whole or its labels; a theme draws the rest as the design says.
+        if ((channel === 'x' || channel === 'y') && encoding.axis === false) {
+            encodingObj.axis = { ...(encodingObj.axis ?? {}), labels: false, ticks: false, domain: false, title: null };
+        } else if ((channel === 'x' || channel === 'y') && encoding.labels === false) {
+            encodingObj.axis = { ...(encodingObj.axis ?? {}), labels: false };
+        }
 
         // --- Collect resolved encoding ---
         if (Object.keys(encodingObj).length !== 0) {

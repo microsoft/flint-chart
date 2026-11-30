@@ -92,7 +92,7 @@ The T2 inventory is deliberately **pruned to types that change compilation behav
 | `Physical` | Quantity, Temperature |
 | `Proportion` | Percentage |
 | `SignedMeasure` | Profit, PercentageChange, Sentiment, Correlation |
-| `GenericMeasure` | Count, Number |
+| `GenericMeasure` | Count, Number, IndexNumber |
 | `Rank` | Rank |
 | `Score` | Score, Rating |
 | `Index` | Index |
@@ -146,7 +146,7 @@ Measure ──────┬── Amount ────────────�
               ├── Physical ─────────── Quantity, Temperature
               ├── Proportion ────────── Percentage
               ├── SignedMeasure ─────── Profit, PercentageChange, Sentiment, Correlation
-              └── GenericMeasure ────── Count, Number
+              └── GenericMeasure ────── Count, Number, IndexNumber
 
 Discrete ─────┬── Rank ─────────────── Rank
               ├── Score ────────────── Score, Rating

@@ -33,14 +33,16 @@ const line = (theme: unknown, zero?: boolean) => assembleVegaLite({
 } as any) as any;
 
 describe('B1: the baseline the theme states', () => {
-    it('is drawn along the floor of an axis the chart did not start at zero', async () => {
+    it('is not drawn along the floor of an axis the chart did not start at zero, however strongly stated', async () => {
         const spec = line(house({ baseline: 'emphasised' }));
-        // The chart, not the theme, chose not to start at zero.
-        expect(spec.layer[0].encoding.y.scale.zero).toBe(false);
-        const { rules: drawn, height } = await rules(spec);
-        expect(drawn).toHaveLength(1);
-        expect(drawn[0].y).toBeCloseTo(height, 0);
-        expect(drawn[0].width).toBeGreaterThan(1);
+        // The chart, not the theme, chose not to start at zero: a dark rule at 3% would read as zero.
+        expect((spec.layer?.[0] ?? spec).encoding.y.scale.zero).toBe(false);
+        expect((await rules(spec)).rules).toHaveLength(0);
+        // A house that keeps its frame wherever the values float draws it there.
+        const { rules: kept, height } = await rules(line(house({ baseline: 'emphasised', axis: { categorical: { line: 'omit' }, floating: 'keep' } })));
+        expect(kept).toHaveLength(1);
+        expect(kept[0].y).toBeCloseTo(height, 0);
+        expect(kept[0].width).toBeGreaterThan(1);
     });
 
     it('is drawn at zero where zero is inside the domain', async () => {

@@ -5,7 +5,8 @@ import type { FurniturePlan } from './furniture-plan';
 import type { TextMeasurer } from './legend-layout';
 import type { LegendPlan } from './legend-plan';
 import type { MeasureDomain } from './measure-domain';
-import { niceDomain, type AxisRuler } from './ruler';
+import { compactPrint, formatCompact, logDecades, logRulerCompact } from './number-compact';
+import { niceDomain, niceTicks, type AxisRuler } from './ruler';
 import type { ChartStructure } from './structure';
 import type { DesignDecisions } from './theme/types';
 import type { TitlePlan } from './title-plan';
@@ -77,6 +78,29 @@ const ROWS = new Set(['top', 'bottom']);
  * of its measured ruler, else of its extent rounded as the backend rounds it. Undefined where the
  * plan does not know the values, such as dates or a backend aggregate.
  */
+/**
+ * The span a measure the backend computes labels, for its labels' width only — never its domain: a
+ * fitted curve's field's data, a count up to every row (its most), a single distribution's density
+ * up to its peak, about 0.4 over the spread of the field it estimates.
+ */
+function labelledExtent(axis: NonNullable<ChartStructure['x']>, inputs: ReserveInputs): [number, number] | undefined {
+    const values = (field: string | undefined) => (field ? inputs.rows.map((row) => Number(row?.[field])).filter(Number.isFinite) : []);
+    if (axis.fitted && !axis.derived) {
+        const data = values(axis.fields[0]);
+        return data.length ? [Math.min(...data), Math.max(...data)] : undefined;
+    }
+    if (axis.derived === 'count') return [0, inputs.rows.length];
+    if (axis.derived === 'density') {
+        const other = axis === inputs.structure.y ? inputs.structure.x : inputs.structure.y;
+        const data = values(other?.fields[0]);
+        if (data.length < 2) return undefined;
+        const mean = data.reduce((sum, value) => sum + value, 0) / data.length;
+        const spread = Math.sqrt(data.reduce((sum, value) => sum + (value - mean) ** 2, 0) / data.length);
+        return spread > 0 ? [0, 0.4 / spread] : undefined;
+    }
+    return undefined;
+}
+
 function widestTick(channel: 'x' | 'y', inputs: ReserveInputs): number | undefined {
     const { structure, channelSemantics, axisLabels, domains, rulers, design, rows, measure } = inputs;
     const axis = structure[channel];
@@ -85,6 +109,8 @@ function widestTick(channel: 'x' | 'y', inputs: ReserveInputs): number | undefin
     const cs = channelSemantics[channel];
     const cut = (width: number) => (labels.limit ? Math.min(width, labels.limit) : width);
     if (axis?.type === 'nominal' || axis?.type === 'ordinal') {
+        // Names a template computes (weekdays of a date) are the ones it lists.
+        if (axis.categories?.length) return cut(Math.max(...axis.categories.map((name) => widthOf(String(name)))));
         const field = cs?.field;
         if (!field) return undefined;
         let widest = 0;
@@ -94,12 +120,69 @@ function widestTick(channel: 'x' | 'y', inputs: ReserveInputs): number | undefin
         return cut(widest);
     }
     if (axis?.type !== 'quantitative') return undefined;
-    const extent = rulers[channel]?.values ?? domains[channel]?.extent;
+    const extent = rulers[channel]?.values ?? domains[channel]?.extent ?? labelledExtent(axis, inputs);
     if (!extent?.length) return undefined;
-    const ends = rulers[channel] ? extent : niceDomain(Math.min(...extent), Math.max(...extent), design.axes[channel]?.tickCount ?? 5);
-    const print = formatNumber(cs?.format?.pattern ?? ',.12~g');
-    const text = (value: number) => `${cs?.format?.prefix ?? ''}${print(value)}${cs?.format?.suffix ?? ''}`;
+    const [lo, hi] = [Math.min(...extent), Math.max(...extent)];
+    const log = cs?.scaleType === 'log' && lo > 0;
+    // A log ruler names its decades and their 2× and 5×, not the ends of a linear rounding.
+    const inLog = log ? logDecades(lo, hi).flatMap((decade) => [decade, 5 * decade]).filter((value) => value >= lo && value <= hi) : [];
+    const ends = rulers[channel] ? extent
+        : log ? (inLog.length ? inLog : [lo, hi])
+            : niceDomain(lo, hi, design.axes[channel]?.tickCount ?? 5);
+    const text = tickText(channel, inputs, ends, log ? hi : undefined);
     return cut(Math.max(...ends.map((value) => widthOf(text(value)))));
+}
+
+/**
+ * A measure axis's tick labels as the backend prints them: compacted where the house compacts the
+ * axis, a log ruler each tick in its own unit (`logRulerCompact`, reading its largest value).
+ */
+function tickText(channel: 'x' | 'y', inputs: ReserveInputs, ticks: number[], logLargest?: number): (value: number) => string {
+    const cs = inputs.channelSemantics[channel];
+    const print = formatNumber(cs?.format?.pattern ?? ',.12~g');
+    const rule = inputs.design.axes[channel]?.compact;
+    const ruler = rule && logLargest !== undefined ? logRulerCompact(rule, logLargest) : rule;
+    const shrunk = ruler ? compactPrint(ticks, { ...ruler, decimals: undefined }, 'exact') : undefined;
+    return (value) => `${cs?.format?.prefix ?? ''}${shrunk ? formatCompact(value, shrunk, formatNumber) : print(value)}${cs?.format?.suffix ?? ''}`;
+}
+
+/**
+ * How far the x axis's labels run past the plot's right edge, `plotWidth` px wide. A value label
+ * centres on its tick, set on the axis's scale; one at the very end stands flush with it, as
+ * Vega-Lite sets a continuous x's end labels. A name centres on its band, so it runs past only by
+ * what it is wider than the band. None where the labels are turned, hidden, or dates.
+ */
+export function xLabelOverhang(inputs: ReserveInputs, plotWidth: number): number {
+    const { structure, design, axisLabels, layout, channelSemantics, rulers, domains, measure } = inputs;
+    const axis = structure.x;
+    const labels = axisLabels.x;
+    if (!axis || design.axes.x?.label.show === false || (labels.angle ?? 0) % 180 !== 0 || !(plotWidth > 0)) return 0;
+    if (axis.type === 'nominal' || axis.type === 'ordinal') {
+        const widest = widestTick('x', inputs);
+        return widest ? Math.max(0, Math.ceil(widest / 2 - (layout.xStep ?? 0) / 2)) : 0;
+    }
+    if (axis.type !== 'quantitative') return 0;
+    const cs = channelSemantics.x;
+    const [lo, hi] = rulers.x?.domain ?? domains.x?.extent ?? [NaN, NaN];
+    if (!(hi > lo)) return 0;
+    const log = cs?.scaleType === 'log' && lo > 0;
+    // A log axis Flint does not rule labels its decades and their small multiples; the one nearest the
+    // end is what runs past it.
+    const values = log
+        ? Array.from({ length: Math.floor(Math.log10(hi)) - Math.floor(Math.log10(lo)) + 1 }, (_, index) => 10 ** (Math.floor(Math.log10(lo)) + index))
+            .flatMap((decade) => [1, 2, 3, 4, 5].map((multiple) => multiple * decade))
+        : rulers.x?.values ?? niceTicks(lo, hi, design.axes.x?.tickCount ?? 5);
+    const at = (value: number) => plotWidth * (log ? Math.log(value / lo) / Math.log(hi / lo) : (value - lo) / (hi - lo));
+    const widthOf = measure(labels.fontSize, labels.font ?? design.font ?? 'sans-serif', 'normal', 'normal');
+    const text = tickText('x', inputs, values.filter((value) => value >= lo && value <= hi), log ? hi : undefined);
+    let past = 0;
+    for (const value of values) {
+        if (value < lo || value > hi || (log && value <= 0)) continue;
+        const x = at(value);
+        if (plotWidth - x < 0.5) continue;
+        past = Math.max(past, x + widthOf(text(value)) / 2 - plotWidth);
+    }
+    return Math.max(0, Math.ceil(past));
 }
 
 type AxisDecided = NonNullable<DesignDecisions['axes']['x']>;

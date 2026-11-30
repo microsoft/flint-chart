@@ -37,6 +37,8 @@ export interface ValueLabelPlan {
     headroom?: { min?: number; max?: number };
     /** The px kept clear at each labelled end of a horizontal scale for labels past bar ends. */
     inset?: number;
+    /** Each stack's total prints past its end (`dataLabels.totals`); `headroom` and `inset` keep its room. */
+    totals?: boolean;
     /**
      * Inside labels measured against the drawn axis: bars below `minValue` cannot hold their own
      * label and print it past the end; no `minValue` means every bar holds its label.
@@ -119,18 +121,36 @@ export function planValueLabels(inputs: ValueLabelInputs): ValueLabelPlan | { re
         if (tallest > 0) plan.segmentMinValue = minShare * tallest;
     }
 
-    if (!inside && form === 'ends' && body && values.length) {
-        if (channel === 'y') {
-            const max = Math.max(...values);
-            const min = Math.min(...values);
-            const pad = headroomPad(Math.max(max, 0) - Math.min(min, 0), Number(max > 0) + Number(min < 0), d.dataLabels.text.fontSize ?? 10, lengths?.y);
-            if (pad > 0) plan.headroom = { ...(max > 0 ? { max: max + pad } : {}), ...(min < 0 ? { min: min - pad } : {}) };
-        } else if (channel === 'x') {
-            const printed = measureValueLabels(values, { format: d.dataLabels.format, compact: d.dataLabels.compact, unit: d.dataLabels.unit, text: d.dataLabels.text });
-            plan.inset = Math.ceil(printed.widest + LABEL_GAP + 2);
+    if (!inside && form === 'ends' && body && values.length) Object.assign(plan, roomPast(values));
+    // A stack's total prints past its end, so the room is kept for the totals.
+    if (form === 'segments' && d.dataLabels.totals && body) {
+        const band = structure[channel === 'x' ? 'y' : 'x'];
+        const keys = [band && !band.derived ? band.fields[0] : undefined,
+            ...(['row', 'column', 'facet'] as const).map((ch) => channelSemantics[ch]?.field)].filter((k): k is string => typeof k === 'string');
+        const totals = new Map<string, number>();
+        for (const row of rows) {
+            const value = row?.[field];
+            if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+            const key = JSON.stringify(keys.map((k) => row?.[k]));
+            totals.set(key, (totals.get(key) ?? 0) + value);
         }
+        if (totals.size) Object.assign(plan, { totals: true }, roomPast([...totals.values()]));
     }
     return plan;
+
+    function roomPast(ends: number[]): Pick<ValueLabelPlan, 'headroom' | 'inset'> {
+        if (channel === 'y') {
+            const max = Math.max(...ends);
+            const min = Math.min(...ends);
+            const pad = headroomPad(Math.max(max, 0) - Math.min(min, 0), Number(max > 0) + Number(min < 0), d.dataLabels.text.fontSize ?? 10, lengths?.y);
+            return pad > 0 ? { headroom: { ...(max > 0 ? { max: max + pad } : {}), ...(min < 0 ? { min: min - pad } : {}) } } : {};
+        }
+        if (channel === 'x') {
+            const printed = measureValueLabels(ends, { format: d.dataLabels.format, compact: d.dataLabels.compact, unit: d.dataLabels.unit, text: d.dataLabels.text });
+            return { inset: Math.ceil(printed.widest + LABEL_GAP + 2) };
+        }
+        return {};
+    }
 }
 
 /**

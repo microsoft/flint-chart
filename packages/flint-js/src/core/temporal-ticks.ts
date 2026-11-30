@@ -9,6 +9,7 @@ import { timeFormat, utcFormat } from 'd3-time-format';
 import { AXIS_LABEL_LIMIT } from './compute-layout';
 import { hostTextMeasurer } from './text-width';
 import type { TimeContext } from './theme/types';
+import { NO_DENSER, tickGap, type TickSpacing } from './tick-spacing';
 
 /**
  * The calendar tick plan of a continuous time axis: which ticks it draws, which it labels and in
@@ -30,7 +31,7 @@ export interface TemporalTickPlan {
     labels: Record<string, string | string[]>;
     labelExpr: string;
     labelOverlap: false;
-    labelFlush: false;
+    labelFlush: boolean;
     /** The period names stand on a second row, under the tick labels. */
     stacked: boolean;
     /** Labels set from their left edge rather than centred: the px from the tick to that edge, by tick. */
@@ -48,10 +49,20 @@ export interface TemporalTickLayout {
     fontSize: number;
     seam?: number;
     timeContext?: TimeContext;
+    /** How far apart the ticks stand: the house's density. Unset, the finest calendar step that fits. */
+    spacing?: TickSpacing;
+}
+
+/** The calendar periods a date field of this semantic type counts between `start` and `end`, both ends included. */
+export function calendarPeriods(start: number, end: number, semanticType: string | undefined, utc: boolean): number {
+    const unit = semanticType === 'Year' || semanticType === 'Decade' ? (utc ? utcYear : timeYear)
+        : semanticType === 'YearMonth' || semanticType === 'YearQuarter' ? (utc ? utcMonth : timeMonth)
+            : utc ? utcDay : timeDay;
+    return unit.count(new Date(start), new Date(end)) + 1;
 }
 
 export function planTemporalTicks({
-    start, end, semanticType, utc, span, vertical, settings, fontSize, seam, timeContext,
+    start, end, semanticType, utc, span, vertical, settings, fontSize, seam, timeContext, spacing,
 }: TemporalTickLayout): TemporalTickPlan | undefined {
     if (!(end > start && span > 0)) return;
     if (['Month', 'Quarter', 'Week', 'Day', 'Hour', 'Time', 'YearWeek'].includes(semanticType ?? '')) return;
@@ -100,6 +111,14 @@ export function planTemporalTicks({
     let candidates: number[] = [];
     let base = minimumLevel;
     let cadence = 1;
+    // The calendar step nearest the house's density on the sparse side: the first, finest first, whose
+    // ticks fit and stand no closer than it asks, keeping three where the finest that fits has three.
+    // Where none does, the step of two ticks or more whose spacing is nearest it, either side; else
+    // the finest that fits.
+    const target = spacing ? tickGap(spacing, span) : 0;
+    type Fit = { ticks: number[]; level: number; step: number; monthDay: boolean };
+    let densest: Fit | undefined;
+    let nearest: (Fit & { off: number }) | undefined;
     for (let level = minimumLevel; level < levels.length && candidates.length === 0; level++) {
         for (const step of levels[level].steps) {
             if (level === minimumLevel && step % minimumStep !== 0) continue;
@@ -122,7 +141,16 @@ export function planTemporalTicks({
             const ordinarySize = (value: number): number => extent(format(ordinaryFormat(level))(new Date(value)));
             const fits = ticks.every((value, index) => index === 0 || position(value) - position(ticks[index - 1])
                 >= (ordinarySize(value) + ordinarySize(ticks[index - 1])) / 2 + gap);
-            if (fits) {
+            if (!fits) continue;
+            const fit = { ticks, level, step, monthDay: monthDayLabels };
+            densest ??= fit;
+            const spread = ticks.length < 2 ? Infinity : (position(ticks[ticks.length - 1]) - position(ticks[0])) / (ticks.length - 1);
+            const apart = spread >= target * NO_DENSER - 1e-9;
+            if (ticks.length >= 2 && target > 0) {
+                const off = Math.abs(Math.log(spread / target));
+                if (!nearest || off < nearest.off) nearest = { ...fit, off };
+            }
+            if (apart && ticks.length >= Math.min(3, densest.ticks.length)) {
                 candidates = ticks;
                 base = level;
                 cadence = step;
@@ -130,6 +158,8 @@ export function planTemporalTicks({
             }
         }
     }
+    const fallback = candidates.length ? undefined : nearest ?? densest;
+    if (fallback) ({ ticks: candidates, level: base, step: cadence, monthDay: monthDayLabels } = fallback);
     if (!candidates.length) return;
     let startAnchor = +levels[minimumLevel].interval.ceil(new Date(start));
     if (levels[base].unit === 'day' && cadence > 1) {
@@ -157,21 +187,30 @@ export function planTemporalTicks({
     for (let level = base + 1; level < levels.length; level++) {
         candidates.push(...levels[level].interval.range(new Date(start), new Date(end + 1)).map(Number));
     }
-    if (startAnchor <= end) candidates.push(startAnchor);
+    // The first period, labelled in full, gives a month or day axis its year. Years carry their own: an
+    // off-step start year would only stand unevenly before the first tick.
+    if (startAnchor <= end && (levels[base].unit !== 'year' || candidates.includes(startAnchor))) candidates.push(startAnchor);
+    const keepRangeEnds = seam !== undefined && !vertical && angle === 0 && levels[base].unit === 'year';
+    if (keepRangeEnds) candidates.push(start, end);
     // Where a label must stay so that neighbouring panels' labels keep their gap: within half the
     // seam, less half that gap, past either end; anywhere without a neighbour.
     const room = seam === undefined ? Infinity : Math.max(0, (seam - gap) / 2);
     const lo = -room;
     const hi = span + room;
-    const outside = (value: number, size: number): boolean => position(value) - size / 2 < lo || position(value) + size / 2 > hi;
+    const labelPosition = (value: number, size: number): number => position(value)
+        + (keepRangeEnds && value === start ? size / 2 : keepRangeEnds && value === end ? -size / 2 : 0);
+    const outside = (value: number, size: number): boolean =>
+        labelPosition(value, size) - size / 2 < lo || labelPosition(value, size) + size / 2 > hi;
     const choose = (anchor: number, from: number, walled: boolean) => {
         const ticks = [...new Set(candidates)].sort((left, right) => left - right).map(value => {
             const level = rank(value, base);
             const calendarLevel = rank(value, minimumLevel);
-            const initial = value === anchor && calendarLevel < levels.length - 1;
-            const pattern = initial ? levels[calendarLevel].context : boundaryFormat(level, base);
+            const endpoint = keepRangeEnds && (value === start || value === end);
+            const initial = !endpoint && value === anchor && calendarLevel < levels.length - 1;
+            const pattern = endpoint ? ordinaryFormat(base) : initial ? levels[calendarLevel].context : boundaryFormat(level, base);
             const text = format(pattern)(new Date(value));
-            const priority = initial ? Math.min(base, calendarLevel) + 0.5
+            // The range's ends define the time window; interior calendar ticks give way to them.
+            const priority = endpoint ? levels.length + 1 : initial ? Math.min(base, calendarLevel) + 0.5
                 : base === dayLevel && monthDayLabels && levels[level].unit === 'month' ? base : level;
             return { value, pattern, text, priority, size: extent(text), initial, level: calendarLevel };
         });
@@ -191,7 +230,8 @@ export function planTemporalTicks({
                 }
             }
             if (walled && outside(tick.value, tick.size)) continue;
-            if (selected.every(other => Math.abs(position(tick.value) - position(other.value)) >= (tick.size + other.size) / 2 + gap)) {
+            if (selected.every(other => Math.abs(labelPosition(tick.value, tick.size) - labelPosition(other.value, other.size))
+                >= (tick.size + other.size) / 2 + gap)) {
                 selected.push(tick);
             }
         }
@@ -207,7 +247,7 @@ export function planTemporalTicks({
             for (const first of fitting.slice(0, walled ? 4 : 1)) {
                 const carried = choose(first, first, walled);
                 chosen = carried;
-                if (carried.selected.some(tick => tick.initial)) break;
+                if (carried.selected.some(tick => tick.value === first)) break;
             }
         }
         return chosen;
@@ -216,7 +256,7 @@ export function planTemporalTicks({
     // Every panel draws the same labels, so one's last label meets its neighbour's first across the
     // seam: how far each runs past its end of the axis, or (negative) falls short of it.
     const overhang = (side: 'start' | 'end'): number => Math.max(...selected.map(tick => side === 'start'
-        ? tick.size / 2 - position(tick.value) : position(tick.value) + tick.size / 2 - span));
+        ? tick.size / 2 - labelPosition(tick.value, tick.size) : labelPosition(tick.value, tick.size) + tick.size / 2 - span));
     const crossing = seam !== undefined && selected.length > 0 && overhang('start') + overhang('end') + gap > seam;
     const context = vertical || angle !== 0 ? 'inline' : timeContext ?? 'auto';
     if (context === 'stacked' || (context === 'auto' && crossing)) {
@@ -247,7 +287,7 @@ export function planTemporalTicks({
         ['%m-%d %H:%M:%S.%L', '01-01 00:00:00.000'],
     ];
     const boundaryExpr = (level: number, value: string): string =>
-        `${formatter}(${value}, ${JSON.stringify(boundaries[level][0])}) === ${JSON.stringify(boundaries[level][1])}`;
+        `${formatter}(toDate(${value}), ${JSON.stringify(boundaries[level][0])}) === ${JSON.stringify(boundaries[level][1])}`;
     const patternExpr = (floor: number, context: boolean): string => {
         let pattern = labelPattern(context ? levels[floor].context : ordinaryFormat(floor));
         for (let level = floor + 1; level < levels.length; level++) {
@@ -264,16 +304,16 @@ export function planTemporalTicks({
         const yearContext = selected.filter(tick => tick.level > base && levels[tick.level].unit === 'year'
             && tick.value > initial.value && tick.value <= periodEnd)
             .map(tick => `(${boundaryExpr(levels.length - 1, String(tick.value))})`).join(' || ') || 'false';
-        pattern = `(toNumber(datum.value) === ${initial.value} && !(${yearContext}) ? ${patternExpr(minimumLevel, true)} : ${pattern})`;
+        pattern = `(time(datum.value) === ${initial.value} && !(${yearContext}) ? ${patternExpr(minimumLevel, true)} : ${pattern})`;
     }
     const labels = Object.fromEntries(selected.map(tick => [tick.value, true]));
     return {
         values: ticks.map(tick => new Date(tick.value).toISOString()),
         labels: Object.fromEntries(selected.map(tick =>
             [tick.value, format(fullMonthNames ? expandMonth(tick.pattern) : tick.pattern)(new Date(tick.value))])),
-        labelExpr: `(${JSON.stringify(labels)})[toString(toNumber(datum.value))] ? ${formatter}(datum.value, ${pattern}) : ''`,
+        labelExpr: `(${JSON.stringify(labels)})[toString(time(datum.value))] ? ${formatter}(toDate(datum.value), ${pattern}) : ''`,
         labelOverlap: false,
-        labelFlush: false,
+        labelFlush: keepRangeEnds,
         stacked: false,
         offsets: {},
     };
@@ -338,7 +378,7 @@ export function planTemporalTicks({
             }
             if (index === 0 && !tick.period) return;
         }
-        const key = 'toString(toNumber(datum.value))';
+        const key = 'toString(time(datum.value))';
         const lookup = `(${JSON.stringify(Object.fromEntries(row.map(tick =>
             [tick.value, tick.period ? [tick.pattern, tick.period] : [tick.pattern]])))})[${key}]`;
         const formatter = utc ? 'utcFormat' : 'timeFormat';
@@ -381,6 +421,7 @@ export function timeAxisStacks(inputs: {
     fontSize: number;
     settings: Record<string, unknown>;
     timeContext: TimeContext | undefined;
+    spacing?: TickSpacing;
 }): boolean {
     if (inputs.timeContext === 'inline' || (inputs.timeContext !== 'stacked' && inputs.seam === undefined)) return false;
     let start = Infinity;
@@ -399,5 +440,6 @@ export function timeAxisStacks(inputs: {
     return planTemporalTicks({
         start, end, utc, semanticType: inputs.semanticType, span: inputs.span, vertical: false,
         settings: inputs.settings, fontSize: inputs.fontSize, seam: inputs.seam, timeContext: inputs.timeContext,
+        ...(inputs.spacing ? { spacing: inputs.spacing } : {}),
     })?.stacked === true;
 }

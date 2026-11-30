@@ -26,9 +26,9 @@ const keyOrients = (spec: any): string[] => (spec._legendLayout?.legends ?? []).
 
 describe('canvas fit', () => {
     it('sets one of the keys stacked under the title beside the plot, the least edit that clears', () => {
-        // A 300 × 160 base in its 450 × 240 box: two key rows under the headline make the drawing
+        // A 300 × 170 base in its 450 × 255 box: two key rows under the headline make the drawing
         // taller than the box is, and the two keys are too wide to share one row across it.
-        const short = { width: 300, height: 160 };
+        const short = { width: 300, height: 170 };
         const off: any = assembleVegaLite(bubbles({ canvasFit: 'off' }, short));
         expect(keyOrients(off)).toEqual(['top', 'top']);
 
@@ -87,8 +87,8 @@ describe('canvas fit', () => {
 
     it('does not move both keys above the plot, where that trades one problem for another', () => {
         // Two keys beside a plot in a box a little wider than tall, the regions' names long: too wide
-        // to show legibly. Both in a row above or below make the drawing too tall instead; the edit
-        // the fit takes only helps.
+        // to show legibly. Both in a row above or below leave it shrunk past legibility all the same;
+        // the edit the fit takes only helps.
         const regions = ['East Asia and Pacific', 'Europe and Central Asia', 'Sub-Saharan Africa', 'Latin America and Caribbean'].flatMap((Region, r) => [0, 1, 2, 3].map((k) => ({
             Region, GDP: 1000 * 10 ** (r * 0.6 + k * 0.4), Life: 50 + r * 6 + k * 3, Population: 3 + r * 300 + k * 120,
         })));
@@ -102,7 +102,7 @@ describe('canvas fit', () => {
             },
         } as any);
         const fit = spec._canvasFit;
-        expect(fit.tried.some((tried: any) => tried.treatment.keys === 'top' && tried.flags.some((flag: string) => /taller/.test(flag)))).toBe(true);
+        expect(fit.tried.some((tried: any) => tried.treatment.keys === 'top' && tried.flags.length > 0)).toBe(true);
         expect(fit.treatment.keys).not.toBe('top');
         expect(fit.after.kinds.every((kind: string) => fit.before.kinds.includes(kind))).toBe(true);
         expect(fit.after.scale).toBeGreaterThan(fit.before.scale);
@@ -110,7 +110,7 @@ describe('canvas fit', () => {
 
     it('moves a key beside the plot only where a row on their edge is not enough', () => {
         // A shorter box: one row of keys above the plot still leaves the drawing too tall.
-        const fitted: any = assembleVegaLite(bubbles({}, { width: 300, height: 160 }));
+        const fitted: any = assembleVegaLite(bubbles({}, { width: 300, height: 170 }));
         expect(fitted._canvasFit.tried[0]).toMatchObject({ treatment: { keys: 'top' } });
         expect(fitted._canvasFit.tried[0].flags.length).toBeGreaterThan(0);
         expect(fitted._canvasFit.treatment.oneKey).toMatchObject({ to: 'side' });
@@ -196,7 +196,8 @@ describe('canvas fit', () => {
 });
 
 describe('the plot laid out again in the room left', () => {
-    const institutions = ['Small business', 'Scientists', 'The military', 'The police', 'The Supreme Court', 'The press', 'Congress'];
+    // Short names, so they stand beside the bars unwrapped.
+    const institutions = ['Business', 'Science', 'Military', 'Police', 'Courts', 'Press', 'Congress'];
     const answers = ['A great deal', 'Some', 'Not much', 'None at all'];
     // Answers in a key row under a two-line deck, in a small square tile: the header makes the
     // drawing tall, so the box, shown at the scale its height asks, has width to spare. Material, whose
@@ -299,6 +300,38 @@ describe('the chart’s own shape', () => {
     });
 });
 
+describe('the drawing the fit estimates', () => {
+    const points = Array.from({ length: 20 }, (_, i) => ({ Day: new Date(Date.UTC(2024, 0, 1 + i * 5)).toISOString().slice(0, 10), Score: 40 + ((i * 37) % 50), Hours: 1 + (i % 7) }));
+    const estimateOf = (chartType: string, encodings: Record<string, unknown>, theme?: string) => {
+        const { plan } = vegaLiteStages({
+            data: { values: points },
+            semantic_types: { Day: 'Date', Score: 'Quantity', Hours: 'Quantity' },
+            chart_spec: { chartType, encodings, baseSize: { width: 400, height: 320 }, canvasSize: { width: 400, height: 320 } },
+            ...(theme ? { theme_spec: theme } : {}),
+        } as any);
+        const fit = plan.canvasFit!;
+        return (fit.after ?? fit.before).parts!;
+    };
+
+    it('counts the line a house moves an axis title to above the plot, with no headline over it', () => {
+        // Datawrapper names the measure in a deck over the plot; the estimate left it out, and the
+        // drawing came out one line and its gap taller than judged.
+        expect(estimateOf('Scatter Plot', { x: 'Hours', y: 'Score' }, 'datawrapper').reserve.title).toBeGreaterThan(0);
+    });
+
+    it('pads a chart with no house as the renderer does', () => {
+        expect(estimateOf('Scatter Plot', { x: 'Hours', y: 'Score' }).padding).toBe(5);
+    });
+
+    it('measures the labels of a measure the backend computes', () => {
+        // A count, a density and a fitted line have no domain until they are drawn; their labels were
+        // left out of the estimate, as wide as nothing.
+        expect(estimateOf('Histogram', { x: 'Score' }).reserve.yLabels).toBeGreaterThan(0);
+        expect(estimateOf('Density Plot', { x: 'Score' }).reserve.yLabels).toBeGreaterThan(0);
+        expect(estimateOf('Regression', { x: 'Hours', y: 'Score' }).reserve.yLabels).toBeGreaterThan(0);
+    });
+});
+
 describe('the canvas judge', () => {
     const parts = (overrides: Partial<CanvasParts> = {}): CanvasParts => ({
         panel: { width: 300, height: 200 },
@@ -329,6 +362,15 @@ describe('the canvas judge', () => {
             box: { width: 600, height: 480 }, base: { width: 400, height: 320 },
         }));
         expect(judged.flags).toEqual([]);
+    });
+
+    it('lets furniture bring a plot wider than its box nearer the box\'s shape', () => {
+        // A wide plot in a 4:3 box, keys and title above it: taller than the plot, nearer the box.
+        const wide = { panel: { width: 640, height: 200 }, box: { width: 600, height: 450 }, base: { width: 400, height: 300 }, padding: 0 };
+        const above = judgeCanvas(parts({ ...wide, reserve: { width: 0, height: 0, parts: { title: 60, stackedKeys: 100 } } }));
+        expect(above.scale).toBeLessThan(0.99);
+        expect(above.stretch).toBe(1);
+        expect(above.flags.some((flag) => /taller|wider/.test(flag))).toBe(false);
     });
 });
 

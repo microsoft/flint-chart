@@ -103,7 +103,13 @@ describe('GR2: each rule styled on its own', () => {
         expect(zero[0].width).toBe(1.5);
         const based = line(house({ measure: 'quiet' }, {}));
         based.layer; // unchanged without a baseline
-        const heavy = line({ ...house({ measure: 'quiet' }), structure: { grid: { measure: 'quiet' }, baseline: { presence: 'full', weight: 2, color: '#6e797a' } } });
+        // On bars, which stand on zero (a line's floor off zero takes no baseline).
+        const heavy = assembleVegaLite({
+            data: { values: [{ D: 'a', A: 2 }, { D: 'b', A: 3 }, { D: 'c', A: 1 }] },
+            semantic_types: { D: 'Category', A: 'Quantity' },
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: 'D', y: 'A' } },
+            theme_spec: { ...house({ measure: 'quiet' }), structure: { grid: { measure: 'quiet' }, baseline: { presence: 'full', weight: 2, color: '#6e797a' } } },
+        } as any) as any;
         const base = (await drawn(heavy)).rules;
         expect(base).toHaveLength(1);
         expect(base[0].width).toBe(2);

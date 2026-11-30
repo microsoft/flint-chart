@@ -31,7 +31,7 @@
  */
 
 import { cutToWidth, planTitleBlock } from '../core/backend-frame';
-import { alreadyNamed, tickUnitOf } from '../core/title-plan';
+import { composeDeck, deckShare, settleDeckTitles } from '../core/title-plan';
 import { PLOTLY_FONT, plAxisTitleRoom, plDateLabelRows, plDropEmptyTitles, plFitRowKey, plTickRun, plKeyBlock, plLabelDepth, plYTickTexts } from './frame';
 import { PLOTLY_PROFILE } from './profile';
 import type { KeyBlock } from '../core/backend-profile';
@@ -52,6 +52,7 @@ import type {
 } from '../core/theme/types';
 import { parseColor, toHex, mixHex, isDarkSurface, contrastingInk, sampleRamp } from '../core/theme/presence';
 import { pieCategoryPercentTemplates } from './pie-labels';
+import { titleNamesUnit, unitSeparator } from '../core/field-semantics';
 
 // ---------------------------------------------------------------------------
 // Facts read off the figure (never styles — see the stage boundary above)
@@ -438,10 +439,25 @@ function applyDeltaInk(trace: any, d: DesignDecisions): void {
 function moveAxisTitlesToSubtitle(figure: any, decisions: DesignDecisions): void {
     const layout = figure.layout;
     if (layout.title === null) return;
-    const titles = new Map<string, Set<string>>();
     const head = typeof layout.title === 'string' ? layout.title : layout.title?.text;
-    const said = (deckOnly: boolean) => [deckOnly ? undefined : head, layout.title?._deck].filter((t) => typeof t === 'string').join(' ');
+    const authored = typeof layout.title?._deck === 'string' ? layout.title._deck : undefined;
+    const said = { headline: typeof head === 'string' ? head : undefined, authored };
+    const titleOf = (key: string) => {
+        const title = layout[key]?.title;
+        return typeof title === 'string' ? title : title?.text;
+    };
+    // Which titles the deck takes, now their words are known: the same rule a Vega-Lite plan settles.
+    const deckType = decisions.title.deck;
+    const deckWidth = tableTextMeasurer(deckType.fontSize ?? 11, deckType.font ?? decisions.font ?? 'sans-serif', deckType.fontWeight ?? 'normal', 'normal');
+    decisions.axes = settleDeckTitles(decisions.axes, {
+        x: axisKeys(layout, 'x').map(titleOf).find((t) => typeof t === 'string' && t.trim()),
+        y: axisKeys(layout, 'y').map(titleOf).find((t) => typeof t === 'string' && t.trim()),
+    }, { authored, room: Math.max(0, (layout.width ?? 0) - (layout.margin?.l ?? 0) - (layout.margin?.r ?? 0)) || Infinity, fits: deckWidth });
+    const shares: Partial<Record<'x' | 'y', Array<ReturnType<typeof deckShare>>>> = {};
     for (const channel of ['x', 'y'] as const) {
+        // A unit nothing else on the chart carries goes after the author's deck.
+        const unitInDeck = decisions.axes[channel]?.unitInDeck;
+        if (unitInDeck) (shares[channel] ??= []).push({ unit: unitInDeck });
         const resolved = decisions.axes[channel]?.title;
         if (resolved?.placement !== 'subtitle') continue;
         for (const key of axisKeys(layout, channel)) {
@@ -451,18 +467,12 @@ function moveAxisTitlesToSubtitle(figure: any, decisions: DesignDecisions): void
             const label = resolved.unit && !text.includes(`(${resolved.unit})`)
                 ? `${text} (${resolved.unit})` : text;
             axis.title = { ...(typeof axis.title === 'object' ? axis.title : {}), text: '' };
-            // A title the headline or deck already names is not said again (the house's `unlessNamed`).
-            const unlessNamed = resolved.unlessNamed;
-            if (unlessNamed && alreadyNamed(text, said(unlessNamed === 'deck'), tickUnitOf(decisions.axes[channel]))) continue;
-            if (!titles.has(channel)) titles.set(channel, new Set());
-            titles.get(channel)!.add(label);
+            (shares[channel] ??= []).push(deckShare(label, channel, decisions, said));
         }
     }
-    if (!titles.size) return;
-    const labels = [...titles].map(([channel, names]) =>
-        `${titles.size > 1 ? `${channel.toUpperCase()}: ` : ''}${[...names].join(', ')}`);
+    if (!Object.values(shares).flat().some(Boolean)) return;
     const title = typeof layout.title === 'string' ? { text: layout.title } : layout.title ?? { text: '' };
-    layout.title = { ...title, _deck: [title._deck, ...labels].filter(Boolean).join('; ') };
+    layout.title = { ...title, _deck: composeDeck(authored, shares) };
 }
 
 function applyTypography(figure: any, d: DesignDecisions): number {
@@ -1450,7 +1460,7 @@ function applyAxis(
     if (!a.title.show) {
         ax.title = { text: '' };
     } else if (titleText) {
-        const text = a.title.unit && !titleText.includes(a.title.unit)
+        const text = a.title.unit && titleText.trim() && !titleNamesUnit(titleText, a.title.unit)
             ? `${titleText} (${a.title.unit})`
             : titleText;
         ax.title = {
@@ -1613,6 +1623,13 @@ function applyUnits(figure: any, d: DesignDecisions, say: ReportDeparture): void
         for (const key of axisKeys(layout, ch)) {
             const ax = layout[key];
             if (ax.type === 'category') continue;
+            // A unit the drawn title says (on the axis, or in the deck it moves to) leaves the ticks bare;
+            // a blank title says nothing, and the ticks carry it.
+            const axis = d.axes[ch]!;
+            const titleText = typeof ax.title === 'string' ? ax.title : ax.title?.text;
+            const said = axis.title.placement === 'subtitle' ? axis.title.show && axis.title.unit !== undefined
+                : typeof titleText === 'string' && titleText.trim() !== '' && titleNamesUnit(titleText, unit.text);
+            if (said) continue;
             if (normalized.has(key)) {
                 say('axes.unit', 'unit-not-drawn', `${key} shows a share of the whole — the measure's unit left off`);
                 continue;
@@ -1624,7 +1641,7 @@ function applyUnits(figure: any, d: DesignDecisions, say: ReportDeparture): void
                 // A word set flush against the number reads as one token —
                 // "400ppm". A symbol does not: "50%" is right and "50 %" is
                 // not. So the space goes in for words and stays out for signs.
-                ax.ticksuffix = /^[A-Za-z]/.test(unit.text) ? ` ${unit.text}` : unit.text;
+                ax.ticksuffix = `${unitSeparator(unit.text)}${unit.text}`;
                 ax.showticksuffix = where;
             }
         }
@@ -2827,6 +2844,59 @@ function blankSmallSegments(trace: any, figure: any, measure: 'x' | 'y', fontSiz
     return dropped;
 }
 
+/**
+ * Each stack's total printed past its end, bold, where the values replace the ruler
+ * (`dataLabels.totals`): one text trace per pair of axes, and the measure axis runs on far enough
+ * for the widest total. Plotly's autorange pads for markers, not for text.
+ */
+function addStackTotals(figure: any, d: DesignDecisions, template: (value: string) => string): void {
+    if (figure.layout?.barmode !== 'stack' || figure.layout?.barnorm) return;
+    const groups = new Map<string, { horizontal: boolean; xaxis: string; yaxis: string; sums: Map<string, number>; order: string[] }>();
+    for (const trace of dataTraces(figure)) {
+        if (!markFamilies(trace).includes('bar')) continue;
+        const horizontal = trace.orientation === 'h';
+        const [cat, measure] = horizontal ? ['y', 'x'] : ['x', 'y'];
+        const cats: any[] = Array.isArray(trace[cat]) ? trace[cat] : [];
+        const values: any[] = Array.isArray(trace[measure]) ? trace[measure] : [];
+        const key = `${trace.xaxis ?? 'x'}|${trace.yaxis ?? 'y'}|${horizontal}`;
+        const group = groups.get(key) ?? groups.set(key, { horizontal, xaxis: trace.xaxis ?? 'x', yaxis: trace.yaxis ?? 'y', sums: new Map(), order: [] }).get(key)!;
+        cats.forEach((c, i) => {
+            const v = Number(values[i]);
+            if (!Number.isFinite(v)) return;
+            const name = String(c);
+            if (!group.sums.has(name)) group.order.push(name);
+            group.sums.set(name, (group.sums.get(name) ?? 0) + v);
+        });
+    }
+    const t = d.dataLabels.text;
+    const fontSize = t.fontSize ?? 11;
+    const layout = figure.layout ?? {};
+    const margin = layout.margin ?? {};
+    for (const group of groups.values()) {
+        const totals = group.order.map((name) => group.sums.get(name)!);
+        if (!totals.length || totals.some((v) => v < 0)) continue;
+        const value = group.horizontal ? 'x' : 'y';
+        figure.data.push({
+            type: 'scatter', mode: 'text', _role: 'context', hoverinfo: 'skip', showlegend: false, cliponaxis: false,
+            xaxis: group.xaxis, yaxis: group.yaxis,
+            [group.horizontal ? 'y' : 'x']: group.order, [value]: totals,
+            texttemplate: `<b>${template(value)}</b>`,
+            textposition: group.horizontal ? 'middle right' : 'top center',
+            textfont: fontOf(t, d.font),
+        });
+        const axisKey = (group.horizontal ? group.xaxis : group.yaxis).replace(/^([xy])/, '$1axis');
+        const axis = (layout[axisKey] ??= {});
+        if (axis.range != null || axis.autorange === false) continue;
+        const max = Math.max(...totals);
+        const plot = group.horizontal
+            ? (layout.width ?? 700) - (margin.l ?? 80) - (margin.r ?? 80)
+            : (layout.height ?? 450) - (margin.t ?? 100) - (margin.b ?? 80);
+        const widest = Math.max(...totals.map((v) => v.toLocaleString('en-US').length + 2));
+        const room = group.horizontal ? widest * fontSize * 0.6 + 8 : fontSize * 1.2 + 6;
+        if (plot > room * 2 && max > 0) axis.range = [0, max * plot / (plot - room)];
+    }
+}
+
 /** Trace families that can print a number on the mark. */
 const LABELABLE = new Set(['bar', 'arc', 'point', 'line']);
 
@@ -2845,8 +2915,7 @@ function applyDataLabels(figure: any, d: DesignDecisions, table: any[], say: Rep
     // A currency sign leads the number; a word unit trails it after a space.
     const unitPrefix = /^[$£€¥]$/.test(unitText) ? unitText : '';
     const unit = unitPrefix ? ''
-        : /^[A-Za-z]/.test(unitText) ? ` ${unitText}`
-        : unitText;
+        : `${unitSeparator(unitText)}${unitText}`;
     let printed = 0;
 
     for (const trace of traces) {
@@ -2985,6 +3054,7 @@ function applyDataLabels(figure: any, d: DesignDecisions, table: any[], say: Rep
     }
 
     if (!printed) say('dataLabels.show', 'value-labels-not-drawn', 'every mark already prints its own text — theme labels stood down');
+    if (printed && dl.totals) addStackTotals(figure, d, (value) => `${unitPrefix}%{${value}${fmt}}${unit}`);
     void table;
     void mixHex;
     void toHex;

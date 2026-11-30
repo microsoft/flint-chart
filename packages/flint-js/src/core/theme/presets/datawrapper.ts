@@ -13,8 +13,8 @@ import { DATAWRAPPER_ICON } from './icons';
  * throughout — a 22px bold black headline, a 14px description, 12px labels, values and key, an 11px
  * grey source line; no footer rule. Bar charts print their values and draw no value axis; a ruler,
  * where there is one, has a few solid light gridlines, a dark zero line and its unit on the last
- * tick. The palette is Datawrapper's default, ordered so neighbouring series differ and its pale
- * yellows come last.
+ * tick. Its value axis ends on a gridline, so no line runs past the last labelled value. The palette
+ * is Datawrapper's default, ordered so neighbouring series differ and its pale yellows come last.
  */
 export const datawrapper: ThemePreset = {
     id: 'datawrapper',

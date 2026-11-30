@@ -372,12 +372,14 @@ describe('how opaque a house’s dots are (`geometry.point.opacity`)', () => {
         return out;
     };
 
-    it('draws the dots at the stated opacity instead of Vega-Lite’s 0.7', () => {
-        expect(symbolOpacity(bubbles({ id: 'none' }))).toContain(0.7);
-        const spec = bubbles({ id: 'solid', geometry: { point: { opacity: 1 } } });
-        expect(symbolOpacity(spec)).not.toContain(0.7);
-        const style = (compile(spec).spec as any).config.style;
-        expect(style.circle.opacity).toBe(1);
+    it('draws sparse themed dots solid by default, and honours a stated opacity', () => {
+        // Unthemed scatter still gets Vega-Lite's 0.7; a themed sparse scatter stays solid (1).
+        expect(symbolOpacity(bubbles(undefined))).toContain(0.7);
+        const sparse = bubbles({ id: 'none' });
+        expect(symbolOpacity(sparse)).not.toContain(0.7);
+        expect((compile(sparse).spec as any).config.style.circle.opacity).toBe(1);
+        const faded = bubbles({ id: 'faded', geometry: { point: { opacity: 0.5 } } });
+        expect((compile(faded).spec as any).config.style.circle.opacity).toBe(0.5);
     });
 
     it('keeps the opacity on dots it redraws in the house’s glyph', () => {

@@ -29,7 +29,9 @@ import { planAxisLabels, type AxisLabelPlan } from '../core/axis-labels';
 import { OWNED_AXIS_KEYS } from './owned-axis-keys';
 import { spansCalendarCells } from './templates/utils';
 import type { TimeContext } from '../core/theme/types';
-import { planTemporalTicks, type TemporalTickPlan } from '../core/temporal-ticks';
+import type { TickSpacing } from '../core/tick-spacing';
+import { SNAPSHOT_MAX_DATES } from '../core/decisions';
+import { calendarPeriods, planTemporalTicks, type TemporalTickPlan } from '../core/temporal-ticks';
 
 const DEFAULT_QUANTITATIVE_AXIS_FORMAT = ',.12~g';
 
@@ -705,6 +707,13 @@ export interface TemporalAxisPlanInputs {
     seam?: number;
     /** The theme's preference when planned at compile time; the plan's choice, `inline` or `stacked`, for runtime. */
     timeContext?: TimeContext;
+    /** How far apart the ticks stand: the house's density. */
+    spacing?: TickSpacing;
+    /**
+     * Bars over this many dates or fewer are drawn one band per date, each named: a navigated window
+     * that narrows to so few labels every one, as the chart compiled for it would.
+     */
+    bandsUpTo?: number;
 }
 
 const TEMPORAL_PLAN_SETTING_KEYS = [
@@ -724,7 +733,7 @@ function temporalPlanSettings(settings: Record<string, unknown>): Record<string,
  * the year.
  */
 function axisPropertiesOf({ labels: _labels, stacked, offsets, ...axis }: TemporalTickPlan): Record<string, unknown> & { tickCount: number } {
-    const key = 'toString(toNumber(datum.value))';
+    const key = 'toString(time(datum.value))';
     const anchored = JSON.stringify(offsets);
     return {
         ...axis,
@@ -741,6 +750,38 @@ export function temporalAxisPlanInputs(encoding: object): TemporalAxisPlanInputs
     return temporalAxisPlans.get(encoding)?.inputs;
 }
 
+/** Shared bottom axes in a wrapped facet must not label the unused slots of its final row. */
+export function vlHideEmptyFacetLabels(spec: any, table: Record<string, unknown>[]): void {
+    const visit = (node: any): void => {
+        const facet = node.facet?.field ? node.facet : node.encoding?.facet;
+        const columns = node.columns ?? facet?.columns;
+        if (facet?.field && typeof columns === 'number' && columns > 1
+            && node.resolve?.axis?.x !== 'independent' && node.resolve?.scale?.x !== 'independent') {
+            const panels = new Set(table.map(row => row[facet.field])).size;
+            const remainder = panels % columns;
+            if (panels > columns && remainder) {
+                const targets: any[] = [];
+                const collect = (child: any): void => {
+                    const x = child.encoding?.x;
+                    const axis = x?.axis;
+                    if (x?.field && axis !== null && axis !== false
+                        && (axis?.orient ?? spec.config?.axisX?.orient ?? 'bottom') === 'bottom') {
+                        targets.push(x);
+                    }
+                    for (const layer of child.layer ?? []) collect(layer);
+                };
+                collect(node.spec ?? node);
+                const label = targets.find(x => x.axis?.labelExpr)?.axis.labelExpr
+                    ?? spec.config?.axisX?.labelExpr ?? 'datum.label';
+                for (const x of targets) x.axis = { ...x.axis, labelExpr: `parent.data < ${remainder} ? (${label}) : ''` };
+            }
+        }
+        if (node.spec) visit(node.spec);
+        for (const child of [...(node.layer ?? []), ...(node.vconcat ?? []), ...(node.hconcat ?? []), ...(node.concat ?? [])]) visit(child);
+    };
+    visit(spec);
+}
+
 /** Tick positions (ms), label text and left-edge offsets for a temporal axis over `domain`, laid out across `span` pixels. */
 export function planTemporalTickValues(
     domain: unknown[], span: number, inputs: TemporalAxisPlanInputs,
@@ -749,8 +790,10 @@ export function planTemporalTickValues(
     const [lo, hi] = [Math.min(...bounds), Math.max(...bounds)];
     const start = Math.max(lo, inputs.extent?.[0] ?? lo);
     const end = Math.min(hi, inputs.extent?.[1] ?? hi);
+    const banded = inputs.bandsUpTo !== undefined && calendarPeriods(start, end, inputs.semanticType, inputs.utc) <= inputs.bandsUpTo;
+    const { spacing, ...rest } = inputs;
     const plan = Number.isFinite(start) && Number.isFinite(end) && hi > lo
-        ? planTemporalTicks({ ...inputs, start, end, span: span * (end - start) / (hi - lo) })
+        ? planTemporalTicks({ ...rest, ...(spacing && !banded ? { spacing } : {}), start, end, span: span * (end - start) / (hi - lo) })
         : undefined;
     if (!plan) return { values: [], labels: {}, offsets: {} };
     return { values: plan.values.map(value => +new Date(value)), labels: plan.labels, offsets: plan.offsets };
@@ -831,6 +874,7 @@ export function vlFinalizeTemporalAxes(spec: any, context: InstantiateContext): 
                 utc: original.inputs.utc, span, vertical: channel === 'y',
                 settings: original.inputs.settings, fontSize: original.inputs.fontSize,
                 seam: axisSeam, timeContext: original.inputs.timeContext,
+                ...(original.inputs.spacing ? { spacing: original.inputs.spacing } : {}),
             });
             if (!plan) continue;
             if (original.stacked && !plan.stacked) {
@@ -851,6 +895,16 @@ export function vlFinalizeTemporalAxes(spec: any, context: InstantiateContext): 
     };
     visit(spec, config.view?.continuousWidth ?? context.layout.subplotWidth,
         config.view?.continuousHeight ?? context.layout.subplotHeight, undefined);
+}
+
+/** Whether the spec draws bars along `field`, an encoding a layer shares counting for each of its marks. */
+function drawsBars(node: any, field: string, shared: any = undefined): boolean {
+    if (!node || typeof node !== 'object') return false;
+    const encoding = { ...shared, ...node.encoding };
+    const mark = typeof node.mark === 'string' ? node.mark : node.mark?.type;
+    if (mark === 'bar' && (encoding.x?.field === field || encoding.y?.field === field)) return true;
+    return [node.spec, ...(node.layer ?? []), ...(node.vconcat ?? []), ...(node.hconcat ?? []), ...(node.concat ?? [])]
+        .some((child) => drawsBars(child, field, child === node.spec || (node.layer ?? []).includes(child) ? encoding : undefined));
 }
 
 function vlApplyDefaultAxisFormat(
@@ -907,9 +961,10 @@ function vlApplyDefaultAxisFormat(
                 const semanticType = semantics?.field === enc.field ? semantics.semanticAnnotation?.semanticType : undefined;
                 // The plan alone stacks an axis, having given its second row room; otherwise it stays inline.
                 const rows: TimeContext = ch === 'x' && timeContext === 'stacked' ? 'stacked' : 'inline';
+                const spacing = axisLabels[ch].tickSpacing;
                 const plan = planTemporalTicks({
                     start: earliest, end: latest, semanticType, utc,
-                    span, vertical: ch === 'y', settings, fontSize, timeContext: rows,
+                    span, vertical: ch === 'y', settings, fontSize, timeContext: rows, ...(spacing ? { spacing } : {}),
                 });
                 if (!plan) continue;
                 temporalAxisPlans.set(enc, {
@@ -923,6 +978,8 @@ function vlApplyDefaultAxisFormat(
                         settings, fontSize,
                         extent: [earliest, latest],
                         timeContext: rows,
+                        ...(spacing ? { spacing } : {}),
+                        ...(drawsBars(vgObj, enc.field) ? { bandsUpTo: SNAPSHOT_MAX_DATES } : {}),
                     },
                 });
                 enc.axis = {
