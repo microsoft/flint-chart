@@ -13,7 +13,7 @@ import { Case, chart, versionPicker, versions, where, type Renderer } from './an
 import { BespokeCases, ChartTypeGallery, IdentityCases } from './animation-gallery';
 import { MorphCases } from './animation-morph';
 import { UpdateCases, UpdateFlow } from './animation-updates';
-import { SenateMorph } from './animation-senate';
+import { SenateMorphLab } from './SenateMorphLab';
 import { AnimationTabs, type AnimationView } from './AnimationTabs';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
 import { PlaybackCase, RevealCases } from './animation-reveal';
@@ -309,8 +309,8 @@ export function AnimationLab({ view }: { view: Exclude<AnimationView, 'design'> 
         <Section title="One chart becomes another, element by element" note="Marks that name the same element in both charts morph into each other, matched edge to edge by the role each edge plays: a bar's length becomes a wedge's sweep, its base the wedge's first edge. Between a cartesian and a polar chart the change runs in two stages, each as long as the duration: gather into the polar chart laid out straight, then curl into it. Press Tour to step through each case.">
           <MorphCases {...shared} />
         </Section>
-        <Section title="States dissolve into votes, votes regroup into bars" note="2026 U.S. Senate results, provisional counts from Fox News retrieved 7 November 2026. One dot is 100,000 votes. Marks pair by state: a state splits into its dots, and a state's dots gather into its party's segment.">
-          <SenateMorph {...shared} />
+        <Section title="States dissolve into votes, votes regroup into bars" note="The 2026 U.S. Senate results in five charts. Marks pair by state: a state splits into its vote dots, the dots travel between a map and columns, and a state's dots gather into its party's segment. This case sets its own speed, since a dissolve needs longer than an update.">
+          <SenateMorphLab embedded renderer={renderer} />
         </Section>
         </>
       )}
