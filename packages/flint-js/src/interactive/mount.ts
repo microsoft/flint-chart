@@ -44,7 +44,7 @@ export function mountChartWith(
     input: ChartAssemblyInput,
     options: BuildInteractiveChartOptions,
 ): InteractiveChartSurface {
-    const { backend, renderer, expressionInterpreter, background, className, ariaLabel, chartId, availableSize } = options;
+    const { backend, renderer, expressionInterpreter, background, className, ariaLabel, chartId, availableSize, replaces } = options;
     const factory = <B extends InteractiveBackend>(name: B) => rendererFactory(loaders, options.renderers, name);
     // Loaded with the renderer: it reads the theme, which the mount entry does not bundle.
     const sized = async (chartInput: ChartAssemblyInput): Promise<ChartAssemblyInput> => {
@@ -93,7 +93,7 @@ export function mountChartWith(
                         }).mount(chartContainer, await sized(chartInput), mountOptions);
                     },
                 },
-                { className, ariaLabel, chartId, updates, interactions, warnings, transition },
+                { className, ariaLabel, chartId, updates, interactions, warnings, transition, replaces },
             );
         case 'echarts':
             return mountInteractiveChartSurface(

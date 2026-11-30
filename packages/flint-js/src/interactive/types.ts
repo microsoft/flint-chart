@@ -139,11 +139,8 @@ export interface InteractiveRenderer {
     readonly plansRows?: boolean;
     /** What the chart draws, for a morph to another chart. */
     morphScene?(): MorphScene | undefined;
-    /**
-     * Everything the chart draws, as parts another layer can draw, for a change of chart. `byPlace`
-     * names each part by where it stands in the chart, for the same chart drawn from new rows.
-     */
-    frameScene?(options?: { byPlace?: boolean }): FrameScene | undefined;
+    /** Everything the chart draws, as parts another layer can draw, for a change of chart. */
+    frameScene?(): FrameScene | undefined;
     /** Stops drawing while another layer draws the chart's parts. */
     setDrawnHidden?(hidden: boolean): void;
     destroy(): void;
@@ -180,6 +177,8 @@ export interface InteractiveChartSurfaceOptions {
     warnings?: readonly ChartWarning[];
     /** How every committed change animates unless an interaction or a call names its own, and whether the first paint does. Defaults to 300 ms; `false` jumps. */
     transition?: ChartTransition | false;
+    /** True where the chart takes the place of one already on screen (a remount), so its first paint does not play again. */
+    replaces?: boolean;
 }
 
 export type InteractiveBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly';

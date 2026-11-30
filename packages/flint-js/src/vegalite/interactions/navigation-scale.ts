@@ -8,6 +8,9 @@ import type { VegaNavigationAxis } from './contracts';
 
 type Axis = 'x' | 'y';
 
+/** How far past an end of the axis a window may reach and still lie inside it, as a share of the axis: rounding at the very end. */
+const WINDOW_SLACK = 0.005;
+
 interface AxisState extends VegaNavigationAxis {
     initialDomain: [unknown, unknown];
 }
@@ -269,8 +272,7 @@ export function createVegaNavigationController(
                 const shown = liveDomain(states[axis]!).map(numericValue);
                 const low = Math.min(...shown);
                 const high = Math.max(...shown);
-                // A window at the very end of the axis is inside it, whatever the rounding.
-                const slack = (high - low) * 0.005;
+                const slack = (high - low) * WINDOW_SLACK;
                 return Math.min(...window) < low - slack || Math.max(...window) > high + slack;
             });
         },

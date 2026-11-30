@@ -2,6 +2,7 @@ import type { CategoryViewport, ChartAssemblyInput, ChartWarning } from '../core
 import type {
     ChartChange,
     ChartChangePhase,
+    ChartChangeSource,
     ChartUpdateApplyOptions,
     ChartUpdateTransition,
     InteractiveChartSurface,
@@ -13,8 +14,9 @@ import type {
 } from './types';
 import { isExternalInteraction, type FlintInteractionEventDetail } from './interactions';
 import { describeFilterFields, isFilterControls, requiredDefaults, sameFilterValue, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
-import type { FilterValue } from '../core/interaction-contracts';
+import type { ChartState, FilterValue } from '../core/interaction-contracts';
 import { isContextMenu, mountContextMenu } from './context-menu';
+import { createChangeFilter, snapshotChartState } from './chart-state';
 import { transitionBetween } from './morph';
 import { transitionDuration, transitionEasing } from './transition';
 import { mountFilterEmptyNotice, mountFilterStrip, resolveFilterPlacement, type MountedFilterStrip } from './filter-controls-dom';
@@ -29,6 +31,8 @@ function nextChartId(): string {
 
 const RAIL_THICKNESS = 6;
 type Rows = readonly Record<string, unknown>[];
+/** Who made a change, as its report names them. */
+type ChangeOrigin = { source: ChartChangeSource; interactionId?: string };
 
 const RAIL_GAP = 9;
 const RAIL_ROW_GAP = 6;
@@ -226,10 +230,20 @@ export function mountInteractiveChartSurface(
     // The host's committed layers, carried onto the chart a new input mounts.
     const hostLayers = new Map<string, ChartUpdate>((options.updates ?? []).map((update) => [update.id, update]));
     const changeListeners = new Set<(change: ChartChange) => void>();
+    /** The state last reported, which the change a chart built for other rows stands for is compared with. */
+    let reported: ChartState | undefined;
+    const report = (change: ChartChange): void => {
+        reported = change.state;
+        for (const listener of changeListeners) listener(change);
+    };
+    const stateOf = (of: InteractiveRenderer): ChartState | undefined => {
+        const state = of.getState?.();
+        return state && snapshotChartState(state);
+    };
     let unsubscribeRenderer: (() => void) | undefined;
     const listenTo = (next: InteractiveRenderer): void => {
         unsubscribeRenderer?.();
-        unsubscribeRenderer = next.onChange?.((change) => { for (const listener of changeListeners) listener(change); });
+        unsubscribeRenderer = next.onChange?.(report);
     };
     const state: ViewportState = {};
     const rails = new Map<ViewportChannel, ReturnType<typeof createViewportRail>>();
@@ -380,13 +394,14 @@ export function mountInteractiveChartSurface(
         ask.rows = rows;
         ask.made = true;
     };
-    const ready = adapter.mount(chart, versioned(input), { reveal: true, onRebuild: asksThrough(asking), ...(firstRows ? { rows: firstRows } : {}) }).then(async (mounted) => {
+    const ready = adapter.mount(chart, versioned(input), { reveal: !options.replaces, onRebuild: asksThrough(asking), ...(firstRows ? { rows: firstRows } : {}) }).then(async (mounted) => {
         if (destroyed) {
             mounted.destroy();
             return;
         }
         renderer = mounted;
         listenTo(mounted);
+        reported = stateOf(mounted);
         warnings.push(...(mounted.warnings ?? []));
         if (warnings.length > 0) {
             // A host that never reads `surface.warnings` still learns what the chart dropped.
@@ -449,7 +464,9 @@ export function mountInteractiveChartSurface(
         syncRailExtents();
         window.setTimeout(syncRailExtents, 0);
         await mountFilters(mounted);
-        void mounted.reveal?.();
+    }).finally(() => {
+        // A mount that fails part-way still shows the chart it seeded empty.
+        if (!destroyed) void renderer?.reveal?.();
     });
 
     const applyFilter = async (
@@ -474,9 +491,10 @@ export function mountInteractiveChartSurface(
             source,
             ...(carried.length > 0 ? { transition: { duration: 0 } } : moved),
         });
-        for (const layer of carried) await target.applyUpdate(narrowedLayer(layer), moved);
+        const by: ChangeOrigin = { source, interactionId: definition.id };
+        for (const layer of carried) await target.applyUpdate(narrowedLayer(layer), { ...moved, ...by });
         syncRails();
-        return target === renderer ? redrawForRows(narrowed, result, transition) : result;
+        return target === renderer ? redrawForRows(narrowed, result, transition, changed ? by : undefined) : result;
     };
     /** Sends each control's filters to the chart again, after the data they narrow changed. */
     const refilter = async (target: InteractiveRenderer | undefined = renderer, transition?: ChartUpdateTransition | false): Promise<void> => {
@@ -571,6 +589,7 @@ export function mountInteractiveChartSurface(
         update: ChartUpdate | undefined,
         result: Result,
         transition?: ChartUpdateTransition | false,
+        by: ChangeOrigin = { source: 'host' },
     ): Promise<Result> {
         const named = update?.ops.find((entry) => entry.op === 'set-data' && entry.source === 'main');
         const refused = named?.op === 'set-data' && result?.unsupportedOps.includes('set-data') ? named.value.rows : undefined;
@@ -581,7 +600,7 @@ export function mountInteractiveChartSurface(
         // While the chart is still mounting, the rows are how it first shows, so they draw at once.
         const swap = settled ? transition : { duration: 0 };
         const run = inputQueue.then(() => (ticket === latestRows
-            ? drawInput({ rows }, swap !== undefined ? { transition: swap } : {}, () => ticket !== latestRows)
+            ? drawInput({ rows, by }, swap !== undefined ? { transition: swap } : {}, () => ticket !== latestRows)
             : undefined));
         inputQueue = run.catch(() => undefined);
         if (settled) await run;
@@ -612,7 +631,7 @@ export function mountInteractiveChartSurface(
      * its filters and its reader's state; any other draws the rows as its input.
      */
     async function drawInput(
-        redraw: { input: ChartAssemblyInput } | { rows: Rows | undefined },
+        redraw: { input: ChartAssemblyInput } | { rows: Rows | undefined; by: ChangeOrigin },
         setOptions: Pick<ChartUpdateApplyOptions, 'transition'>,
         superseded: () => boolean,
     ): Promise<void> {
@@ -668,6 +687,7 @@ export function mountInteractiveChartSurface(
         const layer = document.createElement('div');
         applyStyles(layer, { gridColumn: '1', gridRow: '1', position: 'relative', pointerEvents: 'none', zIndex: '5' });
         const previous = renderer;
+        const before = rowsOnly ? reported : undefined;
         // A chart unmounted mid-swap, or a swap that fails, takes the chart it was mounting with it.
         const discard = (): void => {
             mounted.destroy();
@@ -712,8 +732,6 @@ export function mountInteractiveChartSurface(
                 stage: layer,
                 duration: transitionDuration(setOptions.transition, options.transition),
                 easing: transitionEasing(setOptions.transition, options.transition),
-                // Rows drawn again are the same chart built anew: each part hands over to the one in its place.
-                byPlace: rowsOnly,
                 onFrame: (t) => hold(
                     fromSize.width + (toSize.width - fromSize.width) * t,
                     fromSize.height + (toSize.height - fromSize.height) * t,
@@ -739,6 +757,11 @@ export function mountInteractiveChartSurface(
         asking = nextAsking;
         if (!rowsOnly) currentInput = next;
         listenTo(mounted);
+        // The chart that asked for this one reported nothing: the change is reported here, as whoever made it.
+        const state = stateOf(mounted);
+        const change = before && state && 'by' in redraw ? createChangeFilter(before)({ phase: 'commit', ...redraw.by, state }) : null;
+        if (change) report(change);
+        else reported = state;
         // The warnings are the drawn chart's: a new chart type may admit other interactions.
         warnings.splice(0, warnings.length, ...(options.warnings ?? []), ...(mounted.warnings ?? []));
         root.setAttribute('aria-label', options.ariaLabel ?? next.chart_spec.title ?? 'Interactive chart');
@@ -795,7 +818,10 @@ export function mountInteractiveChartSurface(
             if (data) bindFilters();
             const result = await renderer.applyUpdate(narrowedLayer(update), applyOptions);
             if (data) await refilter(renderer, { duration: 0 });
-            return preview ? result : redrawForRows(update, result, applyOptions?.transition);
+            return preview ? result : redrawForRows(update, result, applyOptions?.transition, {
+                source: applyOptions?.source ?? 'host',
+                ...(applyOptions?.interactionId !== undefined ? { interactionId: applyOptions.interactionId } : {}),
+            });
         },
         setUpdates: async (updates, options) => {
             await ready;

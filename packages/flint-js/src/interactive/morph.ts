@@ -85,7 +85,7 @@ export interface FrameScene {
 /** What a renderer offers a morph: its drawn items and parts, and a way to stop drawing them while a layer does. */
 export interface MorphSource {
     morphScene?(): MorphScene | undefined;
-    frameScene?(options?: { byPlace?: boolean }): FrameScene | undefined;
+    frameScene?(): FrameScene | undefined;
     setDrawnHidden?(hidden: boolean): void;
 }
 
@@ -899,8 +899,6 @@ export interface ChartSwap {
     readonly easing?: TransitionEasing;
     /** Runs with each frame's progress, from 0 to 1. */
     readonly onFrame?: (t: number) => void;
-    /** The same chart drawn from new rows: each part hands over to the one in its place. */
-    readonly byPlace?: boolean;
 }
 
 /**
@@ -910,14 +908,14 @@ export interface ChartSwap {
  * same elements in both charts, by the identity both share, morph into each other. A chart that
  * cannot hand over its parts, or has too many, cross-fades. Resolves once the next chart shows alone.
  */
-export async function transitionBetween({ from, to, stage, duration, easing, onFrame, byPlace }: ChartSwap): Promise<void> {
+export async function transitionBetween({ from, to, stage, duration, easing, onFrame }: ChartSwap): Promise<void> {
     const show = (element: HTMLElement, opacity: number) => { element.style.opacity = String(opacity); };
     if (duration <= 0) {
         to.element.style.opacity = '';
         return;
     }
-    const fromFrame = from.source?.frameScene?.({ byPlace });
-    const toFrame = to.source?.frameScene?.({ byPlace });
+    const fromFrame = from.source?.frameScene?.();
+    const toFrame = to.source?.frameScene?.();
     if (!fromFrame || !toFrame || fromFrame.parts.length > MAX_MORPHED_ITEMS || toFrame.parts.length > MAX_MORPHED_ITEMS) {
         await runMotion(duration, (t) => {
             onFrame?.(t);
@@ -930,7 +928,7 @@ export async function transitionBetween({ from, to, stage, duration, easing, onF
     const fromScene = from.source?.morphScene?.();
     const toScene = to.source?.morphScene?.();
     const ease = easingCurve(easing);
-    const morph = !byPlace && fromScene && toScene ? buildMorph(fromScene, toScene, ease) : undefined;
+    const morph = fromScene && toScene ? buildMorph(fromScene, toScene, ease) : undefined;
     const poses = planFrames(fromFrame.parts, toFrame.parts, morph?.drawn);
     const size = { width: Math.max(fromFrame.width, toFrame.width), height: Math.max(fromFrame.height, toFrame.height) };
     const fromLayer = fromFrame.draw(stage, size, true);

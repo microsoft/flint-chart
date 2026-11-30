@@ -238,7 +238,8 @@ without motion. `set-viewport` moves the same scales through its own domain path
 reports where an update goes, never a frame, and a host's call resolves when the motion ends.
 
 Rows a chart cannot take in place, because they change what it is built of (a KPI card per row),
-draw it again with them, each part handing over to the one in its place. Past 2,000 drawn items a
+draw it again with them, and the two charts trade places as a new input's do: marks naming the
+same elements morph, the rest fade. Past 2,000 drawn items a
 committed change jumps. Scales in the chart's top scope move; a faceted or concatenated chart's
 own scales do not yet, and its marks move in screen units. A line in a facet cell clips to its
 panel at rest too, since a clip changes the bounds the panels are laid out by.

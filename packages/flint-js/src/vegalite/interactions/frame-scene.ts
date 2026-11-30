@@ -46,7 +46,6 @@ export function captureFrameScene(
     view: any,
     origin: { x: number; y: number },
     extent: { width: number; height: number },
-    byPlace = false,
 ): FrameScene | undefined {
     const root = view.scenegraph?.()?.root;
     if (!root) return undefined;
@@ -82,12 +81,12 @@ export function captureFrameScene(
             parts.push({ ...drawn, x: gx + drawn.x, y: gy + drawn.y, mark, items, gx, gy, ...(mark.marktype === 'area' ? { item: mark } : {}) });
             return;
         }
-        items.forEach((item, index) => {
+        items.forEach((item) => {
             const drawn = box(item.bounds, item.x ?? 0, item.y ?? 0);
             const text = mark.marktype === 'text'
                 ? { x: gx + (item.x ?? 0), y: gy + (item.y ?? 0), angle: item.angle ?? 0, fontSize: item.fontSize ?? 11, content: textOf(item) }
                 : undefined;
-            const key = byPlace ? `place|${path}/${mark.name ?? mark.marktype}#${index}` : partKey(mark.role, item, orient);
+            const key = partKey(mark.role, item, orient);
             parts.push({ key, item, ...drawn, x: gx + drawn.x, y: gy + drawn.y, ...(text ? { text } : {}), mark, items: [item], gx, gy });
         });
     };

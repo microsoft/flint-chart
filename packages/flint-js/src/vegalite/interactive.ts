@@ -624,8 +624,8 @@ export function createVegaInteractiveRenderer(
                     const rebuilt = new WeakMap<readonly Record<string, unknown>[], boolean>();
                     interactionPlan.rebuildsFor = (given) => {
                         const rows = given ?? inputRows;
-                        if (rows === (firstRows ?? inputRows)) return false;
                         let differs = rebuilt.get(rows);
+                        if (differs === undefined && sameRecords(rows, firstRows ?? inputRows)) rebuilt.set(rows, differs = false);
                         if (differs === undefined) rebuilt.set(rows, differs = structureOf(replanFor(rows).vegaSpec) !== drawnStructure);
                         return differs;
                     };
@@ -831,10 +831,10 @@ export function createVegaInteractiveRenderer(
                         : morphIdentity;
                     return captureMorphScene(view, identity, drawnOrigin(), valueChannels, polarOrigin);
                 },
-                frameScene(options) {
+                frameScene() {
                     if (destroyed) return undefined;
                     const { right, bottom } = drawnBox();
-                    return captureFrameScene(view, drawnOrigin(), { width: right, height: bottom }, options?.byPlace);
+                    return captureFrameScene(view, drawnOrigin(), { width: right, height: bottom });
                 },
                 setDrawnHidden(hidden) {
                     const drawnElement = container.querySelector<HTMLElement | SVGElement>('canvas, svg');

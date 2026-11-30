@@ -1421,7 +1421,7 @@ export function mountVegaInteractions(
             refreshHeldTargets();
             displayUpdates = shownUpdates();
         }
-        // A window held from other rows that these rows do not reach would show an empty plot.
+        // A window held from other rows is kept only while it lies inside the axis these rows span.
         if (rowsDrawn || windowsCarried) {
             const windows = [...retainedUpdates.values()].some(hasViewportOp);
             if (windows && !rowsDrawn) await view.runAsync();
