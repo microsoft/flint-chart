@@ -214,13 +214,35 @@ function rampKey(rows: any[], field: string, semantics: ChannelSemantics | undef
  * size key's values are — compacted as the house's rulers are, else exact in the field's format.
  * Undefined where the span holds fewer than two.
  */
+/** Next finer 1-2-5 step below `step` (`5 → 2`, `2 → 1`, `1 → 0.5`). */
+function prevRulerStep(step: number): number {
+    const power = 10 ** Math.floor(Math.log10(step));
+    const unit = Math.round((step / power) * 10) / 10;
+    if (unit > 2) return Number((2 * power).toPrecision(12));
+    if (unit > 1) return Number(power.toPrecision(12));
+    return Number((0.5 * power).toPrecision(12));
+}
+
 export function rampStops(ramp: RampKey, length: number): Pick<PlannedKey, 'samples' | 'sampleLabels' | 'sampleLabelsCompact'> | undefined {
     const count = Math.max(2, Math.round(length / RAMP_STOP_SPACING));
     let step = rulerStep(ramp.hi - ramp.lo, count);
     if (ramp.integersOnly) step = Math.max(1, step);
     if (!(step > 0)) return undefined;
-    const samples: number[] = [];
-    for (let k = Math.ceil(ramp.lo / step - 1e-9); k * step <= ramp.hi + step * 1e-9; k++) samples.push(Number((k * step).toPrecision(12)));
+    const collect = (s: number): number[] => {
+        const out: number[] = [];
+        for (let k = Math.ceil(ramp.lo / s - 1e-9); k * s <= ramp.hi + s * 1e-9; k++) out.push(Number((k * s).toPrecision(12)));
+        return out;
+    };
+    let samples = collect(step);
+    // When a short ramp picks a coarse step that lands only once inside [lo, hi] (e.g. 500M on
+    // 1M–917M), step down one 1-2-5 rung so at least two round stops sit inside the span.
+    for (let tries = 0; samples.length < 2 && tries < 3; tries++) {
+        const finer = prevRulerStep(step);
+        if (ramp.integersOnly && finer < 1) break;
+        if (!(finer > 0) || finer >= step) break;
+        step = finer;
+        samples = collect(step);
+    }
     if (samples.length < 2) return undefined;
     const printed = sampleLabels(samples, ramp.format, ramp.compact);
     return { samples, sampleLabels: printed.labels, ...(printed.compact ? { sampleLabelsCompact: true } : {}) };
@@ -236,7 +258,7 @@ function rulerStep(span: number, count: number): number {
 }
 
 /** Each sampled value as its key prints it: compacted as the house's rulers are, else the field's format raised to the precision the samples need. */
-function sampleLabels(samples: number[], fmt: FormatSpec | undefined, rule: CompactRule | undefined): { labels: string[]; compact?: true } {
+export function sampleLabels(samples: number[], fmt: FormatSpec | undefined, rule: CompactRule | undefined): { labels: string[]; compact?: true } {
     const compacted = rule ? compactKeyLabels(samples, rule, fmt) : undefined;
     if (compacted) return { labels: compacted, compact: true };
     const exact = exactFormat(samples, fmt);

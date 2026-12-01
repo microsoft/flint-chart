@@ -205,7 +205,7 @@ string shorthand, expanded to `{ field: "<string>" }`):
 | `aggregate` | `count`, `sum`, `average`, `mean` | Force an aggregation on a measure channel. A heatmap that gets several rows per cell aggregates its colour on its own (sum for additive types such as `Quantity` or `Profit`, average otherwise) and warns; set `aggregate` to choose |
 | `sortOrder` | `ascending`, `descending` | Sort direction; in Vega-Lite, direction alone preserves/reverses the semantic sequence |
 | `sortBy` | mapped `"x"`, `"y"`, `"color"`; Vega-Lite also accepts a data field or JSON-array string | Explicit category ordering; see the Vega-Lite contract below |
-| `scheme` | Vega scheme name (e.g. `viridis`, `redblue`), or a list of stops low end first (`["#c0392b", "#f2f2f2", "#2e75b6"]`) | Color scheme for the `color` channel; wins over the theme's ramp |
+| `scheme` | Vega scheme name (e.g. `viridis`, `redblue`), cyclic scheme (`horizon`, `wheel`, `twilight`, `twilightshifted`, `romao` — pair with `domain: [0, 360]` or `bins` for wrap-around angles/phases), or a list of stops low end first (`["#c0392b", "#f2f2f2", "#2e75b6"]`) | Color scheme for the `color` channel; wins over the theme's ramp |
 | `reverse` | `true` / `false` | `color` only: run the color scale the other way round |
 | `mid` | number | `color` only: where a diverging scale pivots, for this chart (the field's `divergingMidpoint`) |
 | `domain` | `[low, high]` | `color` only: the measure extent the ramp spans, in place of the data's |

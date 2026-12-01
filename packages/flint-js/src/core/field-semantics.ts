@@ -29,8 +29,11 @@ import {
     isRegistered,
 } from './type-registry';
 
+import { isCycleCompleteEnough } from './cyclic-schemes';
+
 import {
     getZeroClass,
+    inferFullCyclicSequence,
     inferOrdinalSortOrder,
     inferVisCategory,
     isMeasureType,
@@ -158,8 +161,8 @@ export interface TickConstraint {
 
 /** Color scheme recommendation from semantic analysis */
 export interface ColorSchemeHint {
-    /** Whether the field is best shown with sequential, diverging, or categorical colors */
-    type: 'sequential' | 'diverging' | 'categorical';
+    /** Whether the field is best shown with sequential, diverging, cyclic, or categorical colors */
+    type: 'sequential' | 'diverging' | 'categorical' | 'cyclic';
     /** For diverging: the midpoint value */
     divergingMidpoint?: number;
     /** Whether the field is inherently diverging (always show diverging) vs conditional */
@@ -287,8 +290,9 @@ export const CURRENCY_MAP: Record<string, string> = {
  * unit strings on tick marks.
  */
 const UNIT_SUFFIX_MAP: Record<string, string> = {
-    // Temperature
+    // Temperature & Angle
     '°C': '°C', '°F': '°F', C: '°C', F: '°F',
+    '°': '°', deg: '°', rad: ' rad',
     // Mass
     kg: ' kg', lb: ' lb',
     // Distance
@@ -1216,6 +1220,27 @@ export function resolveColorSchemeHint(
                 inherentlyDiverging: divInfo.inherent,
             };
         }
+    }
+
+    // Cyclic discrete fields (Direction, Month, Hour, Day, Quarter, Week) wrap seamlessly from
+    // end back to start when observed values actually span the cycle (≥4 positions and largest
+    // circular gap < 50% of the period). Partial arcs like ['N', 'W'] or ['Jan', 'Feb', 'Mar']
+    // fall back to categorical colours for clear contrast.
+    if (resolveCyclic(semanticType)) {
+        const canonical = inferFullCyclicSequence(semanticType, values);
+        if (canonical && canonical.length > 0) {
+            const indexByKey = new Map<string, number>();
+            canonical.forEach((label, idx) => indexByKey.set(label.trim().toLowerCase(), idx));
+            const phases: number[] = [];
+            for (const v of values) {
+                if (v == null) continue;
+                const idx = indexByKey.get(String(v).trim().toLowerCase());
+                if (idx !== undefined) phases.push(idx / canonical.length);
+            }
+            return isCycleCompleteEnough(phases) ? { type: 'cyclic' } : { type: 'categorical' };
+        }
+        const distinctCount = new Set(values.filter((v) => v != null)).size;
+        return distinctCount >= 4 ? { type: 'cyclic' } : { type: 'categorical' };
     }
 
     // Sequential for quantitative, categorical for nominal/ordinal

@@ -67,7 +67,7 @@ import { overflowStaysFlat, resolveLabelOverflow } from '../axis-labels.js';
 import { sequenceKindOf } from '../label-sequence.js';
 import type { TextMeasurer } from '../legend-layout.js';
 import { axisRoles, type AxisFieldFacts } from '../axis-roles.js';
-import { boundValueInks, chartValueColors } from '../value-colors.js';
+import { boundValueInks, chartValueColors, excludeNearColors } from '../value-colors.js';
 import { LABEL_GAP, LABEL_INSET, LABEL_SIDE, LINE_SLACK, measureValueLabels } from '../value-label-measure.js';
 import { isGapSize, type GroupSpacing } from '../group-gaps.js';
 
@@ -2424,8 +2424,8 @@ function groundSeriesInkChoice(
     const byValue = boundValueInks(ctx.table, boundField,
         chartValueColors(bindings.seriesChannel ? ctx.channelSemantics?.[bindings.seriesChannel] : undefined), s.roles);
     const present = new Set(Object.keys(byValue ?? {}));
-    const reserved = new Set([...present].map((v) => byValue![v].toLowerCase()));
-    const unreserved = (list: string[]) => (reserved.size ? list.filter((c) => !reserved.has(c.toLowerCase())) : list);
+    const reserved = [...present].map((v) => byValue![v]);
+    const unreserved = (list: string[]) => (reserved.length ? excludeNearColors(list, reserved) : list);
     const categorical = unreserved(s.categorical ?? []);
     const extended = unreserved(s.categoricalExtended ?? []);
     const single = s.single ?? categorical[0] ?? theme.ink?.accent ?? '#4c78a8';

@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 import { getRegistryEntry, getRegisteredTypes, isRegistered, type VisCategory } from './type-registry';
+import { DEFAULT_CYCLIC_SCHEME } from './cyclic-schemes';
 import { parseTemporalByType } from './temporal-parse';
 export type { VisCategory } from './type-registry';
 
@@ -662,7 +663,7 @@ export function computePaddedDomain(
 // Color Scheme Recommendations
 // ---------------------------------------------------------------------------
 
-export type ColorSchemeType = 'categorical' | 'sequential' | 'diverging';
+export type ColorSchemeType = 'categorical' | 'sequential' | 'diverging' | 'cyclic';
 
 export interface ColorSchemeRecommendation {
     scheme: string;
@@ -778,7 +779,7 @@ export function getRecommendedColorScheme(
     uniqueValueCount: number = 10,
     fieldName: string = '',
     values: any[] = [],
-    colorHint?: { type: 'categorical' | 'sequential' | 'diverging' },
+    colorHint?: { type: 'categorical' | 'sequential' | 'diverging' | 'cyclic' },
 ): ColorSchemeRecommendation {
     
     // Helper for consistent scheme selection from array
@@ -854,8 +855,26 @@ export function getRecommendedColorScheme(
         return { scheme: 'blues', type: 'sequential', reason: 'range groups use sequential' };
     }
 
-    // Temporal granules (Year, Month, Quarter, etc.) - sequential for continuity
-    if (ordinalTypes.has(semanticType) && ['Year', 'Quarter', 'Month', 'Week', 'Day', 'Hour', 'Decade'].includes(semanticType)) {
+    // Cyclic discrete fields (Direction, Month, Quarter, Week, Day, Hour) wrap seamlessly from end
+    // back to start when the cycle is sufficiently populated; incomplete arcs (e.g. only N and W,
+    // or Jan–Mar) fall back to categorical for crisp distinction.
+    if (colorHint?.type === 'cyclic') {
+        return {
+            scheme: DEFAULT_CYCLIC_SCHEME,
+            type: 'cyclic',
+            reason: 'cyclic field wraps seamlessly without a start/end seam',
+        };
+    }
+    if (colorHint?.type === 'categorical' && getRegistryEntry(semanticType).domainShape === 'cyclic') {
+        return {
+            scheme: uniqueValueCount > 10 ? 'tableau20' : 'tableau10',
+            type: 'categorical',
+            reason: 'incomplete cycle uses categorical palette for clear distinction',
+        };
+    }
+
+    // Non-cyclic temporal granules (Year, Decade) - sequential for continuity
+    if (ordinalTypes.has(semanticType) && ['Year', 'Decade'].includes(semanticType)) {
         return { scheme: 'viridis', type: 'sequential', reason: 'temporal granules use perceptually uniform' };
     }
 
@@ -985,6 +1004,16 @@ const COMPASS_8_FULL = ['North','Northeast','East','Southeast','South','Southwes
 const COMPASS_4 = ['N','E','S','W'];
 const COMPASS_4_FULL = ['North','East','South','West'];
 
+/** Hours of the day (0..23) in 24-hour numeric and HH:00 label forms. */
+const HOUR_NUM = Array.from({ length: 24 }, (_, h) => String(h));
+const HOUR_PAD = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
+const HOUR_CLOCK = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
+
+/** Weeks of the year (1..52) in numeric and W1..W52 forms. */
+const WEEK_NUM = Array.from({ length: 52 }, (_, w) => String(w + 1));
+const WEEK_W = Array.from({ length: 52 }, (_, w) => `W${w + 1}`);
+const WEEK_WPAD = Array.from({ length: 52 }, (_, w) => `W${String(w + 1).padStart(2, '0')}`);
+
 interface OrdinalSequence {
     /** Canonical labels in order */
     labels: string[];
@@ -1014,6 +1043,16 @@ const ORDINAL_SEQUENCES: Record<string, OrdinalSequence[]> = {
         { labels: COMPASS_8_FULL, caseInsensitive: true },
         { labels: COMPASS_4, caseInsensitive: true },
         { labels: COMPASS_4_FULL, caseInsensitive: true },
+    ],
+    Hour: [
+        { labels: HOUR_NUM, caseInsensitive: false },
+        { labels: HOUR_PAD, caseInsensitive: false },
+        { labels: HOUR_CLOCK, caseInsensitive: false },
+    ],
+    Week: [
+        { labels: WEEK_NUM, caseInsensitive: false },
+        { labels: WEEK_W, caseInsensitive: true },
+        { labels: WEEK_WPAD, caseInsensitive: true },
     ],
 };
 
@@ -1092,6 +1131,31 @@ function matchSequence(values: any[], sequences: OrdinalSequence[]): string[] | 
  * @param values        The data values on this channel
  * @returns Sorted unique values in canonical order, or undefined
  */
+/**
+ * Return the full canonical cyclic sequence (e.g. all 12 months, 8 compass bearings, 24 hours)
+ * that matches `values`, so discrete cyclic sampling can place partial subsets at their true
+ * angular phase (`canonicalIndex / fullPeriod`).
+ */
+export function inferFullCyclicSequence(
+    semanticType: string,
+    values: any[],
+): string[] | undefined {
+    const sequences = ORDINAL_SEQUENCES[semanticType];
+    if (!sequences) return undefined;
+    const uniqueValues = [...new Set(values.map(v => v != null ? String(v) : ''))].filter(v => v !== '');
+    if (uniqueValues.length === 0) return undefined;
+    for (const seq of sequences) {
+        const lookup = buildLookup(seq);
+        let matched = 0;
+        for (const val of uniqueValues) {
+            const key = seq.caseInsensitive ? val.toLowerCase() : val;
+            if (lookup.has(key)) matched++;
+        }
+        if (matched === uniqueValues.length) return seq.labels;
+    }
+    return undefined;
+}
+
 export function inferOrdinalSortOrder(
     semanticType: string,
     values: any[],

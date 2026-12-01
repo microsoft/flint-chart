@@ -46,8 +46,10 @@
 
 import { noteSpecUpdates } from '../core/spec-updates';
 import { authoredColorScale, schemeName, withEncodingColorAnnotations, colorNeutralBand } from '../core/color-controls';
+import { cyclicSchemeStops, sampleCyclicDiscrete } from '../core/cyclic-schemes';
+import { inferFullCyclicSequence } from '../core/semantic-types';
 import { applyAuthoredColorScaleVL, restoreColorScales, snapshotColorScales } from './color-controls';
-import { classSkewedColorScales, divergingColorPivots } from './color-classes';
+import { classSkewedColorScales, clipDivergingColorScales, divergingColorPivots } from './color-classes';
 import {
     ChartEncoding,
     ChartTemplateDef,
@@ -81,7 +83,7 @@ import { resolveChartDefaults, resolveCompileDefaults, resolveGeometry, resolveV
 import { resolveThemeSpec } from '../core/theme/presets';
 import { chartChrome, withChrome } from '../core/theme/chrome';
 import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, placeRulesBelowTitle, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
-import { applyChartValueColors } from './value-colors';
+import { applyChartValueColors, discreteDomain } from './value-colors';
 import { vlCaseKeyLabels, vlWriteKeyLayout } from './key-layout';
 import { vlReserveEnclosureRoom, vlReserveNoteRoom, vlReserveReferenceGutter } from './note-room';
 import { familyMeasure, rendererTextMeasurer } from '../core/text-width';
@@ -681,6 +683,10 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
             fitBinnedKeyLength(vgObj, vgObj.config, values);
         }
         for (const c of classed) warnings.push(skewClassedWarning(c));
+        // Continuous asymmetric diverging scales span only the working range [dmin, dmax],
+        // preserving authentic symmetric colour strength about the pivot via extent / sliced stops.
+        const keepDomain = new Set(authoredColor?.domain ? [authoredColor.field] : []);
+        clipDivergingColorScales(vgObj, values, colorPivots, keepDomain);
     }
     vlFinalizeTemporalAxes(vgObj, instantiateContext);
     vlHideEmptyFacetLabels(vgObj, values);
@@ -1414,7 +1420,26 @@ function buildVLEncodings(
         // Color scheme from Phase 0 decisions; stops the author listed are laid on after the theme.
         if (channel === "color" || channel === "group") {
             const named = schemeName(encoding.scheme);
-            if (named && named !== "default") {
+            const cyclicStops = (named && named !== "default")
+                ? cyclicSchemeStops(named)
+                : (cs?.colorScheme?.type === 'cyclic' ? cyclicSchemeStops(cs.colorScheme.scheme) : undefined);
+            if (cyclicStops && fieldName) {
+                encodingObj.scale = encodingObj.scale ?? {};
+                const isDiscrete = encodingObj.type === 'ordinal' || encodingObj.type === 'nominal';
+                if (isDiscrete) {
+                    const domain = discreteDomain(encodingObj, data);
+                    if (domain && domain.length > 0) {
+                        const semType = cs?.semanticAnnotation?.semanticType ?? '';
+                        const canonicalCycle = inferFullCyclicSequence(semType, data.map((r: any) => r?.[fieldName]));
+                        encodingObj.scale.domain = domain;
+                        encodingObj.scale.range = sampleCyclicDiscrete(cyclicStops, domain, canonicalCycle);
+                    } else {
+                        encodingObj.scale.range = cyclicStops;
+                    }
+                } else {
+                    encodingObj.scale.range = cyclicStops;
+                }
+            } else if (named && named !== "default") {
                 if ('scale' in encodingObj) {
                     encodingObj.scale.scheme = named;
                 } else {

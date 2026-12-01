@@ -44,6 +44,7 @@ const pages: NavEntry[] = [
       { to: 'heatmaps', label: 'Heatmaps' },
       { to: 'legend', label: 'Legend' },
       { to: 'colour', label: 'Colour' },
+      { to: 'color-audit', label: 'Colour audit' },
       { to: 'maps', label: 'Maps' },
     ],
   },

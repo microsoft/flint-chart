@@ -1,5 +1,7 @@
 import { resampleStops, type AuthoredColorScale, type NeutralBand } from '../core/color-controls';
+import { cyclicSchemeStops, sampleCyclicBins } from '../core/cyclic-schemes';
 import { stepColorScale } from './color-classes';
+import { exactLegendLabels } from './exact-labels';
 import { fitBinnedKeyLength } from './theme';
 
 const COLOR_CHANNELS = ['color', 'fill', 'stroke'] as const;
@@ -39,9 +41,12 @@ function colorEncodings(spec: any, field: string): any[] {
 export function snapshotColorScales(spec: any, ctl: AuthoredColorScale): Map<any, any> {
     const snapshot = new Map<any, any>();
     if (!ctl.scheme) return snapshot;
+    const isCyclic = Boolean(cyclicSchemeStops(ctl.scheme));
     for (const enc of colorEncodings(spec, ctl.field)) {
         const named = typeof enc.scale?.scheme === 'string' ? enc.scale.scheme : enc.scale?.scheme?.name;
-        if (named === ctl.scheme) snapshot.set(enc, structuredClone(enc.scale));
+        if (named === ctl.scheme || (isCyclic && Array.isArray(enc.scale?.range))) {
+            snapshot.set(enc, structuredClone(enc.scale));
+        }
     }
     return snapshot;
 }
@@ -51,7 +56,9 @@ export function restoreColorScales(snapshot: Map<any, any>): void {
     for (const [enc, scale] of snapshot) {
         const named = typeof enc.scale?.scheme === 'string' ? enc.scale.scheme : enc.scale?.scheme?.name;
         const kept = typeof scale.scheme === 'string' ? scale.scheme : scale.scheme?.name;
-        if (named !== kept) enc.scale = scale;
+        const rangeChanged = Array.isArray(scale.range)
+            && JSON.stringify(enc.scale?.range) !== JSON.stringify(scale.range);
+        if (named !== kept || rangeChanged) enc.scale = scale;
     }
 }
 
@@ -65,6 +72,13 @@ export function applyAuthoredColorScaleVL(spec: any, ctl: AuthoredColorScale, ta
     let binned = false;
     for (const enc of colorEncodings(spec, ctl.field)) {
         const scale: Record<string, any> = { ...(enc.scale ?? {}) };
+        // Capture closed-loop cyclic stops before `ctl.bins` mutates `scale.range`.
+        const cyclicStops = (ctl.scheme ? cyclicSchemeStops(ctl.scheme) : undefined)
+            ?? (Array.isArray(scale.range) && scale.range.length >= 3 && scale.range[0] === scale.range[scale.range.length - 1]
+                ? scale.range as string[] : undefined);
+        const cyclicDomain = ctl.domain
+            ?? (Array.isArray(scale.domain) && scale.domain.length === 2 && scale.domain.every((v: unknown) => typeof v === 'number')
+                ? scale.domain as [number, number] : undefined);
         // A diverging field's pivot, read before the bins clear it: stepped classes break there.
         const pivot = typeof scale.domainMid === 'number' ? scale.domainMid : undefined;
         // A threshold scale's domain is its breaks; a scale that is not stepped any more spans the data.
@@ -94,6 +108,20 @@ export function applyAuthoredColorScaleVL(spec: any, ctl: AuthoredColorScale, ta
         if (ctl.reverse !== undefined) scale.reverse = ctl.reverse;
         if (ctl.domain) scale.domain = ctl.domain;
         enc.scale = scale;
+        // Bins over a cyclic ramp divide the period into equal sectors sampled over [0, 1) so the
+        // first and last sectors do not repeat the same colour.
+        if (ctl.bins && cyclicStops && cyclicDomain && cyclicDomain[1] > cyclicDomain[0]) {
+            const [lo, hi] = cyclicDomain;
+            const step = (hi - lo) / ctl.bins;
+            const breaks = Array.from({ length: ctl.bins - 1 }, (_, i) => Number((lo + (i + 1) * step).toPrecision(12)));
+            const range = sampleCyclicBins(ctl.reverse ? [...cyclicStops].reverse() : cyclicStops, ctl.bins);
+            enc.scale = { type: 'threshold', domain: breaks, range };
+            if (enc.legend !== null && enc.legend !== false) {
+                enc.legend = { ...(enc.legend ?? {}), ...exactLegendLabels(enc.legend ?? {}, breaks) };
+            }
+            binned = true;
+            continue;
+        }
         // Bins over the data step at round values, or about a skewed diverging field's pivot at quantiles
         // of the distance from it; over a domain the author stated, they cut it evenly.
         if (ctl.bins && !ctl.domain) {

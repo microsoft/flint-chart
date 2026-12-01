@@ -1,6 +1,6 @@
 import { planKeyLayout, type KeyLayout, type KeyToLayout, type LegendLayoutPlan, type TextMeasurer } from '../core/legend-layout';
 import type { LayoutResult } from '../core/types';
-import { compactKeyLabels, rampStops, type LegendPlan, type RampKey } from '../core/legend-plan';
+import { compactKeyLabels, rampStops, sampleLabels, type LegendPlan, type RampKey } from '../core/legend-plan';
 import { KEY_CHANNELS } from '../core/structure';
 import { rendererTextMeasurer } from '../core/text-width';
 import { caseLabelExpr } from '../core/text-case';
@@ -194,15 +194,27 @@ export function vlWriteKeyLayout(
             // A colour ramp labels a ruler's round values over its span, one per 40 px of its length, printed
             // as a size key's are (compacted as the house's rulers are, else exact). Vega-Lite would label
             // a ramp under 200 px at its two raw ends (−53,901 and 43,635), in its own tick format.
-            if (key.ramp && encoding.legend.values === undefined && encoding.legend.tickCount === undefined && encoding.legend.labelExpr === undefined) {
-                if (BINNED_SCALES.has(encoding.scale?.type)) compactBreaks(encoding, key.ramp);
-                else if (LINEAR_RAMP.has(encoding.scale?.type)) {
-                    const domain = encoding.scale?.domain;
-                    const span = Array.isArray(domain) && domain.length === 2 && domain.every((v: unknown) => typeof v === 'number' && Number.isFinite(v))
-                        ? { lo: Math.min(domain[0], domain[1]), hi: Math.max(domain[0], domain[1]) } : {};
-                    const length = keyLayout.gradientLength ?? spec.config?.legend?.gradientLength ?? VEGA_GRADIENT_LENGTH;
-                    const stops = rampStops({ ...key.ramp, ...span }, length);
-                    if (stops) encoding.legend = { ...encoding.legend, ...sampledKeyLegend(encoding.legend, stops) };
+            if (key.ramp && encoding.legend.labelExpr === undefined) {
+                if (encoding.legend.values === undefined && encoding.legend.tickCount === undefined) {
+                    if (BINNED_SCALES.has(encoding.scale?.type)) compactBreaks(encoding, key.ramp);
+                    else if (LINEAR_RAMP.has(encoding.scale?.type)) {
+                        const domain = encoding.scale?.domain;
+                        const span = Array.isArray(domain) && domain.length === 2 && domain.every((v: unknown) => typeof v === 'number' && Number.isFinite(v))
+                            ? { lo: Math.min(domain[0], domain[1]), hi: Math.max(domain[0], domain[1]) } : {};
+                        const length = keyLayout.gradientLength ?? spec.config?.legend?.gradientLength ?? VEGA_GRADIENT_LENGTH;
+                        const stops = rampStops({ ...key.ramp, ...span }, length);
+                        if (stops) encoding.legend = { ...encoding.legend, ...sampledKeyLegend(encoding.legend, stops) };
+                    }
+                } else if (LINEAR_RAMP.has(encoding.scale?.type) && Array.isArray(encoding.legend.values) && encoding.legend.values.every((v: unknown) => typeof v === 'number')) {
+                    const printed = sampleLabels(encoding.legend.values, key.ramp.format, key.ramp.compact);
+                    encoding.legend = {
+                        ...encoding.legend,
+                        ...sampledKeyLegend(encoding.legend, {
+                            samples: encoding.legend.values,
+                            sampleLabels: printed.labels,
+                            ...(printed.compact ? { sampleLabelsCompact: true } : {}),
+                        }),
+                    };
                 }
             }
             // A key to values lists the round values the plan sampled, with or without a theme.

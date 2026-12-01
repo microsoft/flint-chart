@@ -3,7 +3,7 @@
 
 import { classColors, jenksColorClasses, quantileColorClasses, roundColorClasses, skewedColorClasses, SKEWED_CLASSES, type ColorClasses, type NeutralBand } from '../core/color-controls';
 import { DIVERGING_SCHEME_STOPS } from '../core/diverging-schemes';
-import { contrastRatio, luminance, parseColor } from '../core/theme/presence';
+import { contrastRatio, luminance, mixHex, parseColor } from '../core/theme/presence';
 import { exactLegendLabels } from './exact-labels';
 
 /** Scale properties that describe a continuous or quantized domain, which a threshold scale states for itself. */
@@ -211,4 +211,120 @@ export function classSkewedColorScales(
         }
     });
     return done;
+}
+
+/** Sample a piecewise-linear colour ramp at `t` ∈ [0, 1]. */
+function sampleRampAt(stops: readonly string[], t: number): string {
+    const clamped = Math.max(0, Math.min(1, t));
+    const pos = clamped * (stops.length - 1);
+    const idx = Math.min(stops.length - 2, Math.floor(pos));
+    return mixHex(stops[idx], stops[idx + 1], pos - idx, stops[idx]);
+}
+
+/**
+ * Evenly resample the `[tLo, tHi]` sub-interval of `stops` so Vega-Lite's uniform piecewise
+ * scale over `domain = [dmin, dmax]` reproduces the exact symmetric colour at every data value.
+ */
+function sliceRampStops(stops: readonly string[], tLo: number, tHi: number): string[] {
+    const count = Math.max(7, stops.length);
+    return Array.from({ length: count }, (_, i) => {
+        const t = tLo + (i / (count - 1)) * (tHi - tLo);
+        return sampleRampAt(stops, t);
+    });
+}
+
+/** 1-2-5 step of a power of ten, matching `rulerStep` in `legend-plan.ts`. */
+function niceStep(span: number, targetIntervals: number): number {
+    if (!(span > 0) || targetIntervals < 1) return 0;
+    const raw = span / targetIntervals;
+    const power = 10 ** Math.floor(Math.log10(raw));
+    const error = raw / power;
+    return Number(((error >= Math.sqrt(50) ? 10 : error >= Math.sqrt(10) ? 5 : error >= Math.sqrt(2) ? 2 : 1) * power).toPrecision(12));
+}
+
+/**
+ * Clip continuous asymmetric diverging scales to nice outward-rounded ends `[lo, hi]` anchored on
+ * `pivot` (multiples of a 1-2-5 step), while preserving the authentic symmetric colour strength
+ * about `pivot` via `scheme.extent` or sliced `range`.
+ *
+ * Anchoring `[lo, hi]` on `pivot` guarantees that both ends of the gradient bar and the diverging
+ * midpoint (`pivot`) land on labelled, collision-free ticks — avoiding both phantom empty halves
+ * (like −49 to 0 on `[−0.9, 49]`) and unlabelled bar overhangs.
+ */
+export function clipDivergingColorScales(
+    spec: any,
+    table: readonly any[],
+    pivots: ReadonlyMap<string, number>,
+    keep: ReadonlySet<string> = new Set(),
+): void {
+    const ASYMMETRY_CLIP_RATIO = 0.75;
+    const round = (v: number) => Number(v.toPrecision(12));
+    const roundExtent = (t: number) => Number(Math.max(0, Math.min(1, t)).toFixed(4));
+    walkViews(spec, (node) => {
+        if (markOf(node.mark) === 'text') return;
+        for (const channel of COLOR_CHANNELS) {
+            const enc = node.encoding?.[channel];
+            if (!enc?.field || enc.type !== 'quantitative' || enc.aggregate || enc.bin) continue;
+            const pivot = pivots.get(enc.field);
+            if (pivot === undefined || keep.has(enc.field)) continue;
+            const scale = enc.scale ?? {};
+            if (!CONTINUOUS.has(scale.type)) continue;
+            const values: number[] = [];
+            for (const row of table) {
+                const value = row?.[enc.field];
+                if (typeof value === 'number' && Number.isFinite(value)) values.push(value);
+            }
+            if (!values.length) continue;
+            if (scale.domain !== undefined && !balancedDataDomain(scale.domain, values, pivot)) continue;
+            let dmin = Infinity;
+            let dmax = -Infinity;
+            for (const v of values) {
+                if (v < dmin) dmin = v;
+                if (v > dmax) dmax = v;
+            }
+            if (!(dmin < pivot && dmax > pivot)) continue;
+            const rawBelow = pivot - dmin;
+            const rawAbove = dmax - pivot;
+            const rawReach = Math.max(rawBelow, rawAbove);
+            if (!(rawReach > 0) || Math.min(rawBelow, rawAbove) / rawReach >= ASYMMETRY_CLIP_RATIO) continue;
+
+            // Pick a tight 1-2-5 step (~4 intervals across the observed span) and round both ends
+            // outward from `pivot` to the nearest stop; label only `[lo, pivot, hi]` so the middle
+            // and both ends are always clear without crowding the bar with intermediate ticks.
+            const step = niceStep(dmax - dmin, 4);
+            if (!(step > 0)) continue;
+            const stepsBelow = Math.ceil(rawBelow / step - 1e-9);
+            const stepsAbove = Math.ceil(rawAbove / step - 1e-9);
+            const lo = round(pivot - stepsBelow * step);
+            const hi = round(pivot + stepsAbove * step);
+            const reach = Math.max(pivot - lo, hi - pivot);
+            const tLo = 0.5 - (pivot - lo) / (2 * reach);
+            const tHi = 0.5 + (hi - pivot) / (2 * reach);
+            // If rounding outward made the two arms equal, keep the simpler symmetric scale.
+            if (tLo <= 1e-6 && tHi >= 1 - 1e-6) continue;
+
+            const next: Record<string, any> = { ...scale, domain: [lo, hi] };
+            delete next.domainMid;
+
+            if (Array.isArray(scale.range) && scale.range.length >= 2 && scale.range.every((c: unknown) => typeof c === 'string')) {
+                const ordered = scale.reverse ? [...scale.range].reverse() : scale.range;
+                next.range = sliceRampStops(ordered, tLo, tHi);
+                delete next.reverse;
+            } else if (typeof scale.scheme === 'string' || typeof scale.scheme?.name === 'string') {
+                const name = typeof scale.scheme === 'string' ? scale.scheme : scale.scheme.name;
+                // Vega applies scheme.extent before scale.reverse, so invert the slice when reversed.
+                const extent = scale.reverse
+                    ? [roundExtent(1 - tHi), roundExtent(1 - tLo)]
+                    : [roundExtent(tLo), roundExtent(tHi)];
+                next.scheme = { ...(typeof scale.scheme === 'object' ? scale.scheme : {}), name, extent };
+            } else {
+                continue;
+            }
+            enc.scale = next;
+            if (enc.legend !== null && enc.legend !== false && enc.legend?.values === undefined) {
+                const ticks = [lo, round(pivot), hi];
+                enc.legend = { ...(enc.legend ?? {}), values: ticks, tickCount: ticks.length };
+            }
+        }
+    });
 }

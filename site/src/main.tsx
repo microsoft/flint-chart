@@ -30,6 +30,7 @@ import { MapsLab } from './playground/MapsLab';
 import { HeatmapLab } from './playground/HeatmapLab';
 import { ColorLab } from './playground/ColorLab';
 import { ColorRangeLab } from './playground/ColorRangeLab';
+import { ColorAuditLab } from './playground/ColorAuditLab';
 import { TalkDeckRoute, TalkIndex } from './talk/TalkDeck';
 import { DevDesign } from './routes/DevDesign';
 import { BandStretchingLab } from './playground/BandStretchingLab';
@@ -158,6 +159,8 @@ function AppRoutes({ locale }: { locale: Locale }) {
             { id: 'range', label: 'Colour range', element: <ColorRangeLab /> },
             { id: 'binned', label: 'Binned colour', element: <BinningLab /> },
           ]} />} />
+          <Route path="color-audit" element={<ColorAuditLab />} />
+          <Route path="colour-audit" element={<Navigate to="../color-audit" replace />} />
           <Route path="color" element={<Navigate to="../colour" replace />} />
           <Route path="color-range" element={<Navigate to="../colour?tab=range" replace />} />
           <Route path="band-stretching" element={<Navigate to="../canvas-fit?tab=bands" replace />} />
