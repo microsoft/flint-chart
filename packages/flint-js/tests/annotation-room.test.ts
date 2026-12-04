@@ -225,4 +225,19 @@ describe('a labelled reference line', () => {
         const top = (spec: any) => padding(spec).top;
         expect(top(bars({ referenceLabels: [{ axis: 'x', text: 'Launch' }] }))).toBeGreaterThan(top(bars()) + 10);
     });
+
+    it('over x on horizontal bars takes its room from their band step', () => {
+        const across = (options: Record<string, unknown> = {}) => assembleVegaLite({
+            data: { values: SALES },
+            semantic_types: { region: 'Category', revenue: 'Quantity' },
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'revenue' }, y: { field: 'region' } }, canvasSize: { width: 400, height: 300 } },
+            options,
+        } as any);
+        const plain = across();
+        const labelled = across({ referenceLabels: [{ axis: 'x', text: 'US price' }] });
+        const gutter = padding(labelled).top - padding(plain).top;
+        expect(gutter).toBeGreaterThan(10);
+        const height = (spec: any) => spec.height.step * new Set(SALES.map((row: any) => row.region)).size;
+        expect(height(labelled)).toBeLessThan(height(plain) - gutter + 2);
+    });
 });

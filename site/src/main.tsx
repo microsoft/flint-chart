@@ -42,6 +42,7 @@ import { CalendarAxisLab } from './playground/CalendarAxisLab';
 import { CategoricalTemporalLab } from './playground/CategoricalTemporalLab';
 import { ReleaseExamples100 } from './playground/release-examples/1.0.0';
 import { ReleaseExamples11 } from './playground/release-examples/1.1';
+import { ReleaseExamples12 } from './playground/release-examples/1.2';
 import { ReleaseChartWall } from './playground/release-examples/chart-wall';
 import { GreekStories } from './playground/fun/GreekStories';
 import { OverflowViewportLab } from './playground/OverflowViewportLab';
@@ -183,7 +184,8 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="calendar-axis" element={<Navigate to="../time-axes" replace />} />
           <Route path="categorical-temporal" element={<Navigate to="../time-axes?tab=categorical" replace />} />
           <Route path="release-examples">
-            <Route index element={<Navigate to="1.1" replace />} />
+            <Route index element={<Navigate to="1.2" replace />} />
+            <Route path="1.2" element={<ReleaseExamples12 />} />
             <Route path="1.1" element={<ReleaseExamples11 />} />
             <Route path="chart-wall" element={<ReleaseChartWall />} />
             <Route path="1.0.0" element={<ReleaseExamples100 />} />

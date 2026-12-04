@@ -11,117 +11,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- The first-layout search (`options.layoutSearch`, on by default where a `canvasSize` is given, Vega-Lite
-  single views and small multiples). A chart's first layout set aside a fixed 50 × 40 px for its title, keys and axes,
-  never measured, and the canvas fit repaired what that got wrong. The search measures that furniture
-  and lays the chart out again with it, measuring once more where the furniture changed with the plot;
-  where that layout reads well, it is kept. A first layout already within its canvas, with no side to
-  gain, is kept as it is, and plots no allowance sizes (pies, calendars) are laid out as before. Only
-  otherwise does it try the fit on it, the chart as it was laid out before, and a second round after a
-  fit that changed the layout outright — six tries at most — keeping the one that reads best as shown.
-  Small multiples are laid out with their furniture measured too, at most four rows deep; where that
-  does not read well, also at the wrap whose grid best fills the room left (`W`), and with long keys
-  moved above the panels (`K`). Every panel's area counts, and the grid's shape (1–2 wide to tall) and
-  its empty cells; an author's `facetColumns` stands, and a resize keeps the wrap on screen.
-  A resize starts from the arrangement on screen. Single views compile faster than before (gallery
-  cases at base size, mean 9.2 → 7.7 ms; in a canvas 1.5× the base, 4.0 → 3.5 ms); small multiples,
-  laid out a second time, take about twice as long (10 → 24 ms). What the search tried is attached as
-  `_layoutSearch`, and every Vega-Lite spec says how many layouts planning it took (`_layoutsPlanned`).
-  Every layout the search plans keeps the plot's shape, as the aspect guard keeps a refitted one:
-  between its first layout's, its base's and its banked ratio, within 1.15×, the room that frees left unused, so a plot
-  is never stretched to fill what its furniture leaves (gallery at base size, 1,466 charts: plots more
-  than 1.15× off v1.1's shape, 146 without the hold → 115; layouts planned a chart 5.55 → 4.04).
-- `plotAspect: { min?, max? }`: the shapes the plot may take (width ÷ height, each panel's), held by
-  its free sides and ranked by in the search; a theme may state it in `compileDefaults`. Flint infers
-  no range of its own.
-
-### Fixed
-
-- The canvas fit prices an overflow in tiers. One the containment takes in — within the estimate's 5%
-  margin and no more than a tenth of the plot's side — costs a little and blames no part; past it the
-  overflow costs steeply up to legibility and the parts that overflow are weighed, each on the side it
-  overflows; past legibility the shrink weighs three times. A drawing a few px too tall no longer drives
-  its keys off the side, nor keeps a 67% shrink over a layout that fits. Backends, which have no
-  containment, keep their own judgment.
-- The first-layout search counts only the panels a layout draws and charges each it leaves out (a grid
-  capped at the rows its room holds dropped two of six cities); a small multiple's panel below its 60 px
-  floor costs at once, in proportion, so 49 px panels no longer beat a slightly shrunk grid of larger ones.
-- Keys beside a single plot, too deep for it and the x axis under it, rise into the band over the plot that
-  nothing spans beside it (a flat y title, the ruler's top label) before they run on below it.
-- A layout the first-layout search plans gives back room its own furniture leaves unused, once: the
-  allowance it was laid out with could be the larger of two arrangements (keys above the plot in one,
-  beside it in the other), leaving its plot 58 px short. And the search stops at a layout only where its
-  plot stands within a fifth of the first layout's shape; one squeezed further is kept only against
-  today's layout.
-- The first-layout search does not stop at a layout whose keys beside the plot take a quarter of the
-  canvas's width: wrapping their names may give the plot room, so it is weighed against the fit and
-  today's layout first (a scatter with five long names: 223 → 258 px of plot width). Tests lay out the
-  site's charts with the browser's text widths (`setTextMeasurer(tableTextMeasurer)`), where these
-  layouts had regressed while Node's wider estimate hid it.
-- Fewer layouts. The containment stops at a round that stands within the canvas and fills it to within
-  6 px on the sides it searches, rather than halving the room to 2 px; and the search skips a second
-  round where today's layout already reads clearly better than the first. Gallery at a 400 × 320
-  canvas: 2,839 → 1,978 layouts (−30%), plots changed by at most 3 px; v1.1's path alone −47%.
-- Axis titles a house moves out of the axes (Datawrapper, NYT, The Economist): with a headline, only the
-  measured axis is named in the deck, in plain words; without one, its title lies flat above its ruler
-  for every chart and wherever the keys stand, never as a lone header line. A line or bar chart with no
-  headline no longer loses its y title, and a deck no longer names axes by letter ("X: …; Y: …"): the
-  other axis keeps its title where it is drawn. The flat title's lift is a live value, so a resize still
-  pushes into the mounted view.
-- Keys in a row above or below the plot flow into rows before they break a name onto lines, and break one
-  only where its lines show it whole; a name cut short even so stands on one line, cut once, not on two
-  lines each cut ("Manage… / professi…"). Beside the plot, long names still run to three lines.
-- The canvas fit no longer rejects keys beside the plot for the width they take when the drawing is held in
-  by its height: in a strip, that width is width a square or banked plot could not use. A 720 × 180 strip
-  with `equalAxes` and seven long key names kept its keys above the plot in two rows, squeezed the plot
-  and was shrunk to 67%; its keys now stand beside the plot and it is drawn at full size.
-- A key pinned beside the plot (`legend: { orient: 'right' }`) in a house whose keys stand on top
-  (Datawrapper, NYT, The Economist) is drawn beside it. It was planned there but emitted without its
-  edge, so Vega-Lite drew it at the house's edge: a column of names above the plot that the layout
-  never measured, running the drawing 20–70 px past its canvas.
-- The canvas fit's estimate of small multiples, which ran 20–35 px short each way (only 9% of gallery
-  grids within 5 px), now comes within about 4 px down and 7 px across. It reads the row and column gaps
-  the plan gives Vega-Lite (rows were taken at the column gap), a header over every row of a wrapped
-  grid, a row facet's turned labels and title beside it (the title holding the y axis's), each column's
-  dots and line strokes past its panel, and each panel's height as a house's rules take it.
-- A Regression's dense dots fade as a scatter's do; only a line that joins the dots stops the crowding fade, not a fitted trend.
-- A gridded scatter axis whose dots reach a round value ends on that gridline, a dot's radius past it
-  (data to 100 ends on 100), instead of rounding a whole step further (0–120).
-- A row of keys above a wrapped facet starts at the drawing's edge, above the first panel's header, as
-  it does on a single view (`legend.frame: content`). Vega sets a facet's shared y axis past whatever
-  its panels draw left of the plot (a line's cap, a first dot), so the keys may stand a few px inside
-  the headline's edge.
-- A flat y title over small multiples no longer collides. Over a single row of panels the keys above
-  stand clear of it (it is lifted over the panel headers; they made room only on a single view).
-  Where Vega-Lite would repeat it at the head of every row — a wrapped facet of more than one row, or
-  a row facet — it is said once, in the header slot, instead of over each row into the row above.
-- A key name broken onto lines is balanced: as many lines as it needs, at the narrowest width that holds
-  it in that many, so no line is left with a lone word ("Natural resources, / construction &
-  maintenance", not "Natural resources, construction & / maintenance"). A name cut short keeps its breaks.
-- A key none of the house's `legend.placement` edges holds (five long names in a top-only house) moves
-  to another edge where, within the canvas, that leaves the plot at least a fifth more room — a key on
-  the right instead of five rows above a squashed plot — noted as `key-placement-departed`. Where
-  leaving gains the plot little, the key keeps the house's edge.
-- A chart laid out to fit its canvas gives up the room from its base too: a base narrower than its
-  canvas, whose key beside the plot ran the drawing a little past it, kept its size until the room
-  passed the base, so the fit gave up and moved the key above a squashed plot instead.
-- Lines that name their series at their ends keep their y title (NYT, Economist and other houses that
-  lay it flat above the axis): the end-label layer's `title: null` dropped the whole merged axis title
-  in Vega-Lite, while the plan reserved its line.
-- The canvas fit's estimate of what stands around the plot matches the drawing more closely (width
-  within ~3px on average across 324 swept charts, from 8–31px): an x title a house lays flat is counted,
-  a flat y title is not counted twice under keys above the plot, the top tick label's half line and a
-  headline wider than the chart are counted. A row of keys above the plot no longer starts past a
-  y-label gutter on the left when the house seats its ruler on the right.
-
-## [1.2.0] - 2026-12-02
+## [1.2.0] - 2026-12-03
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin.
 
 ### Added
 
+- The first-layout search (`options.layoutSearch`, on by default wherever a `canvasSize` is given;
+  Vega-Lite single views and small multiples). A chart's first layout set aside a fixed 50 × 40 px for
+  its title, keys and axes, never measured, and the canvas fit repaired what that got wrong. The search
+  measures that furniture and lays the chart out again with it, measuring once more where the furniture
+  changed with the plot; where that layout reads well, it is kept. A first layout already within its
+  canvas, with no side to gain, is kept as it is, and plots no allowance sizes (pies, calendars) are laid
+  out as before. Otherwise it also tries the fit on it, the chart as v1.1 laid it out, and a second round
+  after a fit that changed the layout outright (skipped where v1.1's layout already reads clearly better),
+  six tries at most, keeping the one that reads best as shown. It stops early only at a layout whose plot
+  stands within a fifth of the first layout's shape and whose keys beside the plot take less than a
+  quarter of the canvas's width (wrapping their names may give the plot room: a scatter with five long
+  names, 223 → 258 px of plot width). A planned layout gives back, once, room its own furniture leaves
+  unused. What the search tried is attached as `_layoutSearch`, and every Vega-Lite spec says how many
+  layouts planning it took (`_layoutsPlanned`).
+- Small multiples are laid out with their furniture measured too, at most four rows deep; where that does
+  not read well, also at the wrap whose grid best fills the room left (`W`), and with long keys moved
+  above the panels (`K`). Every panel drawn counts by its area and every panel left out costs (a grid
+  capped at the rows its room holds had dropped two of six cities); a panel under its 60 px floor costs
+  in proportion, and so do the grid's shape (1–2 wide to tall) and its empty cells. An author's
+  `facetColumns` stands, and a resize starts from the wrap on screen.
+- Every layout the search plans keeps the plot's shape, as the aspect guard keeps a refitted one: between
+  its first layout's, its base's and its banked ratio, within 1.15×, the room that frees left unused, so a
+  plot is never stretched to fill what its furniture leaves (gallery at base size, 1,466 charts: plots
+  more than 1.15× off v1.1's shape, 146 without the hold → 115).
+- `plotAspect: { min?, max? }`: the shapes the plot may take (width ÷ height, each panel's), held by its
+  free sides and ranked by in the search; a theme may state it in `compileDefaults`. Flint infers no
+  range of its own.
+- Cyclic colour. A cyclic field (`Direction`, `Month`, `Quarter`, `Week`, `Day`, `Hour`) whose values
+  wrap the cycle (four or more, no gap over half of it) is coloured round a loop at each value's place
+  on the wheel, so December stands beside January; an arc that does not wrap (Jan–Mar, only N and W)
+  keeps categorical colours. A cyclic ramp takes `scheme` (`horizon`, the default, `wheel`, `twilight`,
+  `twilightshifted`, `romao`) with `domain` and `bins`, and keeps it under a theme.
 - `marks.stackOrder`: the order stacked bars and areas stack their series in. `firstAtBase` (the default)
   stands the first series on the baseline, or at the left of a horizontal stack; `firstOnTop` is
   Vega-Lite's own order; `largestAtBase` ranks series by their value at the run's first point. Bars,
@@ -158,11 +85,33 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
   of on top; a key listed down beside a vertical stack lists the series top-down, as the segments stand.
   Put a series on the baseline by listing it first in the color order (`sortBy`); a theme states
   `marks.stackOrder: 'firstOnTop'` for the old order.
+- A category's locked colour (`colors`) takes its palette entry's place among the others: entries within
+  OKLab ΔE 0.12 of it are skipped, so it never stands beside a near twin (`#1f77b4` beside `#4c78a8`).
+- A diverging ramp whose data run much further on one side of the pivot than the other (the shorter arm
+  under ¾ of the longer) is cut to the stops the data reach, anchored at the pivot, so each side keeps
+  its true strength; its key reads the ends and the pivot (−10 · 0 · 50 for −0.9 … 49).
+- Size and colour keys read their values as a ruler does. A size key ends at the round values at or just
+  past the data (magnitudes 4.5–7.7 key 4 · 6 · 8, not 1 · 2.5 · 5), each about the size of the mark it
+  stands for. A ramp labels round values inside its span, one per 40 px (stepping down on a short ramp,
+  so 1M–917M reads 200M · 400M · 600M · 800M); a ramp's and a stepped key's numbers compact as the axes
+  do, with exact decimals (0.2, not 0.20).
 - `legend.placement` lists the edges a house allows, best first. A key goes elsewhere only where none of
   them holds it, or where staying would show the chart below the legibility floor, and the plan reports
-  it (`key-placement-departed`).
+  it (`key-placement-departed`). Within a canvas, it leaves only for an edge that gives the plot at least
+  a fifth more room (five long names in a top-only house stand on the right instead of in five rows above
+  a squashed plot); where leaving gains the plot little, the key keeps the house's edge.
 - A row of keys above the plot starts at the headline's edge (`legend.frame: content`), past the y labels,
-  as the title block does; under `frame: plot` it starts at the plot.
+  as the title block does; under `frame: plot` it starts at the plot. Above a wrapped facet it starts at
+  the drawing's edge too, above the first panel's header (Vega sets a facet's shared y axis past whatever
+  its panels draw left of the plot, so the keys may stand a few px inside the headline's edge).
+- Keys beside a single plot start at the plot's top; one too deep for the plot and the x axis under it
+  rises into the band over the plot that nothing spans beside it (a flat y title, the ruler's top label)
+  before it runs on below.
+- Keys in a row above or below the plot are placed first and wrapped after: names flow into rows before
+  one breaks onto lines, and one breaks only where its lines show it whole. A name cut short even so
+  stands on one line, cut once, not on two lines each cut ("Manage… / professi…"). A broken name is
+  balanced, as many lines as it needs at the narrowest width that holds it ("Natural resources, /
+  construction & maintenance"). Beside the plot, long names still run to three lines.
 - Under a title, the gaps from the title block to keys above the plot and from those keys to the plot
   follow the size of the title block's last line, so the header keeps one rhythm at every canvas size.
 - An arbitrary zero the data crosses (°C, a year) gets no line by default, even where the house states
@@ -267,18 +216,69 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
   opening date (`Nov 21, 2026`) would cross the gap, the axis sets its days on one row and the month and
   year on a second (`21 22 23` over `November 2026`), the plot giving the row its height. Themes choose
   with `labels.timeContext`: `auto` (the default), `inline` or `stacked`.
-- Under `axisTitles: "omit"`, an axis title goes into the subtitle by a fixed rule instead of always
-  being appended to it. An authored subtitle stands as written: a drawn axis keeps its title, and an
-  axis replaced by printed values adds only its unit, where nothing else states it. With no subtitle,
-  one title (the measure's) becomes it; a column-name or overlong title stays on a drawn axis.
-  `Share of three reported sources, 2000 and 2020; Share of reported generation (%)` is now the
-  author's subtitle alone.
+- Under `axisTitles: "omit"` (Datawrapper, NYT, The Economist), axis titles leave the axes by a fixed
+  rule instead of always being appended to the subtitle. With a headline, only the measured axis is
+  named in the deck, in plain words; an authored subtitle stands as written, and an axis replaced by
+  printed values adds only its unit, where nothing else states it. Without a headline, the y title lies
+  flat above its ruler, for every chart and wherever the keys stand, never as a lone header line. The
+  other axis keeps its title where it is drawn, so a deck never names axes by letter ("X: …; Y: …"),
+  and a column-name or overlong title stays on its axis. `Share of three reported sources, 2000 and
+  2020; Share of reported generation (%)` is now the author's subtitle alone.
+- The canvas fit prices an overflow in tiers. One the containment takes in (within the estimate's 5%
+  margin and no more than a tenth of the plot's side) costs a little and blames no part; past it the
+  overflow costs steeply up to legibility, and the parts that overflow are weighed, each on the side it
+  overflows; past legibility the shrink weighs three times. A drawing a few px too tall no longer drives
+  its keys off the side, nor keeps a 67% shrink over a layout that fits. Backends, which have no
+  containment, keep their own judgment.
 - A chart's value labels share one precision: `16.0%` beside `18.3%`, `1.00M` beside `0.42M`, whole
   where every label would end in zeros. A fraction printed as a percent no longer takes the axis's
   digits (`61.69%` beside `65.7%`), but the ones its percent points need.
 
+### Performance
+
+- Fewer layouts. The containment stops at a round that stands within the canvas and fills it to within
+  6 px on the sides it searches, rather than halving the room to 2 px. Gallery at a 400 × 320 canvas:
+  2,839 → 1,978 layouts (−30%), plots changed by at most 3 px; v1.1's path alone −47%. With the
+  first-layout search, single views compile faster than in 1.1 (gallery at base size, mean 9.2 → 7.7 ms;
+  in a canvas 1.5× the base, 4.0 → 3.5 ms); small multiples, laid out a second time, take about twice as
+  long (10 → 24 ms).
+
 ### Fixed
 
+- The canvas fit no longer rejects keys beside the plot for the width they take when the drawing is held in
+  by its height: in a strip, that width is width a square or banked plot could not use. A 720 × 180 strip
+  with `equalAxes` and seven long key names kept its keys above the plot in two rows, squeezed the plot
+  and was shrunk to 67%; its keys now stand beside the plot and it is drawn at full size.
+- A key pinned beside the plot (`legend: { orient: 'right' }`) in a house whose keys stand on top
+  (Datawrapper, NYT, The Economist) is drawn beside it. It was planned there but emitted without its
+  edge, so Vega-Lite drew it at the house's edge: a column of names above the plot that the layout
+  never measured, running the drawing 20–70 px past its canvas.
+- The canvas fit's estimate of small multiples, which ran 20–35 px short each way (only 9% of gallery
+  grids within 5 px), now comes within about 4 px down and 7 px across. It reads the row and column gaps
+  the plan gives Vega-Lite (rows were taken at the column gap), a header over every row of a wrapped
+  grid, a row facet's turned labels and title beside it (the title holding the y axis's), each column's
+  dots and line strokes past its panel, and each panel's height as a house's rules take it.
+- The canvas fit's estimate of what stands around the plot matches the drawing more closely (width
+  within ~3 px on average across 324 swept charts, from 8–31 px): an x title a house lays flat is counted,
+  a flat y title is not counted twice under keys above the plot, the top tick label's half line and a
+  headline wider than the chart are counted. A row of keys above the plot no longer starts past a
+  y-label gutter on the left when the house seats its ruler on the right.
+- A chart laid out to fit its canvas gives up the room from its base too: a base narrower than its
+  canvas, whose key beside the plot ran the drawing a little past it, kept its size until the room
+  passed the base, so the fit gave up and moved the key above a squashed plot instead.
+- A flat y title over small multiples no longer collides. Over a single row of panels the keys above
+  stand clear of it (it is lifted over the panel headers; they made room only on a single view).
+  Where Vega-Lite would repeat it at the head of every row (a wrapped facet of more than one row, or
+  a row facet) it is said once, in the header slot, instead of over each row into the row above.
+- Lines that name their series at their ends keep their y title (NYT, Economist and other houses that
+  lay it flat above the axis): the end-label layer's `title: null` dropped the whole merged axis title
+  in Vega-Lite, while the plan reserved its line.
+- A Regression's dense dots fade as a scatter's do; only a line that joins the dots stops the crowding
+  fade, not a fitted trend.
+- A rose coloured by its own category (`color` on the `x` field) draws its wedges whole. They were
+  stacked on the square-root radius, and Vega-Lite drew nothing.
+- A gridded scatter axis whose dots reach a round value ends on that gridline, a dot's radius past it
+  (data to 100 ends on 100), instead of rounding a whole step further (0–120).
 - A row of keys from the headline's edge may run as wide as the headline, so a squeezed plot no longer
   pushes a short inline key title onto a line of its own (which shrank the plot again).
 - A ridgeline (or density) no longer draws a dark rule at 0 on its value axis: an area stands only on

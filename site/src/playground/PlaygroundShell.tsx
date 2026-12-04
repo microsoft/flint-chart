@@ -91,6 +91,7 @@ const pages: NavEntry[] = [
   {
     group: 'Release examples',
     children: [
+      { to: 'release-examples/1.2', label: '1.2' },
       { to: 'release-examples/1.1', label: '1.1' },
       { to: 'release-examples/1.0.0', label: '1.0.0' },
       { to: 'fun/greek', label: 'Greek myths on maps' },

@@ -342,8 +342,24 @@ export function vlReserveReferenceGutter(
         } else {
             growPadding(spec, 'top', need);
             takeFromPlotHeight(spec, need);
+            takeFromBandHeight(spec, need, plot?.height);
         }
     }
+}
+
+/**
+ * A plot drawn in bands down y (horizontal bars) states its height as a step: the step loses its share
+ * of the planned plot's height (`plotHeight`), at most half, as `takeFromPlotWidth` does across x.
+ */
+function takeFromBandHeight(spec: any, px: number, plotHeight?: number): void {
+    if (!plotHeight || plotHeight <= 0) return;
+    const share = Math.max(0.5, (plotHeight - px) / plotHeight);
+    const visit = (node: any) => {
+        if (!node || typeof node !== 'object' || node.__themeSynthetic) return;
+        if (typeof node.height?.step === 'number') node.height = { ...node.height, step: +(node.height.step * share).toFixed(2) };
+        for (const child of node.layer ?? []) visit(child);
+    };
+    visit(spec);
 }
 
 /**
