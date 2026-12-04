@@ -1,0 +1,258 @@
+{
+  "id": "ebay",
+  "date": "2026-12-01",
+  "verdict": "Much of Evo is now in place: the blue/navy/pale set, the line tokens on line charts, faint horizontal grids, the ruler on the right with $k ticks and flat months. What gives it away is the stacked bar, the house's own specimen. It is upside down (primary blue on top, the pale series at the base), the pale segment is flat with no hatch or outline, and the chart has no card.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Now right: months flat (Jan…Dec), ticks $10k…$60k on the right, faint grid, white seams, 2px corners. Still wrong: Buy It Now (primary blue) on top and pale Best Offer at the base, so the stack reads light-to-dark upside down; no hatch or outline; the floor tick prints '0', not '$0'; the deck 'Sales' is the field name; a bold 'Format' key title; months at ~9.5px against the 12px ticks; no card, tabs or pill."
+    },
+    {
+      "id": "hatched-tertiary",
+      "status": "improved",
+      "note": "Drawing unchanged: Nuclear is a flat #d3effe block with no edge (France's 65% reads as empty), and blue Fossil sits on top. The vocabulary has moved: `marks.redundantChannels: ['texture']` with `marks.texture: { patterns: ['solid','solid','diagonal'], ink: 'darker' }` could hatch the third series. It cannot name blue-500 as the hatch ink, though, nor give that one series a blue outline. The house does not state it."
+    },
+    {
+      "id": "line-palette",
+      "status": "closed",
+      "note": "Gap card and ev-share: Norway #0968f6, China violet, Germany teal, United States pink, all readable. Side issue: the card draws a rotated 'EV share (%)' title right of the ruler (see new gap)."
+    },
+    {
+      "id": "card",
+      "status": "open",
+      "note": "Unchanged: bare chart, no container, radius or control slot. The card also shows the ruler running 3–10 without '%', and a rotated 'Unemployment (%)' title right of it, though the deck already says what is measured."
+    },
+    {
+      "id": "hover-fade",
+      "status": "open",
+      "note": "Static stack, nothing faded; `ThemeInteraction` still has only tooltipFormat, selectionBoundary and highlight."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint renders the light chart; there is no `ink.modes`, and `variants` still may not vary `ink`."
+    },
+    {
+      "id": "bar-width-px",
+      "status": "open",
+      "note": "No panel on the card; judged from the gallery. Widths follow the band: medals-grouped bars are 7–8px with 2px gaps inside a group (under the 12px/8px minimum), electricity-stacked 24px, temp-anomaly 15px. No px clamp exists in `geometry.band`."
+    },
+    {
+      "id": "key-order",
+      "status": "open",
+      "note": "Card screenshot has no panels; judged from the signature and gallery. electricity-stacked stacks Nuclear (first key entry) on top and lists Nuclear, Renewables, Fossil, which reads top-down. The signature does the same with Buy It Now. There is no `legend.order` field, and the stack order itself is the reverse of the guide's."
+    },
+    {
+      "id": "labels-thinned-not-turned",
+      "status": "improved",
+      "note": "Never angled now: twelve flat months, shrunk to ~9.5px rather than every other month at 12px. `labels.overflow` now has a `skip` step (sequences only), so the house could state `overflow: ['skip', 'wrap']`, but it does not."
+    },
+    {
+      "id": "k-abbreviation",
+      "status": "improved",
+      "note": "$10k … $60k on the right, as asked. The floor tick prints a bare '0' where the guide writes '$0' (k-abbreviation, signature, hover-fade cards)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "pale-fills-no-edge",
+      "title": "Pale series fills on bars, areas and slices get no contrast edge",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "per-mark-palette",
+      "rule": "The tertiary and quinary tokens (#d3effe, #d7f4f6) are backgrounds meant to sit under a stroke (blue-500 / teal-600); on white they are ~1.2:1.",
+      "current": "`ink.series.minContrast.fill` defaults to 1.25:1 and says such a fill gets a 1px darker edge. Pixel scans show gapminder-bubble's Asia dots get a grey edge, but the bars do not: electricity-stacked Fossil, medals-grouped Bronze and the hatched card's Nuclear step straight from white to #d3effe. electricity-mix-area's Hydro and Wind & solar bands, and browser-pie's Edge and Other slices, are near-invisible on white.",
+      "expected": "Every pale fill held by an edge (ideally the token's own stroke colour), as the dots already are.",
+      "proposal": "Apply the `minContrast.fill` edge to band, area and arc marks too. Better still, let a categorical entry name its stroke (`{ fill: '#d3effe', stroke: '#0968f6' }`).",
+      "charts": ["electricity-stacked", "medals-grouped", "electricity-mix-area", "browser-pie"]
+    },
+    {
+      "id": "axis-title-despite-omit",
+      "title": "`axisTitles: omit` still prints the measure, rotated or as the deck",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No y-axis title; units live on the ticks ($60k). The subtitle must not restate the title.",
+      "current": "With a deck given (line-palette, card cards), Flint adds a rotated title right of the ruler, reading top-down: 'EV share (%)', 'Unemployment (%)'. Without one, the axis title becomes the deck: 'EV share (%)', 'Unemployment (%)', 'Anomaly (°C)', 'Count', 'Share', 'Population', 'Sales', each restating the headline or naming the field.",
+      "expected": "No axis title and no invented deck; the unit on the ticks.",
+      "proposal": "Under `axisTitles: 'omit'` with `unit: 'everyTick'`, put the unit on the ticks and drop the title, rather than relocating it.",
+      "charts": ["us-unemployment", "ev-share", "temp-anomaly", "medals-grouped", "electricity-stacked", "population"]
+    },
+    {
+      "id": "unit-not-on-ticks",
+      "title": "Units dropped from ticks despite `unit: everyTick`",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Unit on every tick ($0 … $60k); the card's hand-made panel prints 0%–10%.",
+      "current": "us-unemployment, ev-share, electricity-stacked: bare 0–10 / 0–100 ticks, the '%' sent to the deck instead. temp-anomaly: bare −0.4…1.2 without °C. The currency ruler prints '$10k' but a bare '0' at the floor.",
+      "expected": "0% 2% … 10%; $0 … $60k.",
+      "proposal": "Honour `annotation.unit: 'everyTick'` for percent and other declared units, and include zero.",
+      "charts": ["us-unemployment", "ev-share", "electricity-stacked", "temp-anomaly"]
+    },
+    {
+      "id": "key-title-cannot-be-dropped",
+      "title": "Keys carry a bold field-name title the guide never draws",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Anatomy callout 5: the key is a row of swatch + 'Label', no heading.",
+      "current": "Bold near-black 'Format' (signature, hover, dark cards), 'Source', 'Direction', 'Continent', 'Temp (°C)', 'Population (M)'. `legend.title` offers only whenAmbiguous | always.",
+      "expected": "Untitled keys.",
+      "proposal": "`legend.title: 'never'`.",
+      "charts": ["electricity-stacked", "temp-anomaly", "gapminder-bubble", "temp-heatmap"]
+    },
+    {
+      "id": "key-leaves-bottom",
+      "title": "Area and size keys move to the right despite `placement: ['bottom']`",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "The key sits under the graph, left-aligned (anatomy callout 5).",
+      "current": "electricity-mix-area: the six-entry key is a column at the right of the 0%–100% ruler. gapminder-bubble splits its keys: Continent at the bottom, Population (M) at the right. The theme's only placement is bottom.",
+      "expected": "All keys in one bottom-left row (wrapping if needed).",
+      "proposal": "Treat a single-entry `placement` list as binding; wrap, rather than relocate, when the row is long.",
+      "charts": ["electricity-mix-area", "gapminder-bubble"]
+    },
+    {
+      "id": "type-size-drifts",
+      "title": "Headline size swings between tiles of one size",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "type-size-consistency",
+      "rule": "One product type scale: title 18px semibold (theme `headline.size: 18`).",
+      "current": "Same 492px tiles: temp-heatmap headline ~20px, browser-pie and ev-share ~13px, medals-grouped ~13px.",
+      "expected": "18px headline on every chart.",
+      "proposal": "Keep stated `type.*.size` fixed in product-UI houses; shrink only to `type.minSize` when content will not fit.",
+      "charts": ["temp-heatmap", "browser-pie", "ev-share", "medals-grouped"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "per-series stroke and hatch ink",
+      "need": "The tertiary token as light-blue fill + blue-500 diagonal hatch + blue-500 outline (dark mode: blue-600 / blue-400).",
+      "proposal": "ink.series.categorical entries as { fill, stroke?, pattern? }; or marks.texture.ink: 'darker' | 'white' | string",
+      "probe": "pattern-fill"
+    },
+    {
+      "term": "stack and key order",
+      "need": "First series at the base of the stack; key lists base first; tooltip lists top first.",
+      "proposal": "legend.order: 'stackBottomUp' | 'stackTopDown' | 'domain' and marks.stackOrder: 'firstAtBase' | 'firstOnTop'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "untitled key",
+      "need": "Keys never carry a field-name heading.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "bar width in px",
+      "need": "Bars 12–24px wide with ≥8px between them; fewer periods rather than denser bars.",
+      "proposal": "geometry.band.width: { min, max } and geometry.band.minGap",
+      "probe": "bar-shape"
+    },
+    {
+      "term": "card with controls",
+      "need": "White 16px-radius card on #f7f7f7 with a tab row and a pill drop-down in the header.",
+      "proposal": "layout.container: { fill, radius, padding, page } plus a reserved chart_spec.controls slot",
+      "probe": "card-container"
+    },
+    {
+      "term": "hover fade and tooltip placement",
+      "need": "Others fade to 30% on hover; tooltip above the period, top segment first, soft shadow.",
+      "proposal": "interaction.hover: { others: { opacity } } and interaction.tooltip: { placement, order, surface, shadow }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "dark token set",
+      "need": "Every data-viz token re-pointed in dark mode.",
+      "proposal": "ink.modes: { dark: Partial<ThemeInk> }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "value axis from zero",
+      "need": "'Start the Y-axis at 0' for every chart, lines included (card: Flint floats to 3–10).",
+      "proposal": "structure.axis.measure.zero: 'always' | 'barsOnly'"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' drops the headline's '(millions)'.",
+        "A mid-grey baseline rule at 0 runs down the left of the bars, darker than the #e5e5e5 grid."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by'.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'; no °C on ticks.",
+        "Bold 'Direction' key title."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Bars 7–8px wide, under the 12px minimum.",
+        "Bronze #d3effe bars with no edge.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Primary-blue Nuclear on top, pale Fossil at the base with no edge.",
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Deck 'Share'; ticks 0–100 without '%'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Deck 'EV share (%)' repeats the headline's '(%)'.",
+        "Key swatches are short strokes; the guide's key uses small rounded squares."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)'; ticks bare.",
+        "The 0 baseline is mid-grey (~#9c9c9c), heavier than the gridlines; the anatomy's baseline matches the grid."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "Key at the right, not below.",
+        "Hydro and Wind & solar are both near-white; the Wind & solar wedge at the right melts into Hydro and the page.",
+        "Six series, past the guide's maximum of five data sets."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Colour key at the bottom, size key at the right.",
+        "Headline wraps, leaving 'per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie; Evo allows donuts only (`geometry.arc.hole` unset).",
+        "Edge and Other slices near-white with no edge; Other nearly invisible."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline ~20px, larger than the stated 18px and than every other tile.",
+        "Bold 'Temp (°C)' key title repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

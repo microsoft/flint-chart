@@ -1516,6 +1516,8 @@ export interface ChartAssemblyInput {
  * names took from the chart area (see `AssembleOptions.canvasFit`).
  */
 export interface CanvasTreatment {
+    /** Small multiples wrapped into this many columns (the first-layout search's wrap); an author's `facetColumns` wins. */
+    columns?: number;
     /** Every key at one edge: beside the plot, or in one row above or below it. */
     keys?: 'side' | 'top' | 'bottom';
     /**
@@ -1810,6 +1812,30 @@ export interface AssembleOptions {
      * `'off'` lays every chart out as planned.
      */
     canvasFit?: 'off' | 'auto';
+    /**
+     * The first-layout search, where the host states a canvas. A chart is first laid out with a fixed
+     * allowance for what stands around its plot; `'auto'` (the default) measures that furniture and lays
+     * the chart out again with it, and only where that layout does not read well tries the canvas fit
+     * on it, today's layout and a second round, keeping the one that reads best as shown — at most six
+     * layouts. `'off'` keeps the fixed allowance and the fit alone. A single view or small multiples.
+     */
+    layoutSearch?: 'off' | 'auto';
+    /**
+     * The shapes the plot may take, as width ÷ height (in small multiples, each panel's); either end may
+     * be left open, and `min` equal to `max` fixes the shape. The plot is held inside the range by its
+     * free sides: a continuous side shrinks to it, or, where the other side is set by its bands, grows
+     * toward it within the stretch cap; the bands themselves are never re-stepped. The first-layout
+     * search ranks its layouts by it. `equalAxes` and a pinned plot win over it. A house may state it
+     * in `compileDefaults`. Unset, Flint keeps the shape it gives the plot (banking, `equalAxes`, the
+     * stretch cap) and only guards against a plot plainly bent out of shape.
+     */
+    plotAspect?: { min?: number; max?: number };
+    /**
+     * @internal The first-layout search's hold on the plot's shape (width ÷ height, each panel's), on
+     * every layout it plans for measured furniture: a continuous side past it shrinks, never grows; bands
+     * the room widened step back toward their first layout's steps (`xStep`, `yStep`), never under them.
+     */
+    shapeHold?: { lo: number; hi: number; xStep?: number; yStep?: number };
     /**
      * Whether the canvas fit, once it has settled what is around the chart, lays the plot out once
      * more in the room the box leaves it — kept only where the chart reads better for it (default true).

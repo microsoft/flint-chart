@@ -234,6 +234,16 @@ uses the field's native value order.
 - For explicit lexical ordering of month labels, sort by the category field
   itself: `{ "field": "month", "sortBy": "month", "sortOrder": "ascending" }`.
 
+**Stack order.** Stacked bars and areas put the first series of the color
+order on the baseline (the left of a horizontal stack) and stack the rest
+outward; value labels ride the same order. The color order is its `sortBy` /
+`sortOrder` where given, else the order the series first appear in the data.
+A key beside a vertical stack lists
+series top-down, as the segments stand; a key in a row lists them from the base
+outward. To put a series on the baseline, put it first in the color order:
+`encodings.color = { field: "source", sortBy: "[\"Nuclear\",\"Renewables\",\"Fossil\"]" }`.
+A theme may change the rule (`marks.stackOrder`: `firstOnTop`, `largestAtBase`).
+
 Unknown fields, unmapped channels, invalid directions, and malformed sort
 arrays are errors, not fallback orders. Raw field-name sorting is currently
 supported by the Vega-Lite backend; for other backends use their supported
@@ -477,6 +487,7 @@ default:
 
 - **Force an aggregation:** `encodings.y = { field: "sales", aggregate: "sum" }`.
 - **Sort a category axis by its measure:** `encodings.x = { field: "name", sortBy: "y", sortOrder: "descending" }`.
+- **Choose which series sits on a stack's baseline:** list it first in the color order, `encodings.color = { field: "source", sortBy: "[\"Coal\",\"Gas\",\"Wind\"]" }` (Coal on the baseline).
 - **Pick a color scheme:** `encodings.color = { field: "region", scheme: "tableau10" }`.
 - **Control a color ramp when the user asks for it:** `encodings.color = { field: "net", scheme: ["#c0392b", "#f2f2f2", "#2e75b6"], mid: 0, bins: 5 }`; add `reverse: true` to flip it or `domain: [-50000, 50000]` to fix its extent. These win over the theme.
 - **Override an inferred type:** `encodings.x = { field: "year", type: "ordinal" }` (e.g. treat a year as discrete bands).
@@ -494,6 +505,7 @@ default:
   - Both → aims for `baseSize`, grows toward `canvasSize`, never beyond.
 - **Force log / zero baseline:** the `logScale_*` / `includeZero_*` chart
   properties (`list_chart_types` with a `chartType` lists them).
+- **Zero line:** `chartProperties.zeroLine_x` / `zeroLine_y` (`true` / `false`) draw or remove the reference line at an axis's zero. Unset, a zero that means something (amounts, change) is ruled as the house rules it, and an arbitrary one (°C, a year) is not; set `true` when the chart is about crossing it (freezing). It is drawn at the field's pivot: 32 for a °F field, or a stated `divergingMidpoint`. For a labelled line at another value, use the `annotate-reference` update op.
 
 Global layout tuning lives in the top-level `options` object (e.g.
 `addTooltips`, band padding, facet sizing). It is rarely needed for

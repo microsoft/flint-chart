@@ -209,6 +209,7 @@ interface AssembleOptions {
   baseLabelFontSize?: number;  // axis tick font at the reference canvas (VL 10, EC/CJS/Plotly 12)
   baseTitleFontSize?: number;  // header font — axis title / legend / chart title (VL 11, EC/CJS 12, Plotly 14)
   canvasFit?: 'off' | 'auto'; // 图表在其框内读不好时布局的处理方式（默认 'auto'）
+  layoutSearch?: 'off' | 'auto'; // 先测量标题、图例与坐标轴所占空间再重新布局，仅在需要时尝试更多方案（默认 'auto'）
   canvasRefit?: boolean;       // 适配确定标题和图例后，在剩余空间内再布局一次绘图区（默认 true）
 }
 ```

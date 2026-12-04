@@ -136,14 +136,23 @@ export const datawrapper: ThemePreset = {
                 "measure": {
                     "line": "omit",
                     "ticks": "omit",
-                    "tickDensity": "sparse",
+                    "tickDensity": "normal",
                     "suppressWhenValuesPrinted": true
+                },
+                "crossMeasure": {
+                    "line": "full"
                 }
             },
             "grid": {
                 "measure": "full",
                 "category": "omit",
-                "style": "solid"
+                "crossMeasure": "full",
+                "style": "solid",
+                "zero": {
+                    "presence": "full",
+                    "color": "#181818",
+                    "weight": 1
+                }
             },
             "frame": "omit",
             "baseline": {

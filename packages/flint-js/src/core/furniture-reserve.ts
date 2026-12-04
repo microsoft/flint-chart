@@ -15,7 +15,7 @@ import type { ChannelSemantics, LayoutResult } from './types';
 /** What a chart draws around its plot that takes room from it. */
 export type ReservePart =
     | 'yLabels' | 'yTitle' | 'sideKeys' | 'seriesEnd'
-    | 'xLabels' | 'xTitle' | 'title' | 'flatYTitle' | 'stackedKeys' | 'facetHeaders' | 'footer';
+    | 'xLabels' | 'xTitle' | 'title' | 'flatYTitle' | 'stackedKeys' | 'facetHeaders' | 'footer' | 'rulerTop';
 
 /** The room a chart's furniture takes beside and above or below its plot, in px. */
 export interface FurnitureReserve {
@@ -223,8 +223,28 @@ function axisTitleDepth(channel: 'x' | 'y', inputs: ReserveInputs): number {
     const extra = fit ? (fit.lines.length - 1) * fit.lineHeight : 0;
     if (!themed) return layout.titleFontSize + spacing.axisTitlePadding + extra;
     const title = design.axes[channel]?.title;
-    if (!title?.show || (title.placement && title.placement !== 'rotated')) return 0;
+    if (!title?.show) return 0;
+    // Only a y title has anything to turn or lift above its ruler: an x title placed flat or inline is
+    // drawn under its labels as any other. A title moved into the deck is the deck's line.
+    const drawnUnder = channel === 'x' ? title.placement !== 'subtitle' : !title.placement || title.placement === 'rotated';
+    if (!drawnUnder) return 0;
     return (title.fontSize ?? layout.titleFontSize) + (title.gap ?? spacing.axisTitlePadding) + extra;
+}
+
+/**
+ * How far the topmost y tick label stands above the plot: half its line, where the label sits on
+ * the plot's top edge — the theme's ruler ends on a labelled guide, or an unthemed axis rounds its
+ * domain to a tick — and is not flushed inside the plot.
+ */
+function rulerTop(inputs: ReserveInputs): number {
+    const { structure, design, themed, rulers, axisLabels } = inputs;
+    const label = design.axes.y?.label;
+    if (!structure.y || (structure.y.type !== 'quantitative' && structure.y.type !== 'temporal')) return 0;
+    if (label?.show === false || label?.flush) return 0;
+    const ruler = rulers.y;
+    const onTop = ruler ? ruler.values.at(-1) === ruler.domain[1] : !themed && structure.y.type === 'quantitative';
+    if (!onTop) return 0;
+    return Math.ceil((label?.fontSize ?? axisLabels.y?.fontSize ?? 10) / 2);
 }
 
 /** The keys' room at each edge, the edge's offset from the plot included. */
@@ -308,7 +328,11 @@ export function measureReserve(inputs: ReserveInputs): FurnitureReserve {
         if (xTitle) parts.xTitle = xTitle;
         const title = titleHeight(inputs);
         if (title) parts.title = title;
-        if (furniture.yTitle?.top) parts.flatYTitle = furniture.yTitle.top;
+        // A key above the plot that clears a flat y title holds the title's line in its offset.
+        const clearedByKeys = legend.titleClearance !== undefined && (legend.layout?.footprint ?? []).some((edge) => edge.orient === 'top');
+        if (furniture.yTitle?.top && !clearedByKeys) parts.flatYTitle = furniture.yTitle.top;
+        const top = rulerTop(inputs);
+        if (top) parts.rulerTop = top;
         const keys = keyRoom(inputs, ROWS, 'height');
         if (keys) parts.stackedKeys = keys;
         if (inputs.footer) parts.footer = inputs.footer;
@@ -324,7 +348,7 @@ export function measureReserve(inputs: ReserveInputs): FurnitureReserve {
     const sum = (names: ReservePart[]) => names.reduce((total, name) => total + (parts[name] ?? 0), 0);
     return {
         width: Math.ceil(sum(['yLabels', 'yTitle', 'sideKeys', 'seriesEnd'])),
-        height: Math.ceil(sum(['xLabels', 'xTitle', 'title', 'flatYTitle', 'stackedKeys', 'facetHeaders', 'footer'])),
+        height: Math.ceil(sum(['xLabels', 'xTitle', 'title', 'flatYTitle', 'stackedKeys', 'facetHeaders', 'footer', 'rulerTop'])),
         parts,
         ...(unmeasured.length ? { unmeasured } : {}),
     };

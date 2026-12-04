@@ -1,6 +1,6 @@
 import type { ChartAnalysis } from './analyze';
 import type { AssembleOptions, CanvasTreatment, ChannelSemantics, ChartEncoding, ChartWarning, LayoutDeclaration, LayoutResult, OverflowResult, PlanStage, PlotPlanContext } from './types';
-import type { DesignDecisions, ThemeReport, ThemeSpec } from './theme/types';
+import type { DesignDecisions, LegendPlacement, ThemeReport, ThemeSpec } from './theme/types';
 import { resolveDisplayUnit, titleNamesUnit, unitTitleText } from './field-semantics';
 import { computeChannelBudgets, computeLayout, DEFAULT_MAX_STRETCH, deriveStretchCaps, planBandLabels, resolveFacetColumnsOption } from './compute-layout';
 import { fontWeightOf, groundTheme, headlineText, resolveBandFraction, resolvedGroupSpacing, resolveThemeFontSize, resolveValueLabelChoice, themeBodyFamily, tickGap } from './theme/ground';
@@ -15,13 +15,13 @@ import { groupPadding } from './group-gaps';
 import { planSource, type SourcePlan } from './source-plan';
 import { fitInsideLabels, planValueLabels, someLabelsOverrun, type ValueLabelPlan } from './value-label-plan';
 import { fitArcLabels } from './arc-label-fit';
-import { niceDomain, spacingRuler, type AxisRuler } from './ruler';
+import { niceDomain, openRulerEnd, spacingRuler, type AxisRuler } from './ruler';
 import { planFurniture, rulerOverhang, type FurniturePlan } from './furniture-plan';
 import { categoryOrder, encodedType, sizeRange, type CategoryOrder } from './channel-decisions';
 import { planLegendPlacement, type RunValueScale } from './series-end';
 import { canvasSqueeze, keysToLayout, planLegend, type LegendPlan } from './legend-plan';
 import { familyMeasure, hostTextMeasurer, measuresDrawnFace, tableTextMeasurer } from './text-width';
-import { valueLabelMeasurer } from './value-label-measure';
+import { LABEL_GAP, valueLabelMeasurer } from './value-label-measure';
 import { planKeyLayout, type KeyToLayout, type TextMeasurer } from './legend-layout';
 import { fitAxisTitle, type AxisTitleFit } from './axis-title-fit';
 import { keyGaps, titleGapPx } from './header-gaps';
@@ -36,6 +36,8 @@ import { planAxisLabels, resolveLabelOverflow, type AxisLabelPlan } from './axis
 import { timeAxisStacks, timeRowRoom } from './temporal-ticks';
 import { sequenceKindOf } from './label-sequence';
 import { LAYOUT_COSTS } from './layout-costs';
+import { askedBounds, shapeHold, type AspectBounds } from './plot-shape';
+import { MOST_LAYOUTS, carriedTreatment, changedOutright, measuredAllowance, readsClean, scoreLayout, type LayoutSearch, type LayoutTry, type LayoutTryName } from './layout-search';
 import { CANVAS_FIT_LIMITS, DRAWING_PADDING, LEGIBILITY_MARGIN, describeTreatment, plotFitScale, judgeCanvas, readingCost, treatmentCost, type CanvasFitEstimate, type CanvasFitResult, type CanvasParts } from './canvas-fit';
 import { measureReserve, NO_RESERVE, xLabelOverhang, type FurnitureReserve, type FurnitureSpacing } from './furniture-reserve';
 import { facetViews, gapOf, shortenViews, viewsExtent, type ViewNode } from './views';
@@ -107,6 +109,10 @@ export interface LayoutPlan {
     reserve?: FurnitureReserve;
     /** What the canvas-fit pass found and did, where it ran. */
     canvasFit?: CanvasFitResult;
+    /** What the first-layout search tried and kept, where it ran (see `planLayout`). */
+    layoutSearch?: LayoutSearch;
+    /** How many layouts planning it took, the fit's and the containment's rounds included: its cost. */
+    layoutsPlanned?: number;
     /** The order each channel's categories stand in, where Flint sets one. */
     orders: Partial<Record<string, CategoryOrder>>;
     /** The areas a size channel spans, in px², and whether it reads a quantity. */
@@ -352,14 +358,17 @@ function planPointSize(
  * How crowded a single panel's dots are at the size they are drawn: noted where more than 40% of 50 or
  * more dots touch another, so an author can choose what shows the pile-up (an opacity, a halo). The
  * dots are those the template placed itself (a map's, projected, each at the size its scale gives),
- * else those on two continuous axes. Undefined where the chart sets its own opacity, or neither places them.
+ * else those on two continuous axes. Undefined where the chart sets its own opacity, a line joins the
+ * dots, or neither places them; a fitted trend over the dots joins none and leaves them weighed.
  */
 function planCrowding(
     structure: ChartStructure, rows: any[], plot: { width: number; height: number }, size: number,
     channelSemantics: Record<string, ChannelSemantics>, typeOf: (channel: 'x' | 'y') => string | undefined,
     chartProperties: Record<string, any> | undefined, placed?: readonly PlacedDot[],
 ): LayoutPlan['crowding'] {
-    if (!structure.marks.some((mark) => DOT_MARKS.has(mark)) || structure.marks.includes('line') || rows.length < CROWDED_MIN_POINTS) return undefined;
+    // A line's own dots sit on it and touch by design; a fitted trend laid over a cloud joins none of them.
+    const joinsDots = structure.marks.includes('line') && !structure.x?.fitted && !structure.y?.fitted;
+    if (!structure.marks.some((mark) => DOT_MARKS.has(mark)) || joinsDots || rows.length < CROWDED_MIN_POINTS) return undefined;
     if (chartProperties?.opacity != null || panelCount(rows, channelSemantics) > 1) return undefined;
     const sample = placed && placed.length >= 2 ? evenSample(placed) : undefined;
     const touch = sample
@@ -404,8 +413,8 @@ export const HALO_RADIUS_SHARE = 0.25;
 export const OUTLINE_RADIUS_SHARE = 0.35;
 /** The thinnest outline drawn; below it a ring renders as a blur. */
 export const MIN_OUTLINE_WIDTH = 0.6;
-/** The smallest scatter dot (px², about 6 px across) that keeps a halo; on less the ring is most of the dot. */
-export const MIN_HALO_DOT = 28;
+/** The smallest scatter dot (px², about 7 px across) that keeps a halo; on less the ring is sub-pixel or eats the dot. */
+export const MIN_HALO_DOT = 38;
 
 /** A ring for a dot of `size` px²: `share` of the radius, at least `floor`, never more than the house's width. */
 
@@ -609,7 +618,10 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
         const cs = channelSemantics[channel];
         if (!axis || axis.type !== 'quantitative' || axis.ownScale || !domain?.extent) continue;
         if (decided?.role !== 'measure' || decided.tickSpacing == null) continue;
-        if (decided.indexing && decided.tickLabels && decided.tickLabels !== 'all') continue;
+        // An index ticked at its own observations keeps them, but a scatter's gridded axes are rulers.
+        const scatterAxis = !!design.axes.x && !!design.axes.y && design.axes.x.role === 'measure' && design.axes.y.role === 'measure'
+            && !!points?.channels.includes(channel) && decided.grid.show;
+        if (decided.indexing && !scatterAxis && decided.tickLabels && decided.tickLabels !== 'all') continue;
         if (encodings[channel]?.aggregate || encodings[channel]?.bin || cs?.tickConstraint?.exactTicks) continue;
         if (cs?.scaleType && cs.scaleType !== 'linear') continue;
         const grid = decided.grid.show;
@@ -663,13 +675,33 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
         const house = decided.ruler;
         const anchored = structure.marks.some((mark) => ANCHORED_MARKS.has(mark));
         const ends = typeof house?.ends === 'object' ? (anchored ? house.ends.bars : house.ends.lines) : house?.ends;
-        const ruler = spacingRuler({
-            extent: domain.extent, fixed, grid, length: length[channel], spacing, minSpacing, minStep, overhang,
-            clearance: { min: Math.max(dot, moved?.start ?? 0), max: Math.max(dot, moved?.end ?? 0) },
+        const extent = domain.extent;
+        const tickSpacing = decided.tickSpacing;
+        const rule = (clear: { min: number; max: number }) => spacingRuler({
+            extent, fixed, grid, length: length[channel], spacing, minSpacing, minStep, overhang,
+            clearance: { min: Math.max(clear.min, moved?.start ?? 0), max: Math.max(clear.max, moved?.end ?? 0) },
             guides: house?.guides, steps: house?.steps, ends, restep: house?.restep,
-            maxIntervals: mostIntervals(decided.tickSpacing, length[channel]),
+            maxIntervals: mostIntervals(tickSpacing, length[channel]),
         });
-        if (ruler) out[channel] = ruler;
+        // A scatter's gridded axes stay open at the far end: closed ends (zero, a bound) sit on the
+        // plot edge, and the open end runs a dot's radius past its last gridline.
+        const closed = (value: number, bound: number | undefined) => value === 0 || bound !== undefined;
+        const openEnd = (drawn: AxisRuler): 'min' | 'max' | undefined => {
+            const minClosed = closed(drawn.domain[0], domain.bounds?.min);
+            const maxClosed = closed(drawn.domain[1], domain.bounds?.max);
+            return scatterAxis && !(minClosed && maxClosed) ? (maxClosed ? 'min' : 'max') : undefined;
+        };
+        let ruler = rule({ min: dot, max: dot });
+        if (!ruler) continue;
+        let open = openEnd(ruler);
+        // That radius already clears a dot on the last gridline, so the open end need not round a step
+        // further for it (data at 100 ends on the 100 gridline, not 120), where the sliver is drawn.
+        if (open && dot > 0 && length[channel] > radius * 4) {
+            const snug = rule(open === 'max' ? { min: dot, max: 0 } : { min: 0, max: dot });
+            if (snug && openEnd(snug) === open) ruler = snug;
+        }
+        open = openEnd(ruler);
+        out[channel] = open ? openRulerEnd(ruler, open, radius, length[channel]) : ruler;
     }
     return out;
 }
@@ -817,6 +849,12 @@ export function xLabelOverflow(theme: ThemeSpec | undefined, chartProperties: Re
 
 /** Everything a plan reads besides the analysis. */
 export interface PlanContext {
+    /**
+     * The layout on screen, which a resize tries first (its allowance and edits): kept where it still
+     * reads well, else weighed against the others with a margin, so the keys and wrap do not flip back
+     * and forth as a canvas is dragged across a threshold.
+     */
+    resume?: LayoutSearch['choice'];
     /** Chart properties after the theme's chart defaults. */
     chartProperties: Record<string, any> | undefined;
     /** Chart properties as the spec states them. */
@@ -884,14 +922,313 @@ function printedTitle(context: PlanContext, structure: ChartStructure): { text: 
  * again under the canvas-fit treatments (see {@link fitToCanvas}).
  */
 export function planLayout(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
+    const start = layoutsPlanned;
+    const planned = planLayoutOnceOrSearch(analysis, context);
+    return { ...planned, layoutsPlanned: layoutsPlanned - start };
+}
+
+function planLayoutOnceOrSearch(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
     const held = context.pins?.treatment;
     if (held) return placeTitle(planLayoutOnce(analysis, withTreatment(context, held, boxOf(context))), analysis, context);
     const plan = planLayoutOnce(analysis, context);
+    if (searches(plan, analysis, context)) return searchLayout(plan, analysis, context);
     return placeTitle(containInCanvas(fitToCanvas(plan, analysis, context), analysis, context), analysis, context);
+}
+
+/**
+ * Whether the first-layout search runs: where the host states a canvas and the fit may edit the chart,
+ * on a single view or small multiples of one (a facet by row or column field, not a template's own
+ * grid) whose allowance the author has not fixed, and which no change of rows holds.
+ */
+function searches(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanContext): boolean {
+    const options = context.options;
+    const semantics = analysis.channelSemantics;
+    const multiples = Boolean(plan.layout.facet && !analysis.template.composite && (semantics.column?.field || semantics.row?.field));
+    return Boolean(context.size.canvasSize) && options?.canvasFit !== 'off' && options?.layoutSearch !== 'off'
+        && options?.facetFixedPadding == null && (multiples || (!plan.composite && !plan.layout.facet))
+        && !(context.pins?.plot || context.pins?.title || context.pins?.reserve);
+}
+
+/** The facet a plan's views repeat, where they repeat one. */
+function facetNodeOf(node: ViewNode | undefined): Extract<ViewNode, { kind: 'facet' }> | undefined {
+    if (!node || node.kind === 'view') return undefined;
+    if (node.kind === 'facet') return node;
+    for (const child of node.children) { const found = facetNodeOf(child); if (found) return found; }
+    return undefined;
+}
+
+/**
+ * The first-layout search. The chart was laid out with a fixed allowance for what stands around its
+ * plot (`facetFixedPadding`), never measured; that layout's furniture is measured and it is laid out
+ * again with that as its allowance (P1). Where P1 reads well — no flag, within its canvas, its plot
+ * readable, no name cut — it is kept: two layouts, often fewer than the fit takes. Otherwise the search
+ * tries the canvas fit on P1 (F1), today's layout — the fixed allowance and the fit (T), so the chart is
+ * never worse than it was — and, where F1 changed the layout outright, a second round following it
+ * (P2, F2), at most {@link MOST_LAYOUTS} in all. Each is scored by how well it reads as shown
+ * (`scoreLayout`) and the best is kept. A resize first tries the layout on screen (`resume`), and
+ * another replaces it only by a margin.
+ */
+function searchLayout(probe: LayoutPlan, analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
+    const box = boxOf(context);
+    const gap = context.options?.facetGap ?? (context.profile.fallbacks.facetGap as number | undefined) ?? 0;
+    // The gaps the layout sets between panels, which it shares out with them.
+    const gapX = context.options?.facetGapColumn ?? gap;
+    const gapY = context.options?.facetGapRow ?? gap;
+    const fixed = (context.profile.fallbacks.facetFixedPadding as Size | undefined) ?? { width: 0, height: 0 };
+    const judge = (plan: LayoutPlan, under: PlanContext) => judgeCanvas(canvasParts(plan, analysis.channelSemantics, under, box));
+    const keyEdge = (plan: LayoutPlan) => plan.legend.layout?.keys.find(Boolean)?.orient;
+    const houseEdge = keyEdge(probe);
+    const names = (plan: LayoutPlan) => (plan.legend.keyInputs ?? []).reduce((sum, key) => sum + (key?.labels?.length ?? 0), 0);
+    const cut = (plan: LayoutPlan) => (plan.legend.layout?.keys ?? []).reduce((sum, key) => sum + (key?.cut ?? 0), 0);
+    // Every layout planned for measured furniture keeps the plot's shape as the aspect guard keeps a
+    // refitted one: between its first layout's, its base's and its banked ideal, within the guard's
+    // margin, the room it frees left unused. Today's layout (T) holds its own way, by the guard.
+    const baseShape = context.size.baseSize.width / Math.max(1, context.size.baseSize.height);
+    const hold = {
+        ...shapeHold(probe.plot.width / Math.max(1, probe.plot.height), baseShape, probe.layout.idealAspect),
+        xStep: probe.layout.xStep, yStep: probe.layout.yStep,
+    };
+    const under = (budget: Size, treatment?: CanvasTreatment): PlanContext => ({
+        ...context, options: { ...context.options, facetFixedPadding: budget, shapeHold: hold, ...(treatment ? { canvasTreatment: treatment } : {}) },
+    });
+    type Tried = LayoutTry & { plan: LayoutPlan; under: PlanContext; estimate: CanvasFitEstimate };
+    const tries: Tried[] = [];
+    let layouts = 1;
+    const plannedBefore = layoutsPlanned - 1;
+    let lastMark = layoutsPlanned;
+    // The shape Flint designed the plot at, before what stands around it took its room: a layout that
+    // flattens or stretches the plot to fill the canvas reads as another chart.
+    // Labels a layout turns that the first layout kept flat: a smaller room never turns names to fit.
+    const turned = (plan: LayoutPlan) => (['x', 'y'] as const).filter((channel) => Math.abs(plan.axisLabels[channel]?.angle ?? 0) >= 1).length;
+    const flatAtFirst = turned(probe);
+    // Small multiples: every panel counts, and the grid's shape; a panel's shape is held near the base's,
+    // the shape the chart is designed at, not the first layout's, which its wrap may have squeezed.
+    const panels = facetNodeOf(probe.views)?.panels;
+    const gridOf = (plan: LayoutPlan) => (plan.layout.facet && panels ? { columns: plan.layout.facet.columns, rows: plan.layout.facet.rows, panels } : undefined);
+    const shapeOf = panels ? context.size.baseSize : probe.plot;
+    const asked = askedBounds(context.options?.plotAspect);
+    const scoreOf = (plan: LayoutPlan, estimate: CanvasFitEstimate, treatment?: CanvasTreatment) => scoreLayout({
+        estimate, box, cut: cut(plan), names: names(plan), treatment, shapeOf,
+        ...(asked && plan.structure.x && plan.structure.y ? { shape: asked } : {}),
+        keyMoved: Boolean(houseEdge && keyEdge(plan) && keyEdge(plan) !== houseEdge),
+        turned: Math.max(0, turned(plan) - flatAtFirst),
+        ...(gridOf(plan) ? { grid: gridOf(plan)! } : {}),
+    });
+    // The allowance a layout's furniture asks for, its grid's panels and gaps apart.
+    const allowanceOf = (plan: LayoutPlan, estimate: CanvasFitEstimate) => measuredAllowance(estimate, { x: gapX, y: gapY }, CONTAIN_MARGIN,
+        { columns: plan.layout.facet?.columns ?? 1, rows: plan.layout.facet?.rows ?? 1 });
+    const tried = (name: LayoutTryName, plan: LayoutPlan, at: PlanContext, budget?: Size, stated?: CanvasTreatment): Tried => {
+        const estimate = judge(plan, at);
+        // What it was laid out with, and what its own fit then added.
+        const own = plan.canvasFit?.treatment;
+        const treatment = stated && own ? { ...stated, ...own } : stated ?? own;
+        const entry: Tried = {
+            name, plan, under: at, estimate, planned: layoutsPlanned - lastMark,
+            score: scoreOf(plan, estimate, treatment),
+            plot: { width: Math.round(plan.plot.width), height: Math.round(plan.plot.height) },
+            drawing: { width: Math.round(estimate.drawing.width), height: Math.round(estimate.drawing.height) },
+            ...(plan.layout.facet ? { columns: plan.layout.facet.columns } : {}),
+            ...(budget ? { budget } : {}), ...(treatment ? { treatment } : {}),
+        };
+        tries.push(entry);
+        lastMark = layoutsPlanned;
+        return entry;
+    };
+    const keep = (chosen: Tried): LayoutPlan => {
+        const placed = placeTitle(chosen.plan, analysis, chosen.under);
+        const carried = carriedTreatment(chosen.treatment, false);
+        const layoutSearch: LayoutSearch = {
+            tries: tries.map(({ plan: _plan, under: _under, estimate: _estimate, ...entry }) => entry),
+            first: { width: Math.round(probe.plot.width), height: Math.round(probe.plot.height) },
+            chosen: chosen.name, layouts, planned: layoutsPlanned - plannedBefore, warm: Boolean(context.resume?.treatment),
+            choice: { budget: chosen.budget ?? fixed, ...(carried ? { treatment: carried } : {}) },
+        };
+        return { ...placed, layoutSearch };
+    };
+    const drawable = (entry: Tried) => entry.plot.width >= 1 && entry.plot.height >= 1 && Number.isFinite(entry.score.score);
+    // Keys beside the plot past a quarter of the canvas's width: wrapping their names, or setting them above
+    // it, may give the plot room, so a layout so keyed is weighed against the fit and today's layout before
+    // it is kept; a small multiple tries them above it (K).
+    const wideKeys = (estimate: CanvasFitEstimate) => (estimate.parts?.reserve.sideKeys ?? 0) > box.width * SIDE_KEYS_SHARE;
+    const clean = (entry: Tried) => drawable(entry) && readsClean(entry.estimate, entry.score, SOFT_FIT_SCALE) && !wideKeys(entry.estimate);
+    // A layout as the canvas holds it. Its furniture, measured on another layout, may change with the
+    // plot (labels a narrower plot wraps or turns, keys that flow anew): where it runs past its canvas
+    // it is measured once more and laid out again, and what still runs past is laid out within the
+    // canvas as the fit's are.
+    const settled = (measuredFirst: Size, from: LayoutPlan, treatment?: CanvasTreatment, rekeyed = false): { plan: LayoutPlan; at: PlanContext; budget: Size } => {
+        let budget = measuredFirst;
+        let at = under(budget, treatment);
+        let plan = planLayoutOnce(analysis, at);
+        const measure = () => {
+            const drawn = drawnEstimate(plan, analysis, at, box);
+            return { own: allowanceOf(plan, drawn), over: SIDES.some((side) => drawn.drawing[side] > box[side] + CONTAIN_TOLERANCE) };
+        };
+        const first = measure();
+        if (first.own && first.over && SIDES.some((side) => first.own![side] > budget[side])) {
+            budget = { width: Math.max(budget.width, first.own.width), height: Math.max(budget.height, first.own.height) };
+            at = under(budget, treatment);
+            plan = planLayoutOnce(analysis, at);
+        }
+        // Its furniture smaller than the allowance it was laid out with — a headline a wider drawing
+        // breaks onto fewer lines, or the larger of two allowances, keys above the plot in one and beside
+        // it in the other — the plot leaves room unused: given back, once.
+        const settledOwn = measure();
+        if (settledOwn.own && !settledOwn.over && SIDES.some((side) => settledOwn.own![side] < budget[side] - UNDERFILL)) {
+            budget = { width: Math.min(budget.width, settledOwn.own.width), height: Math.min(budget.height, settledOwn.own.height) };
+            at = under(budget, treatment);
+            plan = planLayoutOnce(analysis, at);
+        }
+        // Its keys standing on another edge than in the layout its furniture was measured on (a narrower
+        // plot lets them rise above it; the containment moves them), the plot still leaves room for them
+        // where they stood: measured with the keys where they now stand, it is laid out once more — before
+        // the containment where the keys moved already, so it is not run twice.
+        const sideOf = (edge: string | undefined) => (edge === 'top' || edge === 'bottom' ? edge : edge ? 'side' : undefined);
+        const was = sideOf(keyEdge(from));
+        const rekey = (edge: string | undefined) => {
+            if (rekeyed || !edge || edge === was) return undefined;
+            const keys: CanvasTreatment = { ...treatment, keys: edge as 'side' | 'top' | 'bottom' };
+            const first = planLayoutOnce(analysis, under(budget, keys));
+            const allowance = allowanceOf(first, drawnEstimate(first, analysis, under(budget, keys), box));
+            return allowance ? settled(allowance, first, keys, true) : undefined;
+        };
+        const early = rekey(sideOf(keyEdge(plan)));
+        if (early) return early;
+        const contained = containInCanvas(plan, analysis, at);
+        return rekey(sideOf(keyEdge(contained))) ?? { plan: contained, at, budget };
+    };
+
+    // The allowance keeps the margin a contained drawing keeps from its canvas's edge, for what the estimate misses.
+    const drawnFirst = drawnEstimate(probe, analysis, context, box);
+    const measured = allowanceOf(probe, drawnFirst);
+    if (!measured) return placeTitle(containInCanvas(fitToCanvas(probe, analysis, context), analysis, context), analysis, context);
+    // A resize: the arrangement on screen first — the edits it was drawn with, its furniture measured anew
+    // at this size — kept where it still reads well. Without edits it is the first layout below.
+    let warm: Tried | undefined;
+    const resumed = context.resume?.treatment;
+    if (resumed) {
+        const round = settled(measured, probe, resumed);
+        warm = tried('warm', round.plan, round.at, round.budget, resumed);
+        layouts++;
+        if (clean(warm)) return keep(warm);
+    }
+    if (panels) return searchMultiples();
+    // Where the first layout stands within its canvas and the measured allowance would give no side
+    // the plot fills more room, P1 would only draw it again: the first layout is reused, and today's
+    // layout is then the fit on it.
+    const roomOf = (allowance: Size) => ({ width: box.width - allowance.width - gap, height: box.height - allowance.height - gap });
+    const was = roomOf(fixed);
+    const now = roomOf(measured);
+    // A plot larger than the room the allowance left it sizes itself its own way (a pie, a calendar's
+    // cells, bands at their least step): no allowance governs it. And furniture that leaves the plot
+    // less than half its floor is for the fit's edits to lighten, not to measure. Either is laid out as today.
+    if (SIDES.some((side) => probe.plot[side] > was[side] + 1 || now[side] < LAYOUT_COSTS.search.plotFloor / 2)) {
+        return placeTitle(containInCanvas(fitToCanvas(probe, analysis, context), analysis, context), analysis, context);
+    }
+    const reused = SIDES.every((side) => drawnFirst.drawing[side] <= box[side] + CONTAIN_TOLERANCE
+        && !(now[side] > was[side] + 1 && probe.plot[side] >= was[side] - 1));
+    const laid = reused ? undefined : settled(measured, probe);
+    const first = laid?.at ?? context;
+    const p1 = laid ? tried('P1', laid.plan, first, laid.budget) : tried('P1', containInCanvas(probe, analysis, context), context);
+    // A room the planner could not lay a plot in (names that stand beside the bars where the room widened) is no layout.
+    if (!drawable(p1)) return placeTitle(containInCanvas(fitToCanvas(probe, analysis, context), analysis, context), analysis, context);
+    if (!reused) layouts++;
+    if (clean(p1)) return keep(p1);
+
+    const f1 = tried('F1', containInCanvas(fitToCanvas(p1.plan, analysis, first), analysis, first), first, laid?.budget);
+    layouts++;
+    const today = reused ? undefined : tried('T', containInCanvas(fitToCanvas(probe, analysis, context), analysis, context), context);
+    if (today) layouts++;
+    // A second round follows the fit on P1; where today's layout already reads clearly better than both
+    // of the first, following it further rarely overtakes it.
+    const todayLeads = Boolean(today && drawable(today) && today.score.score > Math.max(p1.score.score, f1.score.score) + SECOND_ROUND_GAP);
+    if (!todayLeads && layouts + 2 <= MOST_LAYOUTS && changedOutright({ plot: p1.plot, keyEdge: keyEdge(p1.plan) }, { plot: f1.plot, keyEdge: keyEdge(f1.plan), treatment: f1.treatment })) {
+        const carried = carriedTreatment(f1.treatment);
+        const budget = allowanceOf(f1.plan, drawnEstimate(f1.plan, analysis, first, box));
+        if (budget) {
+            const round = settled(budget, f1.plan, carried);
+            const p2 = tried('P2', round.plan, round.at, round.budget, carried);
+            if (drawable(p2)) tried('F2', containInCanvas(fitToCanvas(p2.plan, analysis, round.at), analysis, round.at), round.at, round.budget, carried);
+            layouts += 2;
+        }
+    }
+    return keep(best());
+
+    /** A layout with its keys moved above the panels (K), measured from its own first layout. */
+    function treatedTry(name: 'K', treatment: CanvasTreatment): Tried | undefined {
+        const first = planLayoutOnce(analysis, withTreatment(context, treatment, box));
+        const allowance = allowanceOf(first, drawnEstimate(first, analysis, withTreatment(context, treatment, box), box));
+        if (!allowance) return undefined;
+        const round = settled(allowance, first, treatment);
+        layouts += 2;
+        return tried(name, round.plan, round.at, round.budget, treatment);
+    }
+
+    function best(): Tried {
+        const margin = (entry: Tried) => (drawable(entry) ? entry.score.score + (entry === warm ? LAYOUT_COSTS.search.hysteresis : 0) : -Infinity);
+        return tries.reduce((kept, entry) => (margin(entry) > margin(kept) ? entry : kept));
+    }
+
+    /**
+     * Small multiples: laid out with their furniture measured (P1), the panels wrapping as the room
+     * leaves them; for a wrapped facet whose columns the author left open, at the wrap whose grid best
+     * fills the room the furniture leaves (W) — panels keep near their base's shape, so the grid's shape
+     * follows its columns and rows; and, where keys beside the panels take a quarter of the canvas's
+     * width, with the keys above them (K), measured from their own first layout. Where none reads well,
+     * the fit on the best, and today's layout (T). The best is kept.
+     */
+    function searchMultiples(): LayoutPlan {
+        const semantics = analysis.channelSemantics;
+        const wrapped = Boolean(semantics.column?.field && !semantics.row?.field);
+        const authored = resolveFacetColumnsOption(context.authoredProperties);
+        const S = LAYOUT_COSTS.search;
+        // Wrapped as the room leaves the panels, never into more rows than a grid reads in. Where the
+        // first layout stands within its canvas and its furniture asks nearly as much as the fixed
+        // allowance, the panels would gain too little room to lay them out again: the first layout is P1.
+        const free = wrapped && authored == null;
+        const reused = SIDES.every((side) => drawnFirst.drawing[side] <= box[side] + CONTAIN_TOLERANCE && measured![side] >= fixed[side] - FACET_GAIN)
+            && (!free || probe.layout.facet!.rows <= S.mostRows);
+        let laid = reused ? { plan: probe, at: context, budget: undefined } : settled(measured!, probe);
+        let asked: CanvasTreatment | undefined;
+        if (free && (laid.plan.layout.facet?.rows ?? 1) > S.mostRows) {
+            asked = { columns: Math.ceil(panels! / S.mostRows) };
+            laid = settled(measured!, probe, asked);
+        }
+        const p1 = tried('P1', laid.plan, laid.at, laid.budget, asked);
+        if (!reused) layouts++;
+        if (clean(p1)) return keep(p1);
+        const p1Columns = p1.plan.layout.facet?.columns ?? 1;
+        if (free && panels! > 1) {
+            // The room the furniture leaves the grid, and the shape panels at the base's shape give each wrap.
+            const room = { width: Math.max(1, box.width - measured!.width), height: Math.max(1, box.height - measured!.height) };
+            const panelShape = context.size.baseSize.width / Math.max(1, context.size.baseSize.height);
+            const fits = (columns: number) => {
+                const rows = Math.ceil(panels! / columns);
+                return Math.abs(Math.log((columns * panelShape) / rows / (room.width / room.height))) + S.empty * (columns * rows - panels!) / panels!;
+            };
+            const other = Array.from({ length: Math.min(panels!, S.mostColumns) }, (_, index) => index + 1)
+                .filter((columns) => columns !== p1Columns && Math.ceil(panels! / columns) <= S.mostRows)
+                .sort((a, b) => fits(a) - fits(b))[0];
+            if (other !== undefined && fits(other) < fits(p1Columns)) {
+                // Held as asked: laid out for less room, the panels would otherwise wrap anew.
+                const round = settled(measured!, probe, { columns: other });
+                tried('W', round.plan, round.at, round.budget, { columns: other });
+                layouts++;
+            }
+        }
+        if (wideKeys(drawnFirst)) treatedTry('K', { keys: 'top' });
+        const leading = best();
+        if (clean(leading)) return keep(leading);
+        tried('F1', fitToCanvas(leading.plan, analysis, leading.under), leading.under, leading.budget, carriedTreatment(leading.treatment));
+        tried('T', fitToCanvas(probe, analysis, context), context);
+        layouts += 2;
+        return keep(best());
+    }
 }
 
 /** How far past its canvas, in px, a drawing may run and still count as within it. */
 const CONTAIN_TOLERANCE = 0.5;
+/** The px a layout's own furniture may fall short of the allowance it was laid out with before the room is given back. */
+const UNDERFILL = 8;
 /** Under `titleWrap`, the least share of the canvas a title spans, however narrow the drawing. */
 const TITLE_WRAP_FLOOR = 0.6;
 /** Under `titleWrap`, the least width in px a title spans, however narrow the drawing. */
@@ -902,6 +1239,10 @@ const TITLE_WRAP_OVERHANG = 1.15;
 const CONTAIN_MARGIN = 4;
 /** How many times, at most, a chart is laid out again to bring its drawing within the canvas. */
 const CONTAIN_ROUNDS = 6;
+/** How far today's layout must read better than the first round's for the search to skip a second round. */
+const SECOND_ROUND_GAP = 0.05;
+/** The px short of its canvas, less the margin, a contained drawing may stand for the search to stop at it. */
+const CONTAIN_SNUG = 6;
 /** The least room a chart is laid out for, each way, as a share of its canvas. */
 const CONTAIN_FLOOR = 0.5;
 /** How much less a round must have its drawing shrunk than the best before it, to replace it. */
@@ -942,31 +1283,31 @@ const SIDES = ['width', 'height'] as const;
  * whose keys or labels take nearly all its canvas is brought nearer, not within, and the host scales
  * what is left.
  */
+/**
+ * The drawing as the renderer sets it, for the containment and the search's allowance: the padding the
+ * backend draws (a house's own, else the renderer's default), and a y label on the plot's top edge half
+ * above it (the reserve's `rulerTop`). Series-end names stand past the plot only at the ends of lines
+ * run across it: down the page they head the runs, and on areas they stand inside the bands.
+ */
+function drawnEstimate(planned: LayoutPlan, analysis: PlanAnalysis, context: PlanContext, box: Size): CanvasFitEstimate {
+    const parts = canvasParts(planned, analysis.channelSemantics, context, box, true);
+    const across = !planned.design.bound.measureChannels.includes('x') || planned.design.bound.measureChannels.includes('y');
+    const namesPast = across && planned.structure.marks.some((mark) => mark === 'line' || mark === 'trail');
+    const { seriesEnd, ...rest } = parts.reserve.parts;
+    return judgeCanvas({
+        ...parts,
+        ...(seriesEnd && !namesPast ? { reserve: { ...parts.reserve, width: parts.reserve.width - seriesEnd, parts: rest } } : {}),
+        padding: context.theme ? planned.design.layout?.padding : undefined,
+    });
+}
+
 function containInCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
     const box = context.size.canvasSize;
     const holding = Boolean(context.pins?.plot || context.pins?.title || context.pins?.reserve);
     if (!box || context.options?.canvasFit === 'off' || holding || plan.composite) return plan;
     // A drawing whose furniture the plan cannot measure is left as the host scales it.
     if (canvasParts(plan, analysis.channelSemantics, context, box, true).reserve.unmeasured?.length) return plan;
-    // The padding the backend draws: a house's own, else the renderer's default. A y label on the
-    // plot's top edge stands half above it, and what is above the plot stands above that.
-    // Series-end names stand past the plot only at the ends of lines run across it: down the page
-    // they head the runs, and on areas they stand inside the bands.
-    const drawn = (planned: LayoutPlan) => {
-        const parts = canvasParts(planned, analysis.channelSemantics, context, box, true);
-        const across = !planned.design.bound.measureChannels.includes('x') || planned.design.bound.measureChannels.includes('y');
-        const namesPast = across && planned.structure.marks.some((mark) => mark === 'line' || mark === 'trail');
-        const { seriesEnd, ...rest } = parts.reserve.parts;
-        const drawing = judgeCanvas({
-            ...parts,
-            ...(seriesEnd && !namesPast ? { reserve: { ...parts.reserve, width: parts.reserve.width - seriesEnd, parts: rest } } : {}),
-            padding: context.theme ? planned.design.layout?.padding : undefined,
-        }).drawing;
-        const ruler = planned.rulers.y;
-        const label = planned.design.axes.y?.label;
-        const topLabel = ruler && label && label.show !== false && !label.flush && ruler.values.at(-1) === ruler.domain[1];
-        return topLabel ? { width: drawing.width, height: drawing.height + Math.ceil((label.fontSize ?? 10) / 2) } : drawing;
-    };
+    const drawn = (planned: LayoutPlan) => drawnEstimate(planned, analysis, context, box).drawing;
     const before = drawn(plan);
     const runsPast = (drawing: Size, side: 'width' | 'height', within: number) => drawing[side] - box[side] > within + CONTAIN_TOLERANCE;
     if (!SIDES.some((side) => runsPast(before, side, 0))) return plan;
@@ -974,8 +1315,8 @@ function containInCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: Plan
     // estimate misses and the renderer's rounding.
     const shrink = (drawing: Size) => Math.min(1, ...SIDES.map((side) => (box[side] - CONTAIN_MARGIN) / (drawing[side] || 1)));
     const within = (drawing: Size) => shrink(drawing) >= 1;
-    const fitted: CanvasTreatment = { ...plan.canvasFit?.treatment };
-    const held = fitted.keys ? undefined : keysHeld(plan);
+    let fitted: CanvasTreatment = { ...plan.canvasFit?.treatment };
+    let held = fitted.keys ? undefined : keysHeld(plan);
     // A round keeps the plot past its floor, every value the chart showed, and its labels as they
     // stood: a smaller room must not cut more values from a banded axis or the keys, nor turn labels
     // the chart kept flat — the host scaling the drawing reads better than names set on end.
@@ -986,8 +1327,10 @@ function containInCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: Plan
         && turned(planned).every((angle, index) => angle <= turned(plan)[index]!);
     type Round = { plan: LayoutPlan; drawing: Size; treatment: CanvasTreatment };
     // A drawing the host shrinks less is better; as little, the larger — more of the canvas used.
-    // An estimate a few px either way is no gain: a round must be shrunk a hundredth less to count.
-    const better = (a: Round, b: Round) => shrink(a.drawing) > shrink(b.drawing) + CONTAIN_GAIN
+    // An estimate a few px either way is no gain: a round must be shrunk a hundredth less to count,
+    // unless it stands within the canvas where the other does not.
+    const better = (a: Round, b: Round) => (within(a.drawing) && !within(b.drawing))
+        || shrink(a.drawing) > shrink(b.drawing) + CONTAIN_GAIN
         || (within(a.drawing) && within(b.drawing) && a.drawing.width * a.drawing.height > b.drawing.width * b.drawing.height);
     const layOut = (room: Size): Round => {
         // A plot the pass laid out in the room the box left gives up as much.
@@ -1036,8 +1379,11 @@ function containInCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: Plan
                 }
             }
             if (kept && better(last, best)) best = last;
-            // Bounds that meet leave nothing more to search.
+            // Bounds that meet leave nothing more to search; nor does a round that stands within the
+            // canvas and fills it to within a few px on every side searched: a closer room gains less.
             if (SIDES.every((side) => !searched[side] || fails[side] - fits[side] < 2)) break;
+            if (kept && best === last && within(last.drawing)
+                && SIDES.every((side) => !searched[side] || box[side] - CONTAIN_MARGIN - last.drawing[side] <= CONTAIN_SNUG)) break;
         }
         // Each side fitted in some round, but not both in one: the room each fitted in, together.
         const closing = { width: searched.width ? fits.width : room.width, height: searched.height ? fits.height : room.height };
@@ -1056,6 +1402,16 @@ function containInCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: Plan
             if (better(alone, best)) best = alone;
         }
     }
+    // Keys beside a plot that has given up all it may still stand past the canvas: in a row above
+    // the plot they take height the room can spare instead of width it cannot.
+    if (!within(best.drawing) && (fitted.keys === 'side' || held === 'side')) {
+        const beside = { fitted, held };
+        fitted = { ...fitted, keys: 'top' };
+        held = undefined;
+        const above = search(SIDES);
+        if (better(above, best)) best = above;
+        else ({ fitted, held } = beside);
+    }
     // A drawing brought nearer its canvas, not within, is kept only as much nearer as a gentle edit
     // must bring it, or half the way, where it ran past by less.
     const nearer = shrink(best.drawing) - shrink(before);
@@ -1071,7 +1427,10 @@ function containInCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: Plan
         stage: 'realize', path: 'layout.canvasFit', code: 'canvas-contain',
         message: `the drawing ran past its ${Math.round(box.width)} × ${Math.round(box.height)} canvas (${Math.round(before.width)} × ${Math.round(before.height)}) — laid out for ${Math.round(best.treatment.contain!.width)} × ${Math.round(best.treatment.contain!.height)}, so the plot gives up the room${still ? `; that brings it nearer, not within (${Math.round(best.drawing.width)} × ${Math.round(best.drawing.height)}), for the host to scale` : ''}`,
     };
-    const fitReport = plan.report.filter((entry) => entry.code === 'canvas-fit');
+    // What the fit said carries over: its edit, and a key it set off the house's edges.
+    const said = new Set(best.plan.report.map((entry) => `${entry.code}|${entry.message}`));
+    const fitReport = plan.report.filter((entry) => (entry.code === 'canvas-fit' || entry.code === 'key-placement-departed')
+        && !said.has(`${entry.code}|${entry.message}`));
     return { ...best.plan, canvasFit: result, report: [...best.plan.report, ...fitReport, report] };
 }
 
@@ -1106,6 +1465,16 @@ function placeTitle(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanConte
     return shift ? { ...plan, title: { ...title, shift } } : plan;
 }
 
+/**
+ * The edges a house allows its keys, best first, as grounded for this chart (a variant the theme sets for
+ * a kind of chart included): the placement it took and the fallbacks it can draw, the sides of the plot
+ * among them. Unset where the theme ranks no placement, which leaves every edge open.
+ */
+function houseKeyEdges(theme: ThemeSpec | undefined, design: DesignDecisions): LegendPlacement[] | undefined {
+    if (!theme?.legend?.placement?.length) return undefined;
+    return [design.legend.placement, ...(design.legend.fallbacks ?? [])].filter((p) => p === 'top' || p === 'bottom' || p === 'left' || p === 'right');
+}
+
 /** The box a chart is fitted to: the canvas the host states, else the ceiling the base may stretch to. */
 function boxOf(context: PlanContext): { width: number; height: number } {
     const stretch = context.options?.maxStretch ?? DEFAULT_MAX_STRETCH;
@@ -1115,18 +1484,24 @@ function boxOf(context: PlanContext): { width: number; height: number } {
 /** The context a treatment lays the chart out under; a smaller plot keeps the box it is fitted to. */
 function withTreatment(context: PlanContext, treatment: CanvasTreatment, box: { width: number; height: number }): PlanContext {
     const room = treatment.contain;
-    // Keys a contained layout holds at their edge are laid out as a fit that sets them there.
-    const laid = room?.keys && !treatment.keys ? { ...treatment, keys: room.keys } : treatment;
+    // Keys a contained layout holds at their edge are laid out as a fit that sets them there; and the
+    // wrap small multiples were laid out at holds under the fit's edits.
+    const wrap = context.options?.canvasTreatment?.columns;
+    const held = wrap !== undefined && treatment.columns === undefined ? { ...treatment, columns: wrap } : treatment;
+    const laid = room?.keys && !held.keys ? { ...held, keys: room.keys } : held;
     const boxAspect = context.options?.boxAspect ?? (box.height > 0 ? box.width / box.height : undefined);
     const options = { ...context.options, ...(boxAspect ? { boxAspect } : {}), canvasTreatment: laid };
     const scale = treatment.plotScale ?? 1;
     if (scale === 1 && !room) return { ...context, options };
     const base = context.size.baseSize;
     const canvas = room ? { width: room.width, height: room.height } : box;
+    // A room smaller than the box gives up that much of the base too: a base narrower than its canvas
+    // whose keys or labels run the drawing past it would otherwise not shrink until the room passed it.
+    const givenUp = (side: 'width' | 'height') => (room ? Math.max(0, box[side] - room[side]) : 0);
     return { ...context, options, size: {
         baseSize: {
-            width: Math.min(canvas.width, Math.round(base.width * scale)),
-            height: Math.min(canvas.height, Math.round(base.height * scale)),
+            width: Math.max(1, Math.min(canvas.width, Math.round(base.width * scale) - givenUp('width'))),
+            height: Math.max(1, Math.min(canvas.height, Math.round(base.height * scale) - givenUp('height'))),
         },
         canvasSize: canvas,
         ...(context.size.requested ? { requested: context.size.requested } : {}),
@@ -1162,6 +1537,8 @@ const LABEL_STEPS = 3;
  * are cut. Names down a y axis keep their readable gutter: a cut row name names nothing.
  */
 const SHORT_NAMES = { keyWidth: 120 };
+/** Keys beside the plot past this share of the canvas's width: the search does not stop at the layout, and tries them above a small multiple's panels (K). */
+const SIDE_KEYS_SHARE = 0.25;
 
 /** How much larger a map must be shown for its keys to move to the side it leaves empty: with no theme, and where a theme set their edge. */
 const MAP_KEYS_GAIN = 1.1;
@@ -1183,7 +1560,9 @@ const MAP_KEYS_THEMED_GAIN = 1.2;
  * planner's one scale ({@link LAYOUT_COSTS}), and what its result still costs in reading, which
  * tells edits alike apart. Where the box cannot hold the chart legibly, the plot comes down,
  * keeping its shape. Where nothing clears it, the edit that helps most, if it reads better for it
- * than it costs. Nothing is cut, no edit shrinks text past legibility, and the chart's own shape is
+ * than it costs. The edges a theme lists for its keys hold here too: of the edits that clear, one that
+ * leaves the keys on them wins over one that does not, and a key leaves them only for an edit that
+ * clears — said on `legend.placement`. Nothing is cut, no edit shrinks text past legibility, and the chart's own shape is
  * never changed. The pass never lays a chart out larger for the host to shrink: a chart that still
  * overflows its box is drawn at its size, for the reader to scroll or the host to scale.
  */
@@ -1211,7 +1590,10 @@ function fitToCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanCont
     const tries: Tried[] = [];
     // A treatment may not trade a squeeze for text too small to read.
     const legible = before.scale >= CANVAS_FIT_LIMITS.scale;
+    const attempted = new Map<string, Tried>();
     const attempt = (treatment: CanvasTreatment): Tried => {
+        const memo = attempted.get(JSON.stringify(treatment));
+        if (memo) return memo;
         const planned = planLayoutOnce(analysis, withTreatment(context, treatment, box));
         const estimate = judge(planned);
         const tried = { treatment, plan: planned, estimate, cost: treatmentCost(treatment, edge) };
@@ -1233,10 +1615,10 @@ function fitToCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanCont
         const smaller = !legible && estimate.scale < before.scale - 0.005;
         if (!cuts && !reshaped && !smaller && ((!legible && !treatment.plotScale) || readable)) tries.push(tried);
         result.tried.push({ treatment, label: describeTreatment(treatment), excess: estimate.excess, cost: tried.cost, flags: estimate.flags });
+        attempted.set(JSON.stringify(treatment), tried);
         return tried;
     };
     const score = (tried: { estimate: CanvasFitEstimate; cost: number }) => tried.estimate.excess * 10 + tried.cost;
-    const best = () => [...tries].sort((a, b) => score(a) - score(b))[0];
     // Clear: nothing around the chart squeezes it, and the plot's own shape is no worse for it.
     const clears = (tried: Tried) => !tried.estimate.flags.length && tried.estimate.plotExcess <= before.plotExcess + 0.01 && tries.includes(tried);
 
@@ -1368,17 +1750,39 @@ function fitToCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanCont
     const edits = culpritEdits(before, canvasParts(plan, analysis.channelSemantics, context, box), box, {
         keyed, titled, named, edge, keys: keyList, rowNamed, headerAir, labelSizes,
     });
+    // The edges a house lists for its keys are the ones it allows: a fit moves keys to another only
+    // where nothing within them mends the chart, and says so.
+    const listed = houseKeyEdges(context.theme as ThemeSpec | undefined, plan.design) ?? [];
+    // Judged by where the keys end up, not what an edit asks: a smaller plot may leave a key no room on its edge.
+    const stays = (planned: LayoutPlan) => (planned.legend.layout?.keys ?? [])
+        .every((key) => !key || !['top', 'bottom', 'left', 'right'].includes(key.orient) || (listed as string[]).includes(key.orient));
+    // A chart already off the house's edges as planned is not held to them.
+    const inHouse = (tried: Tried) => !listed.length || !stays(plan) || stays(tried.plan);
+    // Nor does the fit ask for keys elsewhere: a key leaves the house's edges only where none holds it.
+    const asksAway = (treatment: CanvasTreatment) => {
+        const to = treatment.keys ?? treatment.oneKey?.to;
+        if (!listed.length || !stays(plan) || !to) return false;
+        return to === 'side' ? !listed.includes('right') && !listed.includes('left') : !(listed as string[]).includes(to);
+    };
+    // …unless, kept on them, the chart could not be shown legibly.
+    const elsewhere = { single: edits.single.filter(asksAway), paired: edits.paired.filter(asksAway) };
+    edits.single = edits.single.filter((treatment) => !asksAway(treatment));
+    edits.paired = edits.paired.filter((treatment) => !asksAway(treatment));
     // Of the edits that clear, the one that costs least: its edit, and what its result still costs
     // in reading — weighed so the result tells apart edits alike, and never makes a larger edit win
     // over a gentler one. Every single edit is weighed; two together only where none clears alone.
+    // One that keeps the keys on the house's edges first; another only where none of those clears.
     const settle = (treatments: CanvasTreatment[]): Tried | undefined => {
         const rank = (tried: Tried) => tried.cost + LAYOUT_COSTS.reading * readingCost(tried.estimate);
         let pick: Tried | undefined;
+        let away: Tried | undefined;
         for (const treatment of treatments) {
             const tried = attempt(treatment);
-            if (clears(tried) && (!pick || rank(tried) < rank(pick))) pick = tried;
+            if (!clears(tried)) continue;
+            if (inHouse(tried)) { if (!pick || rank(tried) < rank(pick)) pick = tried; }
+            else if (!away || rank(tried) < rank(away)) away = tried;
         }
-        return pick;
+        return pick ?? away;
     };
     if (overflowing) {
         // Keys in a row on their edge, or names wrapped: of those that take the drawing nearer its box
@@ -1389,16 +1793,34 @@ function fitToCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanCont
         const better = (tried: Tried, than: Tried) => inside(tried) !== inside(than) ? inside(tried) : rank(tried) < rank(than);
         for (const treatment of edits.single.filter((edit) => treatmentCost(edit, edge) <= GENTLE_EDIT_COST)) {
             const tried = attempt(treatment);
-            if (clears(tried) && tried.estimate.scale >= before.scale + SOFT_FIT_GAIN && (!chosen || better(tried, chosen))) chosen = tried;
+            if (clears(tried) && inHouse(tried) && tried.estimate.scale >= before.scale + SOFT_FIT_GAIN && (!chosen || better(tried, chosen))) chosen = tried;
         }
         if (!chosen) return { ...plan, canvasFit: result };
     } else chosen = settle(edits.single) ?? settle(edits.paired);
     // Where the box cannot hold the chart legibly as it is, the plot comes down, keeping its shape.
+    // Keys moved to another edge leave the plot more of the box too: with them there, it comes down less.
+    const keysWithPlotAway = (keyEdits: CanvasTreatment[]): Tried | undefined => {
+        for (const keyEdit of keyEdits.filter((treatment) => treatment.keys && !treatment.plotScale)) {
+            const less = plotFitScale(attempt(keyEdit).estimate, box);
+            const tried = less ? attempt({ keys: keyEdit.keys, plotScale: less }) : undefined;
+            if (tried && clears(tried)) return tried;
+        }
+        return undefined;
+    };
+    const keysWithPlot = (keyEdits: CanvasTreatment[]): Tried | undefined => {
+        for (const keyEdit of keyEdits.filter((treatment) => treatment.keys && !treatment.plotScale)) {
+            const less = plotFitScale(attempt(keyEdit).estimate, box);
+            const tried = less ? attempt({ keys: keyEdit.keys, plotScale: less }) : undefined;
+            if (tried && clears(tried) && inHouse(tried)) return tried;
+        }
+        return undefined;
+    };
     if (!chosen) {
+        // (A smaller plot that leaves a key no room on the house's edges is no mend here.)
         const plotScale = plotFitScale(before, box);
         if (plotScale) {
             const tried = attempt({ plotScale });
-            if (clears(tried)) chosen = tried;
+            if (clears(tried) && inHouse(tried)) chosen = tried;
         }
         // Names that wrap leave the plot more of the box: it comes down less.
         const rowEdit = edits.single.find((treatment) => treatment.rowNames);
@@ -1406,21 +1828,37 @@ function fitToCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanCont
         const lesser = wrapped ? plotFitScale(wrapped.estimate, box) : undefined;
         if (!chosen && rowEdit && lesser) {
             const tried = attempt({ rowNames: rowEdit.rowNames, plotScale: lesser });
-            if (clears(tried)) chosen = tried;
+            if (clears(tried) && inHouse(tried)) chosen = tried;
         }
+        chosen ??= keysWithPlot(edits.single);
     }
-    // Nothing reads well even so: the one that helps most for its cost, if any helps enough.
-    chosen ??= best();
+    // Nothing reads well even so: the one that helps most for its cost, if any helps enough — within the
+    // house's edges; keys leave them only for an edit that clears.
+    chosen ??= [...tries].filter(inHouse).sort((a, b) => score(a) - score(b))[0];
     // A treatment that clears every flag is kept; one that only helps, where the chart reads better
     // for it than it costs, and brings no new kind of problem — a drawing too wide made too tall is a
-    // trade, not a mend.
-    const partial = chosen && (chosen.estimate.flags.length || chosen.estimate.plotExcess > before.plotExcess + 0.01);
-    const trades = Boolean(chosen?.estimate.kinds.some((kind) => !before.kinds.includes(kind)));
-    const kept = !chosen || (partial && (trades || score(chosen) >= before.excess * 10)) ? undefined : chosen;
-    // What is around the chart now settled, the plot is laid out once more in the room the box
-    // leaves it — once, never again — and kept only where the chart reads better for it.
-    const refit = context.options?.canvasRefit === false ? undefined : refitPlot(kept);
-    chosen = refit ?? kept;
+    // trade, not a mend. What is around the chart then settled, the plot is laid out once more in the
+    // room the box leaves it — once, never again — and kept only where the chart reads better for it.
+    const settled = (pick: Tried | undefined): Tried | undefined => {
+        const partial = pick && (pick.estimate.flags.length || pick.estimate.plotExcess > before.plotExcess + 0.01);
+        const trades = Boolean(pick?.estimate.kinds.some((kind) => !before.kinds.includes(kind)));
+        const kept = !pick || (partial && (trades || score(pick) >= before.excess * 10)) ? undefined : pick;
+        return (context.options?.canvasRefit === false ? undefined : refitPlot(kept)) ?? kept;
+    };
+    chosen = settled(chosen);
+    // Kept on the house's edges the chart is shown too small to read: keys elsewhere, where that shows it legibly.
+    const legibleAt = CANVAS_FIT_LIMITS.scale + LEGIBILITY_MARGIN;
+    const shownAt = (chosen ?? { estimate: before }).estimate.scale;
+    if (shownAt < legibleAt && (elsewhere.single.length || elsewhere.paired.length)) {
+        const plotScale = plotFitScale(before, box);
+        const smaller = plotScale ? attempt({ plotScale }) : undefined;
+        const away = settle(elsewhere.single) ?? settle(elsewhere.paired)
+            ?? (smaller && clears(smaller) ? smaller : undefined)
+            ?? keysWithPlotAway(elsewhere.single)
+            ?? elsewhere.single.map(attempt).filter((tried) => tries.includes(tried) && tried.estimate.scale >= legibleAt).sort((a, b) => score(a) - score(b))[0];
+        const shown = settled(away);
+        if (shown && shown.estimate.scale > shownAt + SOFT_FIT_GAIN) chosen = shown;
+    }
     if (!chosen) return { ...plan, canvasFit: result };
     result.treatment = chosen.treatment;
     result.after = chosen.estimate;
@@ -1428,7 +1866,11 @@ function fitToCanvas(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanCont
         stage: 'realize', path: 'layout.canvasFit', code: 'canvas-fit',
         message: `the chart did not read well in its ${Math.round(box.width)} × ${Math.round(box.height)} canvas (${before.flags.length ? before.flags.join('; ') : `drawn larger than it, to be shown at ${Math.round(before.scale * 100)}%`}) — laid out with ${describeTreatment(chosen.treatment)}${chosen.estimate.flags.length ? `, which helps but does not clear it (${chosen.estimate.flags.join('; ')})` : ''}`,
     };
-    return { ...chosen.plan, canvasFit: result, report: [...chosen.plan.report, report] };
+    const departure: ThemeReport[] = listed.length && stays(plan) && !stays(chosen.plan) ? [{
+        stage: 'realize', path: 'legend.placement', code: 'key-placement-departed',
+        message: `a key stands off the house's edges (${listed.join(', ')}): kept on them, the chart would be shown at ${Math.round(shownAt * 100)}%, too small to read`,
+    }] : [];
+    return { ...chosen.plan, canvasFit: result, report: [...chosen.plan.report, report, ...departure] };
 }
 
 /**
@@ -1456,7 +1898,7 @@ function keyRowSpan(plan: LayoutPlan, reserve: FurnitureReserve): number {
  * without a headline, and a row of keys from where it stands along the plot.
  */
 function canvasParts(plan: LayoutPlan, channelSemantics: Record<string, ChannelSemantics>, context: PlanContext, box: { width: number; height: number }, whole = false): CanvasParts {
-    const reserve = measureReserve({
+    const reserveInputs = {
         along: { width: true, height: true },
         structure: plan.structure,
         design: plan.design,
@@ -1476,7 +1918,11 @@ function canvasParts(plan: LayoutPlan, channelSemantics: Record<string, ChannelS
         rows: plan.rows,
         spacing: context.profile.spacing,
         measure: context.profile.measureText ?? tableTextMeasurer,
-    });
+    };
+    const measured = measureReserve(reserveInputs);
+    const facet = plan.layout.facet;
+    const facetGrid = facet ? facetGeometry(plan, channelSemantics, context, measured, (width) => xLabelOverhang(reserveInputs, width)) : undefined;
+    const reserve = facetGrid?.reserve ?? measured;
     // The lines a broken title takes, and the chrome, are the drawing's whether or not the plot gives them.
     const brokenTitle = (plan.title?.headline?.lines ? plan.title.headline.taken : 0) + (plan.title?.deckFit?.taken ?? 0);
     const headerRoom = plan.header ? plan.header.edge + plan.header.line : 0;
@@ -1486,22 +1932,123 @@ function canvasParts(plan: LayoutPlan, channelSemantics: Record<string, ChannelS
     const sourceTaken = plan.source?.reserved ? 0 : sourceRoom;
     // Where the plot gives its height to them, the plot drawn is shorter by it.
     const gives = plan.rules?.fromPlot ?? !(plan.layout.yNominalCount > 0);
-    const facet = plan.layout.facet;
     const gap = plan.layout.effectiveFacetGap ?? 10;
+    // A headline wider than the chart widens the drawing; under `frame: plot` it starts past the y labels.
+    const headline = printedTitle(context, plan.structure)?.text;
+    const fittedTitle = plan.title && !plan.composite
+        ? fittedTitleWidth(plan.title, headline, plan.design, context.theme ? undefined : context.profile.titleSizes) : 0;
+    const titleStart = context.theme && plan.design.title.frame === 'plot' && plan.design.title.anchor !== 'middle'
+        ? (reserve.parts.yLabels ?? 0) + (reserve.parts.yTitle ?? 0) : 0;
+    // A panel of small multiples gives its height as the house realizes it: each piece out of every
+    // panel's stated height, never below the least plot height.
+    const realized = (height: number) => [plan.title?.headline?.lines ? plan.title.headline.taken : 0, plan.title?.deckFit?.taken ?? 0,
+        rulesRoom, headerRoom + sourceTaken, plan.axisLabels.x.timeRowRoom ?? 0].reduce((out, px) => (px ? plotHeightAfter(out, px) : out), height);
     return {
         panel: {
             width: plan.plot.width,
-            height: gives && !facet ? Math.max(1, plan.plot.height - brokenTitle - rulesRoom - headerRoom - sourceTaken) : plan.plot.height,
+            height: !gives ? plan.plot.height
+                : facetGrid ? realized(plan.plot.height)
+                    : facet ? plan.plot.height : Math.max(1, plan.plot.height - brokenTitle - rulesRoom - headerRoom - sourceTaken),
         },
         designed: { width: plan.plot.width, height: plan.plot.height },
-        grid: { columns: facet?.columns ?? 1, rows: facet?.rows ?? 1, gapX: gap, gapY: gap },
+        grid: facetGrid?.grid ?? { columns: facet?.columns ?? 1, rows: facet?.rows ?? 1, gapX: gap, gapY: gap },
         reserve,
         chrome: { top: brokenTitle + headerRoom + rulesRoom, bottom: sourceRoom },
         keyRowWidth: whole ? keyRowSpan(plan, reserve) : Math.max(0, ...(plan.legend.layout?.footprint ?? []).filter((edge) => edge.orient === 'top' || edge.orient === 'bottom').map((edge) => edge.width)),
+        ...(fittedTitle ? { titleWidth: Math.ceil(titleStart + fittedTitle) } : {}),
         // A house pads the drawing its own way; without one, the renderer's default stands.
         padding: context.theme ? plan.design.layout?.padding : undefined,
         box,
         base: context.size.baseSize,
+    };
+}
+
+/** Vega-Lite's header padding, between a header's labels and the panels, and between its title and its labels. */
+const HEADER_LABEL_PADDING = 10;
+const HEADER_TITLE_PADDING = 10;
+/** Vega-Lite's header sizes where no house sets them. */
+const HEADER_LABEL_SIZE = 10;
+const HEADER_TITLE_SIZE = 11;
+/** The px of room the panels of small multiples must gain, all told, to be laid out again for it. */
+const FACET_GAIN = 10;
+/** How far a line's stroke stands past a panel's sides, where it runs to the domain's ends; and the marks that do. */
+const LINE_FACET_BOUND = 3;
+const LINE_MARKS = new Set(['line', 'trail', 'area']);
+/** What each row of a row facet takes past its panel and gap: the end of its y ruler, below the panel. */
+const ROW_FACET_BOUND = 5;
+/** How far a row facet's header stands from its y axis, and its title from its labels, past the paddings. */
+const ROW_HEADER_OFFSET = 4;
+const ROW_TITLE_GAP = 10;
+
+/**
+ * Small multiples as Vega-Lite lays them out, for the estimate: the gaps the plan tells it, row and
+ * column; a wrapped facet's header over every row of panels, its field title once above them where
+ * shown; a column field's header once above a grid of rows, and a row field's labels and title,
+ * turned, beside it, the title holding the y axis's (Flint prints them as one); each column as wide as
+ * its panel and its last x label's overhang, as a facet's end labels are not set flush; and each row
+ * of a row facet as tall as its panel and its y ruler's end below it.
+ */
+function facetGeometry(
+    plan: LayoutPlan,
+    channelSemantics: Record<string, ChannelSemantics>,
+    context: PlanContext,
+    measured: FurnitureReserve,
+    xOverhang: (panelWidth: number) => number,
+): { grid: CanvasParts['grid']; reserve: FurnitureReserve } | undefined {
+    const facet = plan.layout.facet!;
+    const columnField = Boolean(channelSemantics.column?.field);
+    const rowField = Boolean(channelSemantics.row?.field);
+    if (!columnField && !rowField) return undefined;
+    const findGap = (node: ViewNode | undefined): { row: number; column: number } | undefined => {
+        if (!node || node.kind === 'view') return undefined;
+        if (node.kind === 'facet') return node.gap;
+        for (const child of node.children) { const found = findGap(child); if (found) return found; }
+        return undefined;
+    };
+    const gap = findGap(plan.views) ?? gapOf(plan.furniture.facets.spacing, plan.layout.effectiveFacetGap ?? 10);
+    const themed = Boolean(context.theme);
+    const header = plan.design.facets.header;
+    const labelSize = themed ? header.fontSize ?? HEADER_LABEL_SIZE : HEADER_LABEL_SIZE;
+    const labels = !themed || header.show !== false;
+    const labelHeight = labels ? Math.round(labelSize * 1.1 + HEADER_LABEL_PADDING) : 0;
+    const titleHeight = !themed || header.fieldTitle ? HEADER_TITLE_SIZE + HEADER_TITLE_PADDING : 0;
+    const wrapped = columnField && !rowField;
+    const parts: FurnitureReserve['parts'] = { ...measured.parts };
+    // Above the panels, once: a wrapped facet's field title; a column field's labels, and its title past them.
+    const above = wrapped ? titleHeight : columnField ? labelHeight + (titleHeight ? titleHeight + HEADER_TITLE_PADDING : 0) : 0;
+    if (above) parts.facetHeaders = above; else delete parts.facetHeaders;
+    let rowHeaders = 0;
+    if (rowField) {
+        rowHeaders = ROW_HEADER_OFFSET + HEADER_LABEL_PADDING + Math.round(labelSize * 1.05) + ROW_TITLE_GAP + HEADER_TITLE_PADDING + HEADER_TITLE_SIZE;
+        delete parts.yTitle;
+    }
+    // Each column is as wide as what its panels and its x labels draw past the panel's sides: the
+    // labels' end, and dots at the domain's ends — on the right, and on the left past the gap before it
+    // (the first column's left stands under the y labels).
+    const labelPast = xOverhang(plan.plot.width);
+    // Where Flint does not rule an axis, Vega rounds its domain out to its ticks, and dots stand within that.
+    const niced = (channel: 'x' | 'y') => {
+        const domain = plan.domains[channel];
+        const extent = domain?.extent;
+        if (plan.rulers[channel]?.domain || !extent || plan.structure[channel]?.type !== 'quantitative' || channelSemantics[channel]?.scaleType === 'log') return domain;
+        return { ...domain!, extent: niceDomain(extent[0], extent[1], 10) };
+    };
+    const dots = dotMarkOverhang(plan.structure, { ...plan.domains, x: niced('x'), y: niced('y') }, plan.rulers, channelSemantics, plan.sizes,
+        plan.pointSize, pointOutlineWidth(plan.design, plan.pointSize), plan.rows ?? [], plan.plot);
+    // A line runs from the domain's first end to its last: its stroke stands past both sides.
+    const continuousX = plan.structure.x?.type === 'quantitative' || plan.structure.x?.type === 'temporal';
+    const stroke = continuousX && plan.structure.marks.some((mark) => LINE_MARKS.has(mark)) ? LINE_FACET_BOUND : 0;
+    const right = Math.max(labelPast, Math.ceil(dots?.right ?? 0), stroke);
+    const left = Math.max(Math.ceil(dots?.left ?? 0), stroke);
+    return {
+        grid: {
+            columns: facet.columns, rows: facet.rows, gapX: gap.column + left, gapY: gap.row,
+            everyRow: wrapped ? labelHeight : 0,
+            everyColumn: right,
+            betweenRows: rowField ? ROW_FACET_BOUND : 0,
+            rowHeaders,
+        },
+        reserve: { ...measured, parts },
     };
 }
 
@@ -1511,7 +2058,11 @@ function canvasParts(plan: LayoutPlan, channelSemantics: Record<string, ChannelS
  * furniture it decides is measured, and the plot is laid out again with that room kept. One pass
  * of it: steps the kept room narrows may turn their labels, and the turn is not measured again.
  */
+/** Layouts planned so far: what the first-layout search reads to report its cost. */
+let layoutsPlanned = 0;
+
 function planLayoutOnce(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
+    layoutsPlanned++;
     const { channelSemantics, data, convertedData, encodings, template, templateMarkType } = analysis;
     const { chartProperties, authoredProperties, options, size, theme, profile } = context;
     const report: ThemeReport[] = [];
@@ -1621,7 +2172,7 @@ function planLayoutOnce(analysis: PlanAnalysis, context: PlanContext): LayoutPla
     const caps = deriveStretchCaps(size.baseSize, size.canvasSize, effectiveOptions);
     effectiveOptions.maxStretchX = caps.maxStretchX;
     effectiveOptions.maxStretchY = caps.maxStretchY;
-    effectiveOptions.facetColumns = resolveFacetColumnsOption(authoredProperties);
+    effectiveOptions.facetColumns = resolveFacetColumnsOption(authoredProperties) ?? effectiveOptions.canvasTreatment?.columns;
 
     const reasons: PlanReason[] = [];
     const ceiling = size.canvasSize;
@@ -2341,14 +2892,19 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             if (fit) axisTitleFit[channel] = fit;
         }
     }
-    // On a headline-less chart whose legend stands on top, a y-axis title promoted into the empty
-    // subtitle slot would float orphaned above the legend; keep it flat directly above the y-axis.
+    // On a headline-less chart a y-axis title promoted into the empty subtitle slot would stand alone
+    // as the chart's only header line, wherever the keys go: it stays flat directly above its ruler.
     const hasHeadline = Boolean(printedTitle(context, structure)?.text);
-    const topLegendExpected = design.legend.show !== false
-        && (effectiveOptions.canvasTreatment?.keys === 'top' || (!effectiveOptions.canvasTreatment?.keys && design.legend.placement === 'top'))
-        && Boolean(channelSemantics.color?.field || channelSemantics.size?.field || channelSemantics.shape?.field || channelSemantics.strokeDash?.field);
-    if (theme && !hasHeadline && topLegendExpected && design.axes.y?.title.show && design.axes.y.title.placement === 'subtitle') {
+    const titleEveryRow = Boolean(channelSemantics.row?.field) || (Boolean(channelSemantics.column?.field) && (layoutResult.facet?.rows ?? 1) > 1);
+    const yTitled = typeof titles.y === 'string' && titles.y.trim().length > 0 && hiddenAxes(encodings).y !== 'axis';
+    if (theme && !hasHeadline && yTitled && design.axes.y?.title.show && design.axes.y.title.placement === 'subtitle' && !titleEveryRow) {
         design.axes.y = { ...design.axes.y, title: { ...design.axes.y.title, placement: 'flatAboveAxis' } };
+    }
+    // A flat y title rides on the y axis, and Vega-Lite draws that axis at the head of every row of a
+    // wrapped facet (and of every row a row facet sets): said once in the header slot instead.
+    if (theme && titleEveryRow && design.axes.y?.title.show
+        && (design.axes.y.title.placement === 'flatAboveAxis' || design.axes.y.title.placement === 'inline')) {
+        design.axes.y = { ...design.axes.y, title: { ...design.axes.y.title, placement: 'subtitle' } };
     }
     const wrapAsked = context.options?.titleWrap;
     const titleInputs = {
@@ -2382,9 +2938,14 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             message: 'some bars are too short to hold their own label, so every label is printed past its bar’s end, as the house asks' });
     }
     const domains = measureDomains(structure, segmented, channelSemantics, values);
+    let totalsPastTop = 0;
     if (valueLabels && !('refused' in valueLabels) && valueLabels.headroom && valueLabels.channel === 'y') {
         const { headroom: asked, ...rest } = valueLabels;
         const headroom = domains.y ? freeHeadroom(domains.y, asked) : asked;
+        // Totals the scale cannot give room (a share held to 100, a stack's clean top) stand past the plot's top.
+        if (rest.totals && asked.max !== undefined && headroom?.max === undefined) {
+            totalsPastTop = Math.ceil((design.dataLabels.text.fontSize ?? 10) + LABEL_GAP + 2);
+        }
         valueLabels = headroom ? { ...rest, headroom } : rest;
         const extent = domains.y?.extent;
         if (extent && headroom) domains.y = { ...domains.y!, extent: [headroom.min ?? extent[0], headroom.max ?? extent[1]] };
@@ -2557,10 +3118,12 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         placement: legendPlacement,
         structure, design: theme ? design : undefined, channelSemantics, orders, rows: values,
         ...(design.legend.compact ? { keyCompact: design.legend.compact } : {}),
-        layout: layoutResult, plot, composite, flatYTitle: (furniture.yTitle?.top ?? 0) > 0, axisTitles: titles,
+        // A flat y title stands above the plot, over a facet's headers too: keys on top clear it.
+        layout: layoutResult, plot, composite, flatYTitle: Boolean(furniture.yTitle), axisTitles: titles,
         canvas: size.requested,
         ...(theme && (theme as ThemeSpec).compileDefaults?.baseSize ? { roomy: (theme as ThemeSpec).compileDefaults!.baseSize } : {}),
-        ...(furniture.yTitle ? { flatYTitleLift: furniture.yTitle.lift } : {}),
+        // The keys stand past a facet's headers already, so they clear only the title's lift beyond them.
+        ...(furniture.yTitle ? { flatYTitleLift: furniture.yTitle.lift - furniture.yTitle.header } : {}),
         ...(extent ? { viewsWidth: extent.width } : {}),
     });
     reasons.push({
@@ -2607,10 +3170,14 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         const pinned = (encodings[key.channel] as { legend?: { orient?: string; titleOrient?: string } } | undefined)?.legend;
         if (pinned) authored[key.channel] = { ...(pinned.orient ? { orient: pinned.orient } : {}), ...(pinned.titleOrient ? { titleOrient: pinned.titleOrient } : {}) };
     }
-    legend.keyInputs = keysToLayout(legend, { rows: values, authored, design: theme ? design : undefined, structure, layout: layoutResult, titles: keyTitles, sizes, themed: Boolean(theme), placements: theme?.legend?.placement });
+    legend.keyInputs = keysToLayout(legend, { rows: values, authored, design: theme ? design : undefined, structure, layout: layoutResult, titles: keyTitles, sizes, themed: Boolean(theme), placements: houseKeyEdges(theme, design) });
     if (theme) {
         const { arrangement, titlePosition, align, gaps } = design.legend;
-        legend.preferences = { ...(arrangement ? { arrangement } : {}), ...(titlePosition ? { titlePosition } : {}), ...(align ? { align } : {}), ...(gaps ? { gaps } : {}) };
+        // Under a title anchored at the start, a row of keys starts where the house's header does.
+        const frame = design.title.anchor === 'start' ? design.legend.frame ?? design.title.frame : undefined;
+        // A row from the headline's edge may run as wide as the headline's block.
+        const block = frame === 'content' && titlePlan?.block ? { block: titlePlan.block } : {};
+        legend.preferences = { ...(arrangement ? { arrangement } : {}), ...(titlePosition ? { titlePosition } : {}), ...(align ? { align } : {}), ...(gaps ? { gaps } : {}), ...(frame ? { frame } : {}), ...block };
     }
     if (treatment?.keys || treatment?.oneKey || treatment?.names) {
         legend.keyInputs = moveKeys(legend.keyInputs ?? [], treatment);
@@ -2621,7 +3188,9 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         };
     }
     // The x axis under the plot, which keys beside it may run down over, and how far its last label runs past the plot's edge.
-    const xOnTop = (encodings.x as { axis?: { orient?: string } } | undefined)?.axis?.orient === 'top';
+    // An x axis the author or the house sets above the plot.
+    const xOnTop = (encodings.x as { axis?: { orient?: string } } | undefined)?.axis?.orient === 'top'
+        || (Boolean(theme) && design.axes.x?.orient === 'top');
     let pastPlot: ((plotWidth: number) => number) | undefined;
     if (legend.keyInputs?.some((key) => key && (key.orient === 'top' || key.orient === 'bottom' || key.moveTo === 'top' || key.moveTo === 'bottom' || !key.fixed))) {
         // The y labels and title beside the plot: a row of keys above or below it may run over them, as the title does.
@@ -2637,14 +3206,19 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         // The drawing's padding counts too, on both sides, as the canvas fit measures it.
         const padding = 2 * ((theme ? design.layout?.padding : undefined) ?? DRAWING_PADDING);
         const sum = (names: Array<keyof typeof parts>) => names.reduce((total, name) => total + (parts[name] ?? 0), padding);
+        // The y labels and title stand on the side the house seats its ruler: a row of keys starts past them only on the left.
+        const yGutter = (parts.yLabels ?? 0) + (parts.yTitle ?? 0);
+        const yRight = Boolean(theme) && design.axes.y?.orient === 'right';
         legend.preferences = {
             ...legend.preferences,
-            besidePlot: { start: (parts.yLabels ?? 0) + (parts.yTitle ?? 0), end: 0 },
+            besidePlot: yRight ? { start: 0, end: yGutter } : { start: yGutter, end: 0 },
             // The x axis under the plot, which keys beside it may run down over; none where it stands on top.
-            ...(xOnTop ? {} : { belowPlot: (parts.xLabels ?? 0) + (parts.xTitle ?? 0) }),
+            ...(xOnTop ? { abovePlot: (parts.xLabels ?? 0) + (parts.xTitle ?? 0) } : { belowPlot: (parts.xLabels ?? 0) + (parts.xTitle ?? 0) }),
+            // What stands over the plot but not over the column beside it, which a deep key beside it may rise into.
+            ...(xOnTop ? {} : { besideAbove: (parts.flatYTitle ?? 0) + (parts.rulerTop ?? 0) + (parts.facetHeaders ?? 0) }),
             room: {
                 box: boxOf(context),
-                around: { width: sum(['yLabels', 'yTitle', 'seriesEnd']), height: sum(['xLabels', 'xTitle', 'title', 'flatYTitle', 'facetHeaders']) },
+                around: { width: sum(['yLabels', 'yTitle', 'seriesEnd']), height: sum(['xLabels', 'xTitle', 'title', 'flatYTitle', 'facetHeaders', 'rulerTop']) },
             },
         };
     }
@@ -2679,6 +3253,8 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             titled,
             topKeys: legend.layout.footprint.some((edge) => edge.orient === 'top'),
             titleGap: theme ? houseTitleGap : profile.spacing.titleOffset,
+            // The deck as printed: the author's, or the axis titles moved into it.
+            ...(theme ? { titleType: ((printedTitle(context, structure)?.subtitle?.length || titlePlan?.deck?.trim()) ? design.title.deck.fontSize : design.title.headline.fontSize) ?? undefined } : {}),
             scale: gapScale,
             ...(spare ? { spare } : {}),
             // A top key standing clear of a flat y title stays where it stood.
@@ -2701,6 +3277,10 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             : 0;
         if (yTopTickOverhang > 0 && legend.layout.footprint.some((edge) => edge.orient === 'top')) {
             gaps.offsets.top = Math.max(gaps.offsets.top, 8 + yTopTickOverhang);
+        }
+        // Totals standing past the plot's top: a top key stands its own gap above them, not on them.
+        if (totalsPastTop > 0 && legend.layout.footprint.some((edge) => edge.orient === 'top')) {
+            gaps.offsets.top += totalsPastTop;
         }
         legend.layout.offsets = gaps.offsets;
         if (gaps.headerGap !== undefined) legend.layout.headerGap = gaps.headerGap;
@@ -2823,7 +3403,9 @@ function moveKeys(keys: Array<KeyToLayout | undefined>, treatment: CanvasTreatme
     }
     if (!treatment.keys) return keys;
     const orient = edgeOf(treatment.keys);
-    return keys.map((key) => (!key || key.fixed ? key : { ...key, moveTo: orient }));
+    // Above or below, each key's own entries stand in a row too, not only the keys side by side.
+    const row = orient === 'top' || orient === 'bottom' ? { direction: 'horizontal' } : {};
+    return keys.map((key) => (!key || key.fixed ? key : { ...key, moveTo: orient, ...row }));
 }
 
 /**

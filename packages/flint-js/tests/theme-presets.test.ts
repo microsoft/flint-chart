@@ -1993,7 +1993,7 @@ describe('status ink needs categories that carry a sign', () => {
             theme_spec: 'nyt',
             chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'Temperature', y: 'Precipitation', color: 'City' } },
         } as any);
-        const range: string[] = vl.encoding.color.scale.range;
+        const range: string[] = (vl.encoding ?? vl.layer.find((l: any) => l.encoding?.color)?.encoding).color.scale.range;
         expect(new Set(range.slice(0, rows.length)).size).toBe(rows.length);
     });
 });

@@ -1,0 +1,241 @@
+{
+  "id": "trafford",
+  "date": "2026-12-01",
+  "verdict": "Close to the Lab's own ggplot output now: grey plain Roboto heading, dotted grey value grid, orange and gold for two lines, Set2 for more, 80% orange bars and the dark right-aligned 'Source: … | @traffordDataLab' caption. What still gives it away is the y axis: short solid ticks the theme turned off stand between each label and its dotted gridline, the rotated title is centred rather than pushed to the top, and the ruler runs 0/50/100 where the guide steps by 20.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Argentina is now orange and Italy gold, dots on every reading, dotted grid, bottom key with no title. Still off: the y axis runs to 100 in steps of 50 (guide 0–80 by 20), a solid ~5px tick sits between each label and its gridline, 'Age (years)' is centred along the axis, x labels step 1960/1980/2000 rather than each observed year, the key shows dots not line samples, and this card draws no caption."
+    },
+    {
+      "id": "caption",
+      "status": "closed",
+      "note": "Caption card: 'Source: Gapminder.org | @traffordDataLab' prints right-aligned under the plot in near-black, the darkest text on the chart. The guide spaces the pipe with two spaces each side; Flint uses one. The source text reads Gapminder on a UN population chart (harness wording, not Flint)."
+    },
+    {
+      "id": "two-series-palette",
+      "status": "closed",
+      "note": "Norway orange #FC6721, China gold #E7B800 via `categoricalByCount[2]`; ev-share (4 series) keeps Set2. The card still adds a rotated 'EV share (%)' title the deck already covers."
+    },
+    {
+      "id": "y-title-top",
+      "status": "open",
+      "note": "Unchanged: 'GDP per capita ($)' rotated and centred along the axis; `axisTitlePlacement` still has no anchor. Also on this card: ticks read '0 2,000 4,000 6,000' with no '$' (guide '$0 … $5,000' by 1,000), and the years are now turned a full 90° (were −45°)."
+    },
+    {
+      "id": "labelled-bars",
+      "status": "closed",
+      "note": "No value axis, no gridlines, no stray 'Population' title; the deck 'Population, millions, 2023' names the measure; bold grey values just past the 80% bars. The values themselves now carry an 'M' suffix the guide doesn't print (new gap)."
+    },
+    {
+      "id": "bar-opacity",
+      "status": "closed",
+      "note": "Bar fill samples rgb(253,133,77) in both panels, i.e. #FC6721 at 80% on white; population, medals and the Egypt cards all read as the softer orange."
+    },
+    {
+      "id": "line-key",
+      "status": "open",
+      "note": "The card carries text only; judged from the signature card and ev-share: line series are keyed with filled dots. types.ts now documents `legend.swatch: 'auto'` as 'a stroke for lines' and offers `'line'`, so the plain-stroke half is stateable, yet `auto` does not draw it when points are on; a line-with-dot sample still has no value."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "omitted-ticks-drawn",
+      "title": "Measure-axis ticks drawn although the theme omits them",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-ticks",
+      "rule": "`axis.ticks = element_blank()`: no tick marks at all; each grey label sits directly before its dotted gridline (every reference image).",
+      "current": "A solid ~5px grey tick stands between every measure label and the start of its dotted gridline: '100 –·····' in the signature card, '6,000 –' in the Egypt cards, '10 –' in us-unemployment, '50 –' in medals-grouped. On horizontal bars (caption card, population) short solid ticks hang under the plot at 0/500M/1B/1.5B. The theme states `structure.axis.measure.ticks: 'omit'`.",
+      "expected": "No ticks; the label, a small gap, then the dotted gridline.",
+      "proposal": "Honour `ticks: 'omit'` on the measure axis whatever the grid style; check whether the dotted grid is being drawn with a solid tick offset as its lead-in.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "ev-share",
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "single-line-no-markers",
+      "title": "Single-series lines lose the dot at every reading",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "line-markers",
+      "rule": "Lines size 1 with size-2 points at each observation (multiple-line specimen; research marks.lines).",
+      "current": "us-unemployment: a bare orange line, no dots, while ev-share and the signature card (several series) dot every reading. The theme states `geometry.point.presence: 'full'`.",
+      "expected": "A filled orange dot on each year of the single line too.",
+      "proposal": "Realise `point.presence: 'full'` on every line chart, not only multi-series ones.",
+      "charts": [
+        "us-unemployment"
+      ]
+    },
+    {
+      "id": "signed-bars-lose-status",
+      "title": "Above/below bars take orange and gold instead of the stated green and red",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "count-palette",
+      "rule": "Diverging bars: 'Above median' #31A354 green, 'Below median' #DE2D26 red (research colours; companion diverging-bar example).",
+      "current": "temp-anomaly: 'Below average' bars are orange #FC6721 and 'Above average' gold, the two-series pair from `categoricalByCount[2]`. The theme states `ink.series.status: { positive: '#31A354', negative: '#DE2D26' }`.",
+      "expected": "Below-average decades red #DE2D26, above-average green #31A354.",
+      "proposal": "Let `status` (via `selection.signed`) win over `categoricalByCount` when the colour field is the sign of the measure.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "compact-suffix-on-labels",
+      "title": "Value labels and ticks carry 'M'/'B' where the guide writes plain comma numbers",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "Numbers formatted with `scales::comma` ('1,000', '$5,000'); the scale word lives in the title or axis title ('Population (millions)').",
+      "current": "labelled-bars card: '1,429M', '340M', '173M' under a deck that already says 'Population, millions'. Caption card ticks: '500M 1B 1.5B'. (The gallery population tile, whose field is already in millions, prints 0 500 1,000 1,500 correctly.) The theme states `numberFormat.thousands: 'separator'` and `unit: 'never'`, but compaction still applies by default.",
+      "expected": "'1,429', '340' … at the bar ends; ticks 0, 500, 1,000, 1,500 with '(millions)' in the axis title or deck.",
+      "proposal": "House: `numberFormat.compact.show: 'never'` is too blunt (raw billions); add `compact.unitIn: 'title'` so the scale word moves to the deck or axis title and the numbers stay comma-grouped."
+    },
+    {
+      "id": "years-turned-vertical",
+      "title": "Year columns turned 90° though they fit flat",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "turned-column-labels",
+      "rule": "ggplot-vertical-bar reference: twelve year labels (1952 … 2007) flat under their columns at the companion's width.",
+      "current": "y-title-top and bar-opacity cards: years are turned −90° and read bottom-to-top, though each column band (~36px) is wide enough for '1952' at the 11–13px label size if flattened with a slightly smaller font or tighter padding (the hand-made panel fits them flat at the same width).",
+      "expected": "Flat four-digit years, shrinking a point before turning.",
+      "proposal": "In the label-fit ladder try a one-step size reduction before rotation (`labels.overflow: ['shrink', 'turn']`), and prefer −45° over −90° for short labels."
+    },
+    {
+      "id": "size-key-off-placement",
+      "title": "Bubble size key stands at the right despite a bottom-only placement",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Keys centred at the bottom, horizontal (`legend.position = \"bottom\"`).",
+      "current": "gapminder-bubble: the 'Continent' key sits at the bottom, but 'Population (M)' stands to the right of the plot, narrowing it by ~90px. The theme's placement is `['bottom']`.",
+      "expected": "Both keys in one bottom row, size swatches beside the colour swatches.",
+      "proposal": "Apply `legend.placement` to size keys too (with `arrangement: 'row'`), falling back to the side only when the row would overflow.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "rotated title anchored to the axis end",
+      "need": "y title stays rotated but its end sits level with the top of the plot (`hjust = 1`); x title right-aligned.",
+      "proposal": "annotation.axisTitleAnchor: 'start' | 'center' | 'end'",
+      "probe": "axis-title-relocation"
+    },
+    {
+      "term": "line-with-dot key sample",
+      "need": "Each line series keyed by a short stroke with its dot on it, matching how the series is drawn.",
+      "proposal": "legend.swatch: 'lineWithPoint' (types.ts offers auto/square/circle/line only)",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "no key title",
+      "need": "The companion drops every legend title (`colour = NULL`); `legend.title` only offers whenAmbiguous/always ('omit' is read as whenAmbiguous), so 'Source', 'Direction', 'Continent' still print.",
+      "proposal": "legend.title: 'never'"
+    },
+    {
+      "term": "currency sign independent of unit",
+      "need": "'$5,000' on every tick (`scales::dollar`) while other units ('years', '%') stay off the ticks.",
+      "proposal": "annotation.numberFormat.currency: 'symbol' | 'none', applied before `unit`",
+      "probe": "number-format"
+    },
+    {
+      "term": "scale word moved to the title",
+      "need": "Large numbers printed comma-grouped in a scale named in the title ('Population (millions)') rather than suffixed per tick.",
+      "proposal": "annotation.numberFormat.compact.unitIn: 'ticks' | 'title'",
+      "probe": "number-format"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No dot at each reading, though `geometry.point.presence: 'full'` and the guide marks every observation.",
+        "Ruler 0/5/10 only; solid ticks before each gridline.",
+        "Rotated 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Axis labels ~10px against the stated 13px."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below/above bars orange and gold, not the stated red/green.",
+        "Headline wraps, putting '(°C vs 1951–1980)' alone on line two.",
+        "Ticks mix decimals: '1.5', '1', '0.5'.",
+        "Bold 'Direction' key title; the guide removes key titles."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Last reading (2023) unlabelled: x labels 2018/2020/2022.",
+        "Ruler 0/50/100; rotated 'EV share (%)' restates the headline's '(%)'.",
+        "Key shows dots, not line samples."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Short ticks hang below the plot at 0/500/1,000/1,500.",
+        "'Population' axis title adds nothing to the headline's '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Rotated 'Count' title is a field name, not a measure.",
+        "Solid ticks before each gridline."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Bold 'Source' key title, which also reads like the caption's lead-in.",
+        "Rotated 'Share' title duplicates the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Axis title 'Generation (TWh)' over a 0%–100% share ruler.",
+        "'%' on every tick (0% 50% 100%) despite `unit: 'never'`.",
+        "Headline wraps leaving '1990–2020 (share)' on line two."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Size key at the right, colour key at the bottom.",
+        "Log x axis labels only 10,000 and 100,000.",
+        "'GDP per capita' x title centred; the guide right-aligns x titles."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred over the pie, while every other chart's is left-aligned (`titleBlock.anchor: 'start'`).",
+        "Key wraps to two rows after three entries with room to spare."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Temperature drawn on the house's green–white–red diverging ramp (cold green, hot red), a ramp meant for above/below-median; the stated sequential Oranges would suit.",
+        "Axis labels here ~13px while other tiles drop to ~10px."
+      ]
+    }
+  ]
+}

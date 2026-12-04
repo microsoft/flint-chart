@@ -68,6 +68,27 @@ describe('GR1: a grid the house omits stays omitted', () => {
         expect(Object.keys(gridAxes(spec))).toEqual(['left']);
         expect(spec._theme.report.map((r: any) => r.code)).toContain('grid-restored');
     });
+
+    it('draws vertical rules on a two-measure scatter when crossMeasure is set, without ruling categories', () => {
+        const theme = house({ measure: 'full', category: 'omit', crossMeasure: 'full' });
+        const scatterSpec = scatter(theme);
+        expect(Object.keys(gridAxes(scatterSpec)).sort()).toEqual(['bottom', 'left']);
+
+        const lineSpec = line(theme);
+        expect(lineSpec.config.axisX.grid).toBe(false);
+        expect(lineSpec.config.axisY.grid).toBe(true);
+
+        // Padded scatter axis with a drawn spine suppresses the sliver gridline right beside the spine.
+        const padded = assembleVegaLite({
+            data: { values: [{ a: 55, b: 100 }, { a: 75, b: 500 }, { a: 95, b: 1000 }] },
+            semantic_types: { a: 'Temperature', b: 'Temperature' },
+            chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'a', y: 'b' } },
+            theme_spec: 'datawrapper',
+        } as any) as any;
+        const xAxis = (padded.encoding ?? padded.layer.find((l: any) => l.encoding?.x?.field)?.encoding).x.axis;
+        expect(xAxis.gridColor?.condition?.value).toBe('transparent');
+        expect(xAxis.gridColor?.condition?.test).toMatch(/<\s*[56]/);
+    });
 });
 
 describe('GR2: each rule styled on its own', () => {

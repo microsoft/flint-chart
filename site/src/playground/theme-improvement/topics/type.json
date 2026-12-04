@@ -1,0 +1,236 @@
+{
+  "id": "type",
+  "title": "Headlines and type",
+  "summary": "How a house's type is drawn: the headline and deck (size, wrap, alignment, case), body sizes and weights, and whether the named face loads at all. Weights, the full weight scale, case and the display role now land (T1–T4), but headlines shrink and wrap against the wrong measure, `case` now mangles units, and no theme can load its own font.",
+  "candidates": [
+    {
+      "id": "case-mangles-units",
+      "title": "Upper case rewrites units and promoted field names",
+      "status": "regression",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["microsoft", "radx-up"],
+      "problem": "Microsoft keeps capitals for an author's period subtitle and RADx-UP for axis titles, with units as written. Since T3 applies `TypeRole.case`, `deck.case: upper` capitalises the axis titles Flint moves into the deck ('GENERATION (TWH)', 'EV SHARE (%)', 'ANOMALY (°C)' on every Microsoft tile), and RADx-UP's axis titles print 'TWH' for TWh. The Microsoft signature card is marked regressed because its deck is now in capitals where the specimen's is sentence case.",
+      "proposal": "Apply `TypeRole.case` to the author's words only: leave unit tokens (TWh, kWh, km, mg/dL) and axis titles promoted into the deck as written, as `keyTitle` already does. If houses need both, add a scope such as `type.deck.caseApplies: 'authorText' | 'all'`.",
+      "examples": [
+        { "house": "microsoft", "chart": "electricity-mix-area", "note": "The deck reads 'GENERATION (TWH)', a promoted field name in capitals with the unit misspelt." },
+        { "house": "radx-up", "chart": "electricity-mix-area", "note": "The upper-case axis title prints 'GENERATION (TWH)' where the unit is TWh." },
+        { "house": "microsoft", "chart": "ev-share", "note": "'EV SHARE (%)' is an axis name promoted into the deck and capitalised, not an author's period subtitle." }
+      ]
+    },
+    {
+      "id": "kpi-figure-compacted",
+      "title": "The KPI figure is compacted and has no label or 'as of' role",
+      "status": "regression",
+      "type": "vocabulary",
+      "severity": "low",
+      "houses": ["metlife"],
+      "problem": "MetLife's key figure is an upper-case label over the exact big number ('$38,752.11'), with an 'as of' line under it. Flint now compacts the figure to '38.8k' and moves the unit into the label ('Total account value ($)'), so the specimen's exact amount is lost (regressed). The label is still sentence case and centred, and there is no note line.",
+      "proposal": "Exclude the `display` role from `annotation.numberFormat.compact`, or let a house turn compacting off for it. Add `type.displayLabel` (with its own `case`) and `type.displayNote` so the label and the 'as of' line can be styled.",
+      "examples": [
+        { "house": "metlife", "gap": "key-number", "note": "The Flint tile shows '38.8k' under a sentence-case '($)' label, where the guide panel prints the exact dollars under an upper-case label." }
+      ]
+    },
+    {
+      "id": "headline-shrinks-to-fit",
+      "title": "Headlines shrink below their stated size, so tiles of one size disagree",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["wwf", "orange", "dell", "visma", "opower", "kraft-heinz", "catalyst-california", "bbc", "michelin", "tractie", "ebay", "metlife", "aviva", "hdx", "cfpb", "nzz", "unhcr", "ibm-carbon", "gov-canada", "sonos", "taso"],
+      "problem": "The guides ask for one headline size on every chart, wrapping a long one (WWF 24px, Orange 18px, Dell 20px, Catalyst 20px). Flint shrinks a headline to keep it on one line: at the same tile size WWF's us-unemployment, population, medals-grouped and browser-pie headlines are ~14px against a 13px deck, Orange's ev-share is ~12px against temp-heatmap's 18px, and Dell's medals-grouped is ~13px against browser-pie's 20px. WWF's note traces this to two fits compounding (headline ×0.82 and canvas ×0.72). The opposite wishes have no words either: IBM Carbon wants one line cut with an ellipsis, Gov Canada and Sonos a step down before wrapping, TASO at most two lines.",
+      "proposal": "Treat a stated `type.headline.size` as fixed and wrap before shrinking, applying one fit (not both) and keeping the headline at least ~1.4× the deck; floor any shrink at `type.minSize`. Add `type.headline.fit: { mode: 'wrap' | 'shrink' | 'ellipsis', minSize, maxLines }` so a house can choose, and report a headline set below its size.",
+      "examples": [
+        { "house": "wwf", "chart": "us-unemployment", "note": "The headline is ~14px (10px cap height), barely above the 13px deck it should dominate." },
+        { "house": "orange", "chart": "ev-share", "note": "The headline is ~12px against the stated 18px, which temp-heatmap draws in full." },
+        { "house": "dell", "chart": "medals-grouped", "note": "Headline ~13px and key labels ~9px against the stated 20/14px, while browser-pie keeps 20px." }
+      ]
+    },
+    {
+      "id": "headline-wraps-at-plot-width",
+      "title": "Headlines and decks wrap at the plot's width, far short of the canvas",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["rss", "usaid-oha", "urban-institute", "finastra", "cato", "ons", "nzz", "visma", "adobe-spectrum", "ibm-carbon", "unhcr", "bbc-audiences", "monash-climate", "datadog", "aviva", "who", "hdx", "kraft-heinz", "bbc", "cmu", "economist", "visa", "microsoft"],
+      "problem": "The guides set the headline on one line across the chart where it fits (RSS `plot.title.position = 'plot'`, Urban's full-width headline, Cato's one bold line). Flint measures the title block against the plot: RSS's ev-share breaks at ~270px in a ~430px tile, USAID's browser-pie at ~200px in ~490px, and Urban's lines stop at ~215–300px of ~400px content width. Decks do the same (NZZ breaks after 'der das' ~200px short of the headline; Microsoft's after 'AND' at ~350px over a ~480px plot; ONS, Visma). Narrow plots such as Finastra's gapminder (~250px) and BBC Audiences' electricity-stacked (~240px) pull the headline in with them.",
+      "proposal": "Wrap the headline and deck against the content width that `layout.titleBlock.frame: 'content'` implies (canvas minus margins, keys and end labels included), not the plot's. Where the plot is narrow, widen it toward `baseSize` before wrapping the title.",
+      "examples": [
+        { "house": "rss", "chart": "ev-share", "note": "'Electric-vehicle share of new / car sales (%)' breaks at ~270px, with the end-label column empty to its right." },
+        { "house": "usaid-oha", "chart": "browser-pie", "note": "'DESKTOP BROWSER MARKET / SHARE, 2024' wraps at the pie's ~200px diameter in a ~490px tile." },
+        { "house": "urban-institute", "chart": "electricity-stacked", "note": "The headline breaks after 'by' at under 300px, though the content including the key is ~400px wide." }
+      ]
+    },
+    {
+      "id": "title-anchor-ignored",
+      "title": "`titleBlock.anchor: 'start'` is ignored on pie, horizontal-bar and stacked-column charts",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["cmu", "datadog", "pinterest-gestalt", "salesforce", "rss", "hdx", "adobe-spectrum", "apple-hig", "orange", "material", "airbnb-visx", "mailchimp", "goldman-sachs", "visma", "twilio-paste", "trafford", "opower", "ibm-carbon", "aws-cloudscape", "unhcr", "vtex", "bbc-audiences", "morningstar"],
+      "problem": "These themes state `layout.titleBlock.anchor: 'start'` and their guides start every title at the left content edge. browser-pie centres its headline (and often its key) over the disc in nearly every house. CMU's population, Salesforce's and Datadog's electricity-stacked, and Goldman Sachs' narrow stack centre it over their marks too. So the headline's left edge moves from x≈25 to x≈130 across one gallery.",
+      "proposal": "Apply `titleBlock.anchor` (and `frame`) on every template, measured from the canvas content edge rather than the Vega view's own width. Remove the hard-coded `anchor: middle` from the arc, horizontal-bar and stacked-column templates.",
+      "examples": [
+        { "house": "cmu", "chart": "population", "note": "'Most populous countries, 2023 (millions)' is centred (x≈70–425), while the column and line charts start at the content edge." },
+        { "house": "datadog", "chart": "electricity-stacked", "note": "The headline spans x≈95–398, centred in the tile, unlike the left-flush us-unemployment tile." },
+        { "house": "pinterest-gestalt", "chart": "browser-pie", "note": "The headline is centred over the pie, though the house flushes headings to the card's 24px inset." }
+      ]
+    },
+    {
+      "id": "body-type-scaled-down",
+      "title": "Tick and key text scales with the canvas far below the stated size",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["aws-cloudscape", "opower", "aviva", "dell", "vtex", "redhat-patternfly", "airbnb-visx", "minnpost"],
+      "problem": "Product guides set fixed label sizes (Opower 14px, ION 16px, Dell key 14px, Cloudscape 12px). Flint scales them with the canvas and the plot's density, with `type.minSize` unset falling to 8px. Opower's decade, country and month ticks come out ~7–8px, Cloudscape's medals-grouped draws at ~55% with ~7px ticks, Aviva's key labels are ~11–14px from tile to tile, and Dell's keys run ~8–9px. Keys also end up smaller than ticks (Minnpost's 14px key reads at the 12px tick size; VTEX decades ~10px against 12px ticks).",
+      "proposal": "Keep stated body sizes and floor any scaling at `type.minSize` (houses can set it now: Opower 12, Aviva 16), scale ticks and key together with keyLabel ≥ axisLabel, and count tall header furniture into the height budget so the canvas holds `baseSize`. Add `type.scaling: 'fixed' | 'fit'` for product-UI houses whose type never scales.",
+      "examples": [
+        { "house": "opower", "chart": "temp-anomaly", "note": "Decade ticks and the 'Direction' key are ~7–8px against the stated 14px." },
+        { "house": "aws-cloudscape", "chart": "medals-grouped", "note": "The whole graphic is shrunk to ~55%: headline ~10px, ticks ~7px, wide empty margins." },
+        { "house": "aviva", "chart": "electricity-stacked", "note": "Key labels ~11–12px where ION sets 16px, while other tiles draw them at 13–14px." }
+      ]
+    },
+    {
+      "id": "font-not-loaded",
+      "title": "The house face is named but never loaded, so every chart falls back",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": ["redhat-patternfly", "dhl", "taso", "vtex", "wwf", "morningstar"],
+      "problem": "Red Hat Display and Text, Delivery, Neuton and Barlow, Fabriga, the WWF condensed face and MorningstarIntrinsic are each named in `TypeRole.family`, but nothing loads them. Every tile falls back: Noto Sans for Red Hat, Arial/Helvetica for DHL and Morningstar, Georgia and Roboto for TASO (wider, so titles wrap differently). WWF looks right only because Arial Narrow happens to be installed on this machine.",
+      "proposal": "Add `type.fonts: [{ family, src, weight, style }]` (an @font-face source the realisation injects or the MCP card loads), with a stated metric fallback, and warn when a named family falls back at render.",
+      "examples": [
+        { "house": "redhat-patternfly", "chart": "us-unemployment", "note": "Headline and labels in Noto Sans: wider letterforms and a different 'g' and 'a' from Red Hat Display/Text." },
+        { "house": "dhl", "chart": "population", "note": "Set in the Arial fallback rather than Delivery." },
+        { "house": "morningstar", "chart": "us-unemployment", "note": "The light weight lands, but the Helvetica fallback reads wide and near-regular, nothing like condensed MorningstarIntrinsic." }
+      ]
+    },
+    {
+      "id": "key-label-weight-dropped",
+      "title": "Bold key labels are still drawn regular",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["minnpost"],
+      "problem": "Minnpost states `type.keyLabel: { size: 14, weight: 'bold' }`. T1 marked key-label weight as written, but the labels still render regular: on ev-share the 'Norway' stems measure ~1.2px against ~2.3px for the bold y title, at the 12px tick size rather than 14px. The same holds on every gallery key and in the key-label card.",
+      "proposal": "Check the legend realizer writes `labelFontWeight` (and the key-label size) on every key path that T1 missed. Add a compiled-spec test that a stated `keyLabel.weight` reaches the output.",
+      "examples": [
+        { "house": "minnpost", "gap": "key-label-weight", "note": "'Gold' and 'Silver' are regular in the Flint panel and bold in the guide panel." },
+        { "house": "minnpost", "chart": "ev-share", "note": "Key names are visibly lighter and smaller than the bold 'EV share (%)' y title." }
+      ]
+    },
+    {
+      "id": "headline-bad-breaks",
+      "title": "Headline breaks orphan short tails and open lines with a dash",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": ["who", "adobe-spectrum", "unhcr", "urban-institute", "usaid-oha", "sonos", "cmu", "monash-climate"],
+      "problem": "When a headline must wrap, the guides keep phrases together. WHO never breaks before a dash and UNHCR keeps '| 1990-2020' with its title; Adobe and Urban ask for balanced lines. Flint fills greedily: medals-grouped opens line two with '— top nations' (WHO, CMU), ev-share strands 'car sales (%)' (Adobe), UNHCR's signature leaves 'UNHCR | 1990-2020' alone, and Sonos tails '2000–2023 (%)'.",
+      "proposal": "In the title line-breaker, keep a dash with the word before it, prefer a break before ' | ' and the closing qualifier, and balance two-line headlines instead of filling the first line.",
+      "examples": [
+        { "house": "who", "chart": "medals-grouped", "note": "Line two opens with the em dash: '— top nations'." },
+        { "house": "adobe-spectrum", "chart": "ev-share", "note": "The break after 'new' leaves 'car sales (%)' alone on line two." },
+        { "house": "sonos", "chart": "us-unemployment", "note": "The 26px headline wraps, leaving the short tail '2000–2023 (%)'." }
+      ]
+    },
+    {
+      "id": "headline-emphasis-runs",
+      "title": "No part of a headline or deck can be emphasised",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["catalyst-california", "sunlight", "ibcs"],
+      "problem": "Catalyst sets a key phrase of the headline larger, heavier and purple, Sunlight sets one word in Demi, and IBCS sets the message over a rule followed by bold measure inside the who/what/when lines. `chart_spec.title` is one string in one `type.headline` style, so each draws as a single uniform line. IBCS's three title lines also run together as one deck with no rule between them.",
+      "proposal": "Read a marked span (`**…**`) in `chart_spec.title` and the deck, and style it with `type.headlineEmphasis` / `type.deckEmphasis` roles. Add a `belowHeadline` rule position for IBCS's message rule.",
+      "examples": [
+        { "house": "catalyst-california", "gap": "headline-emphasis", "note": "Flint draws one bold black headline, while the guide panel sets 'targets Black people' larger and purple." },
+        { "house": "sunlight", "chart": "us-unemployment", "note": "The headline is one Franklin weight throughout; no Demi run can be marked." }
+      ]
+    },
+    {
+      "id": "smaller-type-issues",
+      "title": "Smaller issues: tracking, width, per-axis labels and title-case hyphens",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "low",
+      "houses": ["airbnb-visx", "dallas-morning-news", "sonos", "ons", "mailchimp", "urban-institute", "gov-canada", "pearson"],
+      "problem": "`TypeRole` has no letter-spacing or horizontal scale: visx's 0.4px tick tracking, the Dallas head's AV30/T110% and the tracked SONOS wordmark cannot be stated. Sonos' bold x and regular y labels share one `axisLabel`, and ONS has no direct-label role or `ss01` feature. Separately, `case: title` leaves 'Electric-vehicle' half-lowered (Mailchimp, Urban, Gov Canada, Pearson).",
+      "proposal": "Add `TypeRole.tracking` (em) and `TypeRole.stretch` (%), per-axis label roles (`structure.axis.categorical.label` / `measure.label`), `type.directLabel` and `TypeRole.features`. Capitalise each part of a hyphenated compound under `case: 'title'`.",
+      "examples": [
+        { "house": "airbnb-visx", "gap": "thin-tick-labels", "note": "The 200-weight ticks now match the guide panel, but lack its 0.4px letter-spacing." },
+        { "house": "mailchimp", "chart": "ev-share", "note": "Title case gives 'Electric-vehicle Share of New Car Sales (%)'." },
+        { "house": "dallas-morning-news", "chart": "population", "note": "'MOST POPULOUS' is in condensed capitals but untracked, and its size cannot step with column width." }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "headline fit policy",
+      "need": "Choose how a long headline fits: wrap at full size, step down to a floor, truncate with an ellipsis, or cap the lines.",
+      "proposal": "type.headline.fit: { mode: 'wrap' | 'shrink' | 'ellipsis', minSize, maxLines }",
+      "houses": ["wwf", "ibm-carbon", "taso", "visma", "tractie", "gov-canada", "kraft-heinz", "catalyst-california", "sonos"]
+    },
+    {
+      "term": "font source",
+      "need": "Load the house face with the theme (or name a measured fallback) instead of assuming the page has it.",
+      "proposal": "type.fonts: [{ family, src, weight, style }] plus a stated fallback, warning when a family falls back",
+      "houses": ["dhl", "redhat-patternfly", "vtex", "wwf", "taso"]
+    },
+    {
+      "term": "headline and deck emphasis",
+      "need": "One word or phrase of the headline in a heavier, larger or coloured style; the measure bold inside the deck, under a message rule.",
+      "proposal": "type.headlineEmphasis / type.deckEmphasis read from a marked `**…**` span; furniture rule at 'belowHeadline'",
+      "houses": ["sunlight", "catalyst-california", "ibcs"]
+    },
+    {
+      "term": "letter-spacing and width",
+      "need": "Tracked tick labels (0.4px), a tracked wordmark, a condensed head at AV30 and T110%.",
+      "proposal": "TypeRole.tracking (em or px) and TypeRole.stretch (%)",
+      "houses": ["airbnb-visx", "sonos", "dallas-morning-news"]
+    },
+    {
+      "term": "fixed type scale",
+      "need": "Product-UI type that does not scale with the canvas or the plot's density.",
+      "proposal": "type.scaling: 'fixed' | 'fit'",
+      "houses": ["dell", "aviva", "ebay"]
+    },
+    {
+      "term": "case scope",
+      "need": "Capitals on the author's own deck or title words only, leaving units and promoted field names as written.",
+      "proposal": "type.<role>.caseApplies: 'authorText' | 'all', with unit tokens always exempt",
+      "houses": ["microsoft", "radx-up"]
+    },
+    {
+      "term": "type scale by container size",
+      "need": "Small/large size sets (title 18/20px, ticks 12/14px; head 16/20/24pt by column width) chosen by container width.",
+      "proposal": "allow `type` in canvasWidth-guarded variants, or type.scale with TypeRole.size naming a step",
+      "houses": ["who", "dallas-morning-news"]
+    },
+    {
+      "term": "KPI label and note roles",
+      "need": "An upper-case label over the big figure and an 'as of' note under it, the figure printed exactly.",
+      "proposal": "type.displayLabel (with case), type.displayNote; exclude 'display' from annotation.numberFormat.compact",
+      "houses": ["metlife"]
+    },
+    {
+      "term": "per-axis label type",
+      "need": "x increments in Bold, y labels in Regular.",
+      "proposal": "structure.axis.categorical.label / structure.axis.measure.label: TypeRole",
+      "houses": ["sonos"]
+    },
+    {
+      "term": "direct-label role",
+      "need": "Line-end names semibold in the data colour while the key stays regular grey.",
+      "proposal": "type.directLabel, read by series-end names and area labels",
+      "houses": ["ons"]
+    },
+    {
+      "term": "OpenType features",
+      "need": "Open Sans with stylistic set 1 (open-tail g, serifed capital I).",
+      "proposal": "TypeRole.features: { ss01: true } (font-feature-settings)",
+      "houses": ["ons"]
+    }
+  ]
+}

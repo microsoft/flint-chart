@@ -1,0 +1,243 @@
+{
+  "id": "urban-institute",
+  "date": "2026-12-01",
+  "verdict": "The ink and type read as Urban: cyan/black/grey/yellow in the guide's per-count order, a Lato Black title-case headline, italic deck, #DEDDDD horizontal gridlines and a black x baseline with outward ticks. What gives it away is the layout. Every key stands in a column right of the plot although the theme asks for `top`, and the y labels hug the plot instead of sharing the title's left edge.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "The headline now holds one line, and the deck is italic, the key swatches are short lines, the y title is flat and the x baseline is black with outward ticks. But the key has moved from the top to a column right of the plot ('Norway / China' level with the 100 gridline), against `legend.placement: ['top']`. Tick labels still right-align against the plot (~30px in from the headline's edge), and the flat 'EV share (%)' title floats ~45px above the 100 gridline. Nothing closes the chart: no source, notes or tagline (the probe gives no source)."
+    },
+    {
+      "id": "tick-labels-left-edge",
+      "status": "open",
+      "note": "Signature card: the headline starts at x≈105 while '100' starts at x≈107 and '0' at x≈125, both right-aligned to the plot, so the labels do not share one left edge. types.ts still has no tick-label alignment field."
+    },
+    {
+      "id": "source-notes",
+      "status": "improved",
+      "note": "The card has no Flint panel, so this is judged from the theme. `source.leadInWeight: 'bold'` gives a bold 'Source:' and `credit: {text: 'URBAN · INSTITUTE', placement: 'end'}` sets the tagline at the right. Still missing: there is no 'Notes:' line (no chart-spec slot), and the tagline cannot be stated as the guide draws it (URBAN in cyan, INSTITUTE black, 0.5pt tracking) except as a `credit.image` SVG. No gallery tile gives a source, so none closes with the footer."
+    },
+    {
+      "id": "highlight-yellow",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. ThemeSpec still has no emphasis or context ink. A chart can recolour Nigeria through a ChartUpdate `set-style`, but the house cannot say 'the subject in yellow #FDBF11, the rest cyan'."
+    },
+    {
+      "id": "labels-replace-axis",
+      "status": "open",
+      "note": "Unchanged. The value ruler (0 500M 1B 1.5B), its vertical gridlines and the 'Population' title stay under the 1,429M … 173M bar-end labels, and a flat 'Country' title sits over the names. Both the labels and the ruler add M/B although the deck says 'millions'. The house could state `structure.axis.measure.suppressWhenValuesPrinted: true` (it applies only when labels are printed), but it doesn't."
+    },
+    {
+      "id": "count-palette",
+      "status": "closed",
+      "note": "Two groups draw cyan + black (gap card, signature). The six-series electricity-mix-area takes cyan, black, grey, yellow, green, magenta: green before magenta, as the guide's six-group set asks."
+    },
+    {
+      "id": "figure-number",
+      "status": "improved",
+      "note": "The card has no Flint panel and no gallery chart gives a `label`, so this is judged from the theme. `chart_spec.label` exists and `type.kicker` states 11px regular uppercase #0A4B69, which is what the guide asks. No screenshot shows it drawn."
+    },
+    {
+      "id": "headline-black",
+      "status": "closed",
+      "note": "The card has no panel, but every gallery headline ('Most Populous Countries, 2023 (millions)', 'Paris 2024 Olympic Medals — Top Nations') is drawn in Lato Black at the hand-made specimen's weight. `TypeRole.weight` now takes 'black' / 900."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-right-despite-top",
+      "title": "Keys stand right of the plot although the theme asks for top",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "legend-placement",
+      "rule": "Legend stretched across the chart between the subtitle and the y-axis title, horizontal, left-aligned (2024 web specimen: 'Black, non-Hispanic — White, non-Hispanic' row; LineChart.png: four entries in one row under the deck).",
+      "current": "ev-share, medals-grouped, temp-anomaly, electricity-stacked, electricity-mix-area, gapminder-bubble and the signature card all draw a vertical key in a column right of the plot, squeezing it (ev-share plot ~220px of a ~400px tile). The theme states `placement: ['top'], direction: 'horizontal', align: 'start'`.",
+      "expected": "One horizontal row under the deck, starting at the headline's left edge, then the flat y title, then the plot.",
+      "proposal": "Honour `top` when it is the only placement listed. Fall back to `right` only when the entries cannot fit in two rows across the block, and report the fallback as a departure.",
+      "charts": [
+        "ev-share",
+        "medals-grouped",
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-title-drawn",
+      "title": "Keys carry a field-name title the guide never prints",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "No legend title (urbnthemes `legend.title` blank; the 2024 specimen and LineChart.png keys have none).",
+      "current": "'Direction' (temp-anomaly), 'Source' (electricity-stacked) and 'Continent' / 'Population (M)' (gapminder-bubble) are printed in bold italic over the keys. `legend.title: 'whenAmbiguous'` is the most the theme can say, and `omit` is read the same way.",
+      "expected": "Untitled keys. The deck or headline names the grouping where it is needed.",
+      "proposal": "`legend.title: 'never'` for colour keys (a size key may keep its title)."
+    },
+    {
+      "id": "headline-wraps-narrow",
+      "title": "Headlines wrap at about half the tile width",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "The title is short and set on one line across the 760px block (2024 specimen; bar-chart.png and LineChart.png both run the headline across the full width).",
+      "current": "electricity-stacked breaks after 'by', leaving 'Country, 2023 (%)'. electricity-mix-area leaves 'Source, 1990–2020 (share)', temp-anomaly '(°C vs 1951–1980)' and gapminder-bubble 'per Capita (2018)'. Each line stops ~215–300px wide in a tile with ~400px of content width (the key column included).",
+      "expected": "One line where the block is wide enough. Otherwise break at a phrase boundary, not before a short tail.",
+      "proposal": "Measure the headline against the full content width (plot, key and axis labels), not the plot alone, and balance two-line breaks.",
+      "charts": [
+        "electricity-stacked",
+        "electricity-mix-area",
+        "temp-anomaly",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "axis-rules-by-side",
+      "title": "Scatter loses the black x line; horizontal bars gain category ticks",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "X-axis line solid #000000 1pt with outside major ticks on every chart; a horizontal bar chart has a thin black category baseline with no ticks (bar-chart.png).",
+      "current": "gapminder-bubble has no x axis line and no ticks under 10,000 / 100,000; the plot ends on the pale 50 gridline. population draws an outward tick beside every country name on the black category baseline, because the categorical role says `ticks: full`.",
+      "expected": "A black x rule with outward ticks on the scatter; a bare category baseline on horizontal bars.",
+      "proposal": "House theme: `structure.axis.crossMeasure: { line: 'full', ticks: 'full', tickDirection: 'outward' }` (the scatter's x) and `structure.axis.y: { ticks: 'omit' }`. Both fields exist.",
+      "charts": [
+        "gapminder-bubble",
+        "population"
+      ]
+    },
+    {
+      "id": "category-title-over-names",
+      "title": "Flat category titles over self-explaining names",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "axis-title-relocation",
+      "rule": "The y title sits flat above the value labels ('Tax programs' in the specimen); a bar chart names its categories with no title over them (bar-chart.png).",
+      "current": "population prints 'Country' flat above the bar names, temp-heatmap prints 'City' above the rows, and each x axis also carries 'Year', 'Decade' or 'Month' under values that name themselves. This follows `axisTitles: 'always'`.",
+      "expected": "Titles on value axes only, or only where the values do not explain themselves.",
+      "proposal": "House theme: `annotation.axisTitles: 'whenAmbiguous'`, which already treats years, months and country names as self-explaining.",
+      "charts": [
+        "population",
+        "temp-heatmap",
+        "us-unemployment",
+        "temp-anomaly"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "tick labels on the block edge",
+      "need": "Y tick labels left-aligned at the same x as the headline, deck, key and source, with the gridlines starting after the widest label.",
+      "proposal": "structure.axis.measure.labelAlign: 'towardPlot' | 'blockEdge'",
+      "probe": "axis-label-alignment"
+    },
+    {
+      "term": "notes line",
+      "need": "'Notes:' on its own line under 'Source:', bold lead-in, wrapping across the block.",
+      "proposal": "chart_spec.notes plus source.notes: { leadIn: 'Notes:', leadInWeight }",
+      "probe": "source-line"
+    },
+    {
+      "term": "two-colour tracked tagline",
+      "need": "'URBAN' in cyan and 'INSTITUTE' in black, bold 9px with 0.5pt letter-spacing. `credit.text` is one run in one ink, and TypeRole has no tracking.",
+      "proposal": "source.credit.runs: [{ text, color }] and TypeRole.letterSpacing",
+      "probe": "brand-mark"
+    },
+    {
+      "term": "untitled keys",
+      "need": "Colour keys never carry the field name.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "One bar in yellow #FDBF11 (or black for 'Overall') against cyan; 'start with grey' context lines with the subject in colour.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Flat y title 'Unemployment (%)' repeats the headline's '(%)'.",
+        "'Year' under the years adds nothing.",
+        "The line runs to the plot's right edge past the last labelled tick (2020), so 2023 is unlabelled."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps, orphaning '(°C vs 1951–1980)'.",
+        "Key titled 'Direction', in a column at the right.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Signed bars split cyan/black by direction; the guide keeps one colour when all bars measure one variable."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key in a column at the right; the guide puts it in a row under the deck, or labels line ends directly.",
+        "Title case gives 'Electric-vehicle'; title case would capitalise both parts ('Electric-Vehicle').",
+        "Germany's #D2D2D2 line is nearly the gridline's tone where they cross at 20–30."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Flat 'Country' title over the bar names.",
+        "Outward ticks beside every country on the black category baseline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Key in a column at the right.",
+        "'Count' as the flat y title is the field name, not a measure.",
+        "'Country' title under self-explaining names."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by'.",
+        "Key titled 'Source'.",
+        "Nuclear (colour 1) stacks on top; the guide puts the most important or largest series on the baseline."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Flat y title 'Generation (TWh)' over a 0%–100% share axis.",
+        "'Wind & solar' wraps onto two lines in the key.",
+        "Headline wraps after 'by'."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "No black x axis line or ticks.",
+        "The Africa dot at ~66 is cut by the left edge, and the grey Asia dot past 100,000 by the right edge.",
+        "Log x axis carries only 10,000 and 100,000.",
+        "Two titled keys at the right take ~80px from the plot."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five slices; the guide asks for fewer than five.",
+        "Circle swatches; the guide's keys for filled marks are squares."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Flat 'City' title above the row names, and 'Month' under Jan–Dec.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Gradient key labels only 40, 0 and −10; nothing between 0 and 40, where most cells fall."
+      ]
+    }
+  ]
+}

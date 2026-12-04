@@ -37,6 +37,7 @@ import { BandStretchingLab } from './playground/BandStretchingLab';
 import { TitleBalanceLab } from './playground/TitleBalanceLab';
 import { AxisLabelLab } from './playground/AxisLabelLab';
 import { TitleWrapLab } from './playground/TitleWrapLab';
+import { TitleEdgesLab } from './playground/TitleEdgesLab';
 import { CalendarAxisLab } from './playground/CalendarAxisLab';
 import { CategoricalTemporalLab } from './playground/CategoricalTemporalLab';
 import { ReleaseExamples100 } from './playground/release-examples/1.0.0';
@@ -69,6 +70,9 @@ import { D3Gap } from './playground/d3-vs-flint/D3Gap';
 import { SlopeGym } from './playground/SlopeGym';
 import { DensityLab } from './playground/DensityLab';
 import { AspectRatioLab } from './playground/AspectRatioLab';
+import { KeyPlacementLab } from './playground/KeyPlacementLab';
+import { PlotShapeLab } from './playground/plot-shape/PlotShapeLab';
+import { FirstLayoutBudgetPage } from './playground/FirstLayoutBudget';
 import { LegendLab } from './playground/LegendLab';
 import { BinningLab } from './playground/binning/BinningLab';
 import { AnnotationCaptionLab } from './playground/AnnotationCaptionLab';
@@ -168,6 +172,7 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="titles" element={<TabbedLab tabs={[
             { id: 'wrap', label: 'Title wrap', element: <TitleWrapLab /> },
             { id: 'balance', label: 'Title balance', element: <TitleBalanceLab /> },
+            { id: 'edges', label: 'Left edges', element: <TitleEdgesLab /> },
           ]} />} />
           <Route path="title-wrap" element={<Navigate to="../titles" replace />} />
           <Route path="title-balance" element={<Navigate to="../titles?tab=balance" replace />} />
@@ -226,6 +231,9 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="d3-gap" element={<D3Gap />} />
           <Route path="slope-gym" element={<SlopeGym />} />
           <Route path="legend" element={<LegendLab />} />
+          <Route path="key-placement" element={<KeyPlacementLab />} />
+          <Route path="plot-shape" element={<PlotShapeLab />} />
+          <Route path="first-layout-budget" element={<FirstLayoutBudgetPage />} />
           <Route path="binning" element={<Navigate to="../colour?tab=binned" replace />} />
           <Route path="annotation-captions" element={<AnnotationCaptionLab />} />
           <Route path="muted-annotations" element={<MutedAnnotations />} />

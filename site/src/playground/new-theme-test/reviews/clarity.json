@@ -1,0 +1,232 @@
+{
+  "id": "clarity",
+  "date": "2026-12-01",
+  "verdict": "Statically this reads as Clarity: the thick slate L with no grid, the contrast-ordered blue/violet/aqua tokens, a shape per series, and white hatch and dot screens on adjacent fills. What gives it away is the detail around the marks: the second line takes a square where the guide pairs circle with triangle, no bar or segment carries the direct value label the guide asks for, and the product layer (bordered tooltip, hollow hover ring, dark tokens) is still missing.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The shapes have swapped to Norway circle, China square, and the end labels are now ~12px, coloured, matching the key role. Still off: square instead of triangle for the second series, the y axis ruled in 20s, and the end labels sitting ~4px from the last marker (hand-made ~12px)."
+    },
+    {
+      "id": "tooltip",
+      "status": "open",
+      "note": "Static panel unchanged: filled circle and square markers, no hover state. `interaction.highlight` (colour, width, halo) now exists for selection, but there is still no tooltip container (fill, 2px accent border, radius, tail) and no hollow hover marker."
+    },
+    {
+      "id": "pattern-fill",
+      "status": "closed",
+      "note": "Gold solid blue, Silver violet with white diagonal hatch, Bronze dark aqua with dot screen; key swatches carry the same fills (pattern-fill card, medals-grouped, electricity-stacked, browser-pie)."
+    },
+    {
+      "id": "viz-border",
+      "status": "open",
+      "note": "Month labels now sit flat, but the cells are still cut by a 1px gap in mid grey (sampled #9EA3A6), not stroked in #17252b. Bars and segments on a ramp still get nothing. A rotated 'City' title is still added."
+    },
+    {
+      "id": "capacity",
+      "status": "open",
+      "note": "Used is still general-1 blue and Free general-2 violet, and Free now carries the white diagonal hatch, so the empty remainder is the heaviest-looking part of each bar. The value labels have gone. There is no severity map and no bordered free-space ink."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "The Flint panel is the light chart. ThemeSpec still states one ink set: `surface.source: 'host'` can take a dark ground, but the series and structure inks do not swap to the dark tokens."
+    },
+    {
+      "id": "data-table",
+      "status": "improved",
+      "note": "No chart on the card. The Flint card can now open a chart as its table (`view: 'table'`, reader-switchable), but a house cannot ask for it, and nothing places a table near the chart or offers a download."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "values-refused-beside-axis",
+      "title": "Direct value labels refused because the house keeps its axes",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "labels-replace-axis",
+      "rule": "'Add direct labels to bars, lines and segments to reduce reliance on colour', while 'label both axes clearly with units' (charts overview, accessibility).",
+      "current": "The theme states `dataLabels.show: 'whenTheyFit', placement: 'outsideMark'`, yet population, medals-grouped, electricity-stacked and the capacity card print no values. The ground refuses the habit because the house keeps its value axis. browser-pie prints no slice values either.",
+      "expected": "Values past each bar end and on each segment, with the slate L and its titled axes still drawn.",
+      "proposal": "`dataLabels.withRuler: 'replace' | 'alongside'`.",
+      "charts": ["population", "medals-grouped", "electricity-stacked", "browser-pie"]
+    },
+    {
+      "id": "marker-shape-order",
+      "title": "Second series takes a square; the guide pairs circle with triangle",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "marker-shape-order",
+      "rule": "Categorical line illustration: general-1 blue with filled circles, general-2 violet with filled triangles.",
+      "current": "Signature, tooltip, dark-mode cards and ev-share: circle, square, triangle, cross in Flint's own order. `geometry.point.shape` takes one shape, so the house cannot state an order.",
+      "expected": "Circle, triangle, then the rest.",
+      "proposal": "`marks.shapes: PointShape[]` indexed with the categorical palette when `redundantChannels` includes 'shape'.",
+      "charts": ["ev-share", "gapminder-bubble"]
+    },
+    {
+      "id": "end-label-spacing",
+      "title": "Series-end labels crowd the last marker and change weight between charts",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "end-label-spacing",
+      "rule": "Direct labels on lines (overview); the key-label role is 12px regular #21333b.",
+      "current": "Signature card: 'Norway' and 'China' start ~4px right of a 70px² marker. ev-share: 'China' and 'Germany' labels ~9px, regular. electricity-mix-area: the end labels are bold and ~11px. All three are drawn from the same `seriesEnd` placement.",
+      "expected": "One weight and size for every series-end label (`type.keyLabel`), set a clear gap (~8–12px) past the marker.",
+      "proposal": "Measure the end-label gap from the marker radius, not the line end, and draw area and line end labels from the same type role.",
+      "charts": ["ev-share", "electricity-mix-area"]
+    },
+    {
+      "id": "ramp-orientation-flipped",
+      "title": "Violet–aqua diverging ramp turned so violet is high",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "ramp-orientation",
+      "rule": "Diverging violet–aqua: violet-700 → #faf0ff → aqua-900, stated low to high. The hand-made heatmap puts cold in violet and hot in dark aqua.",
+      "current": "temp-heatmap and the viz-border card: 40°C deep violet, −10°C cyan. Flint's warm-end-high rule picks violet as 'warm'. Around 0 on a −10..40 domain, five of six cities read in one violet hue.",
+      "expected": "The stated stop order kept: cold violet, hot aqua.",
+      "proposal": "`Ramp.orientation: 'asStated' | 'warmHigh'` so a house can keep its own order.",
+      "charts": ["temp-heatmap"]
+    },
+    {
+      "id": "marks-on-thick-axis",
+      "title": "Points at the scale floor sit on the 2.5px axis lines",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "The thick slate L stands clear of the data in every illustration; the lowest marker floats above the x axis.",
+      "current": "gapminder-bubble: the Africa cross at ~54 years sits on the x axis line, and the one at 2K sits on the y axis line. Signature and ev-share: the 2018 markers are drawn through the y axis line.",
+      "expected": "A few pixels of padding between the axes and the lowest and leftmost marks.",
+      "proposal": "When `axis.*.lineWeight` is heavy and points are drawn, pad the scale by the marker radius plus the line weight.",
+      "charts": ["gapminder-bubble", "ev-share"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "marker shape order",
+      "need": "Circle, then triangle, as the house's redundant shapes in palette order.",
+      "proposal": "marks.shapes: PointShape[]",
+      "probe": "marker-shape-order"
+    },
+    {
+      "term": "tooltip container",
+      "need": "White rounded box, 2px #009adb border, bottom-left tail, dark slate text.",
+      "proposal": "interaction.tooltip: { fill, border: { color, width }, radius, pointer }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "hover marker",
+      "need": "The hovered reading drawn as a hollow circle in the line colour.",
+      "proposal": "interaction.hoverMark: { fill: 'surface', strokeWidth }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "dark token set",
+      "need": "Lighter tints of each categorical hue, a reversed sequential ramp, light slate axes and the #f3f5f7 viz border on #21333b.",
+      "proposal": "ink.modes.dark: { series, structure, surface }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "severity map with companion borders",
+      "need": "Success, warning, immediate and critical for used space; free space #e3eaed always edged #859399.",
+      "proposal": "ink.series.severity: { success, warning, immediate, critical, neutral } plus per-ink { fill, border } companions",
+      "probe": "status-palette"
+    },
+    {
+      "term": "border on continuous-colour marks",
+      "need": "A 1px #17252b stroke on bars, cells and segments only when the fill comes from a sequential or diverging ramp.",
+      "proposal": "marks.outline.when: 'continuousColor' with ink.structure.vizBorder",
+      "probe": "mark-outline"
+    },
+    {
+      "term": "ramp orientation",
+      "need": "Keep a diverging ramp in its stated order.",
+      "proposal": "Ramp.orientation: 'asStated' | 'warmHigh'",
+      "probe": "ramp-orientation"
+    },
+    {
+      "term": "values with the axis",
+      "need": "Direct labels on bars and segments while both axes stay labelled.",
+      "proposal": "dataLabels.withRuler: 'replace' | 'alongside'",
+      "probe": "labels-replace-axis"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "No value labels at the bar ends.",
+        "Rotated 'Country' title beside self-explaining names."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps, leaving '(°C vs 1951–1980)' on line two.",
+        "Below average in plain blue, above average in hatched violet: the guide's blue–violet pair, held apart only by the hatch.",
+        "Bold key title 'Direction'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "No values above the columns.",
+        "'United States' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "'United States' wraps.",
+        "Nuclear (colour 1) stacks on top; Fossil, dotted, at the base."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "China's square and Germany's triangle overlap at 2022.",
+        "End labels ~9px, regular; electricity-mix-area's are bold.",
+        "2018 markers drawn through the y axis line."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' repeats the headline's '(%)'.",
+        "No markers (dropped as too dense), so this is the one line without shape encoding."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% share axis.",
+        "Headline wraps after 'source,'.",
+        "Bold end labels."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa crosses sit on the axis lines at 2K and at ~54 years.",
+        "Log x axis carries only 10,000 and 100,000.",
+        "The smallest triangles near 100K are ~3px and hard to tell from dots."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "No slice values, though the guide asks for direct labels on segments.",
+        "The pattern cycle restarts at slice 4: Firefox is flat lavender, as Chrome is flat blue."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Hot cells violet, cold cyan, against the stated stop order.",
+        "Cell gaps mid grey #9EA3A6, not #17252b.",
+        "Rotated 'City' title."
+      ]
+    }
+  ]
+}

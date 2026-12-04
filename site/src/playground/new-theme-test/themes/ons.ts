@@ -81,7 +81,7 @@ const theme: ThemeSpec = {
   },
   geometry: { line: { width: 2.5, cap: 'round' }, arc: { gap: 1, gapStyle: 'rule' } },
   labels: { truncation: 'wrap' },
-  legend: { show: 'always', placement: ['seriesEnd', 'top'], direction: 'horizontal', title: 'whenAmbiguous', align: 'start' },
+  legend: { show: 'always', placement: ['seriesEnd', 'top'], direction: 'horizontal', title: 'whenAmbiguous', align: 'start', swatch: { line: 'line', area: 'circle', bar: 'circle', point: 'circle', arc: 'circle' }, swatchSize: 12 },
   dataLabels: { show: 'never', placement: 'atMark', inkMode: 'contrastWithMark' },
   annotation: {
     unit: 'everyTick',
@@ -291,7 +291,7 @@ const ons: StyleGuideTheme = {
   notes: [
     'Built from scratch. Stated directly: Open Sans throughout in #222222 (never pure black); a 20px bold headline and a 16px **semibold** statistical subtitle; 14px axis labels in Grey 75 and key labels in Grey 100; Ocean blue `#206095` for single series and the nine-colour category order with the first five as the core set (“always use five colours or fewer”); 1px Grey 20 gridlines on the measure only; no axis lines, borders or backgrounds; the zero line as an emphasised (1.5×) Grey 40 rule; horizontal labels only; `%` on every tick label; the y-axis title flat above the axis (axis titles only where the labels do not name their kind); comma thousands; direct labels at the line ends before a key above the plot, left-aligned.',
     'The guide’s split between time axes (ticks, no gridlines) and category axes (neither) was stated as a `variants` entry on `isTemporal`. The 1px white separators between adjacent columns come from `marks.separator`.',
-    'Not stateable: the open-tail-g stylistic set (`font-feature-settings: "ss01"`), circle and line swatches in the key, the Source line, the “Figure X:” prefix, and the guide’s annotation kit (curved arrow, dashed reference line, Grey 10 range band) — see the gaps.',
+    'Not stateable: the open-tail-g stylistic set (`font-feature-settings: "ss01"`), the Source line, the “Figure X:” prefix, and the guide’s annotation kit (curved arrow, dashed reference line, Grey 10 range band) — see the gaps.',
   ].join('\n\n'),
   gaps: [
     {

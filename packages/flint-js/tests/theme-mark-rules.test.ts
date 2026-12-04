@@ -190,6 +190,28 @@ describe('M4: the house’s wedge rules', () => {
         expect(colour.scale.domain).toEqual(['Chrome', 'Safari', 'Other', 'Edge', 'Firefox']);
     });
 
+    it('keeps every wedge filled when the house has fewer inks than slices', async () => {
+        const uses = ['Heating', 'Water', 'Appliances', 'Cooling', 'Lighting', 'Other'].map((U, i) => ({ U, C: 60 - i * 8 }));
+        const spec: any = assembleVegaLite({
+            data: { values: uses }, semantic_types: { U: 'Category', C: 'Quantity' },
+            chart_spec: { chartType: 'Pie Chart', encodings: { color: 'U', size: 'C' }, baseSize: { width: 300, height: 300 } },
+            theme_spec: { id: 'five', ink: { series: { categorical: ['#107CB2', '#8DC63F', '#D8400F', '#990099', '#F9E500'], overflow: '#C1C1C1' } }, geometry: { arc: { order: 'largestFirst' } } },
+        } as any);
+        const colour = [spec, ...(spec.layer ?? [])].map((n: any) => n.encoding?.color).find((c: any) => c?.field);
+        expect(colour.scale.domain).toEqual(['Heating', 'Water', 'Appliances', 'Cooling', 'Lighting', 'Other']);
+        const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+        await view.runAsync();
+        const fills: string[] = [];
+        const visit = (item: any) => {
+            if (item.mark?.marktype === 'arc' && item.mark.role === 'mark') fills.push(item.fill);
+            for (const c of item.items ?? []) visit(c);
+        };
+        visit((view.scenegraph() as any).root);
+        view.finalize();
+        expect(fills).toHaveLength(6);
+        expect(fills.every((fill) => typeof fill === 'string' && fill.startsWith('#'))).toBe(true);
+    });
+
     it('starts the first wedge where the house says, and sizes the hole as a share of the radius', async () => {
         const start = await angles(pie({ order: 'data', startAngle: 90 }));
         expect(start.get('Safari')).toBeCloseTo(Math.PI / 2, 3);
@@ -331,6 +353,28 @@ describe('a house’s key swatch (`legend.swatch`)', () => {
         } as any) as any;
         expect(fig._theme.report.some((r: any) => r.path === 'legend.swatch')).toBe(true);
     });
+
+    const linesUnder = (theme: unknown) => assembleVegaLite({
+        data: { values: MIX }, semantic_types: { Year: 'Year', Source: 'Category', TWh: 'Quantity' },
+        chart_spec: { chartType: 'Line Chart', encodings: { x: 'Year', y: 'TWh', color: 'Source' } },
+        theme_spec: theme,
+    } as any) as any;
+
+    it('takes a symbol per mark family, which holds for line series too: a filled chip in the series’ colour', () => {
+        const swatch = { line: 'roundedSquare', bar: 'square' };
+        const legend = (compile(linesUnder({ id: 'fam', legend: { swatch } })).spec as any).legends[0];
+        expect(legend.symbolType).toMatch(/^M /);
+        expect(legend.encode.symbols.update.fill).toEqual({ signal: "scale('color', datum.value)" });
+        expect(symbolTypes(stackedBars({ id: 'fam', legend: { swatch } }))).toEqual(['square']);
+        // A family left out keeps the mark's own symbol.
+        expect(symbolTypes(stackedArea({ id: 'fam', legend: { swatch } }))).toEqual(symbolTypes(stackedArea({ id: 'none' })));
+    });
+
+    it('draws chips at the stated size, a line series’ stroke left as it is', () => {
+        const sized = { id: 'sz', legend: { swatch: 'roundedSquare', swatchSize: 13 } };
+        expect((compile(stackedBars(sized)).spec as any).legends[0].symbolSize).toBe(169);
+        expect((compile(linesUnder(sized)).spec as any).legends[0].symbolSize).not.toBe(169);
+    });
 });
 
 describe('a frame with its own weight (`structure.frame`)', () => {
@@ -391,5 +435,54 @@ describe('how opaque a house’s dots are (`geometry.point.opacity`)', () => {
     it('yields to a chart that states its own opacity', () => {
         const spec = bubbles({ id: 'solid', geometry: { point: { opacity: 1 } } }, { opacity: 0.4 });
         expect(symbolOpacity(spec)).toContain(0.4);
+    });
+});
+
+/**
+ * How a house fills its dots: a line's vertices apart from a scatter's dots (Elastic rings one and
+ * fills the other), a pale tint under a ring in the series ink (Carbon, Kraft Heinz), and a ring that
+ * keeps a line's contrast, since a ring is a stroke.
+ */
+describe('dot fill', () => {
+    const CITIES = ['Oslo', 'Lima', 'Pune', 'Cork'].flatMap((City, c) => [1, 2, 3, 4].map((i) => ({ City, x: i * 10 + c, y: i * 7 + c * 3 })));
+    const scatter = (theme: unknown) => assembleVegaLite({
+        data: { values: CITIES }, semantic_types: { x: 'Quantity', y: 'Quantity', City: 'Category' },
+        chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'x', y: 'y', color: 'City' } }, theme_spec: theme,
+    } as any) as any;
+    const line = (theme: unknown) => assembleVegaLite({
+        data: { values: CITIES }, semantic_types: { x: 'Year', y: 'Quantity', City: 'Category' },
+        chart_spec: { chartType: 'Line Chart', encodings: { x: 'x', y: 'y', color: 'City' } }, theme_spec: theme,
+    } as any) as any;
+    const dots = (spec: any) => ['point', 'circle', 'square'].flatMap((type) => nodes(spec, type));
+
+    it('rings the line vertices and fills the scatter, where the house says so apart', () => {
+        const theme = { id: 'split', geometry: { point: { presence: 'full', vertexFill: 'hollow', fill: 'solid' } } };
+        expect(line(theme).config.line.point.filled).toBe(false);
+        const spec = scatter(theme);
+        const [dot] = dots(spec);
+        expect(dot.mark.filled ?? spec.config[dot.mark.type ?? dot.mark]?.filled).not.toBe(false);
+    });
+
+    it('tints a scatter dot under a ring in its series ink, and leaves line vertices solid', () => {
+        const theme = { id: 'tint', ink: { series: { categorical: ['#9f1853', '#fa4d56', '#570408', '#a56eff'] } },
+            geometry: { point: { presence: 'full', vertexFill: 'solid', fill: 'tint', fillOpacity: 0.25 } } };
+        const [dot] = dots(scatter(theme));
+        expect(dot.mark).toMatchObject({ filled: true, fillOpacity: 0.25, strokeOpacity: 1 });
+        expect(dot.encoding.stroke.field).toBe('City');
+        expect(dot.encoding.stroke.scale.range).toEqual(dot.encoding.color.scale.range);
+        expect(dot.encoding.color.legend.encoding.symbols.fillOpacity).toEqual({ value: 0.25 });
+        const vertices = line(theme);
+        expect(vertices.config.line.point.filled).toBe(true);
+        expect(vertices.config.point?.fillOpacity).toBeUndefined();
+    });
+
+    it('darkens a ring too faint to see, as it darkens a line', () => {
+        const theme = { id: 'rings', ink: { series: { categorical: ['#16C5C0', '#BFDBFF', '#61A2FF', '#A6EDEA'] } },
+            geometry: { point: { fill: 'hollow' } } };
+        const [dot] = dots(scatter(theme));
+        const range: string[] = dot.encoding.color.scale.range;
+        expect(range).toContain('#16C5C0');
+        expect(range).not.toContain('#BFDBFF');
+        expect(range).not.toContain('#A6EDEA');
     });
 });

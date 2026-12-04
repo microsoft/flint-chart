@@ -37,15 +37,16 @@ describe('explicit unit display policy', () => {
         expect(axis.title.unit).toBeUndefined();
     });
 
-    it('says a measurement unit once, in the title (here the deck), and leaves the ticks bare', () => {
+    it('says a measurement unit once, in the title (here flat above the ruler), and leaves the ticks bare', () => {
         const spec = bars('kg', true, 'Quantity');
         const axis = spec._theme.decisions.axes.y;
         expect(axis.unit).toMatchObject({ text: 'kg', unlessTitled: true });
-        expect(axis.title).toMatchObject({ placement: 'subtitle', unit: 'kg' });
+        // No headline: the title the house would set in the deck lies flat above its ruler instead.
+        expect(axis.title).toMatchObject({ placement: 'flatAboveAxis', unit: 'kg' });
         const encoding = spec.encoding ?? spec.layer.find((layer: any) => layer.encoding?.y)?.encoding;
         expect(encoding.y.axis.labelExpr ?? '').not.toContain('kg');
-        // No headline: the deck is drawn as the title.
-        expect(spec.title.text).toBe('gain (kg)');
+        expect(encoding.y.axis.title ?? encoding.y.title).toBe('gain (kg)');
+        expect(spec.title).toBeUndefined();
     });
 
     it('writes any declared unit in the title by default: a sign, a scale by its word, a time unit', () => {

@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { compile } from 'vega-lite';
 import { parse, View } from 'vega';
 import { assemblePlotly, assembleVegaLite as assembleWithoutDecisions, getChartOptions } from '../src';
+import { vegaLiteStages } from '../src/vegalite/assemble';
 
 /** Compiles with the theme's full decisions attached, which these tests read. */
 const assembleVegaLite = (input: any): any => assembleWithoutDecisions({ ...input, options: { ...input.options, themeDecisions: true } });
@@ -190,6 +191,50 @@ describe('a stack whose values replace the ruler', () => {
 
   it('prints no total on a normalized stack, whose total is the whole', () => {
     expect(totalsLayer(assembleVegaLite(stack('nyt', 30, { stackMode: 'normalize' })))).toBeUndefined();
+  });
+
+  it('prints no total where every stack prints the same one, as shares that each make 100% do', () => {
+    const shares = {
+      data: { values: ['North', 'South', 'East'].flatMap((c, i) => [{ c, s: 'Goods', v: 60 - i * 10 }, { c, s: 'Services', v: 40 + i * 10 }]) },
+      semantic_types: { c: 'Category', s: 'Category', v: 'Percentage' },
+      chart_spec: { chartType: 'Stacked Bar Chart', encodings: { x: 'c', y: 'v', color: 's' }, baseSize: { width: 420, height: 300 } },
+      theme_spec: 'nyt',
+    } as any;
+    expect(totalsLayer(assembleVegaLite(shares))).toBeUndefined();
+  });
+
+  it('stands a key above the plot clear of totals the scale cannot give room', async () => {
+    // Shares held to 0–100: the full stack's total stands past the plot's top, under the key.
+    const theme = { id: 't', dataLabels: { show: 'always' }, structure: { axis: { measure: { suppressWhenValuesPrinted: true } } }, legend: { placement: ['top'], gaps: { plot: 0.5 } } };
+    const shares = (services: (i: number) => number) => ({
+      data: { values: ['North', 'South', 'East'].flatMap((c, i) => [{ c, s: 'Goods', v: 60 - i * 10 }, { c, s: 'Services', v: services(i) }]) },
+      semantic_types: { c: 'Category', s: 'Category', v: 'Percentage' },
+      chart_spec: { chartType: 'Stacked Bar Chart', encodings: { x: 'c', y: 'v', color: 's' }, baseSize: { width: 420, height: 300 } },
+      theme_spec: theme,
+    }) as any;
+    const totalled = vegaLiteStages(shares((i) => 40 - i * 5));
+    const whole = vegaLiteStages(shares((i) => 40 + i * 10));
+    expect(totalsLayer(totalled.spec)).toBeDefined();
+    expect(totalsLayer(whole.spec)).toBeUndefined();
+    // The totals' line and its gap are added to the key's air above the plot.
+    const air = (stages: any) => stages.plan.legend.layout.offsets.top;
+    expect(air(totalled) - air(whole)).toBeGreaterThanOrEqual(12);
+    const clean = JSON.parse(JSON.stringify(totalled.spec, (k, v) => (k.startsWith('_') ? undefined : v)));
+    const view = new View(parse(compile(clean).spec), { renderer: 'none' });
+    await view.runAsync();
+    let keyFoot = -Infinity;
+    let totalsTop = Infinity;
+    const walk = (node: any) => {
+      for (const item of node?.items ?? []) {
+        if (node.role === 'legend') keyFoot = Math.max(keyFoot, item.bounds.y2);
+        if (node.marktype === 'text' && node.role === 'mark' && item.fontWeight === 'bold') totalsTop = Math.min(totalsTop, item.bounds.y1);
+        for (const child of item.items ?? []) walk(child);
+      }
+    };
+    walk((view.scenegraph() as any).root);
+    view.finalize();
+    expect(totalsTop).toBeLessThan(0);
+    expect(keyFoot).toBeLessThanOrEqual(totalsTop);
   });
 });
 
@@ -479,17 +524,17 @@ describe('value labels on bars that share a band', () => {
     it('stacks its labels in the same order as the bars', () => {
       // Vega-Lite reads stack order off the colour field, which the label
       // layer does not carry; without a stated order every number lands on a
-      // neighbour's segment. The order is stated as a position within the
-      // colour scale's domain rather than as a sort of the field itself,
-      // because those two differ whenever a template pins its own domain.
-      // The two axes run opposite ways, so the direction flips with the
-      // orientation.
-      const vertical = labelLayer(assembleVegaLite(
-        sharedBar('Stacked Bar Chart', 6, 3, { props: { showValueLabels: true } })));
-      expect(vertical.encoding.order).toMatchObject({ field: '__flintStackOrder', sort: 'descending' });
-      const horizontal = labelLayer(assembleVegaLite(
-        sharedBar('Stacked Bar Chart', 6, 3, { horizontal: true, props: { showValueLabels: true } })));
-      expect(horizontal.encoding.order).toMatchObject({ field: '__flintStackOrder', sort: 'ascending' });
+      // neighbour's segment. One order — the series from the base outward, as a
+      // position in a stated sequence — is stated on the bars and the labels alike.
+      for (const horizontal of [false, true]) {
+        const spec: any = assembleVegaLite(
+          sharedBar('Stacked Bar Chart', 6, 3, { horizontal, props: { showValueLabels: true } }));
+        const label = labelLayer(spec);
+        expect(label.encoding.order).toMatchObject({ field: '__flintStackOrder', sort: 'ascending' });
+        const calc = (node: any) => node.transform?.find((t: any) => t.as === '__flintStackOrder')?.calculate;
+        const bar = (spec.layer ?? [spec]).find((n: any) => (n.mark?.type ?? n.mark) === 'bar');
+        expect(calc(label)).toBe(calc(bar));
+      }
     });
 
     it('takes the order from the domain the bars stack by, not the alphabet', () => {
@@ -557,9 +602,10 @@ describe('value labels on bars that share a band', () => {
         };
         walk((view.scenegraph() as any).root);
         const read = (marks: [string, number][]) => [...marks].sort((a, b) => a[1] - b[1]).map(([group]) => group);
-        // First in the legend sits on top of a column and at the start of a row.
-        expect(read(at.rect)).toEqual(groups);
-        expect(read(at.text)).toEqual(groups);
+        // First in the order stands on the baseline: at the foot of a column (read top-down, last) and the start of a row.
+        const expected = horizontal ? groups : [...groups].reverse();
+        expect(read(at.rect)).toEqual(expected);
+        expect(read(at.text)).toEqual(expected);
       }
     });
 

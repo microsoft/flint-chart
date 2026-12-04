@@ -1,0 +1,232 @@
+{
+  "id": "sprout-social",
+  "date": "2026-12-01",
+  "verdict": "Close to a Seeds chart: the teal-first rotation, 3px sharp polylines, #DEE1E1 grids with a dark #6E797A zero rule, 30% areas with full-strength edges and the key under the plot all read right. What gives it away is the text: rotated axis titles the house never draws, date ticks like 'January 2024, 3, 5', and bars with no values at their ends.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The line now stands on a dark zero rule. Still off: ticks '25,000' rather than abbreviated; a rotated 'Impressions' title under `axisTitles: omit`; x labels 'January 2024, 3, 5 … 11' (odd days only) rather than 1–12 over a semibold 'Jan'; no border, logo or URL."
+    },
+    {
+      "id": "brand-mark",
+      "status": "open",
+      "note": "No panels on the card; judged from the theme and types.ts. Nothing is drawn: the theme states no furniture. The vocabulary has moved only partly. `furniture` kind `image` exists, but only in header zones (canvasTop … belowTitle), not bottom-left. `source.credit` can put 'sproutsocial.com' (or a logo) at the end of the source line, but only when the chart gives a source. There is no outer border."
+    },
+    {
+      "id": "two-line-dates",
+      "status": "open",
+      "note": "No panels on the card; judged from the signature and zero-line panels: still one row, 'January 2024, 3, 5 … 11'. `labels.timeContext: 'stacked'` now exists and would put the days over 'Jan 2024' on a second row, but the theme doesn't state it. Nothing can make that row semibold."
+    },
+    {
+      "id": "bar-values",
+      "status": "regressed",
+      "note": "The separator fix can't be seen because the values are gone. The bars carry no numbers at their ends (bar-values card, gallery population), since `dataLabels.show: 'whenTheyFit'` now applies only where the value axis is dropped (see new gap). Names stay right-aligned and the bars ranked. A 'Population' axis title has been added."
+    },
+    {
+      "id": "zero-line",
+      "status": "closed",
+      "note": "Zero-line, signature and tooltip cards and the gallery lines and bars: the line stands on a clearly dark ~#6E797A rule at 0, the heaviest line in the plot, over #DEE1E1 gridlines."
+    },
+    {
+      "id": "area-edge",
+      "status": "closed",
+      "note": "Area-edge card and electricity-mix-area: each 30% band is topped by its own full-strength line (teal, violet, raspberry, yellow, blue, magenta), matching the hand-made panel. The Flint panel still adds a rotated 'Generation (TWh)' title and 5-year ticks."
+    },
+    {
+      "id": "big-numbers",
+      "status": "regressed",
+      "note": "The axis is fixed: '0 1B 2B … 7B', with B, not G. But the bar-end values that were the point of the gap ('6.45B, 5.00B …') are no longer printed, so two-decimal compaction with trailing zeros can't be checked. A flat 'Impressions' axis title has appeared under the ruler."
+    },
+    {
+      "id": "tooltip",
+      "status": "open",
+      "note": "Flint panel: the bare line (plus a rotated 'Impressions' title). `interaction` still has only `tooltipFormat`, selection and highlight paint: no tooltip card, sections or crosshair."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint draws the light rotation on white. `variants` may not vary `ink`, so the brighter dark rotation and container can't be paired with the light theme."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "values-beside-axis-refused",
+      "title": "Bar-end values are dropped whenever the value axis stays",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "value-label-placement",
+      "rule": "'Numerical values should be left aligned with the end of a given topic’s data bar', with the value axis kept (Seeds bar chart; hand-made bar-values and big-numbers panels show both).",
+      "current": "Theme: `dataLabels: { show: 'whenTheyFit', placement: 'outsideMark' }`. bar-values, big-numbers and gallery population draw the bars and the axis but no values. Per types.ts, the house habit applies only where `axis.measure.suppressWhenValuesPrinted` drops the axis; `show: 'always'` is bound by the same rule.",
+      "expected": "'1,429', '1,426' … and '6.45B', '5.00B' … just past each bar end, with the light value axis kept.",
+      "proposal": "`dataLabels.withAxis: 'allow'` (or `show: 'alwaysWithAxis'`) for houses whose guide prints values beside a kept ruler.",
+      "charts": [
+        "population"
+      ]
+    },
+    {
+      "id": "omitted-axis-titles-drawn",
+      "title": "Rotated axis titles print although the theme omits them",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "Y-axis title omitted; the card title names the metric (`yAxisTitle: omitted`; specimen has none). The theme states `annotation.axisTitles: 'omit'`.",
+      "current": "Rotated 'Impressions' (signature, zero-line, tooltip cards), 'Generation (TWh)' (area-edge), 'EV share (%)' (dark-mode), each beside a deck; flat 'Population' and 'Impressions' under the bar cards' value axes; 'GDP per capita' under gapminder-bubble. The gallery line tiles instead move the title to the deck.",
+      "expected": "No axis titles; the deck (or card title) carries the measure.",
+      "proposal": "Honour `axisTitles: 'omit'` when the author wrote a deck: drop the title instead of falling back to a rotated one.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "pie-not-donut",
+      "title": "Part-to-whole drawn as a full pie; the guide allows donuts only",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "pie-rules",
+      "rule": "'Donut only for parts of a whole', ≤5 categories, 1px white separators, labels in a key.",
+      "current": "browser-pie: a full pie with 1px white cuts and a key under it (Firefox and Other wrap to a second row with half the width free). The theme leaves `geometry.arc.hole` unset.",
+      "expected": "A donut (hole ~60%) with the same cuts and a one-row key.",
+      "proposal": "House: `geometry.arc.hole: 0.6`. Flint: fill a key row before wrapping.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "category-names-cut",
+      "title": "Column names cut to an ellipsis while a neighbour wraps",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "turned-row-labels",
+      "rule": "Labels get the space they need ('Use horizontal bars to give long labels space'); the theme states `labels.truncation: 'ellipsis'`.",
+      "current": "electricity-stacked: 'Germa…' is cut while 'United States' beside it wraps to two lines. medals-grouped: 'United Stat…' is cut although a two-line wrap fits under the group.",
+      "expected": "Wrap first ('United / States', 'Germany' whole); trim only when two lines can't hold the name.",
+      "proposal": "Try `wrap` before trimming within a band, and treat one axis consistently.",
+      "charts": [
+        "electricity-stacked",
+        "medals-grouped"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "values beside a kept axis",
+      "need": "Bar values at the bar end while the value ruler stays.",
+      "proposal": "dataLabels.withAxis: 'allow' | 'suppress'",
+      "probe": "value-label-placement"
+    },
+    {
+      "term": "boundary row weight",
+      "need": "On two-line date ticks, the month/year row in semibold (`hc-axis-label-secondary`).",
+      "proposal": "type.axisContext: TypeRole (read by labels.timeContext: 'stacked')",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "footer corners and export border",
+      "need": "Logo bottom-left, URL bottom-right on every static export (with or without a source), inside a 1px grey border.",
+      "proposal": "FurnitureZone 'footer' with align start/end for text and image furniture; layout.border: { color, width }",
+      "probe": "brand-mark"
+    },
+    {
+      "term": "null and not-applicable text",
+      "need": "Null printed '-', not applicable 'N/A'; zero '0'.",
+      "proposal": "annotation.numberFormat.nullText / notApplicableText",
+      "probe": "number-format"
+    },
+    {
+      "term": "fixed decimals in compacted values",
+      "need": "'5.00B', '3.20B': two decimals kept, trailing zeros included; currency always two decimals.",
+      "proposal": "annotation.numberFormat.compact.decimals: { count: 2, trailingZeros: 'keep' }",
+      "probe": "number-format"
+    },
+    {
+      "term": "dark rotation",
+      "need": "Paired light/dark token sets with a brighter dark rotation (#24E0C5, #D5A9FF, #FF76AE …).",
+      "proposal": "modes.dark: { ink: { surface, text, structure, series } }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "tooltip card and crosshair",
+      "need": "285px white card, 16px padding, 1px #DEE1E1 border, 6px radius, divided header/footer; 1px #6E797A crosshair; no dimming on hover.",
+      "proposal": "interaction.tooltip: { minWidth, padding, border, radius, shadow, sections, dividers } and interaction.crosshair: { color, width }",
+      "probe": "tooltip-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below/above-average bars take rotation colours 1 and 2 (teal, violet), so the sign reads as two unrelated categories.",
+        "Headline wraps, leaving '(°C vs 1951–1980)' alone on line two.",
+        "Ticks mix decimals: 1.2, 1, 0.8 … −0.4.",
+        "Key heading 'Direction' adds nothing."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Deck 'EV share (%)' repeats the headline's '(%)'.",
+        "The United States line in #FFCD1C is the faintest series against white."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "No values at the bar ends.",
+        "Deck 'Population' only restates the field."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'United Stat…' cut with an ellipsis.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "'Germa…' cut while 'United States' wraps.",
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share ruler.",
+        "Headline wraps, leaving '1990–2020 (share)' on line two.",
+        "Key swatches are pale 30% circles with an outline; the guide's line charts key by the series colour."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "x title 'GDP per capita' printed under `axisTitles: omit`.",
+        "Small Africa dots in #FFCD1C almost vanish on white (the one at ~64).",
+        "Log x axis labels only 10,000 and 100,000.",
+        "Headline wraps, leaving 'per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie; the guide allows donuts only.",
+        "Key wraps to a second row after three entries."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Ramp made from the teal rotation ink; Seeds names no sequential scale, so this is Flint's derivation."
+      ]
+    }
+  ]
+}

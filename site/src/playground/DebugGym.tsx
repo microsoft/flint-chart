@@ -14,6 +14,7 @@ import { BeforeAfter, GYM_WIDTH, GymEntry, GymGroup } from './GymEntry';
 import { STYLE_GUIDE_THEMES } from './new-theme-test/themes';
 import { ReleaseBlockers } from './ReleaseBlockers';
 import { KeyScaleGym } from './KeyScaleGym';
+import { FurnitureCalibrationGym } from './FurnitureCalibrationGym';
 import { SideKeyGym } from './SideKeyGym';
 import { useScrollToAt } from './useScrollToAt';
 import cpi from '../data/d3-vs-flint/cpi.json';
@@ -1249,6 +1250,189 @@ function DotOpacityBeforePreview({ input, opacity = 0.7 }: { input: ChartAssembl
   return <div ref={host} />;
 }
 
+const CONTAIN_MONTHS = Array.from({ length: 12 }, (_, index) => `2024-${String(index + 1).padStart(2, '0')}`);
+const CONTAIN_ROWS = CONTAIN_MONTHS.flatMap((month, index) => ['Furniture', 'Office', 'Technology'].map((category, at) => ({ month, category, revenue: 300000 + index * 10000 + at * 100000 })));
+const containInput = (density: 'normal' | 'sparse'): ChartAssemblyInput => ({
+  data: { values: CONTAIN_ROWS },
+  semantic_types: { month: 'YearMonth', revenue: 'Amount' },
+  chart_spec: {
+    chartType: 'Stacked Bar Chart',
+    encodings: { x: { field: 'month' }, y: { field: 'revenue' }, color: { field: 'category' } },
+    baseSize: { width: 290, height: 240 },
+    canvasSize: { width: 290, height: 240 },
+  },
+  options: { bandStepFit: 1 },
+  theme_spec: { extends: 'datawrapper', structure: { axis: { measure: { tickDensity: density } } } } as any,
+});
+
+/** The compiled spec drawn as Vega draws it, at its own size: no host fitting it to a container. */
+function StaticVega({ input }: { input: ChartAssemblyInput }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const container = host.current;
+    if (!container) return;
+    const spec = JSON.parse(JSON.stringify(assembleVegaLite(input), (key, value) => (key.startsWith('_') ? undefined : value)));
+    const view = new View(parse(compile(spec).spec, undefined, { ast: true }), { renderer: 'svg', container, expr: expressionInterpreter });
+    void view.runAsync();
+    return () => { view.finalize(); container.replaceChildren(); };
+  }, [input]);
+  return <div ref={host} />;
+}
+
+/** A chart at its true size in its canvas, the canvas outlined, so what runs past it shows. */
+function InCanvas({ input, caption, note }: { input: ChartAssemblyInput; caption: string; note: string }) {
+  return (
+    <figure style={{ margin: 0, minWidth: 0 }}>
+      <figcaption style={{ fontSize: 11, marginBottom: 6 }}>
+        <strong>{caption}</strong>
+        <div style={{ color: siteTheme.textMuted, marginTop: 2 }}>{note}</div>
+      </figcaption>
+      <div style={{ position: 'relative', width: 290, height: 240, outline: `1px dashed ${siteTheme.error}`, outlineOffset: 0 }}>
+        <div style={{ position: 'absolute', left: 0, top: 0 }}>
+          <StaticVega input={input} />
+        </div>
+      </div>
+    </figure>
+  );
+}
+
+/** The header's gaps as drawn: headline to deck, deck to keys, keys to the plot's top label, with the type each follows. */
+interface HeaderGaps { svg: string; headline?: number; deck?: number; keyLabel?: number; titleToDeck?: number; deckToKey?: number; keyToPlot?: number; plotSide?: number }
+
+async function measureHeader(input: ChartAssemblyInput): Promise<HeaderGaps> {
+  const spec = JSON.parse(JSON.stringify(assembleVegaLite(input), (key, value) => (key.startsWith('_') ? undefined : value)));
+  const view = new View(parse(compile(spec).spec, undefined, { ast: true }), { renderer: 'none', expr: expressionInterpreter });
+  await view.runAsync();
+  const out: HeaderGaps = { svg: await view.toSVG() };
+  const box = (role: string) => {
+    let found: { y1: number; y2: number; size?: number } | undefined;
+    const visit = (item: any, py: number) => {
+      const g = item.mark?.marktype === 'group';
+      const y = py + (item.y ?? 0);
+      if (item.mark?.role === role && item.bounds && !g) {
+        const b = { y1: py + item.bounds.y1, y2: py + item.bounds.y2, size: item.fontSize };
+        found = found ? { y1: Math.min(found.y1, b.y1), y2: Math.max(found.y2, b.y2), size: found.size ?? b.size } : b;
+      }
+      for (const child of item.items ?? []) visit(child, g ? y : py);
+    };
+    visit((view.scenegraph() as any).root, 0);
+    return found;
+  };
+  const head = box('title-text');
+  const deck = box('title-subtitle');
+  const key = box('legend-label') && (() => {
+    let legend: { y1: number; y2: number } | undefined;
+    const visit = (item: any, py: number) => {
+      const y = py + (item.y ?? 0);
+      if (item.mark?.role === 'legend' && item.mark.marktype === 'group' && !legend) legend = { y1: y, y2: y + (item.height ?? 0) };
+      for (const child of item.items ?? []) visit(child, item.mark?.marktype === 'group' ? y : py);
+    };
+    visit((view.scenegraph() as any).root, 0);
+    return legend;
+  })();
+  const label = box('legend-label');
+  const axisTop = box('axis-label');
+  const plotSide = Math.min(view.width(), view.height());
+  view.finalize();
+  Object.assign(out, {
+    headline: head?.size, deck: deck?.size, keyLabel: label?.size, plotSide,
+    titleToDeck: head && deck ? deck.y1 - head.y2 : undefined,
+    deckToKey: key && (deck ?? head) ? key.y1 - (deck ?? head)!.y2 : undefined,
+    keyToPlot: key && axisTop ? axisTop.y1 - key.y2 : undefined,
+  });
+  return out;
+}
+
+function HeaderGapsCell({ input, caption }: { input: ChartAssemblyInput; caption: string }) {
+  const [m, setM] = useState<HeaderGaps>();
+  useEffect(() => { let live = true; void measureHeader(input).then((r) => { if (live) setM(r); }); return () => { live = false; }; }, [input]);
+  const f = (v?: number) => (v === undefined ? '–' : v.toFixed(0));
+  return (
+    <figure style={{ margin: 0, minWidth: 0 }} data-header-gaps={caption}>
+      <figcaption style={{ fontSize: 11, marginBottom: 6 }}><strong>{caption}</strong></figcaption>
+      {m && <div dangerouslySetInnerHTML={{ __html: m.svg }} />}
+      {m && (
+        <div style={{ fontSize: 11, color: siteTheme.textMuted, lineHeight: 1.5 }} data-gaps={JSON.stringify(m, (k, v) => (k === 'svg' ? undefined : v))}>
+          type: headline {f(m.headline)} · deck {f(m.deck)} · key {f(m.keyLabel)} px<br />
+          gaps: headline→deck {f(m.titleToDeck)} · title→key {f(m.deckToKey)} · key→plot {f(m.keyToPlot)} px
+        </div>
+      )}
+    </figure>
+  );
+}
+
+const ANOMALY = [['1880s', -0.17], ['1900s', -0.16], ['1920s', -0.27], ['1940s', 0.12], ['1960s', -0.03], ['1980s', 0.26], ['2000s', 0.4], ['2010s', 0.72], ['2020s', 1.02]]
+  .map(([Decade, v]) => ({ Decade, 'Anomaly (°C)': v, Direction: (v as number) < 0 ? 'Below average' : 'Above average' }));
+
+function headerInput(theme: unknown, width: number, height: number): ChartAssemblyInput {
+  return {
+    data: { values: ANOMALY },
+    semantic_types: { Decade: 'Category', 'Anomaly (°C)': 'Quantity', Direction: 'Category' },
+    chart_spec: { chartType: 'Bar Chart', encodings: { x: 'Decade', y: 'Anomaly (°C)', color: 'Direction' }, title: 'Global temperature anomaly by decade (°C vs 1951–1980)', baseSize: { width, height } },
+    theme_spec: theme as any,
+    options: { addTooltips: false },
+  } as ChartAssemblyInput;
+}
+
+const HEADER_SIZES = [[300, 200], [420, 280], [600, 400]] as const;
+
+function HeaderGapsEntry() {
+  const rows = useMemo(() => (['bbc', 'datawrapper', 'nzz'] as const).map((id) => ({
+    id,
+    theme: id === 'nzz' ? STYLE_GUIDE_THEMES.find((t) => t.id === 'nzz')?.theme : id,
+    inputs: HEADER_SIZES.map(([w, h]) => headerInput(id === 'nzz' ? STYLE_GUIDE_THEMES.find((t) => t.id === 'nzz')?.theme : id, w, h)),
+  })), []);
+  return (
+    <GymEntry
+      id="header-gaps"
+      title="The header's gaps keep their proportion as the title and plot grow"
+      status="decided"
+      date="2026-12-01"
+      summary={<>Three gaps stack above the plot: headline to deck, the title block to the keys, the keys to the plot. Each was set
+        in its own unit — the deck&apos;s size, the key labels&apos; em, the headline&apos;s gap eased with the plot — so on BBC the
+        gap over the keys ran 8 → 21px and the one under them 10 → 37px across these sizes while the headline grew 22 → 27px.
+        Now, under a title, both are set in one unit, the type of the title block&apos;s last line (its deck, else its headline),
+        which grows with the canvas as the title does: the block to the keys at 0.7 of it, the keys to the plot at 1.6 times that
+        (<code>HEADER_RHYTHM</code>; spare room no longer loosens it). BBC now 8 → 14 and 10 → 18. A house that sets
+        <code> legend.gaps</code> keeps its own. Gaps below are measured to the top axis label, half a line above the plot.</>}
+    >
+      <section style={cardStyle}>
+        {rows.map((row) => (
+          <div key={row.id} style={{ display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'flex-start', paddingBottom: 16 }}>
+            {row.inputs.map((input, i) => <HeaderGapsCell key={i} input={input} caption={`${row.id} · ${HEADER_SIZES[i][0]}×${HEADER_SIZES[i][1]}`} />)}
+          </div>
+        ))}
+      </section>
+    </GymEntry>
+  );
+}
+
+function ContainFloorEntry() {
+  const normal = useMemo(() => containInput('normal'), []);
+  const sparse = useMemo(() => containInput('sparse'), []);
+  return (
+    <GymEntry
+      id="contain-floor"
+      title="A tight canvas that overflowed only in Node"
+      status="decided"
+      date="2026-12-01"
+      summary={<>Datawrapper&apos;s <code>tickDensity: normal</code> widens the stacked bars&apos; y labels (0 · 200k … 1.6M). In the
+        browser the plan measures them as drawn (&ldquo;1.6M&rdquo; ≈ 25px), sets the keys in a row above the plot and fits:
+        274 × 239 in the 290 × 240 canvas. Node has no canvas, so the plan and Vega both take Vega&apos;s 0.8 em a character
+        (&ldquo;1.6M&rdquo; ≈ 35px): there no layout fits and the drawing comes out 300 × 247, which contain reports as
+        &ldquo;nearer, not within&rdquo; for the host to scale. The estimate agrees with each renderer; the canvas-contain test
+        allows that conceded few percent. The dashed box is the canvas; both charts are drawn at their true size.</>}
+    >
+      <section style={cardStyle}>
+        <div style={{ display: 'flex', gap: 28, flexWrap: 'wrap', paddingBottom: 12 }}>
+          <InCanvas input={normal} caption="Normal density" note="Keys in a row above the plot: within the canvas in the browser." />
+          <InCanvas input={sparse} caption="Sparse density (before)" note="0 · 1M · 2M: narrower labels, keys beside the plot." />
+        </div>
+      </section>
+    </GymEntry>
+  );
+}
+
 function DotOpacityEntry() {
   const { lineSpec, sparseSpec, crowdedEconSpec, crowdedNytSpec } = useMemo(() => {
     const seriesNames = ['Automotive', 'Banking', 'Construction', 'Defense', 'Energy', 'Gaming', 'Healthcare', 'Jewelry'];
@@ -1792,6 +1976,9 @@ export function DebugGym() {
           drawn. Older entries and live checks are folded at the bottom; open one to draw it.
         </p>
       </header>
+      <FurnitureCalibrationGym />
+      <HeaderGapsEntry />
+      <ContainFloorEntry />
       <DotOpacityEntry />
       <RowNameTradeoffEntry />
       <RulerRestepEntry />

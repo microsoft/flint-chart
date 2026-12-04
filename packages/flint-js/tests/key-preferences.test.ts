@@ -145,3 +145,69 @@ describe('a key its author pins to an edge', () => {
         expect(layout.keys[0]?.width).toBeGreaterThan(400);
     });
 });
+
+describe('the edges a house ranks are the ones it allows', () => {
+    // A bottom-only house with its key in a column (WWF's "Key" under the chart), beside a plot it could also stand by.
+    const column = (labels: string[], pinned = false): KeyToLayout => ({
+        ...key('Medal', labels), orient: 'bottom', direction: 'vertical', ...(pinned ? { ownDirection: 'vertical' } : {}), edges: ['bottom'],
+    });
+    const many = Array.from({ length: 30 }, (_, i) => `Series ${i + 1}`);
+
+    it('keeps a key at the house’s edge where a side would hold it more cheaply', () => {
+        const laid = planKeyLayout([column(['Gold', 'Silver', 'Bronze'])], { width: 300, height: 200 }, tableTextMeasurer);
+        expect(laid.keys[0]?.orient).toBe('bottom');
+        expect(laid.keys[0]?.direction).toBe('vertical');
+        expect(laid.notes.some((note) => note.code === 'key-placement-departed')).toBe(false);
+    });
+
+    it('wraps a column too long for its edge there before leaving it', () => {
+        const laid = planKeyLayout([column(many.slice(0, 10))], { width: 300, height: 200 }, tableTextMeasurer);
+        expect(laid.keys[0]?.orient).toBe('bottom');
+        expect(laid.notes.some((note) => note.code === 'key-placement-departed')).toBe(false);
+    });
+
+    it('leaves it only where none of its edges holds the key, and says so', () => {
+        const laid = planKeyLayout([column(many, true)], { width: 300, height: 200 }, tableTextMeasurer);
+        expect(laid.keys[0]?.orient).not.toBe('bottom');
+        expect(laid.notes.some((note) => note.path === 'legend.placement' && note.code === 'key-placement-departed')).toBe(true);
+    });
+
+    // A top-only house's key of long names, too many rows for a row above the plot to hold.
+    const occupations = key(null, [
+        'Management, professional & related', 'Natural resources, construction & maintenance',
+        'Production, transportation & material moving', 'Sales & office occupations', 'Service occupations',
+    ]);
+    const boxed = (box: { width: number; height: number }, around: { width: number; height: number }) => ({ room: { box, around } });
+
+    it('leaves it, in a box, for an edge that leaves the plot a good deal more room', () => {
+        const laid = planKeyLayout([occupations], { width: 372, height: 322 }, tableTextMeasurer,
+            boxed({ width: 600, height: 450 }, { width: 70, height: 115 }));
+        expect(laid.keys[0]?.orient).toBe('right');
+        expect(laid.notes.some((note) => note.code === 'key-placement-departed')).toBe(true);
+    });
+
+    it('keeps it at the house’s edge, in a box, where leaving would leave the plot little more', () => {
+        const laid = planKeyLayout([occupations], { width: 277, height: 237 }, tableTextMeasurer,
+            boxed({ width: 450, height: 328 }, { width: 107, height: 76 }));
+        expect(laid.keys[0]?.orient).toBe('top');
+        expect(laid.notes.some((note) => note.code === 'key-placement-departed')).toBe(false);
+    });
+});
+
+describe('a key name broken onto lines', () => {
+    it('balances its lines rather than leave a lone word at the end', () => {
+        const names = ['Management, professional & related', 'Natural resources, construction & maintenance',
+            'Production, transportation & material moving', 'Sales & office occupations', 'Service occupations'];
+        const width = (text: string) => tableTextMeasurer(10, 'Helvetica', 'normal', 'normal')(text);
+        const beside = { ...key('series', names), orient: 'right', edges: ['right'], fixed: true } as KeyToLayout;
+        const laid = planKeyLayout([beside], { width: 300, height: 300 }, tableTextMeasurer, { arrangement: 'row' });
+        const lines = laid.keys[0]?.labelLines ?? [];
+        const wrapped = lines.filter((entry) => entry.length > 1);
+        expect(wrapped.length).toBeGreaterThan(0);
+        for (const entry of wrapped) {
+            const widths = entry.map(width);
+            // Lines about as long as each other: none under half the longest, as "maintenance" under "Natural resources, construction &" was.
+            expect(Math.min(...widths) / Math.max(...widths)).toBeGreaterThan(0.5);
+        }
+    });
+});

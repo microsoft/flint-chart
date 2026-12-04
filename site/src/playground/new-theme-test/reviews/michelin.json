@@ -1,0 +1,268 @@
+{
+  "id": "michelin",
+  "date": "2026-12-01",
+  "verdict": "Recognisably the Michelin Chart.js look: Noto Sans, a bold black title over a grey measure line, faint 10% rules with no axis lines, 60% fills edged in their own hue, flat category labels and '5k' ticks. The colour-blind-safe palette gives it away: its two near-identical pinks mean that any chart with three or more series draws two series alike. Line keys show strokes where the house uses dots, and a rotated axis title comes back whenever the author writes a deck.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The ticks now read 0 / 5k … 25k, and the deck is 'per month' alone. Still off: a rotated 'Requests' title stands left of the ticks despite `axisTitles: 'omit'`; the scale runs to 25k, one rule past the data's 20.6k; months in full with the year first ('2023 February March … July') against the specimen's 'Jan Feb … Jul'; a bold 'Status' key heading with line samples, not dots; dark teal and teal for the two series, not the specimen's two blues."
+    },
+    {
+      "id": "band-opacity",
+      "status": "closed",
+      "note": "Card and gallery: bars are #27509B at ~60% with a crisp 1px edge and 3px rounded ends (population, medals-grouped, temp-anomaly, electricity-stacked), matching the hand-made panel. Pie wedges are no longer rounded. Left over: the card adds an x title 'Population' and compacts to 500M / 1B / 1.5B, where the deck already says millions."
+    },
+    {
+      "id": "bar-border",
+      "status": "closed",
+      "note": "This card has no panel. In the band-opacity card and the gallery bars, every fill is edged 1px in its own hue at full strength (`band.outlineInk: 'series'`): blue on the population bars, teal/dark-teal/pink on the medals."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme file. ThemeSpec still has no emphasis or context ink, so 'charcoal for the one that matters, greys for the rest' cannot be a house rule. A chart can do it only through a ChartUpdate `set-style`."
+    },
+    {
+      "id": "donut-callouts",
+      "status": "open",
+      "note": "Slices now run in the data's order from 12 o'clock (A, B, C, Others, D), with white rules between them and a thick ring. The labels are still a top-left key under a bold 'Category' heading. There are no boxed 'A - 32%' callouts and no leader lines, and the five slices take five accent hues instead of one charcoal against greys."
+    },
+    {
+      "id": "rotated-labels",
+      "status": "closed",
+      "note": "Card and the temp-anomaly tile: all nine decade labels are flat under their columns at 11px. In the card, the headline still wraps to two lines and a rotated 'Anomaly (°C)' title has appeared (see new gap)."
+    },
+    {
+      "id": "legend-dots",
+      "status": "improved",
+      "note": "No panel. `legend.swatch: 'circle'` now exists, but the theme does not state it. Even if it did, 'a line series keeps its stroke', so ev-share and the signature would still key their lines with strokes. Bars get rounded squares (medals-grouped, temp-anomaly); pie, area and scatter get dots."
+    },
+    {
+      "id": "dashboard-card",
+      "status": "open",
+      "note": "Unchanged: the chart is drawn straight on white, with no card or grey ground. The Flint panel now also carries a rotated 'Unemployment (%)' title and a 3–10 ruler stepped by 1 with no %, where the hand-made panel reads 0%–10%."
+    },
+    {
+      "id": "thousands-suffix",
+      "status": "closed",
+      "note": "Signature: 0 / 5k / 10k / 15k / 20k / 25k on the ticks; gapminder-bubble reads 2k, 5k, 10k, 20k, 50k, 100k."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "No panel. types.ts still has no paired ink mode (no `ink.modes` or `onDark`), so the dark Michelin chart has to be a second theme."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "twin-pinks",
+      "title": "Palette entries 3 and 4 are two near-identical pinks",
+      "kind": "visual-quality",
+      "severity": "high",
+      "probe": "count-palette",
+      "rule": "'Use one color per data'; 'keep accessibility in mind and do use contrasting shades'. The colour-blind-safe set is #074650, #009292, #FE6DB6, #FE5BDA, #480091 …",
+      "current": "ev-share: Germany #FE6DB6 and United States #FE5BDA read as one pink. The same pair makes Asia and Africa indistinguishable in gapminder-bubble, Edge and Firefox in browser-pie, and Hydro and Nuclear (both at 40%) in electricity-mix-area.",
+      "expected": "Third and fourth series in clearly different hues, e.g. pink then purple #480091.",
+      "proposal": "House: `ink.series.categoricalByCount` for 3–5 series skipping #FE5BDA, or a reordered core set. Flint: report adjacent categorical inks below a ΔE threshold at grounding.",
+      "charts": [
+        "ev-share",
+        "gapminder-bubble",
+        "browser-pie",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "rotated-title-returns-with-deck",
+      "title": "With an author's deck, `axisTitles: 'omit'` draws a rotated axis title",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "anatomy-line and bar-do-1: no axis titles; the measure is in the subtitle ('per month'). The guide also says 'avoid rotating text'.",
+      "current": "In the gallery, where there is no deck, the y title moves into the deck. Every card that has its own deck gets a rotated y title instead: 'Requests' (signature), 'Anomaly (°C)' (rotated-labels), 'Unemployment (%)' (dashboard-card). In band-opacity the x axis gets a 'Population' title.",
+      "expected": "No axis title where the author's deck states the measure; at most a few words appended to the deck.",
+      "proposal": "Under `omit`, never fall back to a rotated title. Append to an existing deck, or drop the title when the deck or headline already names the measure."
+    },
+    {
+      "id": "key-title-cannot-be-banned",
+      "title": "Keys carry a bold field heading the specimens never draw",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "anatomy-line: the key is just two dots and names, 'Planned' and 'Completed', with no heading.",
+      "current": "Bold headings on every key: 'Status' (signature), 'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' and 'Population (M)' (gapminder-bubble), 'Category' (donut card). The theme says `title: 'whenAmbiguous'`, and `omit` is deprecated and read as `whenAmbiguous`.",
+      "expected": "Headingless keys for colour series; a heading only on a size key.",
+      "proposal": "Restore a house-level `legend.title: 'never'` (or `{ categorical: 'never', size: 'always' }`).",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "pie-slice-limit",
+      "title": "The pie rule (fewer than 3 categories plus Others) cannot be stated",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "chart-type-policy",
+      "rule": "'Limit the number of slices … (less than 3 category of data)'; group the rest into 'Others'; 'in most cases a bar chart is a much better option'.",
+      "current": "browser-pie draws five slices in five hues, with a key above, and nothing is reported. The theme has `roles.other` but no slice limit.",
+      "expected": "Chrome, Safari and 'Others', or a report suggesting a bar chart.",
+      "proposal": "`chartDefaults['Pie Chart'].maxSlices: 3` with the tail folded into `roles.other`, or a `guard` report for pies past the limit.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "diverging-ramp-for-temperature",
+      "title": "Temperatures take the red–blue diverging ramp, nearly all red",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "ramp-selection",
+      "rule": "The house default sequential ramp is ColorBrewer Oranges; the diverging RdBu is for data with a meaningful midpoint.",
+      "current": "temp-heatmap pivots RdBu at 0 °C, so 55 of 72 cells are reds from pale to dark crimson. Moscow's Mar and Nov cells (~1 °C) are near-white #F7F7F7, and the key's −10 … 40 puts 0 a fifth of the way along.",
+      "expected": "Oranges across the range, or a diverging ramp centred on the data's own midpoint.",
+      "proposal": "Use the diverging ramp only when the field declares a midpoint (semantic `intrinsicDomain`/pivot), not whenever the values cross zero; or `selection.signed: 'sequential'`, which the house can state.",
+      "charts": [
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "headline-size-varies",
+      "title": "Headline set smaller to fit, so title size varies from tile to tile",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "'Use at maximum 2 different fonts … use 2–3 font sizes'; title and subtitle at different sizes.",
+      "current": "temp-heatmap's headline is at the full 20px. population, medals-grouped and browser-pie are set at ~14–15px to stay on one line, and temp-anomaly, ev-share, electricity-stacked, electricity-mix-area and gapminder-bubble at ~16–18px and still wrap. Across the gallery that is four or five headline sizes.",
+      "expected": "One headline size on every chart, wrapping at a word boundary when it must.",
+      "proposal": "Keep `type.headline.size` fixed and wrap before shrinking, or floor the shrink at a stated step; report headlines set below their size.",
+      "charts": [
+        "population",
+        "medals-grouped",
+        "browser-pie",
+        "temp-heatmap"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis and context inks",
+      "need": "The category that matters in charcoal #333, the rest in mid and light greys, at the house's 60% fill.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "donut callouts",
+      "need": "Each slice labelled outside the ring as 'A - 32%' in a thin box joined by a leader line; the box black for the emphasised slice, grey otherwise.",
+      "proposal": "dataLabels.placement: 'callout' with dataLabels.callout: { box, leader, content: 'nameAndValue' }",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "dot swatch for lines",
+      "need": "Chart.js `usePointStyle`: a small filled circle beside every key entry, line series included.",
+      "proposal": "legend.swatch applies to lines too (e.g. legend.swatch: { shape: 'circle', lines: 'swatch' }), with a size",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "no key heading",
+      "need": "Keys without a field-name heading, as a house rule.",
+      "proposal": "legend.title: 'never' (or per kind: { categorical, size })",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "paired light/dark modes",
+      "need": "Dark mode swaps text to white, grids to 20% white and the palette to michelin-dark-mode-opt, sharing everything else.",
+      "proposal": "ink.modes: { dark: { surface, text, structure, series } }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "card on a dashboard ground",
+      "need": "One white card per chart on a light-grey ground.",
+      "proposal": "layout.container: { kind: 'card', surface, ground, radius, shadow, padding }",
+      "probe": "card-container"
+    },
+    {
+      "term": "tooltip paint",
+      "need": "Translucent black rgba(0,0,0,0.8) tooltip with a 10% border; hover raises bar fill from 60% to 80%.",
+      "proposal": "interaction.tooltip: { background, border, text }; interaction.hover: { fillOpacity }",
+      "probe": "tooltip-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'; ticks 0–10 without %."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by'.",
+        "Below/above average split into dark teal and teal with a 'Direction' key; the house would use one colour.",
+        "Y labels mix decimals ('1' between '1.2' and '0.8')."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Germany and United States are the same pink.",
+        "Key shows strokes, not dots; it starts at the plot edge, not under the headline."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Bars fill ~90% of their band; bar-do-1 leaves ~25% gaps.",
+        "Deck 'Population' adds nothing to the headline's '(millions)'.",
+        "Headline set at ~14px, the smallest in the gallery."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Silver in teal and Bronze in pink: order inks on an ordinal series.",
+        "Category labels at ~9px, visibly smaller than the 11px y labels."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps, orphaning 'country, 2023 (%)'.",
+        "Every segment is outlined in its own hue, so each stack boundary carries two 1px lines."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% axis.",
+        "Hydro and Nuclear are two pastel pinks at 40%, Wind & solar and Other two lilacs.",
+        "Key moves to the right of the plot, vertical, against `placement: ['top']`."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Asia and Africa are the same pink.",
+        "Size key stands right of the plot while the colour key is on top.",
+        "Smallest Europe dot at ~100k sits on the plot's right edge."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five slices against the guide's 'fewer than 3 plus Others'.",
+        "Headline centred over the pie while the key starts at the left."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Diverging RdBu pivoted at 0 °C; Moscow's near-0 cells nearly white.",
+        "Headline at the full 20px, wider than the plot, while other tiles shrink theirs to ~14–18px."
+      ]
+    }
+  ]
+}

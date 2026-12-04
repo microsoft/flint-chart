@@ -1,0 +1,273 @@
+{
+  "id": "kraft-heinz",
+  "date": "2026-12-01",
+  "verdict": "The dashboard look is mostly there: thick cobalt lines with dots, few light gridlines on a dark baseline, square bars wider than their gaps, a top key with circle chips, grey sans-serif ticks. What gives it away is colour by order rather than role: the house's de-emphasis grey goes to whichever series comes second (Germany, China, Silver, Renewables, 'Above average', Americas), so half the gallery reads as highlight-and-context. A small rotated axis title and a key set in from the headline add to it.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Unchanged in substance: Germany is still grey #A2AEB5, not amber. Also off: a rotated 'EV share (%)' is kept; the grid steps by 20 (0/20/40) where the specimen rules every 10; the headline wraps after 'in' where the hand-made panel fits it on one line; the key starts ~65px right of the headline (at the plot edge); 2023, the last reading, has no year label."
+    },
+    {
+      "id": "highlight-gray",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme: there is still no emphasis or context ink, and grey can only be stated as the second categorical colour, so a single-series bar chart stays all blue."
+    },
+    {
+      "id": "labels-or-gridlines",
+      "status": "closed",
+      "note": "With values printed the value axis, gridlines and the stray 'Population' title are all gone; the dark baseline stays beside the names. (The labels read '1,429M' against the guide's '1,429'; see new gap.)"
+    },
+    {
+      "id": "forecast-dash",
+      "status": "open",
+      "note": "Line still right (one blue, dashed after 2023, a dot on every reading, as the hand-made panel). The key is still in a right column with a bold 'Series' title and ring symbols (a solid ring and a broken one), not a top key with solid and dashed segments; a small rotated 'Capacity (GW)' repeats the deck's 'GW'."
+    },
+    {
+      "id": "pie-gray",
+      "status": "open",
+      "note": "Unchanged: Chrome blue, Safari grey, Edge red, Firefox teal, Other ocean. `selection.partToWhole: 'sequentialRamp'` now exists but would shade the blue ramp, not lead-in-blue-plus-greys."
+    },
+    {
+      "id": "outlined-dots",
+      "status": "open",
+      "note": "Still solid dots, in the card and in gapminder-bubble. `geometry.point.fill: 'hollow'` and `opacity` now exist, so rings in the series ink could be stated, but the house does not; a pale fill plus full-strength outline is still not one statement (an opacity below 1 drops the halo)."
+    },
+    {
+      "id": "heatmap-row-labels",
+      "status": "closed",
+      "note": "Card has no chart; judged from the gallery tile: Singapore…Moscow flat and right-aligned beside their rows, Jan…Dec flat under their columns."
+    },
+    {
+      "id": "line-count",
+      "status": "open",
+      "note": "No chart on the card; judged from the theme: there is still no per-chart-type series limit or facet fallback. `variants` can guard on `seriesCount` but cannot split the chart or warn."
+    },
+    {
+      "id": "dark-semantics",
+      "status": "open",
+      "note": "No chart on the card; judged from the theme: one `ink.series.status` set, no dark-mode pair."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-indented-from-headline",
+      "title": "Key starts at the plot edge, set in from the headline",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Key top-left, flush with the chart's left edge (ribbon specimen: the 'Label' chips start at the tick-label column, under nothing else).",
+      "current": "ev-share: headline at x≈78, key at x≈127; electricity-mix-area: 85 vs 140; signature card: 123 vs 190. The theme states `layout.titleBlock.anchor: 'start'` and `legend.align: 'start'`, but the two take different edges (chart vs plot).",
+      "expected": "Headline, deck and key share one left edge.",
+      "proposal": "Make `legend.align: 'start'` follow `layout.titleBlock.frame` (chart or plot) so the key lines up with the headline.",
+      "charts": [
+        "ev-share",
+        "electricity-mix-area",
+        "electricity-stacked",
+        "temp-anomaly",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "axis-titles-kept",
+      "title": "A small rotated axis title on nearly every chart",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "The 'Do this' specimens carry no axis titles: grey tick numbers on the left, the meaning in the card's heading.",
+      "current": "'EV share (%)', 'Count', 'Share', 'Generation (TWh)', 'Anomaly (°C)', 'Unemployment (%)', 'Life expectancy', 'GDP per capita', 'Population', set rotated at ~11px, smaller than the 14px ticks and mostly repeating the headline's unit. The theme leaves `annotation.axisTitles: 'whenAmbiguous'`.",
+      "expected": "No axis titles; the unit once, in the headline or deck.",
+      "proposal": "House: `annotation.axisTitles: 'omit'` (moves any still-needed unit into the deck).",
+      "charts": [
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "temp-anomaly",
+        "us-unemployment",
+        "gapminder-bubble",
+        "population"
+      ]
+    },
+    {
+      "id": "signed-bars-grey",
+      "title": "Above-average bars drawn in the de-emphasis grey",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "highlight",
+      "rule": "Grey de-emphasises context; Positive #529C74 / Negative #B94431 are the house's semantic pair; one colour for one series of bars.",
+      "current": "temp-anomaly: 'Below average' blue, 'Above average' grey, so the warming decades, the story, recede. The theme states `status` inks but not `selection.signed`, so the split takes categorical order.",
+      "expected": "All decades blue on the zero rule, or the split in the status pair.",
+      "proposal": "House: `ink.series.selection.signed: 'status'` (or `statusUse: 'never'` and one ink). Flint: never hand the declared context grey to a subject series.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "unit-suffix-on-labels",
+      "title": "Value labels carry an 'M' the deck already states",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "number-format",
+      "rule": "Values in the units of the deck ('Population, millions'), comma thousands.",
+      "current": "labels-or-gridlines card: '1,429M', '340M' … '173M' at the bar ends, under a deck 'Population, millions, 2023'.",
+      "expected": "'1,429', '340' … '173'.",
+      "proposal": "Drop the compact/unit suffix from value labels when the deck names the unit, or state `annotation.numberFormat.compact.show: 'never'`."
+    },
+    {
+      "id": "grid-step-uneven",
+      "title": "Grid count swings from two to five intervals",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "'Use logical increments. Don't overcrowd': the specimen rules three lines (10/20/30) over the baseline.",
+      "current": "medals-grouped: five gridlines (10…50) at `tickDensity: 'sparse'`; ev-share, us-unemployment and the signature card: two intervals (0/50/100, 0/5/10, 0/20/40).",
+      "expected": "Three or four intervals on every chart (0/10/20/30/40; 0/25/50/75/100).",
+      "proposal": "House: `structure.axis.measure.guides: { min: 3, max: 4 }` beside `tickDensity`.",
+      "charts": [
+        "medals-grouped",
+        "ev-share",
+        "us-unemployment"
+      ]
+    },
+    {
+      "id": "headline-size-drifts",
+      "title": "Headline size drifts from tile to tile",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "type-size-consistency",
+      "rule": "One product type scale: chart heading at title4 20/28px semibold (the theme states `type.headline.size: 20`).",
+      "current": "On identical 490px tiles the headline is ~20px on temp-heatmap, ~18px on population and ev-share, ~16px on medals-grouped and ~15px on us-unemployment: Flint shrinks a headline to fit rather than wrapping it, so neighbouring tiles disagree.",
+      "expected": "20px on every tile, wrapping to a second line where it must.",
+      "proposal": "Treat a stated `type.headline.size` as fixed (wrap before shrinking), or let the house set `type.headline.minSize`.",
+      "charts": [
+        "us-unemployment",
+        "medals-grouped",
+        "population",
+        "temp-heatmap"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "grey as a role, not a series colour",
+      "need": "#A2AEB5 is listed in the core palette but means 'context'; it should never be handed to a subject series by order.",
+      "proposal": "ink.series.context: '#A2AEB5' (removed from categorical order) and ink.series.emphasis",
+      "probe": "highlight"
+    },
+    {
+      "term": "lead slice plus greys",
+      "need": "Pie: the key slice in blue, the rest in the grey ramp, largest first.",
+      "proposal": "ink.series.selection.partToWhole: 'emphasisAndRamp' with a named ramp (gray: #36383a…#d1dbe2)",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "pale fill with series-ink outline",
+      "need": "Overlapping dots transparent inside, outlined at full strength in their own colour.",
+      "proposal": "geometry.point: { opacity, outline: 'series' } combinable",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "series limits per chart type",
+      "need": "Up to 4 lines, never more than 6; pies 4–5 slices; then small multiples.",
+      "proposal": "limits.line.seriesCount: { prefer: 4, max: 6 }, reported by the compiler",
+      "probe": "chart-type-policy"
+    },
+    {
+      "term": "dark-mode semantic set",
+      "need": "#37BB65 / #CC2E48 / #DF9F37 on dark dashboards.",
+      "proposal": "ink.modes.dark.series.status",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "accounting negatives",
+      "need": "'($%)' for decreases (waterfall specimen); temp-anomaly prints '−0.5'.",
+      "proposal": "annotation.numberFormat.negative: 'parentheses'",
+      "probe": "number-format"
+    },
+    {
+      "term": "forecast key entry",
+      "need": "A dashed segment in the key for the forecast, same colour as the actuals.",
+      "proposal": "legend.swatch: 'line' honoured by a strokeDash-only key, with annotation.forecast.style: 'dash'",
+      "probe": "forecast-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "ev-share",
+      "notes": [
+        "China (second series) in grey #A2AEB5.",
+        "Rotated 'EV share (%)' restates the headline's '(%)'.",
+        "Key starts ~50px right of the headline.",
+        "Grid 0/50/100 only; 2023 unlabelled."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "'Above average' bars grey; key titled 'Direction'.",
+        "Y labels mix precision: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Renewables grey, Fossil in the red that is also the house's Negative ink.",
+        "Key titled 'Source'.",
+        "Rotated 'Share' though the headline ends '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Y title 'Generation (TWh)' over a 0%–100% share axis.",
+        "Six series, past the 4–5 the guide allows; key in three columns over two rows."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Silver in the de-emphasis grey, Bronze in the Negative red.",
+        "Five gridlines (10…50), more than the 'Do this' specimen's three.",
+        "Rotated 'Count'."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Colour key on top, size key in a right column: two keys in two places.",
+        "Americas grey, Africa teal; dots solid, no outlines.",
+        "Log x axis labels only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five core hues; key wraps to a second row with 'Firefox' and 'Other'."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Hot cells darkest blue, cold cells palest: the blue ramp reads backwards for temperature (the house documents no diverging scale).",
+        "Small centred key titled 'Temp (°C)', repeating the headline."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "x title 'Population' under bars the headline already measures in millions.",
+        "Headline set visibly larger (~18px) than us-unemployment's (~15px) on the same tile size (see new gap)."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No dots on the line (24 readings exceed the countable default), where the house's specimens dot every reading.",
+        "Rotated 'Unemployment (%)' restates the headline.",
+        "Grid 0/5/10 only."
+      ]
+    }
+  ]
+}

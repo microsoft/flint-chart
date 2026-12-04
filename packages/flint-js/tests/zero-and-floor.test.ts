@@ -13,10 +13,11 @@ import { parse, View } from 'vega';
  */
 
 const temps = ['Seattle', 'Chicago'].flatMap((City, c) => Array.from({ length: 12 }, (_, m) => ({ City, Month: m + 1, Temp: (c ? -3 : 4) + 14 * Math.sin((m / 11) * Math.PI) })));
-const line = (theme: string, rows = temps) => assembleVegaLite({
+// A temperature's zero is arbitrary: the chart asks for its line (`zeroLine_y`) where a test is about how it is drawn.
+const line = (theme: string, rows = temps, zeroLine?: boolean) => assembleVegaLite({
     data: { values: rows },
     semantic_types: { City: 'Category', Month: 'Quantity', Temp: 'Temperature' },
-    chart_spec: { chartType: 'Line Chart', encodings: { x: 'Month', y: 'Temp', color: 'City' }, baseSize: { width: 400, height: 300 } },
+    chart_spec: { chartType: 'Line Chart', encodings: { x: 'Month', y: 'Temp', color: 'City' }, baseSize: { width: 400, height: 300 }, ...(zeroLine !== undefined ? { chartProperties: { zeroLine_y: zeroLine } } : {}) },
     theme_spec: theme,
 } as any) as any;
 
@@ -25,7 +26,7 @@ const light = (hex: string) => luminance(parseColor(hex)!);
 
 describe('the zero rule', () => {
     it('stands a step past the grid where the house states it plainly', () => {
-        const spec = line('nyt');
+        const spec = line('nyt', temps, true);
         const [zero] = zeroRules(spec);
         const grid = spec.config.axisY.gridColor;
         expect(zero).toBeDefined();
@@ -36,7 +37,7 @@ describe('the zero rule', () => {
     });
 
     it('keeps a house’s own ink where it states one', () => {
-        const [zero] = zeroRules(line('economist'));
+        const [zero] = zeroRules(line('economist', temps, true));
         expect(zero.mark.color.toLowerCase()).toBe('#121317');
     });
 });

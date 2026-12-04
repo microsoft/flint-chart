@@ -204,6 +204,7 @@ export function judgeBackendCanvas(chrome: BackendChrome): { estimate: CanvasFit
         ...(chrome.padding !== undefined ? { padding: chrome.padding } : {}),
         box: chrome.box,
         base: chrome.base,
+        uncontained: true,
     });
     return { estimate, plotScale: plotFitScale(estimate, chrome.box), stackedKeys: (parts.stackedKeys ?? 0) > 0, box: chrome.box };
 }

@@ -542,7 +542,8 @@ export function keysToLayout(plan: LegendPlan, inputs: KeyLayoutInputs): Array<K
     const titleFontSize = styled ? l!.titleText?.fontSize ?? l!.label.fontSize ?? 10 : layout.titleFontSize;
     const font = styled ? l!.label.font ?? 'sans-serif' : 'sans-serif';
     const titleFont = styled ? l!.titleText?.font ?? font : font;
-    const symbolSize = themed && design && emphasisDots(design, structure) ? ((l!.label.fontSize ?? 10) * 0.8) ** 2 : undefined;
+    const symbolSize = themed && design?.legend.swatchSize ? design.legend.swatchSize ** 2
+        : themed && design && emphasisDots(design, structure) ? ((l!.label.fontSize ?? 10) * 0.8) ** 2 : undefined;
     const corner = themed && named && ['top-right', 'top-left', 'bottom-left', 'bottom-right'].includes(orient);
     const stated = new Map((structure.keys ?? []).map((key) => [key.channel, key.title]));
     return plan.keys.map((key) => {

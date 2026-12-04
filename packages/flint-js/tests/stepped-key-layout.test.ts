@@ -18,7 +18,7 @@ const years = [2023, 2024, 2025];
 const ROWS = years.flatMap((year) => OMNI_VIZ_ROWS.map(({ period, game, newUsers }: any) => ({ period: `${year}${period.slice(4)}`, game, newUsers })));
 const PERIODS = [...new Set(ROWS.map((row) => row.period))].sort();
 
-const input = (games: number, months: number) => {
+const input = (games: number, months: number, beside = false) => {
     const keep = new Set((OMNI_VIZ_GAME_ORDER as readonly string[]).slice(0, games));
     const from = PERIODS[PERIODS.length - months];
     return {
@@ -32,7 +32,10 @@ const input = (games: number, months: number) => {
             // Months as bands: the layout a short plot moves its key beside.
             chartProperties: { xAxisType: 'nominal' },
         },
-        theme_spec: 'economist',
+        // A house that allows the key beside the plot as well as above it.
+        theme_spec: { extends: 'economist', legend: { placement: ['top', 'right'] } },
+        // The fixed first allowance: the layout the canvas fit judges, without the first-layout search.
+        options: { layoutSearch: 'off', ...(beside ? { canvasTreatment: { keys: 'side' } } : {}) },
     } as any;
 };
 
@@ -63,9 +66,12 @@ describe('a stepped colour key', () => {
     it('beside a short plot, reaches no further below it than a line of label a bin needs', async () => {
         let beside = 0;
         for (const [games, months] of SIZES) {
-            const spec: any = assembleVegaLite(input(games, months));
+            // The key set beside the plot, as the canvas fit sets it: a short plot that only overflows its
+            // width a little keeps it above, the header not to blame.
+            const spec: any = assembleVegaLite(input(games, months, true));
             const legend = spec.encoding.color.legend;
-            if (legend.orient !== 'right') continue;
+            // The house's own edge is left to the config.
+            if ((legend.orient ?? spec.config.legend?.orient) !== 'right') continue;
             beside++;
             const { legend: drawnKey, plotHeight } = await drawn(spec);
             const bins = spec.encoding.color.scale.range.length;
@@ -75,13 +81,15 @@ describe('a stepped colour key', () => {
             // The bar, its title above and its end labels: no more than a title's line past the floor's bar.
             expect(drawnKey.height, `${games} × ${months}`).toBeLessThanOrEqual(Math.max(plotHeight, floor) + 32);
         }
-        // Short plots move the key beside them: the case is covered.
+        // The case is covered.
         expect(beside).toBeGreaterThan(0);
     });
 
     it('above a taller plot, keeps the row the theme sized for its labels', () => {
         const spec: any = assembleVegaLite(input(8, 24));
-        expect(spec.encoding.color.legend.orient).toBe('top');
+        const legend = spec.encoding.color.legend;
+        // Above the plot: on its top edge, or placed above it from the drawing's edge.
+        expect(legend.orient === 'none' && legend.legendY < 0 ? 'top' : legend.orient).toBe('top');
         expect(spec.config.legend.gradientLength).toBeGreaterThan(200);
     });
 });

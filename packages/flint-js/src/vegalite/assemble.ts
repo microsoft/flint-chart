@@ -67,7 +67,7 @@ import { groupDodge } from '../core/band-dodge';
 import { applyPivot, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { vlGetTemplateDef } from './templates';
 import { getRegistryEntry } from '../core/type-registry';
-import type { SemanticAnnotation, UnitPlacement } from '../core/field-semantics';
+import { resolveDivergingInfo, type SemanticAnnotation, type UnitPlacement } from '../core/field-semantics';
 import { resolveBaseSize, withCanvasSize } from '../core/compute-layout';
 import { gapOf, plotViews, type ViewNode } from '../core/views';
 import { plotHeightAfter } from '../core/title-fit';
@@ -82,9 +82,10 @@ import { normalizeChartProperties } from '../core/normalize-properties';
 import { resolveChartDefaults, resolveCompileDefaults, resolveGeometry, resolveValueLabelChoice } from '../core/theme/ground';
 import { resolveThemeSpec } from '../core/theme/presets';
 import { chartChrome, withChrome } from '../core/theme/chrome';
-import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, placeRulesBelowTitle, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
+import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, placeRulesBelowTitle, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, realizeZeroLineVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
 import { applyChartValueColors, discreteDomain } from './value-colors';
 import { vlCaseKeyLabels, vlWriteKeyLayout } from './key-layout';
+import { applyStackOrder } from './stack-order';
 import { vlReserveEnclosureRoom, vlReserveNoteRoom, vlReserveReferenceGutter } from './note-room';
 import { familyMeasure, rendererTextMeasurer } from '../core/text-width';
 import { themeBodyFamily } from '../core/theme/ground';
@@ -608,9 +609,28 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     const authoredColor = authoredColorScale(input.chart_spec.encodings as Record<string, unknown>);
     // Diverging pivots, read before a theme's ramp clears them.
     const colorPivots = divergingColorPivots(vgObj);
+    // What zero is on each positional field (meaningful, arbitrary, contextual), and the chart's word on
+    // its reference line (`zeroLine_x` / `zeroLine_y`). A zero that means something is ruled as the house
+    // rules it. An arbitrary scale (°C, a year, a rank) is ruled only where the chart asks: by stating a
+    // pivot (`divergingMidpoint`) or turning the line on, which marks the unit's pivot (°F 32), else 0.
+    const zeroClasses: Record<string, string> = {};
+    const references: Record<string, number> = {};
+    const chartProps = (input.chart_spec.chartProperties ?? {}) as Record<string, unknown>;
+    const zeroLine: Partial<Record<'x' | 'y', boolean>> = {};
+    for (const channel of ['x', 'y'] as const) {
+        const stated = chartProps[`zeroLine_${channel}`];
+        if (typeof stated === 'boolean') zeroLine[channel] = stated;
+        const cs = channelSemantics[channel];
+        if (!cs?.field) continue;
+        const zeroClass = cs.zero?.zeroClass ?? getRegistryEntry(cs.semanticAnnotation?.semanticType ?? '')?.zeroBaseline;
+        if (zeroClass) zeroClasses[cs.field] = zeroClass;
+        if (zeroClass !== 'arbitrary' || !cs.semanticAnnotation) continue;
+        if (cs.semanticAnnotation.divergingMidpoint !== undefined) references[cs.field] = cs.semanticAnnotation.divergingMidpoint;
+        else if (zeroLine[channel] === true) references[cs.field] = scaleLandmark(cs.semanticAnnotation) ?? 0;
+    }
     if (themeSpec) {
         const authoredScales = authoredColor ? snapshotColorScales(vgObj, authoredColor) : undefined;
-        const realizeReport = realizeThemeVegaLite(vgObj, design, values, plan, colorNeutralBand(channelSemantics));
+        const realizeReport = realizeThemeVegaLite(vgObj, design, values, plan, colorNeutralBand(channelSemantics), zeroClasses, references, zeroLine);
         // A scheme the author named outranks the theme's ramp.
         if (authoredScales) restoreColorScales(authoredScales);
         themeDecisions = {
@@ -624,6 +644,8 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
             vgObj.config = { ...vgObj.config, title: { ...vgObj.config?.title, offset: UNTHEMED_TITLE_OFFSET } };
         }
         applyChartValueColors(vgObj, channelSemantics, values);
+        // A reference line the chart asks for: Vega-Lite draws none at zero of its own.
+        if (zeroLine.x || zeroLine.y) realizeZeroLineVegaLite(vgObj, design, values, zeroClasses, references, zeroLine);
         // Many series thin Vega-Lite's 2 px lines, as they thin a house's (`plan.lineWidth`).
         if (plan.lineWidth !== undefined) {
             vgObj.config = { ...vgObj.config, line: { ...vgObj.config?.line, strokeWidth: plan.lineWidth } };
@@ -642,9 +664,9 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     applySourceLine(vgObj, plan.source);
     drawDeckWithoutHeadline(vgObj);
     const overlapHandled = Boolean(
-        themeDecisions?.report.some((entry) => entry.code === 'fade-from-crowding')
+        themeDecisions?.report.some((entry: { code: string }) => entry.code === 'fade-from-crowding')
         || (themeSpec && design.marks.point?.haloDots && design.marks.point.haloColor && !design.marks.outline && design.marks.point.filled !== false
-            && !themeDecisions?.report.some((entry) => entry.code === 'halo-dropped-small-dots')),
+            && !themeDecisions?.report.some((entry: { code: string }) => entry.code === 'halo-dropped-small-dots')),
     );
     if (plan.crowding && !overlapHandled) warnings.push(crowdingWarning(plan.crowding));
     const themeLabels = themeSpec ? themeValueLabelsWarning(design, plan.valueLabels, input.chart_spec.chartProperties) : undefined;
@@ -693,6 +715,8 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     // A stacked time axis's second row, which the plan gave room for, comes out of the plot.
     if (plan.axisLabels.x.timeRowRoom) takeFromPlotHeight(vgObj, plan.axisLabels.x.timeRowRoom);
     vlWriteKeyLayout(vgObj, plan.legend, plan.plot, plan.layout, VEGA_LITE_LAYOUT.measureText!);
+    // Every stacked layer stacks its series in the house's order, the key read down listing them as they stand.
+    applyStackOrder(vgObj, design.marks.stackOrder, values);
     vlWriteAxisTitles(vgObj, plan.axisTitleFit);
     vlCaseKeyLabels(vgObj, plan.legend);
     vlListTooltipFields(vgObj);
@@ -729,6 +753,11 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     if (plan.canvasFit && (plan.canvasFit.before.flags.length || plan.canvasFit.treatment)) {
         result._canvasFit = plan.canvasFit;
     }
+    // What the first-layout search tried and kept, and how many layouts it planned.
+    if (plan.layoutSearch) {
+        result._layoutSearch = plan.layoutSearch;
+    }
+    if (plan.layoutsPlanned !== undefined) result._layoutsPlanned = plan.layoutsPlanned;
     if (plan.viewports.length > 0) {
         result._viewports = plan.viewports;
     }
@@ -1163,6 +1192,8 @@ export function openVegaLiteSession(
     let frame = planLayout(analysis, context);
     const planRows = (change: ReplanRows & { pinPlot?: boolean }): Replanned => emitted(prepared, planLayout(analysis, {
         ...context,
+        // The allowance the frame was laid out with, as its search chose it.
+        ...(frame.layoutSearch ? { options: { ...context.options, facetFixedPadding: frame.layoutSearch.choice.budget } } : {}),
         rows: rowsOf(change),
         pins: {
             ...context.pins,
@@ -1182,7 +1213,9 @@ export function openVegaLiteSession(
         replan: (change) => {
             if ('size' in change) {
                 prepared = { ...mounted, ...plannedSize(withCanvasSize(input, change.size), mounted.themeSpec) };
-                context = contextFor(prepared);
+                // A resize starts from the layout on screen: its allowance and edits, kept where they still read well.
+                const resume = frame.layoutSearch?.choice;
+                context = { ...contextFor(prepared), ...(resume ? { resume } : {}) };
                 frame = planLayout(analysis, context);
                 return emitted(prepared, frame);
             }
@@ -1695,4 +1728,16 @@ function sourceOf(source: string | { text: string; href?: string } | undefined):
     if (typeof source === 'string') return source.trim() || undefined;
     if (source && typeof source.text === 'string' && source.text.trim()) return { text: source.text.trim(), ...(source.href ? { href: source.href } : {}) };
     return undefined;
+}
+
+/**
+ * The value an arbitrary scale is read against, where something says what it is: a pivot the chart
+ * states, the unit's own (°C 0, °F 32, K 273.15), else the type's (a temperature of no stated unit
+ * reads as °C, freezing at 0). A pivot guessed from the data alone is not a landmark, and a year, a
+ * score or a rank has none.
+ */
+function scaleLandmark(annotation: SemanticAnnotation): number | undefined {
+    const info = resolveDivergingInfo(annotation.semanticType, annotation, []);
+    if (!info) return undefined;
+    return info.source === 'annotation' || info.source === 'unit' || info.source === 'type-intrinsic' ? info.midpoint : undefined;
 }

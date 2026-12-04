@@ -1,6 +1,9 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { assembleVegaLite, type ChartAssemblyInput } from 'flint-chart';
 import { FlintView } from '../components/FlintView';
+import { FloorLinesStudy } from './FloorLinesStudy';
+import { ZeroInsideStudy } from './ZeroInsideStudy';
+import { useScrollToAt } from './useScrollToAt';
 import './axis-label-lab.css';
 import './gridline-rounding-lab.css';
 
@@ -102,6 +105,7 @@ function Slider({ label, value, min, max, onChange }: { label: string; value: nu
 }
 
 export function GridlineRoundingLab() {
+  useScrollToAt();
   const [[lo, hi], setRange] = useState<[number, number]>([-6, 210]);
   const [width, setWidth] = useState(360);
   const [height, setHeight] = useState(240);
@@ -115,7 +119,10 @@ export function GridlineRoundingLab() {
     : [], [deferred]);
   return (
     <section className="axis-label-lab">
-      <header className="axis-label-heading"><h1>Gridline rounding</h1></header>
+      <header className="axis-label-heading">
+        <h1>Gridline rounding</h1>
+        <p style={{ margin: '4px 0 0', fontSize: 13 }}><a href="#/playground/gridline-rounding?at=floor-lines">↓ Lines at the floor</a>: baseline, axis line and the gridline at zero. · <a href="#/playground/gridline-rounding?at=zero-inside">↓ Zero inside the plot</a>: base or gridline, by what zero means.</p>
+      </header>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}>
         <RangeSlider label="Value range" value={[lo, hi]} min={-500} max={1000} onChange={setRange} />
         <Slider label="Width" value={width} min={240} max={800} onChange={setWidth} />
@@ -131,6 +138,8 @@ export function GridlineRoundingLab() {
           </figure>
         ))}
       </div>
+      <FloorLinesStudy />
+      <ZeroInsideStudy />
     </section>
   );
 }

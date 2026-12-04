@@ -108,6 +108,11 @@ export interface KeyLayout {
     titleFitted: boolean;
     width: number;
     height: number;
+    /** How many names the key cuts short, where it cuts any. */
+    cut?: number;
+    /** The rows of entries a key of swatches is set in, and the most lines one entry's label takes. */
+    rows?: number;
+    lines?: number;
 }
 
 /** How a theme asks its keys to stand; each holds unless the keys would overflow their edge. */
@@ -122,6 +127,13 @@ export interface KeyPreferences {
     gaps?: KeyGapSpec;
     /** The share of the house's room a squeezed canvas has, which the gaps between keys are scaled by; unset is 1. */
     gapScale?: number;
+    /**
+     * The edge a row of keys above or below the plot starts from at the `start` anchor: the drawing's
+     * (`content`, flush with a headline that stands there) or the plot's (`plot`, the default).
+     */
+    frame?: 'content' | 'plot';
+    /** The headline's block, in px: under `frame: content`, a row above or below the plot may run as wide. */
+    block?: number;
     /** The widest a key beside the plot may run, in px; unset is 24 of its label size, plus its padding. */
     sideWidth?: number;
     /**
@@ -136,6 +148,14 @@ export interface KeyPreferences {
      * they are held too tall for the side.
      */
     belowPlot?: number;
+    /**
+     * The band over the plot that nothing spans into the column beside it — a flat y title, the
+     * ruler's top label, panel headers — in px. A key beside the plot too deep for its height and
+     * `belowPlot` rises into it before it runs on below; a headline, set above it all, is not in it.
+     */
+    besideAbove?: number;
+    /** The depth of an x axis set above the plot — its labels and title — in px; a row of keys there stands above it. */
+    abovePlot?: number;
     /**
      * The box the drawing is laid into and what stands around the plot besides the keys (its axis
      * labels and titles, the chart's title), in px: the room the plot leaves is where keys go
@@ -175,10 +195,15 @@ const SHARE_FRACTIONS = [1, 0.65, 0.5, 0.35];
 /** The widest a key beside the plot may run, as a share of the plot's width. */
 const SIDE_KEY_SHARE = 0.6;
 
+/**
+ * How much more plot, within the box, an edge the house did not rank must leave than the house's
+ * best, to be taken where none of the house's edges holds the key: a fifth more.
+ */
+const DEPARTURE_GAIN = 1.2;
+
 interface Box { width: number; height: number; fontSize: number; cost: number; entryRows: number; entryLines: number; layout: KeyLayout }
 
-const wrapLines = (text: string, width: number, maxLines: number, widthOf: (text: string) => number): string[] => {
-    if (text.includes('\n')) return text.split('\n');
+const greedyLines = (text: string, width: number, maxLines: number, widthOf: (text: string) => number): string[] => {
     const words = text.split(/\s+/);
     const lines: string[] = [];
     let line = '';
@@ -192,6 +217,36 @@ const wrapLines = (text: string, width: number, maxLines: number, widthOf: (text
         }
     }
     return [...lines, line];
+};
+
+/** The px a balanced break may narrow its width to within: finer moves no word. */
+const BALANCE_PRECISION = 2;
+
+/**
+ * A name broken onto lines, balanced: as many lines as filling each in turn takes, at the narrowest
+ * width that still holds it in that many, so the lines run about as long as each other — not a full
+ * line over a lone word ("Natural resources, construction & / maintenance"). A name the width cuts
+ * short keeps the filled breaks: its last line is cut, not balanced — unless `whole`: then lines pay
+ * only where they show the whole name, and one the width cuts short even so stands on one line, cut
+ * once ("Management, profe…", not "Manage… / professi…").
+ */
+const wrapLines = (text: string, width: number, maxLines: number, widthOf: (text: string) => number, whole = false): string[] => {
+    if (text.includes('\n')) return text.split('\n');
+    const filled = greedyLines(text, width, maxLines, widthOf);
+    if (filled.length >= 2 && whole && filled.some((line) => widthOf(line) > width)) return [text];
+    if (filled.length < 2 || filled.some((line) => widthOf(line) > width)) return filled;
+    const holds = (at: number) => {
+        const lines = greedyLines(text, at, maxLines, widthOf);
+        return lines.length <= filled.length && lines.every((line) => widthOf(line) <= at);
+    };
+    let narrow = Math.max(...filled.map(widthOf)) / filled.length;
+    let wide = width;
+    while (wide - narrow > BALANCE_PRECISION) {
+        const middle = (narrow + wide) / 2;
+        if (holds(middle)) wide = middle;
+        else narrow = middle;
+    }
+    return greedyLines(text, wide, maxLines, widthOf);
 };
 
 /**
@@ -324,6 +379,8 @@ function fitKey(
         let columns = 1;
         let selectedLines: string[][] | undefined;
         let selectedLimit = 0;
+        let selectedCut = 0;
+
         const columnCounts = typeof s.columns === 'number'
             ? [s.columns > 0 ? Math.min(s.columns, labels.length) : labels.length]
             : Array.from({ length: labels.length }, (_, index) => index + 1);
@@ -338,7 +395,10 @@ function fitKey(
             const at = `${width}|${maxLines}`;
             let wrapping = wrapped.get(at);
             if (!wrapping) {
-                const lines = labels.map((label) => wrapLines(applyTextCase(label, s.labelCase), width, maxLines, measureLabel));
+                // In a row above or below the plot, a line costs the plot as much height as a row of entries
+                // does, so the entries flow into rows first, each name on one line: a name is broken only
+                // where its lines show it whole, and is otherwise cut once.
+                const lines = labels.map((label) => wrapLines(applyTextCase(label, s.labelCase), width, maxLines, measureLabel, horizontal));
                 wrapping = {
                     lines,
                     rowLines: Math.max(...lines.map((entry) => entry.length)),
@@ -384,10 +444,11 @@ function fitKey(
                     if (height <= heightBudget) break;
                 }
                 const { lines, widths, loss, wrappingCost } = settle(wrapping!, textWidth);
+                const rowCount = Math.ceil(labels.length / columnCount);
+                const widest = Math.max(...widths, 1);
                 const columnWidths = Array.from({ length: columnCount }, (_, column) => Math.max(...widths.filter((_, index) => index % columnCount === column)));
                 const extent = columnWidths.reduce((sum, column) => sum + column + symbol, 0) + gap * (columnCount - 1);
                 const width = Math.max(extent + titleExtent, headingWidth) + 2 * s.padding;
-                const widest = Math.max(...widths, 1);
                 const imbalance = (widest - widths.reduce((sum, value) => sum + value, 0) / widths.length) / widest;
                 const overflow = Math.max(0, height / heightBudget - 1) * E.overflowHeight + Math.max(0, extent / available - 1) * (horizontal ? E.overflowAcross : E.overflowBeside);
                 const widthCost = (horizontal ? E.widthAcross : E.widthBeside) * width / (available + titleExtent + 2 * s.padding);
@@ -400,14 +461,16 @@ function fitKey(
                     columns = columnCount;
                     selectedLines = lines;
                     selectedLimit = loss ? textWidth : 0;
+                    selectedCut = loss ? lines.filter((entry) => entry.some((line) => labelWidth(line) > textWidth)).length : 0;
                     box = { width, height, fontSize, cost: cost - overflow - widthCost - rowHeightCost + edgeRowHeightCost,
-                        entryRows: Math.ceil(labels.length / columnCount), entryLines: Math.max(...lines.map((entry) => entry.length)), layout };
+                        entryRows: rowCount, entryLines: Math.max(...lines.map((entry) => entry.length)), layout };
                 }
             }
         }
         if (s.columns === undefined && (!horizontal || columns < labels.length)) layout.columns = columns;
         layout.labelLimit = selectedLimit;
         layout.rowPadding = rowGap;
+        if (selectedCut) layout.cut = selectedCut;
         if (selectedLines?.some((lines) => lines.length > 1)) layout.labelLines = selectedLines;
     }
     if (key.title) {
@@ -417,6 +480,10 @@ function fitKey(
     }
     layout.width = box.width;
     layout.height = box.height;
+    if (!ramp) {
+        layout.rows = box.entryRows;
+        layout.lines = box.entryLines;
+    }
     return box;
 }
 
@@ -428,8 +495,13 @@ function fitKey(
  * outgrows the width the box leaves beside the plot while a row fits the height left above or below. Keys then share edges: those on one edge stack one row each
  * or stand side by side, 2.25 label sizes apart, whichever costs less against the edge's budget (the
  * plot along it; across a top or bottom, 40% of the plot's height, 48 px or the height the box leaves,
- * whichever is most; at a side, 24 em and 14 px across and the plot's height and the x axis under it down). Moving off the preferred edge costs 0.25 (0.45 to the left),
- * or 0.75 to an edge a theme that ranks its edges did not rank; each extra edge costs 0.3, and each
+ * whichever is most; at a side, 24 em and 14 px across and the plot's height and the x axis under it down). The edges a
+ * theme ranks are the ones it allows: a key stands at another only where none of them holds it (a row,
+ * or a second, above or below; at its own edge a column the theme asked for, or that column turned to a
+ * row), and the plan notes it on `legend.placement`; where the box is known, it does so only at an edge
+ * that leaves the plot a fifth more room within the box than the theme's best, the key otherwise
+ * staying at the theme's edge. Moving off the preferred edge costs 0.25 (0.45 to the left),
+ * or 0.75 to an edge the theme did not rank; each extra edge costs 0.3, and each
  * extra row above or below the plot 0.5. A theme's arrangement and title position are preferences:
  * the other costs 0.6 and 0.3, and a stacked key's title set inline above the plot costs 0.1 where
  * the theme states none; a row where some titles stand above and others do not costs 1.2, and
@@ -453,7 +525,8 @@ export function planKeyLayout(
     // Keys beside the plot stand from its top, so where they stand at the start of the side a list
     // of entries may run on past its foot, beside the x axis; centred or at its end it would rise past
     // its top. A ramp is a scale read against the plot, and stays within it.
-    const sideHeight = plot.height + (preferences.align === 'center' || preferences.align === 'end' ? 0 : Math.max(0, preferences.belowPlot ?? 0));
+    const sideHeight = plot.height + (preferences.align === 'center' || preferences.align === 'end' ? 0
+        : Math.max(0, preferences.belowPlot ?? 0) + Math.max(0, preferences.besideAbove ?? 0));
     const sideHeightOf = (key: KeyToLayout) => key.gradient ? plot.height : sideHeight;
     const nativeSide = labelSize * 24 + 14;
     const sides = laid.map(({ key }) => {
@@ -512,7 +585,12 @@ export function planKeyLayout(
         } : undefined;
         const horizontalBudget = Math.max(48, plot.height * 0.4);
         // A row of keys spans the drawing, as the title does: the plot and what stands beside it.
-        const rowWidth = plot.width + (preferences.besidePlot?.start ?? 0) + (preferences.besidePlot?.end ?? 0);
+        // (A row a house starts at the plot, with its headline, keeps to the plot's side of the labels.)
+        // From the headline's edge (`frame: content`) it runs as wide as the headline's block, which may be
+        // wider than the plot and its labels: a row of short names stays one inline row, as the title does.
+        const drawnRow = plot.width + (preferences.frame === 'plot' && preferences.align !== 'center' && preferences.align !== 'end' ? 0 : preferences.besidePlot?.start ?? 0)
+            + (preferences.besidePlot?.end ?? 0);
+        const rowWidth = preferences.frame === 'content' && (preferences.align ?? 'start') === 'start' ? Math.max(drawnRow, preferences.block ?? 0) : drawnRow;
         // Keys side by side stand apart; one above another, at the header's rhythm — both in em of
         // their labels, eased with the plot.
         const plotSide = Math.min(plot.width, plot.height);
@@ -523,6 +601,8 @@ export function planKeyLayout(
         const fitsAnchor = (width: number) => {
             const start = preferences.besidePlot?.start ?? 0;
             const end = preferences.besidePlot?.end ?? 0;
+            // From the drawing's edge, a row has the drawing's width.
+            if (houseAnchor === 'start' && preferences.frame === 'content') return width <= Math.max(plot.width + start + end, preferences.block ?? 0);
             return houseAnchor === 'start' ? width <= plot.width + end
                 : houseAnchor === 'end' ? width <= plot.width + start
                     : (width - plot.width) / 2 <= Math.min(start, end);
@@ -547,11 +627,14 @@ export function planKeyLayout(
             for (const orient of orients) {
                 const horizontal = orient === 'top' || orient === 'bottom';
                 // Several keys may share an edge evenly or not: one narrow, wrapped, beside one long on a line.
+                // At its own edge above or below the plot, a column the house asked for may give way to a row
+                // (wrapping): the edge is the house's look, the direction a preference within it.
+                const directions = orient === preferred && horizontal && !key.ownDirection && key.direction === 'vertical' ? ['vertical', 'horizontal'] : [undefined];
                 for (const fraction of laid.length > 1 ? SHARE_FRACTIONS : [1]) {
-                    for (const inline of horizontal && !key.fixedTitle ? [false, true] : [false]) {
+                    for (const turned of directions) for (const inline of horizontal && !key.fixedTitle ? [false, true] : [false]) {
                         // The theme's direction and title seat hold at its own edge; a key moved off it takes its new edge's.
                         const at = orient === preferred
-                            ? { orient, direction: key.ownDirection ?? key.direction, titleOrient: key.ownTitleOrient ?? key.titleOrient }
+                            ? { orient, direction: key.ownDirection ?? turned ?? key.direction, titleOrient: key.ownTitleOrient ?? key.titleOrient }
                             : { orient, direction: key.ownDirection ?? (horizontal ? 'horizontal' : 'vertical'), titleOrient: key.ownTitleOrient ?? 'top' };
                         if (inline) at.titleOrient = 'left';
                         const budget = {
@@ -572,19 +655,43 @@ export function planKeyLayout(
                         const seat = !horizontal || !key.title || key.fixedTitle ? 0
                             : preferences.titlePosition ? (inline === (preferences.titlePosition === 'inline') ? 0 : K.offSeat)
                                 : orient === 'top' && inline ? K.quietInlineTop : 0;
-                        candidates.push({ ...box, orient, preference: edge + seat, titleAbove: Boolean(key.title) && !inline && at.titleOrient !== 'left', symbolLines: symbolLines * Math.max(1, box.entryRows), forced: Boolean(key.moveTo), rowBudget });
+                        const offDirection = turned !== undefined && turned !== key.direction ? K.offArrangement : 0;
+                        candidates.push({ ...box, orient, preference: edge + seat + offDirection, titleAbove: Boolean(key.title) && !inline && at.titleOrient !== 'left', symbolLines: symbolLines * Math.max(1, box.entryRows), forced: Boolean(key.moveTo), rowBudget });
                     }
                 }
             }
+            // The edges a theme ranks are the ones it allows (its own edge among them).
+            const allowed = (orient: string) => !key.edges?.length || orient === preferred || key.edges.includes(orient);
             // A side that outgrows the box while a row fits the room above or below it does not rule the rows out.
-            const besideFits = candidates.some((candidate) => ['left', 'right'].includes(candidate.orient)
+            // Only a side the house allows rules them out: a row at the house's own edge beats a side it never uses.
+            const besideFits = candidates.some((candidate) => ['left', 'right'].includes(candidate.orient) && allowed(candidate.orient)
                 && candidate.width <= sideBudget && candidate.height <= sideHeightOf(key));
             const outgrown = outgrowsSide
                 && candidates.some((candidate) => ['top', 'bottom'].includes(candidate.orient) && candidate.height + edgeGap <= spare!.height);
             const fittingSide = besideFits && !outgrown;
-            return !key.fixed && fittingSide
+            const kept = !key.fixed && fittingSide
                 ? candidates.filter((candidate) => !['top', 'bottom'].includes(candidate.orient) || (candidate.entryRows <= 2 && candidate.entryLines <= 2))
                 : candidates;
+            // Another edge only where none the house allows holds the key: it is a departure, noted below.
+            if (!key.edges?.length || key.fixed || key.moveTo) return kept;
+            // Above or below the plot an edge holds a row, or a second one; a column the house asked for
+            // there is its look at any length the edge's room takes.
+            const holds = (candidate: Candidate) => ['top', 'bottom'].includes(candidate.orient)
+                ? candidate.width <= rowWidth + 0.5 && candidate.height <= candidate.rowBudget
+                    && ((candidate.orient === preferred && candidate.layout.direction === 'vertical' && key.direction === 'vertical')
+                        || (candidate.entryRows <= 2 && candidate.entryLines <= 2))
+                : candidate.width <= sideBudget && candidate.height <= sideHeightOf(key);
+            if (kept.some((candidate) => allowed(candidate.orient) && holds(candidate))) return kept.filter((candidate) => allowed(candidate.orient));
+            // None holds it. Where the box is known, each edge costs the plot what the key takes past
+            // the room the box leaves there; another edge is taken only where it leaves the plot a good
+            // deal more than the house's best, else the key stays at the house's edge, as its look.
+            if (spare === undefined) return kept;
+            const plotLeft = (candidate: Candidate) => (['top', 'bottom'].includes(candidate.orient)
+                ? plot.width * Math.max(0, plot.height - Math.max(0, candidate.height + edgeGap - spare.height))
+                : Math.max(0, plot.width - Math.max(0, candidate.width + edgeGap - spare.width)) * plot.height);
+            const staying = Math.max(0, ...kept.filter((candidate) => allowed(candidate.orient)).map(plotLeft));
+            const leaving = kept.filter((candidate) => !allowed(candidate.orient) && plotLeft(candidate) >= staying * DEPARTURE_GAIN);
+            return leaving.length ? leaving : kept;
         });
         const footprint = (choices: Candidate[]) => {
             const edges = [...new Set(choices.map((choice) => choice.orient))].map((orient) => {
@@ -640,6 +747,14 @@ export function planKeyLayout(
         const chosen = plans[0].choices;
         const result = footprint(chosen);
         laid.forEach(({ index }, position) => { out.keys[index] = chosen[position].layout; });
+        laid.forEach(({ key }, position) => {
+            const at = chosen[position].orient;
+            if (!key.edges?.length || key.fixed || key.moveTo || at === key.orient || key.edges.includes(at)) return;
+            out.notes.push({
+                path: 'legend.placement', code: 'key-placement-departed',
+                message: `the ${key.title ? `“${key.title}” ` : ''}key stands at the ${at}: none of the house's edges (${key.edges.join(', ')}) holds it`,
+            });
+        });
         const anchor = preferences.align === 'center' ? 'middle' : preferences.align === 'end' ? 'end' : 'start';
         // A row above or below the plot stands at the theme's anchor where it stays within the
         // drawing there, else at the nearest anchor that keeps it within: keys beside the plot widen
@@ -651,6 +766,9 @@ export function planKeyLayout(
         };
         const anchorOf = (edge: (typeof result.edges)[number]): typeof anchor => {
             if (edge.orient !== 'top' && edge.orient !== 'bottom') return anchor;
+            // A row from the drawing's edge already has its whole width, and one from the plot's, with the
+            // headline there, does not slide past it: either stays.
+            if (anchor === 'start' && preferences.frame) return anchor;
             const width = edge.width;
             // How far the key runs past each outer edge of the drawing (y-axis/left keys on start, right keys on end).
             const leftOver = (at: typeof anchor) => at === 'start' ? 0

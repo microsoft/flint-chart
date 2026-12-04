@@ -75,6 +75,13 @@ describe('names above their bars', () => {
         });
     });
 
+    it('take no rule up the zero line where the house runs its gridlines on into the label gutter', () => {
+        const { plan, spec } = vegaLiteStages(bars({ extends: 'bbc', labels: { rowNames: 'above' } }));
+        expect(plan.rowNames).toBeDefined();
+        expect(spec.usermeta?.flintGridExtension?.x).toBeGreaterThan(0);
+        expect(spec.layer.some((unit: any) => unit.mark?.type === 'rule' && unit.encoding?.x?.datum === 0)).toBe(false);
+    });
+
     it('stand beside where the stretch cannot give the bands a line more', () => {
         const { plan } = vegaLiteStages(bars('datawrapper', { width: 300, height: 160 }));
         expect(plan.rowNames).toBeUndefined();
@@ -117,6 +124,8 @@ describe('names above their bars', () => {
         const titled = (canvas: { width: number; height: number }) => ({
             ...bars('datawrapper', { width: 400, height: 300 }, 1.5, CAUSES.map((row, index) => ({ ...row, Group: index % 2 ? 'Injury' : 'Disease' })), 'Bar Chart',
                 { x: 'Deaths', y: 'Cause', color: 'Group' }),
+            // The contain pass under the fixed first allowance, as it judges names by a smaller room.
+            options: { layoutSearch: 'off' },
             chart_spec: {
                 chartType: 'Bar Chart', encodings: { x: 'Deaths', y: 'Cause', color: 'Group' },
                 title: 'The leading causes of death in the United States, by the number of deaths',

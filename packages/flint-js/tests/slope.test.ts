@@ -324,7 +324,7 @@ describe('Vega-Lite Slope chart as parallel axes', () => {
       expect(Math.min(...gaps)).toBeGreaterThan(((hi - lo) / 400) * 11);
       // Order kept: a line that meets the axis higher keeps its label higher.
       const at = (country: string) => shares.find((row) => row[0] === country)![period + 1];
-      const byValue = [...column].sort((a, b) => at(b.country) - at(a.country) || 0);
+      const byValue = [...column].sort((a, b) => Number(at(b.country)) - Number(at(a.country)) || 0);
       byValue.slice(1).forEach((row, index) => {
         if (at(row.country) < at(byValue[index].country)) expect(row.y).toBeLessThan(byValue[index].y);
       });

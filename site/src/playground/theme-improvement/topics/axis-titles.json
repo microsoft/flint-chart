@@ -1,0 +1,166 @@
+{
+  "id": "axis-titles",
+  "title": "Axis titles and units",
+  "summary": "Whether a measure gets an axis title, where that title sits (rotated, flat, in the deck), and whether its unit goes in the title, the deck or on the ticks. A2 and A4 stopped titles colliding with top keys and decks being extended, but `axisTitles: 'omit'` now puts the title back on the axis whenever the author writes a deck, `unit` tick rules are dead under the default `unitPlacement: 'title'`, and every 100%-stacked area is titled in TWh.",
+  "candidates": [
+    {
+      "id": "omit-falls-back-to-axis",
+      "title": "`axisTitles: 'omit'` draws the title back on the axis once the author writes a deck",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["nzz", "who", "opower", "liferay", "sprout-social", "apple-hig", "shopify-polaris", "catalyst-california", "bbc", "bbc-audiences", "orange", "ibcs", "usaid-oha", "wwf", "uswds", "michelin", "london-city-intelligence", "microsoft", "ebay", "metlife", "pinterest-gestalt", "hdx", "sonos", "economist"],
+      "problem": "These houses state `axisTitles: 'omit'`: no title on the axis, the measure named in the deck. Since A4 stopped extending authored decks, every card with an author deck falls back to the axis placement instead: rotated 'Internet users (%)' (nzz), 'Contribution margin (mUSD)' (ibcs), 'Cost' (opower), 'Change (%)' (microsoft), a flat 'Unemployment (%)' above the right axis (economist). The x axis is not relocated at all: gapminder-bubble keeps 'GDP per capita' and bar cards keep 'Population' under the ruler (bbc, sprout-social, shopify-polaris, wwf, sonos).",
+      "proposal": "Under `omit`, never take the resolved `title.axisPlacement` fallback: when the author's deck exists, append only the unit where nothing else states it (the existing `deckUnitOnly` path) or drop the title when the deck, headline or ticks already carry it. Apply the same relocation to x titles.",
+      "examples": [
+        { "house": "economist", "gap": "measure-restated", "note": "The deck is now as written, but a flat 'Unemployment (%)' title stands above the right axis despite `axisTitles: omit`." },
+        { "house": "opower", "gap": "unit-placement", "note": "The unit no longer goes to the deck; it comes back as a rotated 'Energy use (kWh)' axis title the house never draws." },
+        { "house": "bbc", "chart": "gapminder-bubble", "note": "'Life expectancy' moves to the deck but 'GDP per capita' stays under the x axis." }
+      ]
+    },
+    {
+      "id": "normalised-area-raw-unit",
+      "title": "100%-stacked area keeps 'Generation (TWh)' as its title over a 0%–100% ruler",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["opower", "adobe-spectrum", "ibm-carbon", "aws-cloudscape", "rss", "apple-hig", "redhat-patternfly", "mayo-clinic", "semrush", "gov-canada", "cmu", "morningstar", "economist", "ons", "baltimore-storymaps", "goldman-sachs", "salesforce", "dallas-morning-news", "microsoft", "datadog", "airbnb-visx", "hdx", "minnpost", "liferay", "metlife"],
+      "problem": "When a stack is normalised the ruler reads shares, so the unit named must be %. On electricity-mix-area every house titles the axis with the raw field 'Generation (TWh)', whether rotated (adobe-spectrum, ibm-carbon, gov-canada), flat (aws-cloudscape, ons) or relocated into the deck (economist, opower, apple-hig, microsoft), over 0%–100% ticks; the headline's '(share)' contradicts it (redhat-patternfly, mayo-clinic).",
+      "proposal": "When the stack offset is normalised, rewrite the measure's unit to % before the title (or relocated deck text) is built, and treat the title as named by the ticks where they already print %.",
+      "examples": [
+        { "house": "economist", "chart": "electricity-mix-area", "note": "The deck reads 'Generation (TWh)' above a ruler running 0%–100%." },
+        { "house": "adobe-spectrum", "chart": "electricity-mix-area", "note": "Rotated 'Generation (TWh)' beside a 0%–100% ruler: the stated unit is wrong for what is drawn." },
+        { "house": "mayo-clinic", "chart": "electricity-mix-area", "note": "Headline says '(share)', the rotated axis title says TWh." }
+      ]
+    },
+    {
+      "id": "unit-tick-rule-inert",
+      "title": "`unit: everyTick` / `lastTick` is silently dead under the default `unitPlacement: 'title'`",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["elastic", "sunlight", "bbc", "bbc-audiences", "shopify-polaris", "london-city-intelligence", "microsoft", "monash-climate", "tractie", "material", "ebay", "metlife", "ons", "who"],
+      "problem": "These themes state where the unit goes on the ticks (`everyTick` for elastic, sunlight, monash-climate, ons; `lastTick` for bbc, microsoft, material), but `unitPlacement` defaults to `title`, which wins: us-unemployment prints bare '0 5 10' under 'Unemployment (%)', ev-share '0 50 100' under 'EV share (%)', temp-anomaly bare under 'Anomaly (°C)'. Under `axisTitles: 'omit'` the title then moves to the deck, so the unit ends up far from the ruler (bbc-audiences, london-city-intelligence, metlife); electricity-stacked shows no unit at all under a bare 'Share' (tractie).",
+      "proposal": "When a theme states `annotation.unit` other than `never` and leaves `unitPlacement` unset, default it to `ticks`; otherwise report that `unit` is inert. Presets that rely on tick units (bbc, microsoft, material, monash-climate…) should also state `unitPlacement: 'ticks'`.",
+      "examples": [
+        { "house": "bbc", "chart": "us-unemployment", "note": "`unit: lastTick` is stated, yet the top tick reads '10' and the '%' goes into the deck." },
+        { "house": "monash-climate", "chart": "ev-share", "note": "`unit: everyTick` is stated; ticks read 0/50/100 under 'EV share (%)'." },
+        { "house": "material", "chart": "temp-anomaly", "note": "'1.5 … −0.5' bare under a flat 'Anomaly (°C)' title instead of the unit on the top tick." }
+      ]
+    },
+    {
+      "id": "measure-restates-headline",
+      "title": "The axis title restates a measure the headline already names, as a deck or a rotated title",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["liferay", "apple-hig", "vtex", "mailchimp", "metlife", "pinterest-gestalt", "london-city-intelligence", "ebay", "who", "opower", "economist", "orange", "michelin", "catalyst-california", "nzz", "material", "mayo-clinic", "semrush", "kraft-heinz", "goldman-sachs"],
+      "problem": "Guides name the measure once. Under `omit` with no deck, the field name is promoted to the deck whatever the headline says: 'Unemployment (%)' under a headline ending '(%)', or bare words 'Count', 'Share', 'Visits' (liferay, apple-hig, vtex, mailchimp, pinterest-gestalt). Under `whenAmbiguous` any bare number ruler keeps a rotated title that repeats the headline's '(%)' or '(°C)' (mayo-clinic, semrush, kraft-heinz, goldman-sachs), and 'Temperature (°F)' stands under a subtitle saying 'in Fahrenheit' (material).",
+      "proposal": "Let the 'already named' check (A4's `unlessNamed`) read the headline too, for both `omit` relocation and `whenAmbiguous`, and skip a relocation that would print only a bare field name; add `chart_spec.subtitleNamesMeasure` for prose the check cannot match.",
+      "examples": [
+        { "house": "material", "gap": "units-in-subtitle", "note": "Flat 'Temperature (°F)' above the right axis under a subtitle that already says 'in Fahrenheit'." },
+        { "house": "mayo-clinic", "chart": "us-unemployment", "note": "Rotated 'Unemployment (%)' beside a headline ending '(%)', taking ~25px of a compact tile." },
+        { "house": "liferay", "chart": "medals-grouped", "note": "The field name 'Count' becomes a one-word deck under the headline." }
+      ]
+    },
+    {
+      "id": "normalised-percent-ignores-unit",
+      "title": "A normalised percent ruler prints % on every tick whatever `annotation.unit` says",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["morningstar", "economist", "baltimore-storymaps", "dallas-morning-news", "microsoft", "material", "bbc", "aws-cloudscape", "rss", "gov-canada", "cmu", "hdx", "elastic"],
+      "problem": "electricity-mix-area is the one chart where these houses' ticks carry a unit, and it is always '0% … 100%' on every tick: against `unit: 'never'` (morningstar, economist, baltimore-storymaps), against `unit: 'lastTick'` (dallas-morning-news, microsoft, material, bbc), and alongside a title that also carries a unit (aws-cloudscape, rss). The same houses print bare ticks on every other percent ruler, so the gallery reads inconsistently.",
+      "proposal": "Route the percent format of a normalised stack through the same `unit` / `unitPlacement` rule as declared units, so `never` gives bare ticks and `lastTick` one '100%'.",
+      "examples": [
+        { "house": "morningstar", "chart": "electricity-mix-area", "note": "Every tick carries '%' although the theme says `unit: 'never'`." },
+        { "house": "microsoft", "chart": "electricity-mix-area", "note": "All ticks read 0%–100% despite `unit: lastTick`, while us-unemployment's top tick is bare." },
+        { "house": "elastic", "chart": "electricity-mix-area", "note": "The only chart with % on the ticks, under a '(TWh)' title; ev-share's ticks are bare." }
+      ]
+    },
+    {
+      "id": "axis-titles-never",
+      "title": "No way to drop axis titles outright, without relocating them into the deck",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["who", "wwf", "liferay", "pinterest-gestalt", "mailchimp", "vtex"],
+      "problem": "These guides draw no axis titles at all: the headline or card heading carries the metric and the unit sits on the ticks. `axisTitles` offers only `omit` (relocate into the deck, or back onto the axis), `whenAmbiguous` and `always`, so mailchimp gains a grey deck on every chart, vtex prints the measure at deck size over the y axis, and who/wwf keep a rotated 'People' / 'Decline (%)'.",
+      "proposal": "Add `annotation.axisTitles: 'never'`: no axis title and no relocation; pair with `unitPlacement: 'ticks'` so the unit still reaches the ruler.",
+      "examples": [
+        { "house": "mailchimp", "chart": "ev-share", "note": "A 13px warm-grey deck 'EV share (%)' the house never draws." },
+        { "house": "vtex", "chart": "us-unemployment", "note": "'Unemployment (%)' printed flat over the y axis at deck size, repeating the headline's '(%)'." },
+        { "house": "wwf", "chart": "gapminder-bubble", "note": "'GDP per capita' kept under the x axis though the house drops axis titles." }
+      ]
+    },
+    {
+      "id": "flat-title-band-above-headline",
+      "title": "A flat y title is reserved as canvas top padding, pushing the headline down and shrinking the tile",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["ons", "dallas-morning-news", "material", "aws-cloudscape"],
+      "problem": "A flat y title belongs between the title block and the plot. Flint reserves its height as `padding.top` above the headline, so charts with a flat title start their headline ~55–62px down the tile against ~30–40px for population, browser-pie and temp-heatmap (ons, dallas-morning-news, material). The taller canvas is scaled into the tile: ons labels read ~9–10px, aws-cloudscape's 12px ticks ~7px on seven of ten tiles.",
+      "proposal": "Lay out the flat y title (and an opposite axis's top label) inside the gap below the title block, not as canvas padding above it.",
+      "examples": [
+        { "house": "ons", "chart": "us-unemployment", "note": "Empty band above the headline; compare the headline height with temp-heatmap." },
+        { "house": "dallas-morning-news", "chart": "temp-anomaly", "note": "The head's cap line sits ~58px down the tile because of the italic note above the axis." },
+        { "house": "aws-cloudscape", "chart": "medals-grouped", "note": "The chart is scaled to ~60% of the tile: ~10px headline, ~7px ticks." }
+      ]
+    },
+    {
+      "id": "axis-title-policy-per-axis",
+      "title": "`axisTitles` is one policy for both axes",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["justice-innovation-lab", "taso"],
+      "problem": "justice-innovation-lab never titles the y axis and titles x only where units are unclear; taso keeps the x title and drops the y title. With one policy, `whenAmbiguous` keeps rotated 'Cases', 'Count', 'Share', 'Anomaly (°C)' on y, while `omit` would also strip (or relocate) the x title; taso's explicit x title 'Axis Title' is dropped while its y titles stay.",
+      "proposal": "Accept a per-axis form: `annotation.axisTitles: { x: …, y: … }` (or by role, `{ categorical, measure }`), and never drop a title the encoding states explicitly.",
+      "examples": [
+        { "house": "justice-innovation-lab", "gap": "axis-title-per-axis", "note": "A rotated 'Cases' on the filings chart, where the guide's fig. 3 has no title on either axis." },
+        { "house": "taso", "chart": "medals-grouped", "note": "Rotated 'Count' on the value axis the guide leaves untitled." }
+      ]
+    },
+    {
+      "id": "axis-title-anchor",
+      "title": "Axis titles are always centred along their axis",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "low",
+      "houses": ["radx-up", "trafford", "morningstar"],
+      "problem": "radx-up sets the x title flush left and the y title at the top; trafford justifies the rotated y title to the top of the axis (`hjust = 1`); morningstar starts both at the bottom-left. Flint centres every title ('COUNT', 'COUNTRY', 'GDP per capita ($)', 'Percent of GDP (%)'); types.ts has `axisTitlePlacement` and `axisTitleGap` but no anchor.",
+      "proposal": "`annotation.axisTitleAnchor: 'start' | 'center' | 'end'`, optionally per axis (`{ x, y }`), realised as Vega-Lite `titleAnchor` / `titleAlign`.",
+      "examples": [
+        { "house": "radx-up", "gap": "axis-title-alignment", "note": "'COUNT' centred under x and 'COUNTRY' centred up y, where the guide starts them at the left and the top." },
+        { "house": "trafford", "gap": "y-title-top", "note": "Rotated 'GDP per capita ($)' centred instead of ending level with the plot's top." },
+        { "house": "morningstar", "chart": "us-unemployment", "note": "Rotated 'Unemployment (%)' centred on the axis rather than starting at the bottom-left." }
+      ]
+    },
+    {
+      "id": "smaller-issues",
+      "title": "Smaller issues",
+      "status": "open",
+      "type": "bug",
+      "severity": "low",
+      "houses": ["dhl", "dell", "nzz", "shopify-polaris", "ebay", "taso", "catalyst-california", "cfpb", "human-managed", "urban-institute"],
+      "problem": "A field already in millions (`unit: 'm'`) is rescaled to '500M 1B' on the ticks under a 'millions' deck (dhl) or gets 'M' on every tick despite a drawn title (dell). End values carry '%' under `unit: 'never'` (nzz); money rulers drop the '$' on zero (shopify-polaris, ebay); taso's '£' never reaches the ticks; catalyst-california's measure-in-plot is drawn as a bold deck; cfpb's top key was moved right rather than above the flat title; human-managed's y labels sit beside rather than on their gridlines; urban-institute's `always` titles 'Country', 'Year' over self-explaining names.",
+      "proposal": "Format a field with a scale unit in its own unit and keep it off the ticks when titled; apply `annotation.unit` to point labels as to ticks; keep the currency symbol on zero. House themes: taso `unit: 'everyTick'` + `unitPlacement: 'ticks'`, urban-institute `axisTitles: 'whenAmbiguous'`.",
+      "examples": [
+        { "house": "catalyst-california", "gap": "measure-in-plot", "note": "'Rate (per 1k)' as a bold deck where the guide sets the measure in the plot's empty corner." },
+        { "house": "cfpb", "gap": "flat-title-overlap", "note": "No overlap now, but the key went to the right instead of its own row above the flat title." },
+        { "house": "human-managed", "gap": "y-title", "note": "The flat top-left title is right; the labels are right-aligned beside the gridlines, not resting on them." }
+      ]
+    }
+  ],
+  "vocabulary": [
+    { "term": "no axis titles, ever", "need": "Drop axis titles outright, with no relocation into the deck, even when the author wrote a deck; the unit goes on the ticks.", "proposal": "annotation.axisTitles: 'never'", "houses": ["who", "wwf", "liferay", "pinterest-gestalt", "mailchimp", "vtex"] },
+    { "term": "axis-title anchor", "need": "Place a title at the start, centre or end of its axis: x flush left, rotated y at the top or bottom-left.", "proposal": "annotation.axisTitleAnchor: 'start' | 'center' | 'end' (or per axis { x, y })", "houses": ["morningstar", "radx-up", "trafford"] },
+    { "term": "deck names the measure", "need": "Tell the compiler the subtitle already states the measure and unit, so `omit` and `whenAmbiguous` stand down.", "proposal": "chart_spec.subtitleNamesMeasure (or annotation.axisTitles: 'unlessDeck')", "houses": ["material", "economist", "nzz"] },
+    { "term": "axis titles by axis", "need": "Different title rules for x and y (keep x, never y; or x only when units are unclear).", "proposal": "annotation.axisTitles: { x, y } or { categorical, measure }", "houses": ["justice-innovation-lab", "taso"] },
+    { "term": "unit placement by unit kind", "need": "'$' or '%' on every tick, but physical units ('kWh') on the top tick only or in the title.", "proposal": "annotation.unit / unitPlacement keyed by kind: { currency: 'everyTick', physical: 'lastTick' } or { symbols: 'ticks', words: 'title' }", "houses": ["opower", "ons"] },
+    { "term": "bare zero", "need": "Units on the ticks except the baseline, which reads a bare '0'.", "proposal": "annotation.unitOnZero: false (or unit: 'everyTickButZero')", "houses": ["opower", "sunlight"] },
+    { "term": "measure inside the plot", "need": "The measure as a short text block in the plot's empty region instead of an axis title or deck.", "proposal": "annotation.axisTitlePlacement: 'inPlot'", "houses": ["catalyst-california"] },
+    { "term": "tick label resting on its gridline", "need": "Y labels left-aligned at the block edge, 5px above their gridlines, under a flat top-left title.", "proposal": "structure.axis.measure.labelPosition: 'aboveGridline' with labelAlign: 'blockEdge'", "houses": ["human-managed"] }
+  ]
+}

@@ -84,10 +84,13 @@ export function Badge({ tone = 'neutral', children, title }: { tone?: string; ch
 export const KindBadge = ({ kind }: { kind: GapKind }) => <Badge tone={`kind-${kind}`}>{KIND_LABELS[kind]}</Badge>;
 
 export const Md = ({ children, inline = false }: { children: string; inline?: boolean }) => (
-  <div className={inline ? 'tp-md tp-md-inline' : 'tp-md'}><ReactMarkdown>{children}</ReactMarkdown></div>
+  inline
+    // Inline text sits in a sentence (a <p>, a table cell): its paragraphs unwrap so no block nests in a <p>.
+    ? <span className="tp-md tp-md-inline"><ReactMarkdown components={{ p: ({ children: text }) => <>{text}</> }}>{children}</ReactMarkdown></span>
+    : <div className="tp-md"><ReactMarkdown>{children}</ReactMarkdown></div>
 );
 
-function Expected({ gap }: { gap: ThemeGap }) {
+export function Expected({ gap }: { gap: ThemeGap }) {
   if (!gap.expectedSpec) return <p className="tp-muted">Described in the notes.</p>;
   const frame = gap.expectedFrame;
   return (

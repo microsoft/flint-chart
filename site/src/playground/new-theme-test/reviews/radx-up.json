@@ -1,0 +1,237 @@
+{
+  "id": "radx-up",
+  "date": "2026-12-01",
+  "verdict": "The face, the #484D57 ink, the Duke Blue / UNC Blue / Eggplant / Teal order, the pale-blue grid with its dark baseline, the bold-italic caps axis titles and the top key now read as the RADx-UP format page. What gives it away most is the missing '555' values over the columns, which the theme asks for but Flint drops wherever a value axis is drawn. Also missing: the Source/Notes block with the logo, and the axis titles sit centred rather than flush left and at the top.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The key is now a top row, and the axis titles are bold italic caps ('POPULATION', 'COUNTRY'). Still wrong: both titles are centred; the key title 'Country' sits on its own line above the row, bold italic, with no colon; there are no value labels over the columns (earlier there were); ticks read 0/500M/1B/1.5B instead of 0–1,500 with '(MILLIONS)' in the title; 'United States' wraps; no Source/Notes or logo."
+    },
+    {
+      "id": "axis-title-alignment",
+      "status": "open",
+      "note": "Unchanged: 'COUNT' is centred under the x axis and 'COUNTRY' centred up the y axis, here and on every gallery tile. types.ts has `axisTitlePlacement` and `axisTitleGap`, but nothing for the anchor along the axis."
+    },
+    {
+      "id": "axis-title-type",
+      "status": "closed",
+      "note": "This card has no chart panels; I judged it from the other panels and the gallery. Every axis title is now bold italic capitals ('UNEMPLOYMENT (%)', 'COUNTRY', 'ANOMALY (°C)', 'COUNT'). The upper-casing now also turns units into wrong spellings (see new gap case-breaks-units)."
+    },
+    {
+      "id": "legend-row",
+      "status": "improved",
+      "note": "This card has no chart panels; I judged it from the signature and the gallery. The key no longer falls back to the right: the signature now draws a top row. The title stands inline on medals-grouped, ev-share, temp-anomaly and electricity-stacked, but goes on its own line above the row on the signature, electricity-mix-area and browser-pie, despite `titlePosition: 'inline'`. It is bold italic (it follows `axisTitle`) instead of regular with a colon; `type.keyTitle` exists but the theme does not state it."
+    },
+    {
+      "id": "source-line",
+      "status": "improved",
+      "note": "This card's screenshot has no chart panels, so I judged it from the theme file and types.ts. S1 draws 'Source: …' in `type.footnote` (the theme states `source: {}`). `source.credit.image` with `placement: 'end'` could now put the logo level with the source, but the theme does not use it. There is still no Notes line, so the logo cannot sit on the last Notes baseline."
+    },
+    {
+      "id": "highlight-orange",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so I judged it from the theme file and types.ts. `ink.accent` is orange, but ThemeInk still has no emphasis or context ink, so a ChartUpdate `set-style` cannot pick up the house's #F47E28. Nigeria would stay Duke Blue."
+    },
+    {
+      "id": "other-last",
+      "status": "open",
+      "note": "'Some other race alone' still sorts fourth by value. `ink.series.roles.other` now exists but only colours, it does not order. The values ('61.6', '8.4') are no longer printed. The two long names wrap onto two lines where the guide's version keeps them on one, and the 0.2 bar is invisible."
+    },
+    {
+      "id": "ordinal-ramp",
+      "status": "closed",
+      "note": "Gold, Silver, Bronze now take Duke Blue → #4C86B9 → #99BAD7, dark to light, with the grid tint skipped, matching the hand-made panel. The gallery medals-grouped tile (no declared sortOrder) keeps the nominal Duke/UNC/Eggplant set, as it should."
+    },
+    {
+      "id": "figure-number",
+      "status": "improved",
+      "note": "This card has no chart panels and no gallery chart passes a `label`, so I could not see it drawn. `chart_spec.label` and `type.kicker` now exist, and the theme states the kicker regular, 11px, upper case, #484D57."
+    },
+    {
+      "id": "wrapped-title-indent",
+      "status": "closed",
+      "note": "This card has no chart panels; I measured the gallery. Wrapped headlines now start on the same x as the y title or key below them (temp-anomaly 90/90, electricity-stacked 104/105, mix-area 96/96, gapminder 112/112), just as single-line ones do (population 77/77). The anomaly decades are flat, no longer turned −45°."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "values-dropped-beside-axis",
+      "title": "Column values are not printed while a value axis is drawn",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "value-label-placement",
+      "rule": "'Use direct data labeling when possible, placing the data labels outside the top of columns' (p.98: '555' over each column, with the y axis still labelled). 11pt regular #484D57.",
+      "current": "The theme states `dataLabels: { show: 'always', placement: 'outsideMark' }`, but no bar chart prints values: not the signature (which did earlier), population, medals-grouped, temp-anomaly, electricity-stacked or other-last. The `show` habit now applies only where the house drops the measure axis.",
+      "expected": "Values over each column and past each bar end, with the y ruler and pale grid kept.",
+      "proposal": "Let `dataLabels.show: 'always'` mean always, or add `dataLabels.withAxis: 'keep'`, so a house can print values beside a ruler.",
+      "charts": ["population", "medals-grouped", "temp-anomaly", "electricity-stacked"]
+    },
+    {
+      "id": "scale-word-on-ticks",
+      "title": "Large values compacted on the ticks instead of named in the axis title",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "Units in parentheses in the axis title: 'POPULATION (MILLIONS)', 'Y-AXIS TITLE (UNIT)'; plain tick numbers.",
+      "current": "Signature: ticks 0 / 500M / 1B / 1.5B under a bare 'POPULATION' title. The gallery population tile shows 0 … 1,500 under 'POPULATION', with no '(MILLIONS)'. 'SHARE' (electricity-stacked) and 'LIFE EXPECTANCY' also carry no unit, although `unitsInAxisTitle: true` is set.",
+      "expected": "Ticks 0, 500, 1,000, 1,500 and the title 'POPULATION (MILLIONS)'; 'SHARE (%)'.",
+      "proposal": "annotation.numberFormat.compact.unitIn: 'ticks' | 'axisTitle', writing the scale word into the title. Also write a known unit (% for a share or a normalised stack) when `unitsInAxisTitle` is set.",
+      "charts": ["population", "electricity-stacked", "gapminder-bubble"]
+    },
+    {
+      "id": "case-breaks-units",
+      "title": "Upper-casing axis titles misspells units",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "type-case",
+      "rule": "Axis titles in ALL CAPS with the unit in parentheses.",
+      "current": "electricity-mix-area: 'GENERATION (TWH)', where the unit is TWh (and it sits over a 0%–100% axis). The same transform would print 'KM' for km, 'MWH', 'KG'.",
+      "expected": "'GENERATION (TWh)', or better 'SHARE OF GENERATION (%)'.",
+      "proposal": "Apply `case: 'upper'` to the title's words only and keep the declared unit as written (case-sensitive units: TWh, kWh, km, mg/dL).",
+      "charts": ["electricity-mix-area"]
+    },
+    {
+      "id": "pie-unlabelled",
+      "title": "Five-wedge pie with a key instead of direct labels",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "pie-rules",
+      "rule": "Pies: 1–2 categories (3 at most); primary at 12 o'clock, clockwise; 'label directly with category, percentage and raw value'.",
+      "current": "browser-pie: five wedges with no labels on the chart. A two-row key with a 'Browser' title on its own line sits above. Chrome does start at 12 o'clock.",
+      "expected": "Direct labels ('Chrome 66% (…)') at each wedge and no key, or a bar chart once there are more than three categories.",
+      "proposal": "`dataLabels.show: 'always'` is documented to cover pies of five slices or fewer; draw the labels (category, %, value) here. A chart-type policy `chartPolicy.arc.maxSlices: 3` would report the excess.",
+      "charts": ["browser-pie"]
+    },
+    {
+      "id": "area-largest-on-top",
+      "title": "Largest area contributor stacked on top",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "stack-order",
+      "rule": "'Put the largest contributor at the bottom, judged by its value at the start of the period'; key order matches the stacking order.",
+      "current": "electricity-mix-area: Coal (the largest, ~37% in 1990) is the top band and 'Other' sits on the baseline. The key order matches the stack, which is right.",
+      "expected": "Coal on the baseline, then Gas, Hydro …, with the key in the same order.",
+      "proposal": "marks.stackOrder: 'data' | 'largestAtBase' | 'largestOnTop' (judged at the first x).",
+      "charts": ["electricity-mix-area"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "axis-title anchor",
+      "need": "X title flush left under the axis; y title rotated and set at the top of the axis.",
+      "proposal": "annotation.axisTitleAlign: { x: 'start' | 'center' | 'end', y: 'start' | 'center' | 'end' }",
+      "probe": "axis-title-relocation"
+    },
+    {
+      "term": "y tick-label alignment",
+      "need": "'Labels — Align (x-axis): center; Align (y-axis): left': y labels in a left-aligned column.",
+      "proposal": "structure.axis.y.labelAlign: 'start' | 'end'",
+      "probe": "axis-label-alignment"
+    },
+    {
+      "term": "key title punctuation",
+      "need": "'Legend Title:' in regular weight with a colon, inline before the swatches.",
+      "proposal": "legend.titleSuffix: ':' (type.keyTitle exists for the weight)",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "notes line and logo baseline",
+      "need": "'Notes: …' under 'Source: …' with 3px extra space, and the logo's baseline on the last Source/Notes line.",
+      "proposal": "chart_spec.notes[] drawn in type.footnote with source.notesGap: 3; source.credit.image.align: 'lastLine'",
+      "probe": "source-line"
+    },
+    {
+      "term": "emphasis ink",
+      "need": "One bar or point in Orange #F47E28 (or Orange Tint 3), the rest in the default colour.",
+      "proposal": "ink.series.emphasis (default ink.accent) read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "residual category last",
+      "need": "Unknown, Missing, N/A and Other placed last (right-most or bottom-most) whatever the sort.",
+      "proposal": "labels.residualCategory: 'last', using the values ink.series.roles already recognises",
+      "probe": "residual-last"
+    },
+    {
+      "term": "values beside a ruler",
+      "need": "Direct value labels printed while the value axis and grid stay.",
+      "proposal": "dataLabels.withAxis: 'keep' | 'drop'",
+      "probe": "value-label-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Axis titles centred ('UNEMPLOYMENT (%)', 'YEAR'); the guide puts x flush left, y at the top."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', leaving 'decade (°C vs 1951–1980)' on line two.",
+        "No values over the columns.",
+        "Key title 'Direction' in bold italic without a colon."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Year labels include 2019 and 2021, which have no readings.",
+        "Shapes in the key (circle, square, triangle, cross) are right for the guide's 'markers to distinguish measures'."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "No values at the bar ends.",
+        "X title 'POPULATION' without '(MILLIONS)'; the headline carries the unit instead."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "No values over the columns."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "'United States' wraps onto two lines under its column.",
+        "Y title 'SHARE' carries no '(%)'.",
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'GENERATION (TWH)' over a 0%–100% axis: wrong unit, and wrong case.",
+        "Key title 'Source' on its own line above the row; circle swatches where the guide shows small squares.",
+        "'Other' takes Duke Blue Tint 1 (#3275AF), close to Coal's Duke Blue."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Log x axis with only 10,000 and 100,000 labelled, and no 'log scale' note, which the guide asks for.",
+        "Two keys stacked above the plot take ~45px of the plot's height."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five wedges with no direct labels.",
+        "Key title 'Browser' on its own line; the key wraps 3 + 2."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Degree sign spaced off in the headline and key title ('( °C)'), a glyph-fallback artefact.",
+        "Axis titles 'CITY' and 'MONTH' restate self-evident axes."
+      ]
+    }
+  ]
+}

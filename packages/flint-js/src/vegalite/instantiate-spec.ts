@@ -162,8 +162,9 @@ export function vlApplyLayoutToSpec(
         for (const enc of collectEncodingTargets(ch)) {
             if ((enc.type && enc.type !== 'quantitative') || enc.bin) continue;
             const scale = { ...(enc.scale ?? {}), nice: false };
-            if (scale.domain != null) scale.domain = ruler.domain;
-            else Object.assign(scale, { domainMin: ruler.domain[0], domainMax: ruler.domain[1] });
+            const drawn = ruler.scale ?? ruler.domain;
+            if (scale.domain != null) scale.domain = drawn;
+            else Object.assign(scale, { domainMin: drawn[0], domainMax: drawn[1] });
             enc.scale = scale;
             if (enc.axis !== null) enc.axis = { ...(enc.axis ?? {}), values: ruler.values, tickCount: ruler.values.length };
         }

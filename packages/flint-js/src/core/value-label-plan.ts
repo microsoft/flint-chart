@@ -134,7 +134,11 @@ export function planValueLabels(inputs: ValueLabelInputs): ValueLabelPlan | { re
             const key = JSON.stringify(keys.map((k) => row?.[k]));
             totals.set(key, (totals.get(key) ?? 0) + value);
         }
-        if (totals.size) Object.assign(plan, { totals: true }, roomPast([...totals.values()]));
+        // A total that prints the same on every stack — shares that each make 100% — says nothing, so none is printed.
+        const sums = [...totals.values()];
+        const printed = measureValueLabels(sums, { format: d.dataLabels.format, compact: d.dataLabels.compact, unit: d.dataLabels.unit, text: d.dataLabels.text });
+        const alike = sums.length > 1 && sums.every((sum) => printed.text(sum) === printed.text(sums[0]));
+        if (totals.size && !alike) Object.assign(plan, { totals: true }, roomPast(sums));
     }
     return plan;
 

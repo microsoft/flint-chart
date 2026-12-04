@@ -75,6 +75,7 @@ import {
 import { calendarLabels } from './calendar-labels';
 import { planBandDodge } from './band-dodge';
 import { naturalAspectRange, shapeDivergence, widenRange, FALLBACK_WIDEN, type AspectRange } from './natural-shape';
+import { askedBounds } from './plot-shape';
 
 // ---------------------------------------------------------------------------
 // Short discrete axis labels (align with echarts/templates/bar.ts)
@@ -1790,6 +1791,45 @@ export function computeLayout(
                 if (nextH !== subplotHeight) { subplotHeight = nextH; stage('height', 'aspect guard', subplotHeight, { idealAspect: r1(idealAspect), baseAR: r1(baseAR), minAR: r1(minAR) }, 'holds the plot within its banked-to-canvas aspect band after furniture refit'); }
             }
         }
+    }
+
+    // --- Stated plot shape, and the search's hold ---
+    // A range the plot is held in by its free sides: a continuous side too long shrinks to it. The range
+    // the author or house states (`plotAspect`) may also grow a continuous side toward it, within the
+    // stretch cap, where the long side is set by its bands; the first-layout search's hold (`shapeHold`)
+    // only shrinks, leaving the room it frees unused: a continuous side, or bands the room widened, back
+    // toward their step in the first layout and never under it. `equalAxes` keeps its lock.
+    const statedShape = askedBounds(options.plotAspect);
+    const holdShape = (bounds: { lo: number; hi: number; xStep?: number; yStep?: number }, grows: boolean, rule: string, note: string) => {
+        const xFree = xIsContinuousNonBanded, yFree = yIsContinuousNonBanded;
+        const bandsOf = (total: number, unit: string | undefined, groups: number) => (unit === 'group' ? groups : total);
+        const xBands = xFree || xContinuousAsDiscrete > 0 ? 0 : bandsOf(xTotalNominalCount, xStepUnit, nominalCount.x);
+        const yBands = yFree || yContinuousAsDiscrete > 0 ? 0 : bandsOf(yTotalNominalCount, yStepUnit, nominalCount.y);
+        const xLength = xBands ? xStepSize * xBands : subplotWidth;
+        const yLength = yBands ? yStepSize * yBands : subplotHeight;
+        if (!(xLength > 0) || !(yLength > 0)) return;
+        const ratio = xLength / yLength;
+        const read = { ratio: r1(ratio), min: r1(bounds.lo), max: bounds.hi === Infinity ? 'open' : r1(bounds.hi) };
+        // Bands the room widened past their first layout's step go back toward it, never under it.
+        const restep = (step: number, first: number | undefined, length: number, bands: number) => (first !== undefined && step > first
+            ? Math.max(first, Math.floor(length / bands)) : step);
+        if (ratio > bounds.hi) {
+            if (xFree) subplotWidth = Math.max(minContinuousSizeX, Math.round(yLength * bounds.hi));
+            else if (grows && yFree) subplotHeight = Math.min(Math.round(maxSubplotH), Math.max(subplotHeight, Math.ceil(xLength / bounds.hi)));
+            else if (xBands) xStepSize = restep(xStepSize, bounds.xStep, yLength * bounds.hi, xBands);
+        } else if (ratio < bounds.lo) {
+            if (yFree) subplotHeight = Math.max(minContinuousSizeY, Math.round(xLength / bounds.lo));
+            else if (grows && xFree) subplotWidth = Math.min(Math.round(maxSubplotW), Math.max(subplotWidth, Math.ceil(yLength * bounds.lo)));
+            else if (yBands) yStepSize = restep(yStepSize, bounds.yStep, xLength / bounds.lo, yBands);
+        }
+        if (subplotWidth !== xLength && xFree) stage('width', rule, subplotWidth, read, note);
+        if (subplotHeight !== yLength && yFree) stage('height', rule, subplotHeight, read, note);
+        if (xBands && xStepSize * xBands !== xLength) stage('xStep', rule, xStepSize, read, note);
+        if (yBands && yStepSize * yBands !== yLength) stage('yStep', rule, yStepSize, read, note);
+    };
+    if (!pinnedPlot && !lockAspect) {
+        if (statedShape) holdShape(statedShape, true, 'stated shape', 'held inside the plot shape the author or house states, by the plot\'s free sides');
+        else if (options.shapeHold) holdShape(options.shapeHold, false, 'shape hold', 'laid out again for its measured furniture, the plot keeps the shape of its first layout or its base; the room it frees is left unused');
     }
 
     // --- Pinned plot ---

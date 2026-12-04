@@ -65,6 +65,25 @@ function multiples(start: number, stop: number, step: number): number[] {
 export interface AxisRuler {
     domain: [number, number];
     values: number[];
+    /**
+     * The scale's domain, where an open end runs a sliver past its last guide so the outermost
+     * gridline does not read as a frame (a scatter's top and right); `domain` otherwise.
+     */
+    scale?: [number, number];
+}
+
+/**
+ * A ruler whose open end runs `px` past its last guide, on an axis `length` px long. The other end
+ * stays on its guide: zero or a bound where the domain is closed, else the low end the spine sits on.
+ */
+export function openRulerEnd(ruler: AxisRuler, end: 'min' | 'max', px: number, length: number): AxisRuler {
+    if (!(px > 0) || length <= px * 4) return ruler;
+    const [lo, hi] = ruler.domain;
+    const share = px / length;
+    const scale: [number, number] = end === 'max'
+        ? [lo, +((hi - share * lo) / (1 - share)).toPrecision(12)]
+        : [+((lo - share * hi) / (1 - share)).toPrecision(12), hi];
+    return { ...ruler, scale };
 }
 
 export interface RulerInputs {

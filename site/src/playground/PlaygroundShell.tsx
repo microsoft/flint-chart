@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { NavLink, Link, Outlet, useLocation } from 'react-router-dom';
 import { siteTheme } from '../shared/theme';
 import './playground.css';
@@ -28,6 +29,9 @@ const pages: NavEntry[] = [
       { heading: 'Fit and overflow' },
       { to: 'canvas-fit', label: 'Canvas fit' },
       { to: 'small-canvas', label: 'Small canvases: keys and gaps' },
+      { to: 'key-placement', label: 'Key placement: drag the canvas' },
+      { to: 'first-layout-budget', label: 'Layout: v1.1 vs latest' },
+      { to: 'plot-shape', label: 'Plot shape and surface' },
       { to: 'viewport', label: 'Viewport and clipping' },
       { heading: 'Axes and titles' },
       { to: 'axis-label', label: 'Axis labels' },
@@ -107,13 +111,34 @@ const pages: NavEntry[] = [
   ...(import.meta.env.DEV ? [{ to: 'eval', label: 'Eval' }] : []),
 ];
 
+/** Links a topic stacks before it wraps into another column. */
+const MENU_ROWS = 7;
+/** Room kept between an open menu and the window's edge, in px. */
+const MENU_MARGIN = 16;
+
 function NavGroupMenu({ group, children }: { group: string; children: NavItem[] }) {
   const { pathname } = useLocation();
+  const dropdown = useRef<HTMLDivElement>(null);
+  // An open menu that would run past the window's right edge moves left until it fits.
+  const keepOnScreen = () => {
+    const element = dropdown.current;
+    if (!element) return;
+    element.style.transform = '';
+    requestAnimationFrame(() => {
+      const overflow = element.getBoundingClientRect().right - (window.innerWidth - MENU_MARGIN);
+      if (overflow > 0) element.style.transform = `translateX(${-Math.ceil(overflow)}px)`;
+    });
+  };
   const leaves = children.filter((c): c is NavLeaf => 'to' in c);
   // A page may carry further segments, so match the page rather than the end of the path.
   const active = leaves.some((c) => pathname.includes(`/${c.to}`));
+  const sections: { heading?: string; pages: NavLeaf[] }[] = [];
+  for (const item of children) {
+    if ('heading' in item) sections.push({ heading: item.heading, pages: [] });
+    else (sections[sections.length - 1] ?? (sections[sections.push({ pages: [] }) - 1])).pages.push(item);
+  }
   return (
-    <div className="dev-nav-group">
+    <div className="dev-nav-group" onMouseEnter={keepOnScreen} onFocus={keepOnScreen}>
       <button
         type="button"
         className={active ? 'dev-nav-link dev-nav-link-active dev-nav-group-toggle' : 'dev-nav-link dev-nav-group-toggle'}
@@ -121,23 +146,30 @@ function NavGroupMenu({ group, children }: { group: string; children: NavItem[] 
       >
         {group} <span aria-hidden="true" className="dev-nav-caret">▾</span>
       </button>
-      <div className="dev-nav-dropdown">
-        <div className="dev-nav-dropdown-panel" role="menu">
-          {children.map((page) => ('heading' in page ? (
-            <div key={page.heading} className="dev-nav-heading" role="presentation">{page.heading}</div>
-          ) : (
-            <NavLink
-              key={page.to}
-              to={page.to}
-              end={page.end}
-              role="menuitem"
-              // Focus would keep the menu open (`:focus-within`) after the page it opened.
-              onClick={(event) => event.currentTarget.blur()}
-              className={({ isActive }) => isActive ? 'dev-nav-link dev-nav-link-active' : 'dev-nav-link'}
-            >
-              {page.label}
-            </NavLink>
-          )))}
+      <div className="dev-nav-dropdown" ref={dropdown}>
+        {/* A menu split into topics sets each topic in its own block, its links wrapping into columns
+            past a few rows, and the blocks wrapping onto rows past the panel's width. */}
+        <div className={sections.length > 1 ? 'dev-nav-dropdown-panel dev-nav-dropdown-columns' : 'dev-nav-dropdown-panel'} role="menu">
+          {sections.map((section, index) => (
+            <div key={section.heading ?? index} className="dev-nav-column">
+              {section.heading && <div className="dev-nav-heading" role="presentation">{section.heading}</div>}
+              <div className="dev-nav-column-links" style={{ gridTemplateRows: `repeat(${Math.min(MENU_ROWS, section.pages.length)}, auto)` }}>
+              {section.pages.map((page) => (
+                <NavLink
+                  key={page.to}
+                  to={page.to}
+                  end={page.end}
+                  role="menuitem"
+                  // Focus would keep the menu open (`:focus-within`) after the page it opened.
+                  onClick={(event) => event.currentTarget.blur()}
+                  className={({ isActive }) => isActive ? 'dev-nav-link dev-nav-link-active' : 'dev-nav-link'}
+                >
+                  {page.label}
+                </NavLink>
+              ))}
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </div>

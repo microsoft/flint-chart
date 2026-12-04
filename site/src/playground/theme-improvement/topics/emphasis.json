@@ -1,0 +1,271 @@
+{
+  "id": "emphasis",
+  "title": "Emphasis and annotation",
+  "summary": "How a house picks out the subject against its context, marks projected values, and sets notes, callouts, reference lines and in-text keys. ChartUpdate now lets a chart emphasise a mark (`set-style` `emphasized`), write a note (`annotate-text`) or draw a reference line, but no gap here is closed: the theme still cannot name the inks, weights, leaders, boxes or forecast styles those layers should take, and meaning-bearing inks are still handed out by palette order.",
+  "candidates": [
+    {
+      "id": "emphasis-context-inks",
+      "title": "A highlight cannot take the house's emphasis and context inks; the rest only fade by opacity",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "bbc", "ons", "orange", "visma", "cmu", "catalyst-california", "kraft-heinz", "material", "london-city-intelligence",
+        "monash-climate", "rss", "who", "bbc-audiences", "baltimore-storymaps", "dhl", "elastic", "human-managed",
+        "justice-innovation-lab", "mayo-clinic", "michelin", "radx-up", "tractie", "economist", "urban-institute", "usaid-oha"
+      ],
+      "problem": "These guides draw one subject in a house ink against a named context ink: BBC #1380A1 over #dddddd, ONS Ocean blue over Grey 40, Visma #116fae over #dadada, Orange #f16e00 over #666666, USAID-OHA's focus colour over #BCBEC0. Today every population bar takes `ink.series.single`; a chart can mark Nigeria with ChartUpdate `set-style` (`state: 'emphasized'`), but the target keeps its series ink and the rest only recede by opacity, so neither house colour appears. Orange, RSS and RADx Up already state the emphasis colour as `ink.accent`, which nothing reads for this.",
+      "proposal": "Add `ink.series.emphasis` (defaulting to `ink.accent`) and `ink.series.context` (with an optional `contextLadder[]` for CMU's peer greys) to ThemeInk. When a house states them, an `emphasized` layer from `set-style`, `annotate-text` highlight or `click-highlight` paints targets in the emphasis ink and the rest in the opaque context ink instead of the opacity fade; a static `chart_spec.emphasis: { field, values }` can compile to the same layer.",
+      "examples": [
+        { "house": "bbc", "gap": "highlight", "note": "Every bar takes `ink.series.single`; the guide's version is one #1380A1 bar among #dddddd greys." },
+        { "house": "orange", "gap": "highlight", "note": "`accent: #f16e00` is stated, yet every bar is the single violet and no #666666 context exists." },
+        { "house": "ons", "gap": "highlight", "note": "No Ocean blue subject against Grey 40; a per-chart `set-style` could only fade the rest." }
+      ]
+    },
+    {
+      "id": "forecast-status",
+      "title": "Projected rows are drawn as a second series with its own colour and key",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "who", "ibcs", "nzz", "economist", "liferay", "london-city-intelligence", "mailchimp", "pinterest-gestalt",
+        "baltimore-storymaps", "kraft-heinz"
+      ],
+      "problem": "Each guide gives a projection a treatment of the same series: NZZ dotted line and hatched bar, Economist a grey FORECAST band, Liferay a shaded future, LCI dotted under a 4% band labelled 'Projected', Mailchimp dotted #99C7EF after a 'Today' rule, Pinterest 2px 8-8 monotone, Baltimore a lighter tint labelled 'Projected', WHO hatched/dotted/italic, IBCS hatched FC after a thin separator. Flint has no row status, so lines take its own dash at full weight (NZZ, Pinterest, Mailchimp) and bars take a second categorical hue with a key: Baltimore brick red #B0423C under 'Series: Observed / Projected', WHO orange #f26829 under 'Status', IBCS flat light grey under 'AC / FC'. `marks.texture` can hatch the second series of every chart, not projected rows alone.",
+      "proposal": "Add a row-status semantic (`ValueStatus`: actual / projected / estimate) that keeps the series' own ink and leaves it out of the key, and a theme block such as `marks.status.projected: { line: 'dotted' | 'dashed', dash, width, interpolation, fill: 'hatch' | 'lighter', band: { fill, label }, nowRule: { dash, label }, label: 'italic' }`, with `structure.scenarioBoundary` for IBCS's separator rule.",
+      "examples": [
+        { "house": "who", "gap": "projected-hatch", "note": "2020–2025 turn orange under a 'Status' key instead of staying yellow and hatched with italic labels." },
+        { "house": "economist", "gap": "forecast-band", "note": "A dashed line and a 'Series: Observed / Projected' key where the guide shades the years under a FORECAST band." },
+        { "house": "baltimore-storymaps", "gap": "projection-bars", "note": "Projected years in brick red with a key, not a lighter tint of navy labelled 'Projected'." }
+      ]
+    },
+    {
+      "id": "meaning-inks-by-order",
+      "title": "The brand or context ink goes to whichever series comes first",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "cmu", "catalyst-california", "kraft-heinz", "bbc-audiences", "hdx", "monash-climate", "justice-innovation-lab",
+        "bbc", "rss"
+      ],
+      "problem": "Inks that mean something are handed out by position. CMU red leads `categorical`, so Norway, Gold, Nuclear, Coal, Europe and Chrome are each drawn 'as if they were CMU'; Catalyst's purple lands on the cold 'Below average' decades, Nuclear and Europe; Kraft Heinz's de-emphasis grey #A2AEB5 is ink #2, so the warming decades (temp-anomaly), Silver and China recede; BBC Audiences' teal and HDX's mint (`status.positive`) go to 'Below average'; JIL's Africa takes context grey #89929a. 'Other' takes a palette hue instead of the context grey (Monash violet and brown, RSS blue, BBC #999 instead of #dddddd).",
+      "proposal": "Add `ink.series.reserved: string[]` (inks never assigned by position, only by emphasis) and, once `ink.series.context` exists, drop it from the categorical rotation and default `roles.other` to it. House fixes meanwhile: CMU reorders to its Secondary palette, Monash sets `roles.other: '#c9c9cc'`, Kraft Heinz and HDX set `selection.signed`/`statusUse`.",
+      "examples": [
+        { "house": "cmu", "chart": "electricity-stacked", "note": "Nuclear is drawn in CMU red, the ink the guide reserves for CMU itself." },
+        { "house": "kraft-heinz", "chart": "temp-anomaly", "note": "The 'Above average' decades, the story, take the house's de-emphasis grey because it is the second ink." },
+        { "house": "catalyst-california", "chart": "gapminder-bubble", "note": "Europe is purple only because it comes first; the guide starts grey and colours the named disparity." }
+      ]
+    },
+    {
+      "id": "in-text-legend",
+      "title": "Series cannot be named as coloured words in the headline or deck",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["bbc-audiences", "rss", "taso", "usaid-oha", "visa", "monash-climate", "catalyst-california"],
+      "problem": "BBC Audiences and RSS write the group names bold and coloured in the deck with no key; TASO and Monash colour them in the headline; USAID-OHA writes 'in Norway and China' each in its line's colour; Catalyst sets a key phrase of the headline larger and purple. Titles are plain strings and `LegendPlacement` has no in-text value: ev-share falls back to line-end names (accepted), but Monash's temp-anomaly, medals-grouped, electricity-stacked, gapminder-bubble and browser-pie fall back to a titled key, and BBC Audiences' electricity-stacked keeps square swatches under the deck.",
+      "proposal": "Allow series-referencing runs in `chart_spec.title`/`subtitle` (`{Norway}` tokens resolved to `categoricalText` inks, plus a marked emphasis span), and add `legend.placement: 'inText'` (or `'title'`/`'deck'`) that drops the key when every series is named and falls back to the next placement otherwise.",
+      "examples": [
+        { "house": "bbc-audiences", "gap": "in-text-legend", "note": "A swatch key under the deck where the guide writes the categories as bold coloured words in it." },
+        { "house": "usaid-oha", "gap": "legend-in-subtitle", "note": "The deck is plain text; the series names should carry their line colours." },
+        { "house": "monash-climate", "gap": "title-legend", "note": "Where line-end names cannot be placed, Flint falls back to a titled key rather than coloured headline words." }
+      ]
+    },
+    {
+      "id": "emphasis-by-weight-and-labels",
+      "title": "Emphasis can only be colour: no heavier line, outline or bold label for the subject",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["microsoft", "london-city-intelligence", "justice-innovation-lab", "who", "cmu", "monash-climate"],
+      "problem": "Microsoft draws the subject ~3px in the Office accent over ~1px peers; LCI 4pt blue over 2pt #cccccc; JIL one thick orange line over thin grey ones; WHO gives selected items a #1a1a1a outline and bold value and tick labels and labels only them; CMU sets labels bold only for called-out points. `marks.strokeWeight` is one number for every series, so ev-share draws four equal lines (LCI, Monash), and `interaction.highlight` paints rings and outlines but cannot thicken a line or bolden a label.",
+      "proposal": "Add `marks.emphasis: { strokeWeight, contextWeight, outline }`, `type.valueLabelEmphasis` and `dataLabels.show: 'emphasisOnly'`, all read by the same `emphasized` layer as the emphasis/context inks.",
+      "examples": [
+        { "house": "microsoft", "gap": "highlight-thicker", "note": "Norway cannot be drawn ~3px in Office blue; every line takes the one `marks.strokeWeight`." },
+        { "house": "who", "gap": "focus-grey-out", "note": "No outline, bold label or label-only-the-selected rule; every column is brand blue and unlabelled." },
+        { "house": "london-city-intelligence", "chart": "ev-share", "note": "Four categorical inks at 2px each instead of one 4pt blue subject over 2pt #cccccc context." }
+      ]
+    },
+    {
+      "id": "reference-ignores-house",
+      "title": "Reference and threshold lines ignore the house's rule style and have no meaning inks",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["aws-cloudscape", "sunlight", "gitlab", "ons", "material", "baltimore-storymaps"],
+      "problem": "AWS (dashed 2px) and Sunlight (dashed 1px) state `marks.reference`, but ChartUpdate `annotate-reference` draws its line in a neutral grey with Flint's own 4/3 dash, and the gap reviews fall back to hand-drawn `set-overlay` rules. The guides also give lines meaning: AWS dashes positive #00802f / negative #db0000 / info #006ce0 / neutral #656871 named in the key, GitLab a 1px dashed #dd2b0e over a 10% red wash, ONS a 2px 4/4 Grey 40 line and a Grey 10 range band, Baltimore a dashed grey threshold; `ink.series.status` has no `info` slot.",
+      "proposal": "Make `annotate-reference` read `marks.reference` (style, weight) and a new `ink.structure.reference`, and accept `meaning: 'positive' | 'negative' | 'info' | 'neutral'` drawn from `ink.series.status` (adding `info`); let the house state a threshold wash (`marks.reference.wash`) that `annotate-region` uses for its fill.",
+      "examples": [
+        { "house": "aws-cloudscape", "gap": "threshold", "note": "The theme states a dashed 2px reference, but no threshold carrying a meaning colour or key entry is drawn." },
+        { "house": "gitlab", "gap": "threshold", "note": "The dashed red rule over a 10% red wash must be hand-drawn per chart; the house cannot name its ink, dash or wash." },
+        { "house": "ons", "gap": "annotation-kit", "note": "Grey 10 band, 2px 4/4 Grey 40 dash and curved Grey 100 arrow cannot be stated as house styles." }
+      ]
+    },
+    {
+      "id": "dash-key-ignores-legend",
+      "title": "A dash-coded series' key ignores `legend.placement` and `legend.title`",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["kraft-heinz", "mailchimp", "pinterest-gestalt", "london-city-intelligence", "liferay"],
+      "problem": "When observed and projected rows differ only by `strokeDash`, the key goes to the right with a bold 'Series' title whatever the theme says: Kraft Heinz states `placement: ['top']` and `title: 'omit'` and gets a right column of rings, Mailchimp (`['top']`) gets it at the bottom right with swatches too short to show the dash, Pinterest (`['bottom']`) at the right, LCI (`title: 'omit'`) a titled key of two identical blue squares. Liferay shows the same right-hand titled ring key.",
+      "proposal": "Resolve a strokeDash-only key through the same placement and title rules as a colour key, and draw it as line segments long enough to show the dash (`legend.swatch: 'line'`). The row-status candidate removes this key for forecasts; the fix still matters for any dash-coded series.",
+      "examples": [
+        { "house": "kraft-heinz", "gap": "forecast-dash", "note": "The line is right, but the key sits right with a bold 'Series' title and rings despite `placement: top`, `title: omit`." },
+        { "house": "mailchimp", "gap": "projection", "note": "A bold-titled 'Series' key bottom right although the theme says top; its swatches cannot show the dash." },
+        { "house": "london-city-intelligence", "gap": "projected-band", "note": "A titled key with two identical blue squares, though `legend.title` is `omit`." }
+      ]
+    },
+    {
+      "id": "series-role-inks",
+      "title": "Inks cannot be bound to a series' role: the user, the comparison period, the scenario",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": ["opower", "ibcs", "shopify-polaris"],
+      "problem": "Opower's user row is always you-blue, but the third series always takes the alert red-orange (Germany in ev-share, Asia, Edge, Bronze); the field annotation `colors` can pin it per chart, the theme cannot. Shopify's previous period should be grey beside the current one, yet takes palette indigo #6A42E9. IBCS binds AC solid dark, PY light, PL outlined and FC hatched to the scenario; Flint dodges three greys by series order (AC light, PY darkest) with no outline or hatch.",
+      "proposal": "Extend `ink.series.roles` (today only other/total/missing) with `self`, `benchmark` and `comparison`, bound by value or by a semantic role on the field, and add `ink.scenario: { AC | PY | PL | FC | BU: { fill: 'solid' | 'outline' | 'hatch', ink } }` keyed by scenario value, drawing hatch with the existing `marks.texture` patterns.",
+      "examples": [
+        { "house": "opower", "gap": "you-colour", "note": "The user's row takes whatever colour its position gives, not the 'you' blue." },
+        { "house": "shopify-polaris", "gap": "comparison-period", "note": "Last year is indigo like another channel instead of grey." },
+        { "house": "ibcs", "gap": "scenario-notation", "note": "Three dodged grey columns by series order, with no outlined PL or hatched FC." }
+      ]
+    },
+    {
+      "id": "context-tint",
+      "title": "Context can only fade, not take a light shade of its own or the subject's colour",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": ["nzz", "taso", "hdx"],
+      "problem": "NZZ draws the rest of the data in its own colour's predefined light shade (Nacht → #a1aecc), opaque, and forbids 'a lesser transparent shade'; TASO draws non-subject bars in #A8B6D4, a pale tint of the emphasis blue; HDX puts context in the ramp's ultra-light #FCE0DE under the full #F2645A. ChartUpdate `emphasized` recedes the rest only by opacity, and nothing pairs a light shade with each categorical ink.",
+      "proposal": "Let `ink.series.context` take `{ mode: 'tint', amount }` (a tint of the emphasis ink) and add `ink.series.contextTints: string[]` parallel to `categorical`, painted opaque by the `emphasized` layer.",
+      "examples": [
+        { "house": "nzz", "gap": "highlight-tint", "note": "Every bar Nacht; the guide's context is the opaque light shade, which opacity fading cannot give." },
+        { "house": "taso", "gap": "highlight-tint", "note": "Every bar one blue; the rest should be #A8B6D4, a tint of the subject's blue." },
+        { "house": "hdx", "gap": "tint-highlight", "note": "Every column sapphire; the guide pairs #FCE0DE context with a #F2645A subject." }
+      ]
+    },
+    {
+      "id": "callout-leaders",
+      "title": "Notes cannot take the house's leader: curved arrows, rounded elbows, end dots",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["bbc", "nzz", "usaid-oha", "ons"],
+      "problem": "`annotate-text` now sets words in `type.annotation` with 'a leader only where needed', but the leader is Flint's. BBC joins a #555555 box-less note by a thin curved leader with a small arrowhead, NZZ by a 1px leader turning through a rounded corner to a dot, USAID-OHA sets the sentence away from the data with a thin grey curved arrow, ONS uses a curved 1px Grey 100 open-headed arrow.",
+      "proposal": "Add `annotation.leader: { shape: 'straight' | 'elbow' | 'curve', corner: 'rounded' | 'square', weight, ink, end: 'arrow' | 'openArrow' | 'dot' | 'none' }` read by `annotate-text` and `annotate-enclosure` leaders, with a house preference for setting notes beside or away from their mark.",
+      "examples": [
+        { "house": "bbc", "gap": "annotation", "note": "No curved, arrowed #555555 leader can be stated for a note." },
+        { "house": "nzz", "gap": "callout", "note": "The 1px leader with a rounded corner and an end dot has no theme word." },
+        { "house": "usaid-oha", "gap": "swoopy-annotation", "note": "A note can sit beside a mark but cannot stand apart, joined by a thin curved grey arrow." }
+      ]
+    },
+    {
+      "id": "boxed-callout",
+      "title": "Callouts cannot be boxed: `annotate-text` is never a card",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["dallas-morning-news", "sunlight", "material", "bbc"],
+      "problem": "DMN sets the key value as a white bold 8/9pt figure in a black box on a 0.5pt pointer (white boxes once there are more than three); Sunlight boxes notes in white with a #C0C0BB border and pointer in Georgia italic 10px; Material uses a white shadowed bubble with a pointer; BBC's GEL labels are filled chips with an underline and a stem ending in a dot or ring. `annotate-text` is 'words beside one mark, never a card', and `set-freeform-overlay` can draw SVG per chart but takes nothing from the theme.",
+      "proposal": "Add `annotation.callout: { fill: colour | 'inverse', stroke, radius, elevation, pointer: { weight, ink }, type }` and let `annotate-text` ask for it (`value.box: true`), so houses that box their notes get the box from the theme.",
+      "examples": [
+        { "house": "dallas-morning-news", "gap": "black-callout", "note": "Nothing marks 2010; the reversed-out black callout has no slot or style." },
+        { "house": "sunlight", "gap": "annotation", "note": "The theme states Georgia italic `type.annotation` but not the white box, #C0C0BB border and pointer." },
+        { "house": "material", "gap": "threshold-callout", "note": "The white shadowed bubble labelling the threshold cannot be stated." }
+      ]
+    },
+    {
+      "id": "smaller-issues",
+      "title": "Smaller issues: prose panels, key points, markers and end labels",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "low",
+      "houses": ["catalyst-california", "baltimore-storymaps", "london-city-intelligence", "ibcs", "mailchimp", "monash-climate", "pearson"],
+      "problem": "Catalyst (a rounded #dedede takeaway panel) and Baltimore (an 11pt paragraph) set prose beside the plot, which no spec can place. LCI wants hollow markers, two-line labels and dotted drop lines on chosen events with only those dates on x; IBCS circled-number comment markers; Monash context-grey icons at axis ends; Mailchimp a segmented period band under the axis; IBCS variance tiers (improved: ΔPL bars now green/red from a zero rule) still lack base and % tiers and signed positives. Pearson's line-end names butt against the last marker in the series ink ('United States' coral at ~2.6:1).",
+      "proposal": "`chart_spec.notes[{ text, anchor: 'beside' }]` with `annotation.takeawayPanel: { placement, fill, radius }`; data-anchored annotation kinds (key point, comment marker, icon, period) styled by the theme; a Variance Chart template; and `legend.seriesEnd: { ink: 'text' | 'series', gap }`.",
+      "examples": [
+        { "house": "catalyst-california", "gap": "takeaway-panel", "note": "The chart stands alone; the guide puts plain-language takeaways in a grey panel beside it." },
+        { "house": "ibcs", "gap": "variance-tiers", "note": "Green and red ΔPL bars now draw, but positives are unsigned and there is no base or % tier." },
+        { "house": "pearson", "chart": "ev-share", "note": "Series names touch their last marker and take the line's ink; the specimen sets them black with a ~12px gap." }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis and context inks",
+      "need": "One subject in a house ink against a named context ink, applied when a chart emphasises a subject.",
+      "proposal": "`ink.series.emphasis` (default `ink.accent`) / `ink.series.context`, read by ChartUpdate `set-style` `state: 'emphasized'`",
+      "houses": ["visma", "dhl", "rss", "catalyst-california", "bbc", "mayo-clinic", "justice-innovation-lab", "orange", "urban-institute", "usaid-oha", "cmu", "economist", "ons", "michelin", "baltimore-storymaps", "london-city-intelligence", "microsoft", "monash-climate", "tractie", "radx-up", "human-managed", "material", "kraft-heinz", "who", "bbc-audiences", "hdx", "elastic"]
+    },
+    {
+      "term": "forecast / value status",
+      "need": "Projected or estimated rows drawn dotted, hatched, lighter or under a labelled band in the series' own ink, with no key entry and an optional 'now' or period separator rule.",
+      "proposal": "`ValueStatus` semantic plus `marks.status.projected: { line, dash, width, fill, band, nowRule, label }` and `structure.scenarioBoundary`",
+      "houses": ["nzz", "who", "liferay", "economist", "london-city-intelligence", "mailchimp", "pinterest-gestalt", "baltimore-storymaps", "kraft-heinz", "ibcs"]
+    },
+    {
+      "term": "in-text legend",
+      "need": "Series named as bold coloured words in the headline or deck instead of a key; a marked emphasis span in the headline.",
+      "proposal": "series-referencing title/subtitle runs plus `legend.placement: 'inText'`",
+      "houses": ["rss", "bbc-audiences", "usaid-oha", "monash-climate", "taso", "visa", "catalyst-california"]
+    },
+    {
+      "term": "emphasis by weight and labels",
+      "need": "The subject drawn heavier (3–4px vs 1–2px), outlined, and labelled bold or alone.",
+      "proposal": "`marks.emphasis: { strokeWeight, contextWeight, outline }`, `type.valueLabelEmphasis`, `dataLabels.show: 'emphasisOnly'`",
+      "houses": ["microsoft", "london-city-intelligence", "justice-innovation-lab", "who", "cmu"]
+    },
+    {
+      "term": "reference and threshold inks",
+      "need": "Dashed reference lines and threshold washes in house inks, coloured by meaning (positive, negative, info, neutral).",
+      "proposal": "`ink.structure.reference`, `marks.reference.wash`, `ink.series.status.info`, and a `meaning` on `annotate-reference`",
+      "houses": ["aws-cloudscape", "gitlab", "ons", "baltimore-storymaps", "sunlight", "material"]
+    },
+    {
+      "term": "annotation leader",
+      "need": "A thin leader shaped by the house: curved with an arrowhead, an elbow with a rounded corner, ending in a dot.",
+      "proposal": "`annotation.leader: { shape, corner, weight, ink, end }`",
+      "houses": ["bbc", "nzz", "usaid-oha", "ons"]
+    },
+    {
+      "term": "callout box",
+      "need": "A boxed note: reversed-out black, white with a border, a shadowed bubble or a filled chip, on a pointer.",
+      "proposal": "`annotation.callout: { fill, stroke, radius, elevation, pointer, type }`",
+      "houses": ["dallas-morning-news", "sunlight", "material", "bbc"]
+    },
+    {
+      "term": "context tints",
+      "need": "Context in an opaque light shade of its own colour or of the emphasis ink, not a transparency.",
+      "proposal": "`ink.series.context: { mode: 'tint', amount }` and `ink.series.contextTints[]` parallel to `categorical`",
+      "houses": ["nzz", "taso", "hdx", "material"]
+    },
+    {
+      "term": "series role inks",
+      "need": "The user's own row, a benchmark, the previous period or a scenario (AC/PY/PL/FC) in a fixed ink and fill, whatever its order.",
+      "proposal": "`ink.series.roles.self / benchmark / comparison` and `ink.scenario: { AC | PY | PL | FC | BU: { fill, ink } }`",
+      "houses": ["opower", "shopify-polaris", "ibcs"]
+    },
+    {
+      "term": "reserved inks",
+      "need": "A brand or context ink listed in the palette but never handed to a series by position.",
+      "proposal": "`ink.series.reserved: string[]`",
+      "houses": ["cmu", "kraft-heinz"]
+    },
+    {
+      "term": "prose panel beside the plot",
+      "need": "Plain-language takeaways or an explanatory paragraph beside the plot, sharing the headline.",
+      "proposal": "`chart_spec.notes[{ text, anchor: 'beside' }]` with `annotation.takeawayPanel: { placement, fill, radius }`",
+      "houses": ["catalyst-california", "baltimore-storymaps"]
+    },
+    {
+      "term": "data-anchored markers",
+      "need": "Key-point markers with drop lines, circled comment numbers, icons at axis ends, a period band under the axis.",
+      "proposal": "`chart_spec.annotations[]` kinds (keyPoint, commentMarker, icon, period) styled by `annotation.keyPoints`, `annotation.commentMarker`, `annotation.iconInk`, `annotation.period`",
+      "houses": ["london-city-intelligence", "ibcs", "monash-climate", "mailchimp"]
+    }
+  ]
+}

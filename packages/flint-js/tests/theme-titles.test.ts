@@ -1,3 +1,4 @@
+import { settleDeckTitles } from '../src/core/title-plan';
 import { vegaLiteStages } from '../src/vegalite/assemble';
 import { TEST_GENERATORS } from '../src/test-data';
 import { titleMeasures } from '../src/core/title-fit';
@@ -260,19 +261,30 @@ describe('axis titles', () => {
         expect(spec.title.subtitle).toEqual(['Price (USD)']);
     });
 
-    it('draws an omitted title as the deck when there is no headline', async () => {
+    it('names one axis in a deck, never both by letter', () => {
+        // Both axes measure and both titles head for the deck; the x axis draws nothing to keep its title.
+        // One title becomes the deck (y's), the other is dropped: no "X: …; Y: …".
+        const axis = (drawn: boolean) => ({
+            role: 'measure', title: { show: true, placement: 'subtitle' },
+            label: { show: drawn }, domain: { show: drawn }, ticks: { show: drawn }, grid: { show: false },
+        }) as any;
+        const settled = settleDeckTitles({ x: axis(false), y: axis(true) } as any, { x: 'Hours worked', y: 'Wage' }, { room: 400 });
+        expect(settled.y!.title).toMatchObject({ show: true, placement: 'subtitle' });
+        expect(settled.x!.title.show).toBe(false);
+    });
+
+    it('lays an omitted title flat above its ruler when there is no headline', async () => {
+        // With no headline, a deck of the axis title alone would stand as the chart's only header line;
+        // the title names the ruler from above it instead.
         const spec = bars(house({ axisTitles: 'omit' }));
-        expect(axisTitle(spec, 'y')).toBeNull();
-        // Vega-Lite drops a title with no text, deck and all, so the deck is drawn as the title, in its own weight.
-        expect(spec.title).toMatchObject({ text: 'Rainfall', fontWeight: 'normal' });
-        expect(spec.title.subtitle).toBeUndefined();
+        expect(axisTitle(spec, 'y')).not.toBeNull();
+        expect(spec.title).toBeUndefined();
         const view = new View(parse(compile(spec).spec), { renderer: 'none' });
         try {
             await view.runAsync();
             const svg = await view.toSVG();
-            const titleGroup = svg.slice(svg.indexOf('role-title'));
-            expect(svg).toContain('role-title');
-            expect(titleGroup).toContain('>Rainfall<');
+            expect(svg).not.toContain('role-title');
+            expect(svg).toContain('>Rainfall<');
         } finally {
             view.finalize();
         }

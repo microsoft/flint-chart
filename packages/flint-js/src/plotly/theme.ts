@@ -2465,7 +2465,7 @@ function applyLegend(figure: any, d: DesignDecisions, say: ReportDeparture): voi
     }
 
     // Plotly draws each entry from its trace's own marker or line; it has no symbol of its own to set.
-    if (l.swatch) say('legend.swatch', 'swatch-unsupported', `Plotly draws each key entry from its trace — the \`${l.swatch}\` swatch is not drawn`);
+    if (l.swatch) say('legend.swatch', 'swatch-unsupported', `Plotly draws each key entry from its trace — the \`${typeof l.swatch === 'string' ? l.swatch : Object.entries(l.swatch).map(([family, symbol]) => `${family}: ${symbol}`).join(', ')}\` swatch is not drawn`);
 
     addWaterfallLegendProxies(figure);
     addFactoredLineLegendProxies(figure, d);

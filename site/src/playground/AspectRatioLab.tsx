@@ -139,7 +139,7 @@ export function AspectRatioLab() {
     },
   ], []);
 
-  const controlCases = useMemo<CaseDef[]>(() => [
+  const controlCases = useMemo((): CaseDef[] => [
     {
       id: 'cars',
       title: 'Cars: Horsepower vs MPG (360 × 270, Economist)',

@@ -124,8 +124,9 @@ function codeLike(title: string): boolean {
  *   its title; an axis that is not drawn (its values printed on the marks) drops it, and only its
  *   unit goes after the deck where nothing else on the chart states it (`deckUnitOnly`).
  * - No deck: one title becomes it — the measure's, y where both axes measure. It stays on a drawn
- *   axis where it reads as a column name or runs past one line of `room`; other titles stay on
- *   their axes where these are drawn.
+ *   axis where it reads as a column name or runs past one line of `room`. Other titles stay on their
+ *   axes where these are drawn, and are dropped where not: only one axis is ever named in the deck,
+ *   so a deck never names axes by letter ("X: …; Y: …").
  *
  * The author decides the rest: a title they do not want is hidden on its encoding, and one they
  * want in the deck they write there.
@@ -156,6 +157,8 @@ export function settleDeckTitles(
             out[channel] = { ...axis, title: { ...rest, ...(axisPlacement ? { placement: axisPlacement } : {}) } };
         } else if (authored) {
             out[channel] = { ...axis, title: { ...axis.title, deckUnitOnly: true } };
+        } else if (channel !== chosen) {
+            out[channel] = { ...axis, title: { ...axis.title, show: false } };
         }
     }
     return out;

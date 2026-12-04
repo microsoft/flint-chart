@@ -242,8 +242,9 @@ describe('legend title and entry wrapping', () => {
         }
     });
 
-    it('stands each row of a key above the plot as tall as its own longest name', async () => {
-        // One name wrapping onto a second line made every row two lines tall.
+    it('flows a key above the plot into rows of whole names before it breaks one onto lines', async () => {
+        // A line costs the plot as much height as a row of entries: the long names stand whole on one
+        // line each, the entries flowing into a third row, not broken onto a second line in two rows.
         const names = ['North', 'South', 'East', 'West', 'Residential customers on fixed tariffs', 'Large industrial and commercial accounts', 'Retail', 'Online', 'Wholesale'];
         const spec: any = assembleVegaLite({
             data: { values: ['A', 'B', 'C'].flatMap((cat, r) => names.map((Segment, k) => ({ cat, Segment, v: 10 + r + k }))) },
@@ -268,9 +269,42 @@ describe('legend title and entry wrapping', () => {
         visit((view.scenegraph() as any).root, 0);
         view.finalize();
         const rows = [...tops.keys()].sort((a, b) => a - b);
-        expect(rows.map((y) => lines.get(y))).toEqual([1, 2, 1]);
-        // A one-line row is a line and its padding shorter than the two-line row after it.
-        expect(rows[2] - rows[1]).toBeGreaterThan(rows[1] - rows[0] + 10);
+        expect(rows.map((y) => lines.get(y))).toEqual([1, 1, 1]);
+        expect(JSON.stringify(spec)).not.toContain('…');
+    });
+
+    it('never breaks a name in a row above the plot onto lines that are cut', async () => {
+        // Five long names over four panels: broken onto two lines each cut ("Manage… / professi…"), a
+        // line spent and nothing shown whole. On one line each, cut once, the row is a line shorter.
+        const LONG = ['Management, professional & related', 'Natural resources, construction & maintenance',
+            'Production, transportation & material moving', 'Sales & office occupations', 'Service occupations'];
+        const cities = ['Lisbon', 'Oslo', 'Cairo', 'Lima'];
+        const spec: any = assembleVegaLite({
+            data: { values: cities.flatMap((city, c) => LONG.flatMap((series, k) => Array.from({ length: 24 }, (_, m) => ({
+                city, series, month: `${2024 + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}`, value: 20 + k * 5 + 8 * Math.sin((m + k * 2) / 3) + c * 3,
+            })))) },
+            semantic_types: { series: 'Category', month: 'YearMonth', value: 'Quantity', city: 'Category' },
+            theme_spec: 'datawrapper',
+            options: { addTooltips: false },
+            chart_spec: {
+                chartType: 'Line Chart', encodings: { x: 'month', y: 'value', color: 'series', column: 'city' },
+                title: 'Seasonal climate phase portrait across five cities', subtitle: 'Monthly means, 1991–2020; one loop per city',
+                baseSize: { width: 400, height: 300 }, canvasSize: { width: 400, height: 300 },
+            },
+        } as any);
+        const key = spec._legendLayout.legends[0];
+        expect(key.orient).toBe('top');
+        const view = new View(parse(compile(JSON.parse(JSON.stringify(spec, (k, v) => (k.startsWith('_') ? undefined : v)))).spec), { renderer: 'none' });
+        await view.runAsync();
+        const labels: any[] = [];
+        const visit = (item: any): void => {
+            if (item.mark?.role === 'legend-label') labels.push(item);
+            for (const child of item.items ?? []) visit(child);
+        };
+        visit((view.scenegraph() as any).root);
+        view.finalize();
+        expect(labels).toHaveLength(LONG.length);
+        for (const label of labels) expect([].concat(label.text)).toHaveLength(1);
     });
 
     it('wraps phrase-long names beside a narrow plot rather than take its room', () => {
@@ -324,7 +358,9 @@ describe('legend title and entry wrapping', () => {
         }
     });
 
-    it.each(['right', 'bottom'])('packs words into the width and ellipsizes the remainder after three lines (%s)', async (orient) => {
+    // Beside the plot a name too long for its width runs to three lines and only the last is cut; in a
+    // row below it, where a line costs the plot its height, it stands on one line, cut once.
+    it.each(['right', 'bottom'])('packs words into the width and ellipsizes the remainder after three lines beside the plot, one line below it (%s)', async (orient) => {
         const text = Array.from({ length: 12 }, () => 'Team at the Paris Games').join(' ');
         const data = [{ Country: text }];
         const spec: any = { width: 120, height: 120, data: { values: data }, mark: 'point',
@@ -344,8 +380,9 @@ describe('legend title and entry wrapping', () => {
             };
             visit((view.scenegraph() as any).root);
             expect(labels).toHaveLength(1);
-            expect(labels[0].text).toHaveLength(3);
-            expect(labels[0].text.join(' ')).toBe(text);
+            const beside = orient === 'right';
+            expect([].concat(labels[0].text)).toHaveLength(beside ? 3 : 1);
+            expect([].concat(labels[0].text).join(' ')).toBe(text);
             expect(labels[0].tooltip).toBe(text);
             expect(labels[0].mark.interactive).toBe(false);
             const patched = new View(parse(enableGuideLabelTooltips(compile(spec).spec)), { renderer: 'none' });
@@ -360,8 +397,9 @@ describe('legend title and entry wrapping', () => {
             patched.finalize();
             const limit = spec.encoding.color.legend.labelLimit;
             expect(limit).toBeGreaterThan(0);
-            for (const line of labels[0].text.slice(0, 2)) expect(line.length * 10 * 0.62).toBeLessThanOrEqual(limit);
-            expect(labels[0].text[2].length * 10 * 0.62).toBeGreaterThan(limit);
+            const lines: string[] = [].concat(labels[0].text);
+            for (const line of lines.slice(0, -1)) expect(line.length * 10 * 0.62).toBeLessThanOrEqual(limit);
+            expect(lines[lines.length - 1].length * 10 * 0.62).toBeGreaterThan(limit);
             expect(await view.toSVG()).toContain('…');
             expect(spec._legendLayout.legends[0].width).toBeLessThanOrEqual(orient === 'right' ? 254 : 120);
             expect(spec.width).toBe(120);
@@ -536,7 +574,8 @@ describe('legend title and entry wrapping', () => {
             };
             visit((view.scenegraph() as any).root);
             expect(labels).toHaveLength(data.length);
-            expect(labels.some(label => label.item.text.length === 2)).toBe(true);
+            // Beside the plot long names wrap; in a row above or below it they stand whole on one line where they can.
+            if (orient === 'left' || orient === 'right') expect(labels.some(label => label.item.text.length === 2)).toBe(true);
             for (const label of labels) {
                 const extraHeight = Array.isArray(label.item.text) ? (label.item.text.length - 1) * label.item.lineHeight : 0;
                 expect(Math.abs((label.top + label.bottom - extraHeight) / 2 - symbols.get(label.item.datum.value)!)).toBeLessThanOrEqual(1);
@@ -786,7 +825,7 @@ describe('a legend row is packed, not ruled into columns', () => {
         'Prefer not to say', 'Not applicable',
     ];
 
-    const survey = (responses: string[], width: number, size: { height?: number; canvasSize?: { width: number; height: number }; top?: boolean } = {}): any => assembleVegaLite({
+    const survey = (responses: string[], width: number, size: { height?: number; canvasSize?: { width: number; height: number }; top?: boolean; theme?: unknown } = {}): any => assembleVegaLite({
         data: {
             values: ['Scientists', 'The military', 'The police', 'The press', 'Congress']
                 .flatMap((Institution) => responses.map((Response) => ({
@@ -801,7 +840,7 @@ describe('a legend row is packed, not ruled into columns', () => {
             baseSize: { width, height: size.height ?? 300 },
             ...(size.canvasSize ? { canvasSize: size.canvasSize } : {}),
         },
-        theme_spec: 'swiss',
+        theme_spec: size.theme ?? 'swiss',
     } as any) as any;
 
     const legendOf = (node: any): any => {
@@ -835,8 +874,12 @@ describe('a legend row is packed, not ruled into columns', () => {
 
     it('stands the key where its box leaves room: above a plot as wide as its box, beside one with room at its side', () => {
         // Beside the wide plot the key outgrew the box, and the drawing was shown shrunk; above it,
-        // it fits. A taller plot in a wider box has the room beside it, and keeps the key there.
-        expect(legendOf(survey(many, 400))?.orient).toBe('top');
-        expect(legendOf(survey(many, 300, { height: 500, canvasSize: { width: 750, height: 600 } }))?.orient).toBe('right');
+        // it fits. A taller plot in a wider box has the room beside it, and keeps the key there —
+        // where the house allows the side.
+        const either = { extends: 'swiss', legend: { placement: ['top', 'right'] } };
+        // A row above the plot may be placed from the drawing's edge: no edge, above the plot's top.
+        const edgeOf = (legend: any) => (legend?.orient === 'none' && legend.legendY < 0 ? 'top' : legend?.orient);
+        expect(edgeOf(legendOf(survey(many, 400)))).toBe('top');
+        expect(edgeOf(legendOf(survey(many, 300, { height: 500, canvasSize: { width: 750, height: 600 }, theme: either })))).toBe('right');
     });
 });

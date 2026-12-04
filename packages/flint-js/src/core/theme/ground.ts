@@ -15,6 +15,9 @@
 import { measureTickSpacing, tickGap } from '../tick-spacing';
 import type {
     DesignDecisions,
+    LegendSwatch,
+    SwatchFamily,
+    ThemeLegend,
     GeometryKind,
     LegendPlacement,
     NumericGuard,
@@ -531,6 +534,8 @@ export function geometryToMarks(
         if (point.size !== undefined) resolved.size = point.size;
         if (point.vertexSize !== undefined) resolved.secondarySize = point.vertexSize;
         if (point.fill !== undefined) resolved.fill = point.fill;
+        if (point.vertexFill !== undefined) resolved.vertexFill = point.vertexFill;
+        if (point.fillOpacity !== undefined) resolved.fillOpacity = point.fillOpacity;
         if (point.shape !== undefined) resolved.shape = point.shape;
         if (point.opacity !== undefined) resolved.opacity = point.opacity;
         if (point.ink !== undefined) resolved.ink = point.ink;
@@ -1073,6 +1078,9 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
 
     const measureGrid = ruleFrom(structure.grid?.measure, structureInk.grid, 'quiet', { weight: gridWeight, dash: gridDash });
     const categoryGrid = ruleFrom(structure.grid?.category, structureInk.grid, 'omit', { weight: gridWeight, dash: gridDash });
+    const crossMeasureGrid = structure.grid?.crossMeasure !== undefined
+        ? ruleFrom(structure.grid.crossMeasure, structureInk.grid, 'omit', { weight: gridWeight, dash: gridDash })
+        : undefined;
     // Zero is not one gridline among the others: it is where the measure
     // changes sign, and on a chart of lengths it is the line every mark is
     // measured from. A house that wants it stated says so; the default is to
@@ -1108,14 +1116,21 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         ((typeof stated === 'object' && stated !== null ? stated.layer : undefined) ?? structure.grid?.layer) === 'front';
     const measureFront = layerOf(structure.grid?.measure);
     const categoryFront = layerOf(structure.grid?.category);
+    const crossMeasureFront = structure.grid?.crossMeasure !== undefined ? layerOf(structure.grid.crossMeasure) : categoryFront;
 
     const frame = ruleFrom(structure.frame, structureInk.frame ?? structureInk.axis, 'omit');
     // The rule the marks stand on is drawn only where the house states it (A7).
     // A base is at zero: along a floor that is not zero, it would claim a base the chart does not
     // have, however strongly the house inks it; only a kept frame (`floating: 'keep'`) draws it there.
-    const baseline = structure.baseline !== undefined
+    const stated = structure.baseline !== undefined
         ? ruleFrom(structure.baseline, structureInk.axis, 'full')
         : { show: false, color: 'transparent', width: 0 };
+    // The rule the marks stand on covers the gridline at zero: fainter than the grid (a quiet axis
+    // ink on a dark ground), it reads as a gap in that gridline. It takes a step past the grid instead.
+    const baseline = stated.show && measureGrid.show
+        && contrastRatio(stated.color, plot) < contrastRatio(measureGrid.color, plot)
+        ? { ...stated, color: mixHex(measureGrid.color, foreground, ZERO_STEP_QUIET, measureGrid.color) }
+        : stated;
 
     const truncation = theme.labels?.truncation ?? 'ellipsis';
     // A sequence along x (times, dates, years, ranks) may thin its names to round values; names may not.
@@ -1152,9 +1167,36 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         // line, the horizontal one draws it too, though the house draws none under categories.
         const crossRead = role === 'measure'
             && (ctx.chartType === 'Regression' || !ctx.markTypes.some((m) => m === 'line' || m === 'trail' || m === 'area'));
+        const twoMeasures = crossRead && bindings.measureChannels.length === 2;
+        // On a two-measure scatter, if the perpendicular axis includes zero (and is not log),
+        // `applyBaseline` draws the dark baseline right at `datum: 0` (aligned with the `0` tick,
+        // leaving `scale.padding` as breathing room outside `0` for dots/bubbles); suppress the
+        // outer floor spine so no offset double line appears. Non-zero / log scatters keep the L-frame.
+        const otherChannel = channel === 'x' ? 'y' : 'x';
+        const otherCS = twoMeasures ? ctx.channelSemantics?.[otherChannel] : undefined;
+        const otherField = twoMeasures ? channelFact(ctx, otherChannel)?.field : undefined;
+        let otherMin = Infinity;
+        let otherMax = -Infinity;
+        if (otherField) {
+            for (const row of ctx.table ?? []) {
+                const v = Number(row?.[otherField]);
+                if (!Number.isFinite(v)) continue;
+                if (v < otherMin) otherMin = v;
+                if (v > otherMax) otherMax = v;
+            }
+        }
+        const otherLog = otherCS?.scaleType === 'log';
+        const otherIncludesZero = !otherLog && otherMin < Infinity && (
+            (otherMin <= 0 && otherMax >= 0)
+            || (otherCS?.zero?.includeZero === true && otherMin >= 0)
+        );
+        const crossAxisSpec = twoMeasures && structure.axis?.crossMeasure && !otherIncludesZero
+            ? structure.axis.crossMeasure : undefined;
         const measureRuled = roleSpec?.line !== undefined && roleSpec.line !== 'omit';
-        const lineSpec = indexing && !(crossRead && measureRuled)
-            ? { ...(structure.axis?.categorical ?? roleSpec), ...sideSpec } : spec;
+        const lineSpec = crossAxisSpec
+            ? { ...spec, ...crossAxisSpec, ...sideSpec }
+            : indexing && !(crossRead && measureRuled)
+                ? { ...(structure.axis?.categorical ?? roleSpec), ...sideSpec } : spec;
         // The axis's own ink, else the structure's (AX1).
         const axisInk = lineSpec?.color ?? spec?.color ?? structureInk.axis;
 
@@ -1242,6 +1284,12 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
             ? Math.max(0, ruleToLabelGap - tickLen)
             : ruleToLabelGap;
 
+        const axisGrid = gridCells
+            ? rule('omit', structureInk.grid, 'omit', gridWeight)
+            : indexing ? (crossRead && crossMeasureGrid ? crossMeasureGrid : categoryGrid) : measureGrid;
+        const axisGridFront = indexing ? (crossRead && crossMeasureGrid ? crossMeasureFront : categoryFront) : measureFront;
+        const axisGridRole = indexing && !(crossRead && crossMeasureGrid) ? 'category' : 'measure';
+
         return {
             role,
             orient,
@@ -1251,12 +1299,10 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
                 size: ticksRule.show ? tickLen : 0,
                 offset: inward ? -tickLen : 0,
             },
-            grid: gridCells
-                ? rule('omit', structureInk.grid, 'omit', gridWeight)
-                : indexing ? categoryGrid : measureGrid,
-            ...(!gridCells && minorRule?.show && minorOn.has(indexing ? 'category' : 'measure') && (indexing ? categoryGrid : measureGrid).show
+            grid: axisGrid,
+            ...(!gridCells && minorRule?.show && minorOn.has(axisGridRole) && axisGrid.show
                 ? { minorGrid: { ...minorRule, divisions: minorDivisions } } : {}),
-            ...(!gridCells && (indexing ? categoryFront : measureFront) ? { gridFront: true } : {}),
+            ...(!gridCells && axisGridFront ? { gridFront: true } : {}),
             label: {
                 ...axisLabelText,
                 limit: truncation === 'never' ? 0 : undefined,
@@ -1293,7 +1339,8 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
             } : {}),
             tickLabels: sideSpec?.tickLabels ?? (indexing ? structure.axis?.categorical : roleSpec)?.tickLabels,
             indexing,
-            ...(indexing || !zeroRule ? {} : { zeroRule }),
+            // Zero is ruled on the axes values are read from: a plain scatter's horizontal measure too.
+            ...((indexing && !twoMeasures) || !zeroRule ? {} : { zeroRule }),
             unit: tickUnit,
         };
     }
@@ -1971,6 +2018,7 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
 
     const marks: DesignDecisions['marks'] = {
         bandFraction: resolveBandFraction(theme, ctx.chartType, ctx.geometryKinds, ctx.layout.stepPadding),
+        stackOrder: marksSpec.stackOrder ?? 'firstAtBase',
         group: groundGroupSpacing(marksSpec.group, say),
         strokeWidth: marksSpec.strokeWeight ?? 2,
         strokeCap: marksSpec.strokeCap,
@@ -2017,6 +2065,12 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
                 filled: marksSpec.point?.fill != null
                     ? marksSpec.point.fill !== 'hollow'
                     : undefined,
+                vertexFilled: marksSpec.point?.vertexFill != null
+                    ? marksSpec.point.vertexFill !== 'hollow'
+                    : marksSpec.point?.fill != null ? marksSpec.point.fill !== 'hollow' : undefined,
+                ...(marksSpec.point?.fill === 'tint'
+                    ? { tint: Math.max(0, Math.min(1, marksSpec.point.fillOpacity ?? 0.3)) }
+                    : {}),
                 ...(marksSpec.point?.shape && marksSpec.point.shape !== 'circle'
                     ? { shape: marksSpec.point.shape }
                     : {}),
@@ -2210,7 +2264,9 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
             gradientLength: legendSpec.gradientLength,
             maxSwatches: legendSpec.maxSwatches,
             ...(Object.keys(keyCompact).length ? { compact: keyCompact } : {}),
-            ...(legendSpec.swatch && legendSpec.swatch !== 'auto' ? { swatch: legendSpec.swatch } : {}),
+            ...(groundSwatch(legendSpec.swatch) ? { swatch: groundSwatch(legendSpec.swatch) } : {}),
+            ...(legendSpec.swatchSize && legendSpec.swatchSize > 0 ? { swatchSize: legendSpec.swatchSize } : {}),
+            ...(legendSpec.frame ? { frame: legendSpec.frame } : {}),
             ...(legendSpec.arrangement ? { arrangement: legendSpec.arrangement } : {}),
             ...(legendSpec.titlePosition ? { titlePosition: legendSpec.titlePosition } : {}),
             ...(legendSpec.align ? { align: legendSpec.align } : {}),
@@ -2997,4 +3053,12 @@ function groundGroupSpacing(stated: ThemeMarks['group'], say: ReportDeparture): 
 
 function clamp(v: number, lo: number, hi: number): number {
     return Math.max(lo, Math.min(hi, v));
+}
+
+/** The swatch a house states, `auto` left out: one symbol, or the families it names one for. */
+function groundSwatch(stated: ThemeLegend['swatch']): DesignDecisions['legend']['swatch'] {
+    if (!stated || stated === 'auto') return undefined;
+    if (typeof stated === 'string') return stated;
+    const families = Object.fromEntries(Object.entries(stated).filter(([, symbol]) => symbol && symbol !== 'auto')) as Partial<Record<SwatchFamily, LegendSwatch>>;
+    return Object.keys(families).length ? families : undefined;
 }

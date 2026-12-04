@@ -320,6 +320,12 @@ export interface ThemeStructure {
         /** The axis values are read off, wherever it is drawn. */
         measure?: AxisRole;
         /**
+         * Axis line/ticks for both axes on a two-measure plot (scatter, bubble, regression —
+         * where both axes carry measures read alike). Draws an L-frame without adding spines to
+         * bars/lines, and yields to `baseline` when an axis crosses zero so no double line appears.
+         */
+        crossMeasure?: AxisRole;
+        /**
          * The axis drawn along the bottom or top (x), whatever it carries: its settings override
          * the role's (AX1). A house that styles its axes by side — a 2px rule along the bottom on
          * every chart — states it here rather than by role.
@@ -354,6 +360,12 @@ export interface ThemeStructure {
         measure?: RuleSpec;
         /** The grid across the axis the chart is indexed by; styled on its own, as `measure`. */
         category?: RuleSpec;
+        /**
+         * The grid across the second measure on a two-measure plot (scatter, bubble, regression —
+         * where both axes carry measures read alike, with no category axis). Unset falls back to
+         * `category`, so houses that rule only horizontally keep horizontal-only grids.
+         */
+        crossMeasure?: RuleSpec;
         /** The style both grids take unless one states its own. */
         style?: 'solid' | 'dashed' | 'dotted';
         /**
@@ -385,8 +397,17 @@ export interface ThemeStructure {
     baseline?: RuleSpec;
 }
 
+/**
+ * The order series stack in (`marks.stackOrder`): the first colour on the baseline (`firstAtBase`, the
+ * default, which most guides draw), on top (`firstOnTop`, Vega-Lite's own), or the series largest at
+ * the run's first point on the baseline (`largestAtBase`). On a horizontal stack the base is the left.
+ */
+export type StackOrder = 'firstAtBase' | 'firstOnTop' | 'largestAtBase';
+
 export interface ThemeMarks {
     bandFraction?: number;
+    /** The order stacked bars and areas stack their series in, the key listing them the same way; see {@link StackOrder}. */
+    stackOrder?: StackOrder;
     /** How a group of bars shares its step (`geometry.band.group`). */
     group?: { gap?: GapSize; spacing?: GapSize };
     /** The line along the top of each area (`geometry.area.edge`), in the area's own ink; never an outline on other marks. */
@@ -486,7 +507,11 @@ export interface ThemeMarks {
          * grid. Defaults to the smaller of `size` and 25px².
          */
         secondarySize?: number;
-        fill?: 'solid' | 'hollow';
+        fill?: 'solid' | 'hollow' | 'tint';
+        /** How a line's vertex dots are filled; unset, as `fill` says (a tint drawn solid). */
+        vertexFill?: 'solid' | 'hollow';
+        /** The share of the series ink a `tint` dot's fill takes, 0–1 (default 0.3). */
+        fillOpacity?: number;
         /** The glyph every dot is drawn as; see {@link PointShape}. */
         shape?: PointShape;
         /** How opaque a dot is, 0–1; unset, the renderer's own. */
@@ -622,8 +647,18 @@ export interface ThemeLabels {
 export type LegendPlacement =
     | 'seriesEnd' | 'inline' | 'top' | 'right' | 'bottom' | 'left' | 'inside';
 
+/** A key's symbol: a filled chip (square, rounded or round) or a short stroke. */
+export type LegendSwatch = 'square' | 'roundedSquare' | 'circle' | 'line';
+/** The marks a swatch is stated for, by how they draw: strokes, bands, lengths, dots and slices. */
+export type SwatchFamily = 'line' | 'area' | 'bar' | 'point' | 'arc';
+
 export interface ThemeLegend {
     show?: 'always' | 'never';
+    /**
+     * The placements the house allows, best first. A key stands at another edge only where none of
+     * these holds it (a row or two above or below, a column the house asked for), and the plan says
+     * so on `legend.placement`.
+     */
     placement?: LegendPlacement[];
     direction?: 'horizontal' | 'vertical';
     /**
@@ -644,12 +679,22 @@ export interface ThemeLegend {
     maxSwatches?: number;
     /**
      * The symbol beside each name in a key to categories: `auto` (default) takes it from the mark —
-     * a square for bars, a stroke for lines, the dot's own shape for points; `square`, `circle` or
-     * `line` (a short stroke) draw that symbol for every mark, except that a square or circle is
-     * a filled chip and a line series keeps its stroke. A key whose entries are shapes (a
-     * shape channel) or sizes keeps its own symbols. Vega-Lite only.
+     * a square for bars, a stroke for lines, the dot's own shape for points; `square`,
+     * `roundedSquare`, `circle` or `line` (a short stroke) draw that symbol for every mark, except
+     * that a chip is filled and a line series keeps its stroke. Or a symbol per mark family —
+     * `{ line, area, bar, point, arc }`, each a symbol or `auto` — which holds for line series too:
+     * `{ line: 'square' }` keys lines with filled chips. A key whose entries are shapes (a shape
+     * channel) or sizes keeps its own symbols. Vega-Lite only.
      */
-    swatch?: 'auto' | 'square' | 'circle' | 'line';
+    swatch?: 'auto' | LegendSwatch | Partial<Record<SwatchFamily, 'auto' | LegendSwatch>>;
+    /** The swatch's size in px: a chip's side or a circle's diameter. Unset, the renderer's. */
+    swatchSize?: number;
+    /**
+     * The edge a row of keys above or below the plot starts from, under a title anchored at the start:
+     * `content`, the drawing's (over the y labels, flush with the headline); or `plot`, the plot's.
+     * Unset, the title block's own frame (`layout.titleBlock.frame`).
+     */
+    frame?: 'content' | 'plot';
     /** Several keys above or below the plot: side by side, or one above another. A preference: it gives way where the keys would overflow. */
     arrangement?: 'row' | 'stack';
     /** A key's title above its entries, or before them on their line, above or below the plot. A preference. */
@@ -980,7 +1025,20 @@ export interface PointGeometry {
      * Falls back to {@link size}.
      */
     vertexSize?: number;
-    fill?: 'solid' | 'hollow';
+    /**
+     * How every dot is filled: `solid`, `hollow` (a ring in the series ink, which a light ink darkens
+     * in its hue to stay as visible as a line), or `tint` (a pale fill, {@link fillOpacity} of the
+     * series ink, under a ring at full strength). A line's vertices follow {@link vertexFill} where
+     * the house states it; a tinted fill on a line's vertex is drawn solid.
+     */
+    fill?: 'solid' | 'hollow' | 'tint';
+    /**
+     * How a line's vertex dots are filled where they differ from the scatter's: Elastic rings its
+     * line vertices and fills its bubbles. Falls back to {@link fill}.
+     */
+    vertexFill?: 'solid' | 'hollow';
+    /** The share of the series ink a `tint` dot's fill takes, 0–1 (default 0.3). */
+    fillOpacity?: number;
     /** The glyph every dot is drawn as: `circle` (default), `square`, `diamond`, `triangle` or `cross`. */
     shape?: PointShape;
     /**
@@ -1438,8 +1496,12 @@ export interface ResolvedLegend {
     maxSwatches?: number;
     /** How a key to values (a size, an opacity, a colour ramp or stepped colour key) prints its numbers, by channel: as the house's rulers do, where the field may be compacted. */
     compact?: Partial<Record<'size' | 'opacity' | 'color', CompactRule>>;
-    /** A symbol the house states for every entry of a key to categories; unset, the mark's own. */
-    swatch?: 'square' | 'circle' | 'line';
+    /** A symbol the house states for every entry of a key to categories, or per mark family; unset, the mark's own. */
+    swatch?: LegendSwatch | Partial<Record<SwatchFamily, LegendSwatch>>;
+    /** The swatch's size in px: a chip's side or a circle's diameter. */
+    swatchSize?: number;
+    /** The edge a row of keys starts from, as the house states it; unset follows the title block. */
+    frame?: 'content' | 'plot';
     /** How several keys stand, as the theme prefers; unset leaves it to the plan. */
     arrangement?: ThemeLegend['arrangement'];
     titlePosition?: ThemeLegend['titlePosition'];
@@ -1526,6 +1588,8 @@ export interface ResolvedDataLabels {
 
 export interface ResolvedMarks {
     bandFraction: number;
+    /** The order series stack in, from the base outward. */
+    stackOrder: StackOrder;
     /** How grouped bars share their step. */
     group: GroupSpacing;
     /** Set only when the house asks for one. */
@@ -1552,6 +1616,10 @@ export interface ResolvedMarks {
         /** Set only where the house sized path vertices apart from its primary dots. */
         vertexSize?: number;
         filled?: boolean;
+        /** Whether a line's vertex dots are filled; unset where the house said nothing of its dots' fill. */
+        vertexFilled?: boolean;
+        /** A tinted dot's fill share: the dot is filled this pale under a ring in its full series ink. */
+        tint?: number;
         /** Set only where the house named a glyph other than the circle. */
         shape?: PointShape;
         /** Set only where the house stated how opaque its dots are. */

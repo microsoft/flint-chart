@@ -42,7 +42,8 @@ describe('a size key on large values', () => {
 
     it('draws area in proportion to value: a linear scale from zero, not a square root on top of the area', () => {
         for (const theme of [undefined, 'cartoon']) {
-            const scale = bubbles(theme).encoding.size.scale;
+            const spec = bubbles(theme);
+            const scale = (spec.encoding ?? spec.layer.find((l: any) => l.encoding?.size)?.encoding).size.scale;
             expect(scale.type).toBe('linear');
             expect(scale.zero).toBe(true);
         }

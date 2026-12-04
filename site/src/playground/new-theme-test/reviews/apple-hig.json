@@ -1,0 +1,259 @@
+{
+  "id": "apple-hig",
+  "date": "2026-12-01",
+  "verdict": "At a glance it passes for Swift Charts: system-blue marks with rounded tops, a trailing value axis in pale tertiary grey, solid horizontal grid with dashed verticals on time axes, the Stocks-style fade under a line, and shapes beside colour. What gives it away is the words around the plot. The field name comes back as a rotated axis title or a second deck ('Unemployment (%)', 'Count'). The banded hour axis has no hour lines and a cut 'Jun 3, 2024 1…'. And on temp-anomaly the decade labels still run together.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Much as before: blue rounded columns, trailing 0/50/100 in tertiary grey, light horizontal grid. The time axis is still banded: no dashed hour lines, labels centred under bars, the first cut to 'Jun 3, 2024 1…'. The '; Steps' tail has left the deck, but a rotated 'Steps' title now stands right of the value labels (see new gap)."
+    },
+    {
+      "id": "shipped-preset",
+      "status": "open",
+      "note": "The plain preset now draws three familiar values (0/50/100) instead of six. The rest is unchanged in presets/apple.ts: grey #8A8A8E deck ('Steps per 15 minutes, this morning.') and tick labels, six series colours with no yellow, no x ticks ('Jun 3, 2024 10 AM  11 AM  12 PM' hang from nothing), and no `legend.align: 'start'`. A rotated grey 'Steps' title now stands right of the ruler here too."
+    },
+    {
+      "id": "grid-dashed-verticals",
+      "status": "improved",
+      "note": "Dashed #D1D1D6 verticals now stand at 2018/2020/2022 under solid horizontals, and the key follows the line order (Norway, China, Germany, United States) with a circle/square/triangle/cross per series. Still open: each year is centred under its line, not on its trailing side. The verticals stop at the baseline instead of running on as the tick, and only every second year has one (the expected panel has six)."
+    },
+    {
+      "id": "gradient-area",
+      "status": "improved",
+      "note": "The fill now fades from blue to clear at the baseline. But the area has no line along its top (`geometry.area.edge` is unset), so the Stocks look of a crisp 2px accent line over a pale wash is missing. The fade also starts near 70% opacity, darker than the expected ~45%. On line charts (`line.wash: 'fade'`) the edge is drawn."
+    },
+    {
+      "id": "widget-platter",
+      "status": "open",
+      "note": "Still sixty blue bars on white with no platter, no inverse inks and no bold 'Now'. Tick labels 0–60 are now readable, not shrunk, but an x title 'Minute' and a rotated 'Intensity' have appeared, which the widget never shows. `TimeContext` has no relative 'Now, 10m' form."
+    },
+    {
+      "id": "scrub-indicator",
+      "status": "open",
+      "note": "Unchanged: a static line, no indicator rule, no ringed point, no header read-out. `interaction` still has only tooltipFormat, selectionBoundary and highlight paint. Flint's scale on this card floats at 3, so the '3' label crowds '4' at the floor."
+    },
+    {
+      "id": "legend-circles",
+      "status": "improved",
+      "note": "`legend.swatch: 'circle'` now exists, but the house does not state it, so medals still keys Gold/Silver/Bronze with squares at the bottom-left. Circles appear only where the mark is a dot (browser-pie, electricity-mix-area). The headline still wraps after 'Top' though the expected panel holds it on one line, and a rotated 'Count' title sits right of the ruler."
+    },
+    {
+      "id": "trailing-is-not-opposite",
+      "status": "closed",
+      "note": "Population card and tile: value labels along the bottom, names on the leading side. The card compacts the ruler to 500M/1B/1.5B under an x title 'Population' where the guide would print 0/500/1,000/1,500 with no title; the gallery tile does print 0 500 1,000 1,500."
+    },
+    {
+      "id": "decade-labels-collide",
+      "status": "open",
+      "note": "Still drawn as before: '1880s1900s1920s1940s1960s1980s2000s2010s2020s' runs as one string under the bars on the card and the temp-anomaly tile. The A1 plan named in the theme (break, shrink to minSize, widen, then turn) is not seen here, and no thinning to every other decade happens."
+    },
+    {
+      "id": "tick-labels-shrink",
+      "status": "improved",
+      "note": "Labels are now drawn at ~12px and stay legible: years 2000/2010/2020, and on the gallery tile 0/5/10. Remaining: on the card the scale floats 3–10 with ticks 3 4 6 8 10, so '3' crowds '4' at the floor. The expected panel shows five years and 0/5/10."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "field-name-as-axis-title-or-deck",
+      "title": "The measure's field name returns as a rotated axis title or a second deck",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "axis-title-relocation",
+      "rule": "'Consider describing units in other areas of the chart, such as in a title' — no axis titles; a plain-language subtitle states the takeaway ('Heavy rain in the next hour.'). The preset states `annotation.axisTitles: 'omit'`.",
+      "current": "Gap cards: a rotated grey 'Steps', 'Unemployment (%)', 'EV share (%)', 'Anomaly (°C)', 'Count', 'Intensity' stands right of the trailing labels, even though the author wrote a deck. Gallery tiles with no deck print the field name as the deck: 'Unemployment (%)', 'Anomaly (°C)', 'EV share (%)', 'Population', 'Count', 'Share', 'Generation (TWh)', 'Life expectancy'.",
+      "expected": "No axis title. Where the author gave a deck, nothing added. Where not, the unit only, folded into the headline, or nothing ('(%)' is already in each headline).",
+      "proposal": "Under `axisTitles: 'omit'`, drop the title when the headline or deck already carries the unit or field; never fall back to a rotated title once a deck exists.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "ev-share",
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "wash-under-every-line",
+      "title": "A fade under each of four lines muddies the plot",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "gradient-fill",
+      "rule": "The Stocks specimen (charts-line-marks) puts one accent-to-clear gradient under a single line; multi-series charts are plain lines with symbols (Health).",
+      "current": "ev-share and the grid-dashed-verticals card: every series gets a wash, so Norway's blue covers most of the plot and the Germany/China washes overlap into olive-brown under the crossing.",
+      "expected": "Four plain lines with their symbols on a white plot; the wash only on a single-series line.",
+      "proposal": "House: a variant `{ when: { seriesCount: { gte: 2 } }, then: { geometry: { line: { wash: 'none' } } } }`. Flint: drop `line.wash` by default once lines overlap.",
+      "charts": [
+        "ev-share"
+      ]
+    },
+    {
+      "id": "category-names-too-pale",
+      "title": "Category names drawn in the tick-label tertiary grey",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "category-label-ink",
+      "rule": "Light label colours are for tick values, 'so the data remains visually prominent'. Long category labels are content and go 'inside the plot area'. Every chart must stay accessible.",
+      "current": "population: 'India', 'China' … 'Mexico' in #C5C5C7 on white (~1.7:1), as faint as the 0/500 ticks. The same goes for temp-heatmap city names, medals country names and electricity-stacked.",
+      "expected": "Tick numbers in tertiary grey; category names in secondary label grey (#8A8A8E) or darker.",
+      "proposal": "Let `AxisRole` carry its own label ink (`structure.axis.categorical.labelColor`), or a `type.categoryLabel` role beside `axisLabel`.",
+      "charts": [
+        "population",
+        "temp-heatmap",
+        "medals-grouped",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "normalised-area-raw-unit",
+      "title": "100%-stacked area keeps 'Generation (TWh)' as its deck",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units are described in the title or subtitle, correctly.",
+      "current": "electricity-mix-area: the deck reads 'Generation (TWh)' over a 0%/50%/100% ruler.",
+      "expected": "No deck (the headline says '(share)'), or 'Share of generation, %.'.",
+      "proposal": "When the stack is normalised, replace the field's unit with % wherever the title is relocated.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pie-title-centred",
+      "title": "The pie's headline is centred",
+      "kind": "realization",
+      "severity": "low",
+      "rule": "Headline and subtitle at the leading edge, aligned with the other views (Weather widget; 'align the leading edge of a chart with the leading edge of other views').",
+      "current": "browser-pie: 'Desktop browser market share, 2024' centred, while the key below it starts at the leading edge, so the two edges disagree.",
+      "expected": "Headline at the leading edge, above a leading-aligned key.",
+      "proposal": "Honour `titleBlock.anchor` (default start) on arc charts.",
+      "charts": [
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "label on the trailing side of its gridline",
+      "need": "Each x label left-aligned just after its dashed vertical, not centred on it ('display the label for each vertical grid line on its trailing side').",
+      "proposal": "structure.axis.categorical.labelAnchor: 'center' | 'trailing' | 'leading'",
+      "probe": "axis-label-alignment"
+    },
+    {
+      "term": "gridline continued as tick",
+      "need": "The dashed vertical grid line runs on below the baseline as the tick that anchors its label.",
+      "proposal": "structure.axis.categorical.ticks: 'gridContinuation'",
+      "probe": "gridline-style"
+    },
+    {
+      "term": "category label ink",
+      "need": "Category names darker than tick numbers on the same chart.",
+      "proposal": "structure.axis.<role>.labelColor or type.categoryLabel",
+      "probe": "category-label-ink"
+    },
+    {
+      "term": "widget platter",
+      "need": "Dark slate rounded container with inverse inks, the chart's leading edge aligned with the title's.",
+      "proposal": "layout.container: { fill, radius, inset } with an inverse ink set",
+      "probe": "card-container"
+    },
+    {
+      "term": "scrub indicator",
+      "need": "Whole-plot hit target; a vertical rule at the scrubbed x, a ringed point and a header read-out ('2020 AVERAGE 8.1%').",
+      "proposal": "interaction.scrub: { indicator: { ink, width }, readout: 'header' | 'tooltip', hitTarget: 'plot' }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "relative time labels with an anchor",
+      "need": "'Now' in bold, then '10m 20m … 50m' on the following ticks.",
+      "proposal": "labels.timeLabels: { relative: true, anchorWeight: 'bold' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "semantic light/dark inks",
+      "need": "label / secondaryLabel / separator colours that switch with Light/Dark mode and Increase Contrast.",
+      "proposal": "ink.modes: { dark: Partial<ThemeInk>, highContrast: Partial<ThemeInk> }",
+      "probe": "dark-mode"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "Years only at 2000/2010/2020, so the line runs three years past the last label."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels run together: '1880s1900s…2020s'.",
+        "Headline wraps after 'decade', leaving '(°C vs 1951–1980)' alone.",
+        "Value labels mix decimals: '1' between '1.5' and '0.5'.",
+        "Key squares; the house key is circles."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Four overlapping washes; olive-brown where Germany and China cross.",
+        "Years at 2018/2020/2022 only; no label at the 2023 end.",
+        "United States' symbol is a cross, thin and hard to read at this size."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Country names nearly invisible in tertiary grey.",
+        "Deck 'Population' adds nothing to the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name.",
+        "'United States' wraps to two lines under its group.",
+        "Key squares at the leading edge."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Deck 'Share' is the field name; headline already says '(%)'.",
+        "Key title 'Source' at the far left, in bold grey, with squares."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% ruler.",
+        "No dashed verticals at the year ticks, unlike us-unemployment and ev-share."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "X axis title 'GDP per capita' drawn although the house omits axis titles.",
+        "Log x axis labels only 10,000 and 100,000; the dots at ~2K and >100K touch the plot edges.",
+        "Headline wraps, leaving 'per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred; key wraps to a second row after three entries."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "City and month names in tertiary grey, barely legible.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'; '−10' and '0' crowd each other on the ramp."
+      ]
+    }
+  ]
+}

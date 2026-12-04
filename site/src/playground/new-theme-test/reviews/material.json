@@ -1,0 +1,260 @@
+{
+  "id": "material",
+  "date": "2026-12-01",
+  "verdict": "The bars and lines carry Material's voice: Roboto regular, purple first, hairline horizontal grid, values on the right, narrow round-topped bars. What gives it away is the axis furniture. A flat measure title ('Positive comments (%)', 'Temperature (°F)') sits over a three-step ruler with bare numbers where the guide prints '40%' or '100°' on the top tick of five, and the key moves to the right with a 'Series' title instead of sitting untitled below. The white elevated card is still missing.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "Purple 0.4-band bars, the right-hand values, the light baseline and the regular-weight title block all still match. But the top tick no longer reads '40%': the ruler is '0 20 40', three steps where the specimen has five, bare, under a flat 'Positive comments (%)' title that repeats the subtitle. There is still no card or grey page."
+    },
+    {
+      "id": "card",
+      "status": "open",
+      "note": "Unchanged. The line is drawn bare on white with 'Unemployment (%)' above the right axis, on a ruler floating 3–10 whose off-step '3' crowds '4'. There is no container, radius, elevation or `ink.surface.page` in types.ts."
+    },
+    {
+      "id": "highlight-greys",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. There is still no emphasis or context ink (ThemeSpec has `overflow` only), so 16 sites take five hues and then grey, with a key. A ChartUpdate `set-style` could dim the peers per chart, but the house cannot state 'purple over 30% grey'."
+    },
+    {
+      "id": "threshold-callout",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. There is no theme style for a callout bubble (surface, elevation, pointer) or a dashed threshold. `set-overlay` can draw a rule per chart but not the shadowed bubble."
+    },
+    {
+      "id": "hover-tooltip",
+      "status": "open",
+      "note": "Unchanged. The card shows the static chart only. `interaction` still has no crosshair, focus halo, tooltip surface or placement. The card also draws High in purple and Low in pink (categorical order), where the guide has High orange and Low purple."
+    },
+    {
+      "id": "units-in-subtitle",
+      "status": "open",
+      "note": "Unchanged. 'Temperature (°F)' stands flat above the right axis under 'in Fahrenheit'. The ticks run 20–90 bare, with no '100°' because the domain stops at 90. A titled 'Series / High / Low' key sits right of the ticks rather than below. There is still no way to tell `whenAmbiguous` that the deck names the measure."
+    },
+    {
+      "id": "grouped-hairlines",
+      "status": "closed",
+      "note": "The slivers are gone. In the card each medal bar is ~16px and the three in a country stand nearly touching, with groups (~55px) narrower than the ~80px gaps between them, as the hand-made panel asks. The gallery's medals tile shows the same at its smaller size. Left over: the key stands right of the ticks instead of below (see key-not-below)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "unit-last-tick-lost",
+      "title": "`unit: lastTick` prints no unit; it goes to a flat axis title",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "Unit on the top tick only: '0 10% 20% 30% 40%' (bar-rounded), '20 … 80 100°' (legend-annotation), '4,000k' (text-hierarchy).",
+      "current": "Signature: '0 20 40' under 'Positive comments (%)'. us-unemployment: '0 5 10' under 'Unemployment (%)'. temp-anomaly: '1.5 … −0.5' under 'Anomaly (°C)'. electricity-stacked: '0 50 100' under 'Share'. electricity-mix-area does the opposite, printing % on every tick (0% 50% 100%). The default `unitPlacement: title` takes the unit before `unit: lastTick` can.",
+      "expected": "'40%' on the top tick and bare numbers below it, with no title where the subtitle names the measure.",
+      "proposal": "House: `annotation.unitPlacement: 'ticks'`. Flint: when a theme states `unit` other than `never`, default `unitPlacement` to `ticks`, and apply `unit` to normalised-percent rulers too.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "key-not-below",
+      "title": "Keys stand at the right, titled, instead of below and untitled",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "'On desktop, place a legend below a chart': left-aligned, line swatches, no title (legend-annotation 'High  Low', text-hierarchy borough key).",
+      "current": "The temperature cards (~650px, so no mobile variant) put a 'Series / High / Low' key with a title just right of the 90/80 ticks, and grouped-hairlines puts 'Gold Silver Bronze' there too. In the gallery, medals-grouped, temp-anomaly ('Direction') and electricity-mix-area put the key right of the axis labels; ev-share and electricity-stacked ('Source') put it on top; gapminder-bubble puts 'Continent' at the bottom and 'Population (M)' at the right. The theme says `placement: ['bottom', 'seriesEnd']`, and `top` only under 340px.",
+      "expected": "One untitled row of keys below the x labels, left-aligned (top under 340px).",
+      "proposal": "Honour `bottom` before falling back to `right`. Add a house `legend.title: 'never'`.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "three-step-rulers",
+      "title": "Rulers carry three steps where the guide shows five",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "gridline-style",
+      "rule": "'A balanced number of axis labels': 0–40% by 10 (bar-rounded), 0–1,000 by 250 (highlight-neutral), 20–100 by 20 (legend-annotation), 0–4,000k by 1,000 (text-hierarchy).",
+      "current": "`tickDensity: sparse` gives 0 20 40 (signature), 0 5 10 (us-unemployment), 0 50 100 (ev-share, electricity-stacked), 0% 50% 100% (electricity-mix-area). medals-grouped, at the same tile size, gets six steps (0–50 by 10). On the three-step charts the hairline grid nearly disappears from a mostly empty plot.",
+      "expected": "Four or five intervals.",
+      "proposal": "House: `structure.axis.measure.tickDensity: 'normal'` or `guides: { min: 4, max: 6 }` (both exist); the theme mis-states it.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pie-title-centred",
+      "title": "Pie headline centred over the pie",
+      "kind": "realization",
+      "severity": "low",
+      "rule": "Title and subtitle stacked at the card's top-left on every chart (text-hierarchy); the theme states `titleBlock.anchor: start`.",
+      "current": "browser-pie: 'Desktop browser market share, 2024' and its key are centred, starting ~130px in from the left where the other tiles start at ~85px.",
+      "expected": "Headline flush left with the other charts' headlines.",
+      "proposal": "Anchor the title block to the content edge for arc charts, not the pie's bounding box.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "signed-bars-no-zero-rule",
+      "title": "Bars below zero hang from a hairline gridline",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "'Bar charts must start at a zero baseline', drawn as the 2px light-grey #dadce0 rule (bar-rounded).",
+      "current": "temp-anomaly: zero is drawn as a hairline barely darker than the grid, with no 2px #dadce0 rule there, so the 1880s–1960s bars hang from a line that hardly shows. The bottom of the plot (−0.5) has no rule either.",
+      "expected": "The 2px #dadce0 baseline at zero, bars rising and falling from it.",
+      "proposal": "House: `structure.grid.zero: { presence: 'full', weight: 2 }` with `ink.structure.zero: '#dadce0'` (both exist). Flint could move the stated baseline to zero on signed bars.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "headline-pushed-down",
+      "title": "Charts with the right-hand ruler start their headline ~25px lower",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "axis-title-relocation",
+      "rule": "Title and subtitle sit tight to the card's top-left padding (bar-rounded, legend-annotation, text-hierarchy), the same on every chart.",
+      "current": "Gallery: charts with a right-hand value axis start their headline ~58–62px from the tile top (us-unemployment, temp-anomaly, ev-share, medals-grouped, electricity-stacked, electricity-mix-area, gapminder-bubble). population (axis on top), browser-pie and temp-heatmap start at 33–40px, so the same gallery has two headline lines.",
+      "expected": "The same tight top padding on every chart; the flat axis title fits between the deck and the plot.",
+      "proposal": "Reserve the opposite axis's headroom (its flat title and top label) below the title block, not as canvas top padding above it.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "card container",
+      "need": "A white 4px-radius card with 1dp elevation on a #e5e5e5 page, the title block inside its padding.",
+      "proposal": "layout.container: { fill, radius, elevation, padding } with ink.surface.page",
+      "probe": "card-container"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "One series in purple over the rest in translucent grey, with the key dropped.",
+      "proposal": "ink.series.emphasis / ink.series.context: { color, opacity }, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "callout bubble",
+      "need": "A white shadowed bubble with a pointer, labelling a dashed threshold.",
+      "proposal": "annotation.callout: { surface, radius, elevation, pointer } styled with type.annotation",
+      "probe": "annotation"
+    },
+    {
+      "term": "hover crosshair and focus",
+      "need": "Dashed vertical crosshair with a dot per series, a hollow focus point in a translucent halo, a tooltip card above the chart with the value in the 22pt display role.",
+      "proposal": "interaction.crosshair, interaction.focus: { point: 'hollow', halo }, interaction.tooltip: { placement: 'aboveChart', surface, elevation, valueRole: 'display' }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "never title a key",
+      "need": "Keys untitled as a house rule.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "deck names the measure",
+      "need": "When the subtitle says 'in Fahrenheit', `whenAmbiguous` should stand down.",
+      "proposal": "chart_spec.subtitleNamesMeasure (or annotation.axisTitles: 'unlessDeck')",
+      "probe": "axis-title-relocation"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Ruler '0 5 10', bare, under a flat 'Unemployment (%)' that repeats the headline's '(%)'.",
+        "Hairline grid almost invisible; only the 5 line falls inside the plot.",
+        "Headline ~60px down from the tile top."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Signed bars purple (below) and pink (above), so categorical colour reads as meaning.",
+        "Zero is a near-grid hairline; no 2px rule.",
+        "Key 'Direction' right of the axis labels, its labels ~7px.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key on top, not below; the flat 'EV share (%)' title sits just under it, two header rows crowding the right corner.",
+        "Ruler '0 50 100' with no unit."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Value axis on top with a 'Population' title between headline and ticks; the headline already says '(millions)'.",
+        "Its headline sits ~25px higher than the line-chart tiles beside it."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Key right of the axis labels, not below.",
+        "Flat 'Count' title above the ruler.",
+        "'United States' wraps under its group."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key on top, titled 'Source'.",
+        "Flat 'Share' over bare '0 50 100'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Headline wraps after 'source,'.",
+        "Flat 'Generation (TWh)' over a 0%–100% share ruler; % on every tick despite `unit: lastTick`.",
+        "Key vertical at the right, 'Wind & solar' wrapped."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Colour key titled 'Continent' at the bottom, size key at the right.",
+        "Log x carries only 10,000 and 100,000.",
+        "Africa's 2k dot sits on the left plot edge; the small 100k Asia dot on the right edge."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline and key centred, not flush left.",
+        "Key above the pie with circle chips; the guide's desktop key is below, with line or square swatches."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The ramp runs below 0 but its key labels start at 0 (0 10 20 30).",
+        "Headline ~20px, larger than the 18px stated and than the other tiles.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}
