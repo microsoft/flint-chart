@@ -293,6 +293,10 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
   or the date stands on a second row.
 - Names set above their bars again remove the rule up the zero line where the house runs its gridlines
   into the label gutter.
+- A missing heatmap value is no longer drawn as 0. In ECharts (Heatmap, Calendar Heatmap) and
+  Plotly (Heatmap), a colour value that is null, empty or not a number adds nothing to its cell, and a
+  cell with no value left is not drawn, as a cell with no row already was; a measured 0 keeps its
+  cell, and the colour scale is no longer stretched down to 0.
 - A small panel takes a finer measure step where the theme's few guides leave much of it empty: a
   finer step's guides may stand a quarter of the axis apart, not only half the theme's spacing, so an
   11-panel CPI grid under a sparse house reads −100 · 0 · 100 · 200, not −200 · 0 · 200 for a dip of 5.

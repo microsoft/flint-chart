@@ -64,11 +64,15 @@ export const ecCalendarHeatmapDef: ChartTemplateDef = {
         if (!dateField) return;
 
         // Aggregate to one value per calendar day (sum when multiple rows share a date).
+        // A missing value (null, empty, not a number) adds nothing: a day with no
+        // value left is not drawn, like a day with no row, rather than as a 0.
         const cellMap = new Map<string, number>();
         for (const row of table) {
             const dateStr = toDateString(row[dateField]);
             if (!dateStr) continue;
-            const val = valueField ? (Number(row[valueField]) || 0) : 1;
+            const raw = valueField ? row[valueField] : 1;
+            if (raw == null || raw === '' || !Number.isFinite(Number(raw))) continue;
+            const val = Number(raw);
             cellMap.set(dateStr, (cellMap.get(dateStr) ?? 0) + val);
         }
 
