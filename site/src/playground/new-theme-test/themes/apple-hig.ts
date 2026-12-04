@@ -78,8 +78,8 @@ const theme: ThemeSpec = {
   variants: [
     {
       when: { seriesCount: { gte: 2 } },
-      then: { geometry: { point: { presence: 'full', size: 30 } } },
-      because: 'colour is never the only cue: each series on a line carries its own symbol (Health blood pressure)',
+      then: { geometry: { point: { presence: 'full', size: 30 }, line: { wash: 'none' } } },
+      because: 'colour is never the only cue: each series on a line carries its own symbol (Health blood pressure); the gradient wash is a single series\'s (Stocks), and several lines are drawn plain',
     },
     {
       when: { hasBandedAxis: false },

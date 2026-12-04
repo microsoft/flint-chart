@@ -6,7 +6,7 @@ import { facetViews, type ViewNode } from '../../core/views';
 import { facetPanelLength, resolveStretchCaps } from '../../core/compute-layout';
 import { getRegistryEntry } from '../../core/type-registry';
 import { fitTwoLineLabels } from '../../core/decisions';
-import { resolveDisplayAggregate, resolveDisplayUnit, titleWithDisplayUnit, type FormatSpec } from '../../core/field-semantics';
+import { resolveDisplayAggregate, resolveDisplayUnit, titleWithDisplayUnit, unitSeparator, type FormatSpec } from '../../core/field-semantics';
 import {
     fieldsFromEncodingChannels,
     firstDiscreteEncodingField,
@@ -273,7 +273,7 @@ function barTableLayout(
     // The %-share column (panel 1) is a different story: it's a
     // *derived* 0..1 ratio computed by us, so it always needs `%`
     // formatting. That's `pctPattern` below.
-    const displayUnit = resolveDisplayUnit(xCS?.semanticAnnotation);
+    const displayUnit = resolveDisplayUnit(xCS?.semanticAnnotation, xCS?.field);
     const valueFmt: FormatSpec | undefined = displayUnit?.placement === 'value'
         ? {
             ...(xCS?.format ?? {}),
@@ -281,7 +281,7 @@ function barTableLayout(
                 ? { prefix: displayUnit.text }
                 : {}),
             ...(displayUnit.position === 'suffix' && !xCS?.format?.suffix
-                ? { suffix: /^[A-Za-z]/.test(displayUnit.text) ? ` ${displayUnit.text}` : displayUnit.text }
+                ? { suffix: `${unitSeparator(displayUnit.text)}${displayUnit.text}` }
                 : {}),
         }
         : xCS?.format;

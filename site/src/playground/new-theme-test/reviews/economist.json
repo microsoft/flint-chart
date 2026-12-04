@@ -1,0 +1,263 @@
+{
+  "id": "economist",
+  "date": "2026-12-01",
+  "verdict": "At a glance the house reads as The Economist: the red tab, the web palette, the right-hand ruler, horizontal-only grids and flat bars are all there. What still gives it away is the value axis: the labels stand outside the plot, centred on their gridlines, and a measure title ('Unemployment (%)', 'Capacity (GW)') sits over them. Two things are missing as well: the abbreviated years and the black baseline with ticks hanging from it.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The stray under-deck rule is gone, ticks are bare (no %), and years step by 5. Still wrong: y labels outside the plot, centred on their gridlines; a flat 'Unemployment (%)' title over the axis; full years with no closing '23'; the floor at 3 drawn as a pale gridline, not a black baseline with ticks; the tab ~60px above the headline (see new gap)."
+    },
+    {
+      "id": "labels-on-gridlines",
+      "status": "open",
+      "note": "Unchanged. Every right-hand ruler (us-unemployment, medals-grouped, electricity-stacked, the signature card) prints its labels outside the plot, vertically centred on each gridline. types.ts still has no field for a label's position against its gridline."
+    },
+    {
+      "id": "year-abbreviation",
+      "status": "open",
+      "note": "Signature card: 2000 2005 2010 2015 2020, all in full; the guide's '2000 05 10 15 20 23' cannot be stated. `labels.timeContext` covers month/year rows only."
+    },
+    {
+      "id": "source-line",
+      "status": "improved",
+      "note": "A 'Source: …' line now prints bottom-left in muted grey (source-line card). The footnote right-aligned on the same line ('*Estimates') still has no chart-spec slot. The probe's source text reads 'Bureau of Labor Statistics' on a UN population chart (harness label, not Flint)."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so nothing can be judged from it. The probe asks for no emphasis, and ThemeSpec still has no emphasis or context ink. A chart could recolour Nigeria through a ChartUpdate `set-style`, but the house cannot state cyan-against-dark-blue."
+    },
+    {
+      "id": "forecast-band",
+      "status": "open",
+      "note": "Unchanged: the projected years are a dashed line with a 'Series: Observed / Projected' key to the right of the axis. There is no grey FORECAST band and no semantic marker for forecast rows."
+    },
+    {
+      "id": "scatter-order",
+      "status": "improved",
+      "note": "The order is now right (Europe cyan, Americas red, Asia yellow, Africa dark blue in the gap card and in gapminder-bubble). Dots are still solid, ~10px rather than 4px at 50%. `geometry.point.opacity`/`size` now exist, so the house could state it but doesn't."
+    },
+    {
+      "id": "top-rule",
+      "status": "obsolete",
+      "note": "The misplaced under-deck rule is gone. The theme now deliberately draws only the tab on the canvas top edge (the current web charts drop the thin line). The 2017 line could be stated as `{kind:'rule', at:'canvasTop'}` if wanted."
+    },
+    {
+      "id": "measure-restated",
+      "status": "improved",
+      "note": "The deck is now drawn as written ('United States, unemployment rate, %'). The measure is still restated, though: as a flat 'Unemployment (%)' title above the right axis (and 'Capacity (GW)', 'Life expectancy', 'Population' on the other cards), despite `axisTitles: omit`. Where there is no deck, the axis title becomes the deck: 'EV share (%)' under a headline ending '(%)'."
+    },
+    {
+      "id": "sort-lost-with-labels",
+      "status": "closed",
+      "note": "Sort card and population tile: bars ranked India, China, United States … Bangladesh. Under this theme no value labels are drawn (the axis stays), so the bars hold the value sort."
+    },
+    {
+      "id": "heatmap-row-labels",
+      "status": "closed",
+      "note": "temp-heatmap: city names flat and right-aligned beside their rows; Jan–Dec flat under their columns."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "end-labels-move-axis-left",
+      "title": "Naming series at line ends moves the value axis to the left",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Value labels on the right on every chart, line charts with direct labels included (guide p6 'Where Tokyo leads', p25 'Easing the pain': right-hand ruler, series named in colour inside the plot).",
+      "current": "ev-share and electricity-mix-area draw their ruler on the left (0–100, 0%–100%) once the names take the right margin ('Norway', 'Coal' …). us-unemployment (no end labels) keeps it on the right. The theme states `measure.placement: opposite`.",
+      "expected": "Ruler on the right in both. End labels go inside the plot near the line ends, or the ruler stays right and the names sit between plot and ruler.",
+      "proposal": "When `seriesEnd` and `placement: opposite` compete for the same edge, keep the axis and place the names inside the plot (or before the axis gutter) rather than flipping the axis side.",
+      "charts": ["ev-share", "electricity-mix-area"]
+    },
+    {
+      "id": "tab-floats-above-headline",
+      "title": "Red tab detached from the headline on line and scatter charts",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "brand-rule",
+      "rule": "Tab 5pt tall, then the 17pt headline line straight under it (p6/p7 dimension diagrams).",
+      "current": "In the signature, scatter-order and forecast-band cards the tab sits 57–60px above the headline's cap height, an empty band. Bar cards (source-line, sort-lost-with-labels) leave 16–17px, and the gallery tiles 11px.",
+      "expected": "The same tight tab-to-headline gap (~10–16px) on every chart type.",
+      "proposal": "Anchor `at: canvasTop` furniture to the title block's top, not to a canvas whose top padding grows when a flat y-axis title or right-axis headroom is reserved."
+    },
+    {
+      "id": "key-beside-right-axis",
+      "title": "Keys fall back to the far side of the right-hand ruler",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Key at the top: left-aligned under the deck (p6, p13) or level with the headline at the right (p7); a bubble key inside the plot's top-right (p18 'Vitality and the vote').",
+      "current": "gapminder-bubble: the 'Continent' and 'Population (M)' keys stand right of the 50–90 labels, cramping the plot to ~250px. Forecast-band card: the 'Series' key does the same. The theme's placement is `[seriesEnd, top]`.",
+      "expected": "Colour key as a row under the deck. Size key inside the plot's top corner, or dropped into the deck.",
+      "proposal": "Honour `top` before falling back to `right` for colour and size keys; allow `inside` for size keys on scatters.",
+      "charts": ["gapminder-bubble"]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw unit in the deck and % on every tick",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "Units once, in the deck ('…, %'); bare tick numbers.",
+      "current": "electricity-mix-area: the deck reads 'Generation (TWh)' over a ruler of 0%–100%, so the stated unit is wrong for what is drawn, and every tick carries '%' although the theme says `unit: never`.",
+      "expected": "Deck 'Share of generation, %' (or the title's own '(share)' alone); ticks 0 20 40 60 80 100.",
+      "proposal": "When the stack is normalised, replace the field's unit with % in the relocated axis title and apply `annotation.unit` to the percent format too.",
+      "charts": ["electricity-mix-area"]
+    },
+    {
+      "id": "brand-red-on-signed-bars",
+      "title": "Below-zero bars painted in the brand red",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "ECON RED #E3120B is the tab and zero/index rule. +/- bars stay one colour unless the split means something (p13 'Another dotcom boom': all dark blue on a red zero line). The web data red is #DB444B.",
+      "current": "temp-anomaly: the 'Below average' bars are #E3120B, the tab's own red. This comes from the preset's `status.negative`, which the house theme does not override.",
+      "expected": "All decades dark blue on the zero rule; or, if split, the web red #DB444B.",
+      "proposal": "House theme: `ink.series.status.negative: '#DB444B'` or `selection.statusUse: 'thresholdOnly'`; Flint could warn when a series ink equals a furniture colour.",
+      "charts": ["temp-anomaly"]
+    },
+    {
+      "id": "floating-floor-no-baseline",
+      "title": "A line whose scale floats loses its black baseline",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "A black x baseline on every chart. Where the y scale does not start at zero, a broken-scale zig-zag (black 0.4pt, 6pt wide) sits between baseline and first tick (p25 'Mutti's malaise', floor at 30).",
+      "current": "Signature card: the scale runs 3–10 and the floor at 3 is a pale #CBD6DC gridline, with no black rule and no break mark.",
+      "expected": "A black baseline at the floor with the zig-zag symbol at the right edge, or the scale taken to 0.",
+      "proposal": "The house can state `structure.axis.floating: 'keep'`; the break symbol needs `structure.axis.measure.breakMark: { presence, width }`."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "label on gridline",
+      "need": "Value labels right-aligned at the plot's edge, baseline sitting on their gridline, gridline running under them.",
+      "proposal": "structure.axis.measure.labelPosition: 'besideTick' | 'aboveGridline'",
+      "probe": "axis-label-on-gridline"
+    },
+    {
+      "term": "abbreviated years / month initials",
+      "need": "'1985 90 95 2000 05' (full at first and at a century change), and 'J F M A M J J A S O N D' with the year under it.",
+      "proposal": "annotation.dateLabels: { years: 'abbreviateRepeated', months: 'initial' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "chart footnote",
+      "need": "Footnote explanations (*, †, ‡, §) right-aligned on the source line, keyed to marks in the deck or labels.",
+      "proposal": "chart_spec.notes[] plus source.notesAlign: 'end' (ThemeSource only has a house `credit`)",
+      "probe": "source-line"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "One bar in cyan, the rest in dark blue; the highlight dot at 100% against standard dots at 50%.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "forecast band",
+      "need": "Projected years under a grey c15/k10 band labelled 'FORECAST' in light uppercase, the line staying solid.",
+      "proposal": "annotation.forecast: { style: 'band' | 'dash' | 'lighter', label, ink } with a semantic status for estimated rows",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "graduated ticks",
+      "need": "X ticks hanging below the baseline at 5/3/2pt for major/intermediate/minor years; baseline ends at the last tick.",
+      "proposal": "structure.axis.categorical.minorTicks: { length: [3, 2] } (tickLength is a single short/medium/long)",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "broken-scale mark",
+      "need": "A zig-zag symbol between baseline and first tick when a line or scatter scale does not start at zero.",
+      "proposal": "structure.axis.measure.breakMark: { presence, width }",
+      "probe": "zero-line"
+    },
+    {
+      "term": "scale word in the deck",
+      "need": "Large numbers printed bare (500, 1,000, 1,500) with 'm'/'bn' in the deck. Today compaction can only put suffixes on ticks (source-line card: 500M 1B 1.5B).",
+      "proposal": "annotation.numberFormat.compact.unitIn: 'ticks' | 'deck'",
+      "probe": "number-format"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Years in full (2000 2005 … 2020); no final '23' label at the line's end.",
+        "No ticks hang from the black baseline.",
+        "Y labels outside the plot, centred on their gridlines."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', leaving 'decade (°C vs 1951–1980)' on line two, though the plot is ~60px wider than the wrap.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Below-average bars in brand red #E3120B.",
+        "Zero rule black; the guide's +/- bar charts draw it red."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Value axis on the left.",
+        "Deck 'EV share (%)' restates the headline's '(%)'.",
+        "The '0' label crowds the '2018' tick label at the bottom-left corner."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' adds nothing to the headline; the guide would say 'Population, m, 2023'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name, not a measure statement."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Key heading 'Source' reads like this house's source line.",
+        "Colour 1 (Nuclear, dark blue) stacks on top; in p7 colour 1 sits at the base."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "'%' on every tick despite `unit: never`.",
+        "Value axis on the left."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Bubbles fully opaque with no 0.3px stroke; the guide's category dots are 50% fill.",
+        "Colour and size keys stand right of the axis labels, ~45px from the plot.",
+        "Log x axis carries only 10,000 and 100,000.",
+        "Headline wraps, leaving 'per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie; the guide's form is a doughnut with the total in the centre (`geometry.arc.hole` is available but unset).",
+        "Key wraps to a second row after three entries with half the width free."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Takes the preset's muted blue-grey to brown diverging ramp, not the guide's equal-lightness blue/red scales; cold cells barely read as blue.",
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

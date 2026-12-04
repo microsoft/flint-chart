@@ -298,6 +298,7 @@ interface AssembleOptions {
   baseLabelFontSize?: number;  // axis tick font at the reference canvas (VL 10, EC/CJS/Plotly 12)
   baseTitleFontSize?: number;  // header font — axis title / legend / chart title (VL 11, EC/CJS 12, Plotly 14)
   canvasFit?: 'off' | 'auto'; // what the layout does when the chart will not read well in its box (default 'auto')
+  layoutSearch?: 'off' | 'auto'; // measure the furniture and lay the chart out again, trying more only where needed (default 'auto')
   canvasRefit?: boolean;       // once the fit settles the title and keys, lay the plot out once more in the room left (default true)
 }
 ```
@@ -353,6 +354,42 @@ as `canvas-contain`); a chart without a `canvasSize` is unchanged.
 
 Nothing is cut, no edit shrinks text past legibility — nor makes text already too small smaller still — and the chart's own shape is never changed. `'off'` lays every chart out as planned. What the pass judged and did is attached
 to a Vega-Lite spec as `_canvasFit`, and reported in `_theme.report` (`canvas-fit`).
+
+`layoutSearch` runs before the fit, on a Vega-Lite single view or small multiples given a `canvasSize`. A chart is first
+laid out with a fixed allowance for what stands around its plot (the title, keys and axes), never
+measured. The search measures that furniture and lays the chart out again with it, measuring once
+more where the furniture changed with the plot (labels that wrap, keys that flow anew) and ran past
+the canvas. A first layout already within its canvas, whose plot no side of the measured room would
+give more, is kept as it is; a plot no allowance sizes (a pie, a calendar's cells, bands at their least
+step), or one its furniture would leave under 50 px, is laid out as without the search. Where the
+layout reads well — no flag, within its canvas, its plot at least 100 px each way as shown and not
+squeezed far from the first layout's shape (or, with `plotAspect`, within it), no key name cut and no
+label turned — it is kept. Otherwise the search tries
+the canvas fit on it, the fixed allowance with the fit (the chart as it was laid out before the search),
+and, where the fit changed the layout outright, a second round following it — at most six tries — and
+keeps the one that reads best as shown: the share of the canvas its plot fills,
+less what its edits, cut names, shrinking and shape cost the reader. Every layout the search plans
+keeps the plot's shape: between its first layout's, its base's and its banked ratio, within 1.15×,
+by shrinking a continuous side (or bands the extra room widened, never under their first step), and
+the room that frees is left unused, never filled by stretching the plot. A resize starts from the
+arrangement on screen and leaves it only for a clearly better one. What the search tried and kept is
+attached as `_layoutSearch`; how many layouts planning took, the fit's and the containment's rounds
+included, as `_layoutsPlanned`. `'off'` keeps the fixed allowance and the fit alone.
+
+`plotAspect: { min?, max? }` states the shapes the plot may take, as width ÷ height (each panel's in
+small multiples); either end may be left open, and `min` equal to `max` fixes the shape. The plot is
+held inside it by its free sides: a continuous side shrinks to it, or, where the other side is set by
+its bands, grows toward it within the stretch cap; bands are not re-stepped. The search ranks its
+layouts by it in place of the hold on the first layout's shape. `equalAxes` and a pinned plot win over
+it. A theme may state it in `compileDefaults`. Unset, Flint keeps the shape it gives the plot
+(banking, `equalAxes`, the stretch cap, the aspect guard) and infers no range of its own.
+
+Small multiples (a `row` or `column` field) are searched the same way, their panels wrapping as the
+measured room leaves them, never more than four rows deep. Where that does not read well, the search
+also tries the wrap whose grid best fills the room the furniture leaves, and, where keys beside the
+panels take a quarter of the canvas's width, the keys above them. The score counts every panel's
+area, a panel's shorter side under 60 px, the grid's shape outside 1–2 (width ÷ height) and the empty
+cells in its last row. An author's `facetColumns` is kept, and a resize keeps the wrap on screen.
 
 Fonts adapt to canvas size around these per-backend bases: at the default
 canvas each backend renders its native size, growing subtly on larger canvases

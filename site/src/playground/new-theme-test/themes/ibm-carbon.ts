@@ -79,7 +79,7 @@ const theme: ThemeSpec = {
   structure: {
     axis: {
       categorical: { line: 'full', lineWeight: 1, ticks: 'omit', labelGap: 6 },
-      measure: { line: 'full', lineWeight: 1, ticks: 'omit', labelGap: 6, tickDensity: 'sparse' },
+      measure: { line: 'full', lineWeight: 1, ticks: 'omit', labelGap: 6, tickDensity: 'sparse', restep: 'never' },
     },
     grid: { measure: 'quiet', category: 'quiet', style: 'solid', weight: 1, zero: 'full' },
     frame: 'omit',
@@ -93,11 +93,12 @@ const theme: ThemeSpec = {
   },
   geometry: {
     line: { width: 1.5, interpolation: 'linear' },
-    point: { presence: 'full', size: 50, vertexSize: 28, fill: 'hollow', outlineWidth: 1.5 },
+    // Hollow vertices on lines; a scatter's dots are a 30% fill under a ring in the series ink.
+    point: { presence: 'full', size: 50, vertexSize: 28, vertexFill: 'hollow', fill: 'tint', fillOpacity: 0.3, outlineWidth: 1.5 },
     band: { fraction: 0.75, cornerRadius: 0 },
   },
   labels: { truncation: 'ellipsis' },
-  legend: { show: 'always', placement: ['bottom'], direction: 'horizontal', title: 'whenAmbiguous', align: 'start' },
+  legend: { show: 'always', placement: ['bottom'], direction: 'horizontal', title: 'whenAmbiguous', align: 'start', swatch: { line: 'roundedSquare', area: 'roundedSquare', bar: 'roundedSquare', point: 'roundedSquare', arc: 'roundedSquare' }, swatchSize: 13 },
   dataLabels: { show: 'never' },
   annotation: { axisTitles: 'always', axisTitlePlacement: 'rotated', unitsInAxisTitle: true, numberFormat: { thousands: 'separator' } },
   layout: { density: 'normal', titleBlock: { anchor: 'start', gap: 'normal' } },

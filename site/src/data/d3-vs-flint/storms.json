@@ -1,0 +1,542 @@
+{
+ "inks": {
+  "palette": [
+   "#118dff",
+   "#12239e",
+   "#e66c37",
+   "#6b007b",
+   "#e044a7",
+   "#744ec2"
+  ],
+  "accent": "#118dff",
+  "text": "#252423",
+  "muted": "#605e5c",
+  "faint": "rgba(37, 36, 35, 0.4)",
+  "page": "#faf9f8",
+  "surface": "#ffffff",
+  "grid": "#ededed",
+  "rule": "#e6e8ec",
+  "positive": "#2e7d32",
+  "negative": "#d32f2f",
+  "warning": "#a4262c",
+  "font": "'Segoe UI', system-ui, sans-serif",
+  "dark": false
+ },
+ "states": [
+  {
+   "name": "Oklahoma",
+   "value": 826073000,
+   "lead": "lead"
+  },
+  {
+   "name": "Washington",
+   "value": 158162000,
+   "lead": "rest"
+  },
+  {
+   "name": "Kansas",
+   "value": 156425000,
+   "lead": "rest"
+  },
+  {
+   "name": "Oregon",
+   "value": 84934000,
+   "lead": "rest"
+  },
+  {
+   "name": "Missouri",
+   "value": 17908000,
+   "lead": "rest"
+  },
+  {
+   "name": "New York",
+   "value": 7951000,
+   "lead": "rest"
+  },
+  {
+   "name": "Ohio",
+   "value": 6616000,
+   "lead": "rest"
+  },
+  {
+   "name": "Alabama",
+   "value": 6322000,
+   "lead": "rest"
+  },
+  {
+   "name": "Nebraska",
+   "value": 4880000,
+   "lead": "rest"
+  },
+  {
+   "name": "Iowa",
+   "value": 4225000,
+   "lead": "rest"
+  }
+ ],
+ "events": [
+  {
+   "name": "Ice storm",
+   "value": 1007301000,
+   "lead": "lead"
+  },
+  {
+   "name": "High wind",
+   "value": 124511000,
+   "lead": "rest"
+  },
+  {
+   "name": "Heavy rain",
+   "value": 69028030,
+   "lead": "rest"
+  },
+  {
+   "name": "Flood",
+   "value": 51173500,
+   "lead": "rest"
+  },
+  {
+   "name": "Winter storm",
+   "value": 10388000,
+   "lead": "rest"
+  },
+  {
+   "name": "Strong wind",
+   "value": 7772500,
+   "lead": "rest"
+  },
+  {
+   "name": "Coastal flood",
+   "value": 7000000,
+   "lead": "rest"
+  },
+  {
+   "name": "Tornado",
+   "value": 4944000,
+   "lead": "rest"
+  },
+  {
+   "name": "Winter weather",
+   "value": 2906000,
+   "lead": "rest"
+  },
+  {
+   "name": "Thunderstorm wind",
+   "value": 1649500,
+   "lead": "rest"
+  }
+ ],
+ "months": {
+  "rows": [
+   {
+    "month": "2007-01",
+    "value": 1810553550
+   },
+   {
+    "month": "2007-02",
+    "value": 430094100
+   },
+   {
+    "month": "2007-03",
+    "value": 507135750
+   },
+   {
+    "month": "2007-04",
+    "value": 1478918500
+   },
+   {
+    "month": "2007-05",
+    "value": 522000500
+   },
+   {
+    "month": "2007-06",
+    "value": 1963989160
+   },
+   {
+    "month": "2007-07",
+    "value": 1073415950
+   },
+   {
+    "month": "2007-08",
+    "value": 1007959300
+   },
+   {
+    "month": "2007-09",
+    "value": 852079970
+   },
+   {
+    "month": "2007-10",
+    "value": 1052312100
+   },
+   {
+    "month": "2007-11",
+    "value": 16451500
+   },
+   {
+    "month": "2007-12",
+    "value": 1291431530
+   }
+  ],
+  "marked": "2007-12",
+  "picked": "2007-12",
+  "average": 1000528492.5
+ },
+ "flint": {
+  "months": {
+   "chartType": "Bar Chart",
+   "data": [
+    {
+     "month": "Jan",
+     "value": 1800000000,
+     "on": "off"
+    },
+    {
+     "month": "Feb",
+     "value": 430000000,
+     "on": "off"
+    },
+    {
+     "month": "Mar",
+     "value": 507000000,
+     "on": "off"
+    },
+    {
+     "month": "Apr",
+     "value": 1500000000,
+     "on": "off"
+    },
+    {
+     "month": "May",
+     "value": 522000000,
+     "on": "off"
+    },
+    {
+     "month": "Jun",
+     "value": 2000000000,
+     "on": "off"
+    },
+    {
+     "month": "Jul",
+     "value": 1100000000,
+     "on": "off"
+    },
+    {
+     "month": "Aug",
+     "value": 1000000000,
+     "on": "off"
+    },
+    {
+     "month": "Sep",
+     "value": 852000000,
+     "on": "off"
+    },
+    {
+     "month": "Oct",
+     "value": 1100000000,
+     "on": "off"
+    },
+    {
+     "month": "Nov",
+     "value": 16000000,
+     "on": "off"
+    },
+    {
+     "month": "Dec",
+     "value": 1300000000,
+     "on": "on"
+    }
+   ],
+   "height": 230,
+   "encodings": {
+    "x": "month",
+    "y": "value",
+    "color": "on"
+   },
+   "semanticTypes": {
+    "month": "Month",
+    "value": {
+     "semanticType": "Amount",
+     "unit": "USD"
+    },
+    "on": {
+     "semanticType": "Category",
+     "colors": {
+      "on": "#118dff",
+      "off": "rgba(37, 36, 35, 0.4)"
+     }
+    }
+   },
+   "labels": {
+    "month": "",
+    "value": "",
+    "on": ""
+   },
+   "chartProperties": {
+    "showValueLabels": true
+   },
+   "select": true,
+   "theme": {
+    "extends": "powerbi-light",
+    "legend": {
+     "show": "never"
+    },
+    "type": {
+     "axisLabel": {
+      "size": 12.5
+     },
+     "valueLabel": {
+      "size": 12.5
+     }
+    },
+    "dataLabels": {
+     "show": "always",
+     "placement": "outsideMark"
+    },
+    "annotation": {
+     "unit": "never",
+     "axisTitles": "omit",
+     "numberFormat": {
+      "thousands": "suffix"
+     }
+    },
+    "structure": {
+     "grid": {
+      "measure": "omit"
+     }
+    }
+   }
+  },
+  "states": {
+   "chartType": "Bar Chart",
+   "data": [
+    {
+     "name": "Oklahoma",
+     "value": 826000000,
+     "lead": "lead"
+    },
+    {
+     "name": "Washington",
+     "value": 158000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Kansas",
+     "value": 156000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Oregon",
+     "value": 85000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Missouri",
+     "value": 18000000,
+     "lead": "rest"
+    },
+    {
+     "name": "New York",
+     "value": 8000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Ohio",
+     "value": 6600000,
+     "lead": "rest"
+    },
+    {
+     "name": "Alabama",
+     "value": 6300000,
+     "lead": "rest"
+    },
+    {
+     "name": "Nebraska",
+     "value": 4900000,
+     "lead": "rest"
+    },
+    {
+     "name": "Iowa",
+     "value": 4200000,
+     "lead": "rest"
+    }
+   ],
+   "height": 294,
+   "encodings": {
+    "y": {
+     "field": "name",
+     "sortBy": "x",
+     "sortOrder": "descending"
+    },
+    "x": "value",
+    "color": "lead"
+   },
+   "semanticTypes": {
+    "value": {
+     "semanticType": "Amount",
+     "unit": "USD"
+    },
+    "lead": {
+     "semanticType": "Category",
+     "colors": {
+      "lead": "#118dff",
+      "rest": "rgba(37, 36, 35, 0.4)"
+     }
+    }
+   },
+   "labels": {
+    "name": "",
+    "value": "",
+    "lead": ""
+   },
+   "chartProperties": {
+    "showValueLabels": true
+   },
+   "theme": {
+    "extends": "powerbi-light",
+    "legend": {
+     "show": "never"
+    },
+    "type": {
+     "axisLabel": {
+      "size": 12.5
+     },
+     "valueLabel": {
+      "size": 12.5
+     }
+    },
+    "dataLabels": {
+     "show": "always",
+     "placement": "outsideMark"
+    },
+    "annotation": {
+     "unit": "never",
+     "axisTitles": "omit",
+     "numberFormat": {
+      "thousands": "suffix"
+     }
+    },
+    "structure": {
+     "grid": {
+      "measure": "omit"
+     }
+    }
+   }
+  },
+  "events": {
+   "chartType": "Bar Chart",
+   "data": [
+    {
+     "name": "Ice storm",
+     "value": 1000000000,
+     "lead": "lead"
+    },
+    {
+     "name": "High wind",
+     "value": 125000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Heavy rain",
+     "value": 69000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Flood",
+     "value": 51000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Winter storm",
+     "value": 10000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Strong wind",
+     "value": 7800000,
+     "lead": "rest"
+    },
+    {
+     "name": "Coastal flood",
+     "value": 7000000,
+     "lead": "rest"
+    },
+    {
+     "name": "Tornado",
+     "value": 4900000,
+     "lead": "rest"
+    },
+    {
+     "name": "Winter weather",
+     "value": 2900000,
+     "lead": "rest"
+    },
+    {
+     "name": "Thunderstorm wind",
+     "value": 1600000,
+     "lead": "rest"
+    }
+   ],
+   "height": 294,
+   "encodings": {
+    "y": {
+     "field": "name",
+     "sortBy": "x",
+     "sortOrder": "descending"
+    },
+    "x": "value",
+    "color": "lead"
+   },
+   "semanticTypes": {
+    "value": {
+     "semanticType": "Amount",
+     "unit": "USD"
+    },
+    "lead": {
+     "semanticType": "Category",
+     "colors": {
+      "lead": "#118dff",
+      "rest": "rgba(37, 36, 35, 0.4)"
+     }
+    }
+   },
+   "labels": {
+    "name": "",
+    "value": "",
+    "lead": ""
+   },
+   "chartProperties": {
+    "showValueLabels": true
+   },
+   "theme": {
+    "extends": "powerbi-light",
+    "legend": {
+     "show": "never"
+    },
+    "type": {
+     "axisLabel": {
+      "size": 12.5
+     },
+     "valueLabel": {
+      "size": 12.5
+     }
+    },
+    "dataLabels": {
+     "show": "always",
+     "placement": "outsideMark"
+    },
+    "annotation": {
+     "unit": "never",
+     "axisTitles": "omit",
+     "numberFormat": {
+      "thousands": "suffix"
+     }
+    },
+    "structure": {
+     "grid": {
+      "measure": "omit"
+     }
+    }
+   }
+  }
+ }
+}

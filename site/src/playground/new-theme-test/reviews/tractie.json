@@ -1,0 +1,248 @@
+{
+  "id": "tractie",
+  "date": "2026-12-01",
+  "verdict": "Roboto, the navy medium headline, the fixed eight-ink order, pale value-axis gridlines over a darker baseline, white seams in stacks, a bottom-left key and a shape per line series make it read as a Tractie product chart. What gives it away is the columns and their ruler: bars stretch to 25–32px instead of 16px, category-1 sits on top of the stack instead of the baseline, and the ticks read 0 50 100 under a '(%)' title instead of 0% 25% 50% 75%.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Now right: country names flat ('United States' wrapped on two lines), the key under the plot at the left, white seams between segments. Still wrong: dark-blue Nuclear stacked on top of each column, not on the baseline; columns ~29px wide where the guide's are 16px; ticks 0 50 100 with 'Share (%)' instead of 0% 25% 50% 75% 100%; a bold 'Source' key title and sharp square swatches."
+    },
+    {
+      "id": "grouped-spacing",
+      "status": "improved",
+      "note": "grouped-spacing card: members ~16px wide with ~2–3px between them and ~13px between countries, close to the guide's 12/2/16 and now stated in px (`band.group`). The member width is still derived, not stated (16px, not 12px), and the ruler runs to 50 with six gridlines where the hand-made one stops at 40."
+    },
+    {
+      "id": "marker-shapes",
+      "status": "improved",
+      "note": "marker-shapes card and ev-share: shapes now follow the colour order (blue circles, teal squares, ochre triangles, magenta crosses), so colour and shape pair the same way in the lines and the key. Still off: the house's sequence is circle, diamond, square, triangle and no field can state it (`geometry.point.shape` is one glyph); the markers are about half the hand-made size (the theme's `point.size: 50` could be raised); ticks read 0 50 100 under 'EV share (%)' where the guide prints 0% 25% 50% 75% 100%."
+    },
+    {
+      "id": "neutral-highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so nothing can be judged from it. From types.ts: ChartUpdate `set-style` can mark Nigeria `emphasized`, but there is no context ink, so the house cannot say the rest take #919197 (`status.neutral` is a sign ink, not a context ink)."
+    },
+    {
+      "id": "progress-ring",
+      "status": "open",
+      "note": "progress-ring card: 'Rest' drawn in teal as a second category, a titled 'Part: Covered / Rest' key with circle swatches, 'Coverage' as a headline and nothing in the hole. The pad gaps and slightly rounded corners now show. No remainder/track role (`roles` has other/total/missing only) and no centre-figure slot."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "dark-mode card: Flint still draws the light chart; one ink set, and `variants` may not change `ink`."
+    },
+    {
+      "id": "key-bottom",
+      "status": "improved",
+      "note": "No Flint panel on the card. In the gallery every colour key now sits under the plot at the left: electricity-stacked, electricity-mix-area (two rows), temp-anomaly, medals-grouped, ev-share, browser-pie, and the signature and dark-mode cards. The exception is gapminder-bubble's size key ('Population (M)'), drawn inside the plot's top-right corner, a placement the house did not list."
+    },
+    {
+      "id": "key-swatch",
+      "status": "open",
+      "note": "No panel. Gallery keys draw sharp squares for bars (electricity-stacked, medals-grouped, temp-anomaly) and circles for the stacked area and the pie. `legend.swatch` now offers `square | circle | line` but no corner radius, so the rounded square still cannot be stated (the house could at least state `square` for the area and pie). The single-series rule holds (no key on population or us-unemployment)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "units-not-on-ticks",
+      "title": "Percent goes to the axis title though the house says every tick",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "'Explains what data is being shown on each axis and in what units': percent ticks 0% 25% 50% 75% (img13), no axis title needed.",
+      "current": "Signature card: 0 50 100 under 'Share (%)'; electricity-stacked: 0 50 100 under a bare 'Share', so no unit at all; ev-share and the marker-shapes card: 0 50 100 under 'EV share (%)'; us-unemployment: 0 5 10 under 'Unemployment (%)'. The theme states `annotation.unit: 'everyTick'`, but `unitPlacement` defaults to the title. Only electricity-mix-area (normalised) prints 0% 50% 100%.",
+      "expected": "0% 25% 50% 75% 100% with no rotated title (or the title without '(%)').",
+      "proposal": "House: `annotation.unitPlacement: 'ticks'`. Flint: report when `unit` names ticks but `unitPlacement` sends the unit to the title.",
+      "charts": [
+        "ev-share",
+        "us-unemployment",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "columns-stretch-past-16px",
+      "title": "Columns stretch to fill the width instead of keeping 16px",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "bar-shape",
+      "rule": "'Set bar width to 16px, with at least 8px of spacing between bars'; never wider or thinner: img4/img6 keep 16px bars on a wide plot and leave the space.",
+      "current": "electricity-stacked: five columns ~31px wide with ~20px gaps; temp-anomaly: ~23px; signature card ~29px. The theme states `layout.bandStep: 24` with `bandStepFit: 0`, which should hold the step on a sparse axis. Horizontal bars (population, ~13px) and grouped members (~16px) come close.",
+      "expected": "16px columns, 8px+ apart, the plot narrower or the spare width left as margin.",
+      "proposal": "Honour `bandStepFit: 0` on stacked and signed column charts; or `geometry.band.width: 16` (px) as a fixed bar width that the step is derived from.",
+      "charts": [
+        "electricity-stacked",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "headline-size-varies",
+      "title": "The 20px headline is drawn at different sizes from chart to chart",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "Chart title: medium navy Roboto, one size (anatomy, ~20px), 'describes the chart in a short sentence'.",
+      "current": "temp-heatmap (~20px), temp-anomaly and electricity-stacked (~18px, two lines each) and electricity-mix-area set the headline near the stated 20px; us-unemployment, ev-share, gapminder-bubble and browser-pie shrink it to ~13–14px on one line. The same house shows a 13px and a 20px headline side by side in the gallery.",
+      "expected": "One headline size on every chart; wrap long titles rather than shrink short ones.",
+      "proposal": "Keep `type.headline.size` fixed unless the house allows fitting (`type.headline.fit: 'wrap' | 'shrink'`), and report when it is scaled.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "sparse-ruler",
+      "title": "`tickDensity: sparse` leaves three gridlines where the guide draws five",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "'Use consistent, clear and simple intervals': every specimen rules 0–4 or 0%–75% in five lines (img1, img4, img6, img13).",
+      "current": "us-unemployment 0/5/10, ev-share 0/50/100, electricity-stacked 0/50/100: three guides over a ~180px plot, so values are hard to read off (medals-grouped, with no density issue, draws six).",
+      "expected": "Four to five guides: 0 25 50 75 100; 0 2 4 6 8 10.",
+      "proposal": "House: `structure.axis.measure: { tickDensity: 'normal', guides: { min: 4, max: 6 }, steps: '1-2-2.5-5' }` (all fields exist).",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "electricity-stacked"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "context ink",
+      "need": "Tone down everything but the subject in color.chart.neutral #919197.",
+      "proposal": "ink.series.context, read by ChartUpdate `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "dark-mode token set",
+      "need": "Every chart token swapped in dark mode (category-1 #9AC5F1, surface #191A1C, borders #FFFFFF29).",
+      "proposal": "modes: { dark: { ink } } chosen by the host colour scheme",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "remainder / track ink",
+      "need": "The unfilled part of a ring in accent.gray.subtle, never in a key, never data.",
+      "proposal": "ink.series.roles.remainder (excluded from keys and contrast checks)",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "centre figure",
+      "need": "A bold '75%' and its label in the hole of a progress ring.",
+      "proposal": "geometry.arc.centre: 'total' | 'first' read in `type.display`",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "rounded-square swatch",
+      "need": "Key chips as rounded squares (~3px radius).",
+      "proposal": "legend.swatch: 'roundedSquare' or legend.swatchRadius",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "ordered marker shapes",
+      "need": "circle, diamond, square, triangle in category order.",
+      "proposal": "geometry.point.shapes: PointShape[] (today `geometry.point.shape` is one glyph)",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "fixed bar width",
+      "need": "16px bars (12px grouped members) whatever the plot width.",
+      "proposal": "geometry.band.width: number (px)",
+      "probe": "bar-shape"
+    },
+    {
+      "term": "stack order",
+      "need": "category-1 on the baseline, later categories stacked above.",
+      "proposal": "marks.stackOrder: 'paletteFromBase' | 'paletteFromTop'"
+    },
+    {
+      "term": "untitled keys",
+      "need": "No key title ever (anatomy: swatch and label only).",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Headline ~15px, smaller than the ~20px on the heatmap and stacked charts.",
+        "Ticks 0 5 10 with rotated 'Unemployment (%)'; no '%' on the ticks."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Columns ~23px wide, not 16px.",
+        "Key titled 'Direction' in bold.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'; rotated 'Anomaly (°C)' title."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Markers ~5px, smaller than the guide's ~10px.",
+        "Ticks 0 50 100 with 'EV share (%)'; three gridlines only.",
+        "Headline ~15px."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "'Population' x title under 0 … 1,500 with no unit; the headline carries '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Rotated 'Count' title (the field name).",
+        "'United States' wraps to two lines under its group."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Columns ~31px wide.",
+        "Nuclear (category-1 dark blue) on top of the stack; the anatomy puts category-1 on the baseline.",
+        "Ticks 0 50 100 under a bare 'Share': the unit is lost entirely.",
+        "Key titled 'Source'; sharp square swatches."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Six series; the guide warns past five.",
+        "Coal (category-1) is the top band, the dark-teal 'Other' on the baseline.",
+        "Y title 'Generation (TWh)' over a 0%–100% share axis.",
+        "Key swatches are circles for an area chart."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Shapes per continent work (circle, square, triangle, cross).",
+        "The Africa cross at ~66 sits on the plot's left edge and the Asia triangle at ~80 past 100,000 is cut by the right edge.",
+        "Size key 'Population (M)' inside the top-right of the plot, beside the 80–84 dots.",
+        "Log x axis labels only 10,000 and 100,000; headline ~13px."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie; the house draws rings (`geometry.arc.hole` unset).",
+        "Headline ~13px, aligned with the key under a centred pie, so it starts ~120px in."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key titled 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Gradient key's first label '0' stands ~35px in from its cold end; the sub-zero range (Moscow) has no label."
+      ]
+    }
+  ]
+}

@@ -31,6 +31,22 @@ export const WORLD_LAND: GeoBox = [-180, -58, 180, 84];
 /** The world's land with Antarctica. */
 export const WORLD_ALL: GeoBox = [-180, -90, 180, 84];
 
+/** How far inside its seam a turned world's frame stops, in degrees, so neither edge wraps onto the other side. */
+const SEAM = 0.01;
+
+/**
+ * A world frame turned to a centre: the same latitudes, its longitudes run round from the seam the
+ * turn opens opposite the centre (15°E opens it at 165°W) rather than from the antimeridian. Fitted
+ * from −180° to 180°, a turned map would leave the land past its old edge — Tonga, the Aleutians —
+ * outside the plot.
+ */
+export function turnedWorld(box: GeoBox, rotate: readonly number[] | undefined): GeoBox {
+    const lambda = rotate?.[0] ?? 0;
+    if (!lambda) return box;
+    const centre = -lambda;
+    return [centre - 180 + SEAM, box[1], centre + 180 - SEAM, box[3]];
+}
+
 /** ISO 3166-1 numeric id of Antarctica in the world TopoJSON. */
 export const ANTARCTICA_ID = 10;
 

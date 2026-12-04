@@ -223,6 +223,24 @@ export interface RegionAnnotationSpec {
 }
 
 /**
+ * A reference line across the plot at one value of an axis: a target, an average, a threshold. Its
+ * text is written past the plot's edge, in a gutter the chart keeps for it (right of the plot for a
+ * value of y, above it for a value of x), so it never stands on the marks; where there is no such
+ * room it is written just inside the plot's end, over the line.
+ */
+export interface ReferenceAnnotationSpec {
+    /** The value of y the line marks across the plot. Give `y` or `x`, not both. */
+    y?: unknown;
+    /** The value of x the line marks up the plot. */
+    x?: unknown;
+    text?: string;
+    /** `dashed` (the default) or `solid`. */
+    style?: 'dashed' | 'solid';
+    /** The line's and its text's ink; by default the chart's muted text ink. */
+    color?: string;
+}
+
+/**
  * An outline round sets of marks, after Blabber's `enclose`. Each target is one group, outlined on
  * its own; all of them share the caption. Bars, cells and stacks default to a `rect`, other marks to
  * a `hull`.
@@ -388,6 +406,12 @@ export type ChartUpdateOp =
         value: RegionAnnotationSpec | null;
     }
     | {
+        op: 'annotate-reference';
+        /** Names the line, so several stand together and each clears on its own (`value: null`). */
+        name: string;
+        value: ReferenceAnnotationSpec | null;
+    }
+    | {
         op: 'annotate-enclosure';
         /** Names the enclosure, so several stand together and each clears on its own (`value: null`). */
         name: string;
@@ -426,6 +450,7 @@ export const CHART_UPDATE_OPS = [
     'set-style',
     'annotate-text',
     'annotate-region',
+    'annotate-reference',
     'annotate-enclosure',
     'set-viewport',
     'set-order',

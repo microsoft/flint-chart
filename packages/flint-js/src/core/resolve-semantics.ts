@@ -22,6 +22,7 @@
  */
 
 import { schemeName } from './color-controls';
+import { cyclicSchemeStops } from './cyclic-schemes';
 import type {
     ChartEncoding,
     ChartWarning,
@@ -712,16 +713,16 @@ export function resolveChannelSemantics(
         // Color scheme (color and group channels)
         if ((channel === 'color' || channel === 'group') && fieldName) {
             const named = schemeName(encoding.scheme);
+            const colorHint = resolveColorSchemeHint(semanticType, annotation, fieldValues);
             if (named && named !== 'default') {
+                const isCyclicScheme = Boolean(cyclicSchemeStops(named)) || colorHint.type === 'cyclic';
                 cs.colorScheme = {
                     scheme: named,
-                    type: 'categorical',
+                    type: isCyclicScheme ? 'cyclic' : 'categorical',
                     reason: 'explicit user scheme',
                 };
             } else {
                 const encodingVLType = cs.type as 'nominal' | 'ordinal' | 'quantitative' | 'temporal';
-                // Use design-aligned classification from field-semantics.ts
-                const colorHint = resolveColorSchemeHint(semanticType, annotation, fieldValues);
                 const uniqueValues = [...new Set(fieldValues)];
                 cs.colorScheme = getRecommendedColorScheme(
                     semanticType, encodingVLType, uniqueValues.length, fieldName,

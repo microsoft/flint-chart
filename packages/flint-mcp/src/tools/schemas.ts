@@ -89,7 +89,7 @@ export const chartSpecSchema = z
     encodings: z
       .record(z.string(), z.any())
       .describe(
-        'Channel → encoding map, e.g. { x: { field: "region" }, y: { field: "revenue" } }. A bare string is shorthand for { field: "..." }.',
+        'Channel → encoding map, e.g. { x: { field: "region" }, y: { field: "revenue" } }. A bare string is shorthand for { field: "..." }. On x or y, `axis: false` hides the axis and `labels: false` its tick labels.',
       ),
     baseSize: z
       .object({ width: z.number(), height: z.number() })
@@ -205,8 +205,9 @@ export const updatesShape = {
               .describe(
                 'One ChartUpdate op, by op: ' +
                   'set-style { targets: UpdateTarget[], value: { state?, emphasis?: "light" | "strong" | "exclusive" (how far the rest recede when state is "emphasized"; default "light"), opacity?, visible?, fill?, stroke? } }; ' +
-                  "annotate-text { target: UpdateTarget, value: { text, anchor?: 'segment' | 'point', highlight?: 'none' | 'light' | 'strong' | 'exclusive' } | null }: words beside one mark, never a card (draw a card or callout with set-overlay or set-freeform-overlay); " +
+                  "annotate-text { target: UpdateTarget, value: { text, anchor?: 'segment' | 'point', highlight?: 'none' | 'light' | 'strong' | 'exclusive' } | null }: words beside one mark, never a card (draw a card or callout with set-overlay or set-freeform-overlay). The chart may already print the mark's value (showValueLabels, or a theme that labels by habit, which you may not have chosen): never put the bare value in the text; text \"\" draws the highlight alone; " +
                   "annotate-region { name, value: { x?: [lo, hi] | categories, y?: [lo, hi] | categories, text?, color?, opacity?, layer?: 'under' | 'over', placement? } | null }; " +
+                  "annotate-reference { name, value: { y?: value, x?: value, text?, style?: 'dashed' | 'solid', color? } | null }: a line at one value, its text in a gutter past the plot; " +
                   "annotate-enclosure { name, value: { targets: UpdateTarget[], text?, shape?: 'hull' | 'rect' | 'ellipse' | 'circle', connect?: 'auto' | 'all' | 'none', color? } | null }; " +
                   "set-viewport { axes: 'x' | 'y' | 'xy', value: { x?: [lo, hi], y?: [lo, hi] } }; " +
                   "set-order { scope: 'category', field, values }; " +

@@ -197,9 +197,11 @@ describe('A5: a signed field on a one-way ramp', () => {
         expect(reports(spec)).toContain('diverging-read-sequential');
     });
 
-    it('keeps the balanced domain on a diverging ramp', () => {
-        const domain = heat(true).encoding.color.scale.domain;
-        expect(domain[0]).toBe(-domain[1]);
+    it('keeps symmetric colour strength on a diverging ramp while clipping to outward stops about zero', () => {
+        const enc = heat(true).encoding.color;
+        // Observed [-9, 32] about 0 → nice outward stops [-10, 40] with [lo, 0, hi] legend ticks.
+        expect(enc.scale.domain).toEqual([-10, 40]);
+        expect(enc.legend.values).toEqual([-10, 0, 40]);
     });
 });
 

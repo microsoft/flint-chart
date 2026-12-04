@@ -888,7 +888,7 @@ Measure ─────┬── Amount ─────────────�
              ├── Physical ──────────── Quantity, Temperature
              ├── Proportion ────────── Percentage
              ├── SignedMeasure ──────── Profit, PercentageChange, Sentiment, Correlation
-             └── GenericMeasure ────── Count, Number
+             └── GenericMeasure ────── Count, Number, IndexNumber
 
 Discrete ────┬── Rank ──────────────── Rank
              ├── Score ─────────────── Score, Rating

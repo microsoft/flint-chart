@@ -748,16 +748,22 @@ describe('R12: gradient fills', () => {
         expect(wash.encoding.tooltip).toBeNull();
     });
 
-    it('gives each of several lines a fade of its own ink', () => {
-        const spec: any = lineChart(3, withGeometry({ line: { wash: 'fade' } }));
+    it('gives each of two lines a fade of its own ink', () => {
+        const spec: any = lineChart(2, withGeometry({ line: { wash: 'fade' } }));
         const wash = nodes(spec).find((n) => n.__themeRole === 'line-wash');
         expect(wash.encoding.y.stack).toBeNull();
-        expect(wash.encoding.fill.condition).toHaveLength(3);
+        expect(wash.encoding.fill.condition).toHaveLength(2);
         // The wash has no colour channel: sharing the line's scale would share (and could hide) its key.
         expect(wash.encoding.color).toBeUndefined();
         expect(wash.encoding.detail.field).toBe('Source');
         const line = nodes(spec).find((n) => type(n) === 'line' && !n.__themeSynthetic);
         expect(line.encoding.color.legend).not.toBeNull();
+    });
+
+    it('draws more than two lines plain, where their washes would overlap into a muddy field, and says so', () => {
+        const spec: any = lineChart(3, withGeometry({ line: { wash: 'fade' } }));
+        expect(nodes(spec).some((n) => n.__themeRole === 'line-wash')).toBe(false);
+        expect(spec._theme.report.some((r: any) => r.code === 'wash-dropped')).toBe(true);
     });
 
     it('draws nothing new for a house that asks for neither', () => {

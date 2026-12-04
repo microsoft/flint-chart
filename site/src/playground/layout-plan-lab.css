@@ -12,6 +12,13 @@
   align-items: start;
 }
 
+.lp-ruler-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+  margin: 14px 0;
+}
+
 .lp-chart-cell {
   min-width: 0;
   overflow: auto;

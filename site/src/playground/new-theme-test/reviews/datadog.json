@@ -1,0 +1,251 @@
+{
+  "id": "datadog",
+  "date": "2026-12-01",
+  "verdict": "The chart bodies pass for DRUIDS widgets: Noto Sans, the Classic palette, 1.5px unsmoothed lines, faint horizontal grids, flat bars with white seams, and now a folded 'Others' donut and thinned stacked-bar times. What gives it away is everything around the plot: no Unitile, a key under every chart where Datadog leaves it to hover, time ticks like 'May 14, 2024 09:…' / '10 AM' instead of HH:MM, and Top List and donut forms Flint cannot draw.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Unchanged against the earlier card. The lines, palette, faint grid and 13px regular title match. Still there: no tile; a one-row, six-entry key below; a first tick truncated to 'May 14, 2024 09:…' with later ones mixing '9:45' and '10 AM' (see new gap); and a 'CPU (%)' y title, not 'Percent'. Also: cache-02 is drawn khaki, not the Classic pale yellow (see new gap), and the ruler runs to 25 where the hand-made panel stops at 20."
+    },
+    {
+      "id": "top-list",
+      "status": "open",
+      "note": "Unchanged: saturated #3598ec bars, country names on an axis at the left, and a 0 500M 1B 1.5B ruler with a 'Population' title kept beside the bold '1,429M' end labels. Part of it could now be stated (`ink.series.byMark.bar.single: '#c1ddfd'`, `structure.axis.measure.suppressWhenValuesPrinted: true`, `compact.show: 'never'`), but `labels.rowNames` offers only beside/above/auto, not inside, and there is no leading value column."
+    },
+    {
+      "id": "donut",
+      "status": "improved",
+      "note": "The tail is now folded: six Classic wedges plus one grey 'Others (9)' wedge, and the chart is drawn as a donut. Still missing: the 74.5M total in the hole and the leader-line 'name / bold value' callouts; a seven-row key stands at the right instead. The hole is ~35% of the radius against ~60% in the widget, and the tail is one 37% grey wedge where the widget draws nine grey slivers."
+    },
+    {
+      "id": "stacked-timeseries",
+      "status": "improved",
+      "note": "Labels now stand flat and thinned to five-minute steps (16:40 16:45 … 17:15), with no 45° turn. Still there: a key below, a rotated 'Throttled' title, and a ruler to 12 against data under 11. The y labels and key entries render at ~8px against ~11px x labels."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint still draws only the light tile. types.ts has no mode set, and `ThemeVariant.then` still excludes `ink`."
+    },
+    {
+      "id": "palette-cycle",
+      "status": "closed",
+      "note": "The card is text only, so this is judged from the theme and types.ts. `ink.series.repeat: true` is stated and replaces the hand-written triple list. No gallery chart has more than six series to show the cycle drawn; the donut folds its tail into 'Others', which is what the guide asks of pies."
+    },
+    {
+      "id": "axis-underlay",
+      "status": "open",
+      "note": "The card is text only, so this is judged from types.ts: `TypeRole` still has no halo or underlay (only `geometry.point.halo` exists). No gallery chart runs data under axis text, so nothing visibly breaks."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "clock-ticks",
+      "title": "Time ticks mix a truncated date, 12-hour '10 AM' and '9:45'",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "date-label-format",
+      "rule": "Time axis in HH:MM, 24-hour, zero-padded: '09:30 09:45 10:00 10:15' (Timeseries preview); '16:45 17:00 17:15 17:30' (classic palette widget).",
+      "current": "Signature and dark-mode cards: 'May 14, 2024 09:…' (inline date context, truncated by the ellipsis), then '9:45', '10 AM', '10:15'. Two clock styles on one axis, and the opening label clipped.",
+      "expected": "09:30 09:45 10:00 10:15 with no date, or the date on a second row if the window crosses midnight.",
+      "proposal": "annotation.dateLabels.clock: '24h' | '12h' with zeroPad; when `timeContext` is inline, never truncate the context label (fall back to stacked)."
+    },
+    {
+      "id": "pale-ink-darkened",
+      "title": "Classic pale yellow line drawn khaki",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "min-contrast-shift",
+      "rule": "The six Classic inks are used as given, with pale yellow #fff095 kept pale on white (Timeseries preview: the 15% line; palette strip).",
+      "current": "Signature and dark-mode cards: cache-02 is drawn a dull khaki, not #fff095; the hand-made panel's pale yellow line sits at the same height. This is Flint's default `minContrast.stroke` (1.6:1) darkening any line below it, so the house's sixth ink loses its identity and reads as a muddy cousin of cache-01's yellow.",
+      "expected": "The pale yellow line as in the preview.",
+      "proposal": "House: state `ink.series.minContrast: { stroke: 1 }`, since the guide accepts the low contrast and leaves identification to hover. Flint: report the darkened ink rather than change it silently."
+    },
+    {
+      "id": "key-instead-of-hover",
+      "title": "A key under every multi-series chart, with a bold field title",
+      "kind": "product-ui",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Legend optional: 'Add a horizontal legend … or add a table legend'. The default widgets (Timeseries preview, classic palette widgets) carry no key and identify series on hover. Key titles: none.",
+      "current": "The theme states `legend.show: 'always'`, so ev-share, medals-grouped, electricity-stacked, electricity-mix-area, gapminder-bubble, temp-anomaly and browser-pie all add a key below the plot. Four charts head it with bold grey field titles ('Direction', 'Source', 'Continent' + 'Population (M)', 'Temp (°C)'). On gapminder-bubble the two key rows take ~45px of a 340px tile.",
+      "expected": "No key on an interactive tile (hover names the series). Where one is asked for, a plain horizontal row without a title.",
+      "proposal": "legend.show: 'whenStatic' (drop the key when the host supplies hover tooltips); legend.title: 'never' as a house option distinct from per-encoding opt-out.",
+      "charts": [
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "temp-anomaly",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area titled 'Generation (TWh)' over a % ruler",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the axis title or formatted into values, honest for what is drawn.",
+      "current": "electricity-mix-area: a rotated 'Generation (TWh)' title beside 0%–100% ticks, so the unit is wrong.",
+      "expected": "'Percent' (the preview's wording) or no title; ticks 0% … 100%.",
+      "proposal": "When the stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pie-title-indented",
+      "title": "Headlines centred on the pie and stacked-bar charts despite `anchor: start`",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "title-alignment",
+      "rule": "'Title above the visualization, left-aligned inside the tile', the same for every peer widget (classic palette image: donut and bar titles both flush left).",
+      "current": "browser-pie: 'Desktop browser market share, 2024' spans x≈131–347, centred in the 492px tile. electricity-stacked: its headline spans x≈95–398, also centred. us-unemployment, population, medals-grouped, ev-share and temp-heatmap start at the left (x≈27–80). The theme states `titleBlock.anchor: 'start'`.",
+      "expected": "Every title flush with the tile's left content edge.",
+      "proposal": "Apply `titleBlock.anchor` regardless of template; the arc and stacked-bar templates should not centre the title over their marks.",
+      "charts": [
+        "browser-pie",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "title-wraps-at-plot",
+      "title": "13px titles wrap at the plot's width with the tile half empty",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Titles at least 13px; 'if a title is too long, shorten or wrap rather than shrinking'. Wrapping is for titles that do not fit the tile.",
+      "current": "temp-anomaly breaks before '(°C vs 1951–1980)', electricity-mix-area before '1990–2020 (share)', and gapminder-bubble before 'income per capita (2018)'. Each first line is only ~230–300px wide in a 492px tile.",
+      "expected": "One line where the tile is wide enough.",
+      "proposal": "Measure the headline against the canvas content width rather than the plot.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "dashboard tile",
+      "need": "White Unitile with a 1px #e2e3e9 border, 4px radius, title inside top-left, 8–10px padding.",
+      "proposal": "layout.container: { border: { weight, ink }, radius, padding }",
+      "probe": "card-container"
+    },
+    {
+      "term": "colour modes",
+      "need": "Light and dark ink sets per widget, with axis text white at 76% and dataviz blue #3598ec → #6b9cc8.",
+      "proposal": "ink.modes: { dark: Partial<ThemeInk> } selected by the host",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "text underlay",
+      "need": "An 85% surface-coloured backing behind axis text.",
+      "proposal": "TypeRole.halo: { color: 'surface', opacity, width }",
+      "probe": "axis-label-alignment"
+    },
+    {
+      "term": "names inside bars, leading value column",
+      "need": "Top List: category name inside each bar at its left; bold values right-aligned in a column before the bars.",
+      "proposal": "labels.rowNames: 'inside' and dataLabels.placement: 'leadingColumn'",
+      "probe": "value-label-placement"
+    },
+    {
+      "term": "donut centre and callouts",
+      "need": "Big bold total in the hole; leader-line callouts with the name in regular and the value bold beneath.",
+      "proposal": "geometry.arc.centre: 'total' | 'none'; geometry.arc.labels: { placement: 'callout', leader: 'series' }",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "clock format",
+      "need": "24-hour zero-padded HH:MM time ticks.",
+      "proposal": "annotation.dateLabels.clock: '24h' | '12h'",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "hover-first identification",
+      "need": "No key by default; series named on hover, a key only when asked for.",
+      "proposal": "legend.show: 'whenStatic'",
+      "probe": "tooltip-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' title repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Below/above split drawn as the light-blue/blue Classic pair, so 'Below average' reads as a paler shade of the same series, not the other sign.",
+        "Headline wraps, orphaning '(°C vs 1951–1980)'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Norway, the lead series, in the faintest ink (#95cbff 1.5px).",
+        "Key below adds a row the guide leaves to hover."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Grey 'Population' title under the ruler repeats '(millions)' in the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Rotated 'Count' is the field name, not a unit.",
+        "Gold is drawn in the palest ink (#95cbff) and Silver in the strongest blue, so the order of honour reads backwards."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline centred.",
+        "Bold grey key title 'Source'.",
+        "'United States' wraps to two lines under its bar."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler; '%' on every tick.",
+        "'Other' at the base takes pale yellow #fff095 and barely separates from the white tile; `ink.series.roles.other` could give it a grey."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Two key rows ('Continent', 'Population (M)') with bold grey titles take ~45px under the plot.",
+        "The smallest Europe dot sits on the plot's right edge at ~110k, y≈80.",
+        "Headline wraps before 'income'."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie; the house widget is a donut with the total in the hole (`geometry.arc.hole` unset).",
+        "Headline centred over the tile.",
+        "Key wraps to two rows (3 + 2) with half the width free."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Bold grey key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Unstated sequential ramp falls back to a single blue, so the hottest cells are the darkest blue; the guide offers orange and red sequential families for this.",
+        "Moscow in January is near-white against the white tile."
+      ]
+    }
+  ]
+}

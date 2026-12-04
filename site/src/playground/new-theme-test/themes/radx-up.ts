@@ -76,6 +76,8 @@ const theme: ThemeSpec = {
     baseline: 'full',
   },
   marks: {
+    // The largest contributor stands on the baseline.
+    stackOrder: 'largestAtBase',
     // "The width between bars is no more than 35% of a bar's width": 1 / 1.3 of the step.
     bandFraction: 0.77,
     strokeWeight: 2,

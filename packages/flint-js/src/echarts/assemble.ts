@@ -52,7 +52,7 @@
 
 import { noteSpecUpdates } from '../core/spec-updates';
 import { authoredColorScale, withEncodingColorAnnotations } from '../core/color-controls';
-import { applyAuthoredColorScaleEC } from './color-controls';
+import { applyAuthoredColorScaleEC, classSkewedColorEC } from './color-controls';
 import {
     ChartEncoding,
     ChartTemplateDef,
@@ -77,7 +77,7 @@ import { ecFitFrame } from './frame';
 import { ecApplyLayoutToSpec, ecApplyTooltips } from './instantiate-spec';
 import { ecCombineFacetPanels } from './facet';
 import { DEFAULT_COLORS } from './templates/utils';
-import { inferVisCategory, computeZeroDecision, zeroMarkType } from '../core/semantic-types';
+import { inferVisCategory, computeZeroDecision, zeroMarkType, zeroSemanticType } from '../core/semantic-types';
 import { decideColorMaps } from '../core/color-decisions';
 import { getPaletteForScheme } from './colormap';
 import { normalizeStaticSeries } from '../core/static-series';
@@ -217,7 +217,11 @@ export function assembleECharts(input: ChartAssemblyInput): any {
                 .map(r => r[cs.field])
                 .filter((v: any) => v != null && typeof v === 'number' && !isNaN(v));
             cs.zero = computeZeroDecision(
-                cs.semanticAnnotation.semanticType, channel, effectiveMarkType, numericValues,
+                zeroSemanticType(
+                    cs.semanticAnnotation.semanticType, data, cs.field,
+                    channelSemantics[channel === 'y' ? 'x' : 'y']?.field, channelSemantics.color?.field ?? channelSemantics.detail?.field, effectiveMarkType,
+                ),
+                channel, effectiveMarkType, numericValues,
             );
         }
     }
@@ -568,6 +572,11 @@ export function assembleECharts(input: ChartAssemblyInput): any {
         const colorSemantics = Object.values(channelSemantics).find((cs) => cs?.field === authoredColor.field && cs.colorScheme);
         const pivot = colorSemantics?.colorScheme?.type === 'diverging' ? colorSemantics.colorScheme.domainMid ?? 0 : undefined;
         applyAuthoredColorScaleEC(ecOption, authoredColor, values, pivot, colorSemantics?.colorScheme?.neutral);
+    }
+    // A diverging ramp a few far values would wash out is classed, unless the author set its domain or bins.
+    const divergingColor = Object.values(channelSemantics).find((cs) => cs?.colorScheme?.type === 'diverging' && cs.field);
+    if (divergingColor?.field && !(authoredColor?.field === divergingColor.field && (authoredColor.domain || authoredColor.bins !== undefined))) {
+        classSkewedColorEC(ecOption, values, divergingColor.field, divergingColor.colorScheme!.domainMid ?? 0);
     }
 
     // Names are printed as the reader sees them before the frame measures them.

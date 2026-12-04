@@ -11,7 +11,8 @@ import { PREVIEW_CASES } from '../../shared/preview-cases';
 import { useHouseFonts } from '../house-fonts';
 import { STYLE_GUIDE_THEMES } from './themes';
 import { Badge, GapRow, Md, isDeferred } from './gaps';
-import type { ResearchRecord, StyleGuideTheme } from './types';
+import type { HouseReview, ResearchRecord, StyleGuideTheme } from './types';
+import { ChartNotes, Likeness, REVIEWS, ReviewOverview, ReviewSection, Verdict } from './review';
 
 const RESEARCH = Object.values(
   import.meta.glob('./research/*.json', { eager: true, import: 'default' }) as Record<string, ResearchRecord>,
@@ -71,7 +72,7 @@ function About({ r }: { r: ResearchRecord }) {
   ] as [string, string[]][]).filter(([, list]) => list.length);
   return (
     <section className="tp-section">
-      <h2><span className="tp-step">1</span> The guide</h2>
+      <h2>The guide</h2>
       <div className="tp-about">
         <div>
           <p className="tp-lead">{r.summary}</p>
@@ -133,14 +134,15 @@ function About({ r }: { r: ResearchRecord }) {
 }
 
 /** 2. What Flint draws with the house theme over the standard charts, and how the guide was mapped. */
-function FlintToday({ theme }: { theme: StyleGuideTheme }) {
+function FlintToday({ theme, review }: { theme: StyleGuideTheme; review?: HouseReview }) {
   const [showSpec, setShowSpec] = useState(false);
   const cases = (theme.gallery ?? DEFAULT_GALLERY)
     .map((id) => PREVIEW_CASES.find((c) => c.id === id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
   return (
     <section className="tp-section">
-      <h2><span className="tp-step">2</span> In Flint today</h2>
+      <h2>In Flint today</h2>
+      <p className="tp-section-lead">The standard charts under the house theme{review ? ', with what the review saw on each' : ''}.</p>
       <div className="tp-gallery">
         {cases.map((c) => (
           <div key={c.id} className="tp-gallery-cell" data-gallery={c.id}>
@@ -156,6 +158,7 @@ function FlintToday({ theme }: { theme: StyleGuideTheme }) {
                 compact
               />
             </ScaleToFit>
+            <ChartNotes review={review} chart={c.id} />
           </div>
         ))}
       </div>
@@ -176,7 +179,7 @@ function Gaps({ theme }: { theme: StyleGuideTheme }) {
   const deferred = theme.gaps.filter(isDeferred);
   return (
     <section className="tp-section">
-      <h2><span className="tp-step">3</span> Gaps <span className="tp-count">{gaps.length}</span></h2>
+      <h2>Gaps <span className="tp-count">{gaps.length}</span></h2>
       {gaps.length ? gaps.map((gap) => <GapRow key={gap.id} gap={gap} />) : <p className="tp-muted">None found.</p>}
       {deferred.length > 0 && (
         <details className="tp-more">
@@ -188,16 +191,37 @@ function Gaps({ theme }: { theme: StyleGuideTheme }) {
   );
 }
 
+/** The deferred annotation gaps, folded, under a review. */
+function Deferred({ theme }: { theme: StyleGuideTheme }) {
+  const deferred = theme.gaps.filter(isDeferred);
+  if (!deferred.length) return null;
+  return (
+    <details className="tp-more">
+      <summary>{deferred.length} earlier gaps about chart annotations, left for the annotation layer</summary>
+      {deferred.map((gap) => <GapRow key={gap.id} gap={gap} />)}
+    </details>
+  );
+}
+
 function HousePage({ r }: { r: ResearchRecord }) {
   const theme = THEME_BY_ID.get(r.id);
+  const review = REVIEWS.get(r.id);
   return (
-    <article>
+    <article className="tp-house">
       <header className="tp-house-head">
         <h1>{r.org}</h1>
         {r.context && <Badge>{r.context}</Badge>}
       </header>
+      {review && <Verdict review={review} />}
       <About r={r} />
-      {theme ? <><FlintToday theme={theme} /><Gaps theme={theme} /></> : <p className="tp-muted">Not yet mapped onto a ThemeSpec.</p>}
+      {!theme ? <p className="tp-muted">Not yet mapped onto a ThemeSpec.</p>
+        : review ? (
+          <>
+            <FlintToday theme={theme} review={review} />
+            <ReviewSection theme={{ ...theme, gaps: theme.gaps.filter((gap) => !isDeferred(gap)) }} review={review} renderGap={(gap) => <GapRow gap={gap} />} />
+            <Deferred theme={theme} />
+          </>
+        ) : <><FlintToday theme={theme} /><Gaps theme={theme} /></>}
     </article>
   );
 }
@@ -211,6 +235,8 @@ function Index({ onOpen }: { onOpen: (id: string) => void }) {
         Flint ThemeSpec. Each page shows the guide, what Flint draws with it, and the gaps. The issues across houses, and the fixes
         made for them, are on <a href="#/playground/theme-improvement">Theme improvement</a>.
       </p>
+      <ReviewOverview themes={STYLE_GUIDE_THEMES} onOpen={onOpen} />
+      <h2 className="tp-index-h2">All guides</h2>
       <div className="tp-house-grid">
         {RESEARCH.map((r) => {
           const theme = THEME_BY_ID.get(r.id);
@@ -220,6 +246,7 @@ function Index({ onOpen }: { onOpen: (id: string) => void }) {
               <span className="tp-house-card-name">{r.org}</span>
               <Swatches colors={hexes((r.colors as Record<string, unknown> | null)?.categorical).slice(0, 8)} size="sm" />
               <span className="tp-muted">{r.context ?? '—'}{gaps != null ? ` · ${gaps} gaps` : ''}</span>
+              {REVIEWS.get(r.id) && <Likeness value={REVIEWS.get(r.id)!.likeness} />}
             </button>
           );
         })}

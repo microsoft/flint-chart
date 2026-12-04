@@ -3,6 +3,7 @@ import type { ChartAssemblyInput } from 'flint-chart';
 import { FlintView } from '../components/FlintView';
 import { PREVIEW_CASES } from '../shared/preview-cases';
 import { siteTheme } from '../shared/theme';
+import { GymEntry } from './GymEntry';
 
 /**
  * Keys as the chart shrinks. A colour ramp drawn at Vega's fixed 16 px outweighs the marks of a small
@@ -125,16 +126,15 @@ const row: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: 14, alignIt
 
 export function KeyScaleGym() {
   return (
-    <section style={{ width: 'min(100%, 1080px)' }} data-gym="key-scale">
-      <header style={{ marginBottom: 8, maxWidth: 1080 }}>
-        <h2 style={{ margin: 0, fontSize: 16 }}>Colour ramps as the chart shrinks</h2>
-        <p style={{ margin: '2px 0 0', fontSize: 11, color: siteTheme.textMuted }}>
-          Each chart is laid out for the canvas under it (<code>baseSize</code> = <code>canvasSize</code>). A ramp is
-          Vega&apos;s 16 px on a canvas of the house&apos;s own size (else 400×320) or more; smaller, it slims by the share
-          of that room the canvas has, to 8 px (<code>RAMP_THICKNESS</code> in <code>core/legend-plan.ts</code>). The key&apos;s
-          text is never larger than the axis labels. Red marks a ramp thicker than 6% of the plot&apos;s shorter side.
-        </p>
-      </header>
+    <GymEntry
+      id="key-scale"
+      title="Colour ramps slim as the chart shrinks"
+      status="fixed"
+      date="2026-11-17"
+      summary={<>A ramp keeps Vega&apos;s 16 px on a canvas of the house&apos;s own size or larger and slims to 8 px below it;
+        the key&apos;s text is never larger than the axis labels. Each row draws one chart at four sizes; red marks a ramp
+        thicker than 6% of the plot&apos;s shorter side.</>}
+    >
       <div style={{ display: 'grid', gap: 16 }}>
         {CASES.map((keyCase) => (
           <div key={keyCase.id}>
@@ -147,6 +147,6 @@ export function KeyScaleGym() {
           </div>
         ))}
       </div>
-    </section>
+    </GymEntry>
   );
 }

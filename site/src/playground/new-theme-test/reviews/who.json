@@ -1,0 +1,271 @@
+{
+  "id": "who",
+  "date": "2026-12-01",
+  "verdict": "From a distance it reads as WHO: Noto Sans, brand blue, the six category inks, dotted grids and a rule under the title. It does not read as a WHO card, though. There is no rounded container and no footer key, the baseline is solid black where WHO draws grey, and with an authored deck the axes carry rotated titles ('People', 'Prevalence (%)') over bare ticks, where the guide has no axis title and the unit on every tick.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Ticks are now compact (0, 500m, 1bn, 1.5bn), and the deck no longer gains '; People'. Still wrong: no card; the header rule spans the title block, not the card; a rotated 'People' title stands on the y axis (new gap); x labels are 2020 2022 2024 only, so 2019 and 2025 are unlabelled and nothing is shortened to ’20; the line is solid; the zero baseline is pure black; there is no target line, focus band or italic projected label."
+    },
+    {
+      "id": "card-container",
+      "status": "open",
+      "note": "Unchanged. There is no border, header band or footer band; the header rule runs from the title start to the plot's right edge under the deck. The 'Status' key now stands right of the plot instead of in a footer band (see key-right-not-listed). The y ticks are bare 0–60 under a rotated 'Prevalence (%)'."
+    },
+    {
+      "id": "projected-hatch",
+      "status": "open",
+      "note": "Still drawn as two series: 2000–2015 yellow #f4a81d and 2020–2025 orange #f26829, with a 'Status' key. `marks.texture` (`pattern: 'hatch'`) now exists, so a chart that encodes texture by Status could hatch the projected columns. Still nothing marks a row as projected, keeps one colour, dots a projected line or sets its label in italic."
+    },
+    {
+      "id": "focus-grey-out",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. It states only `interaction.selectionBoundary`. ThemeSpec still has no context ink (#d9dae2), no bold weight for selected labels and no 'label the selected only' rule. A chart could dim the rest with a ChartUpdate `set-style` `emphasized`, but the house cannot name the grey or the weights."
+    },
+    {
+      "id": "series-text-ink",
+      "status": "improved",
+      "note": "`ink.series.categoricalText` now exists, so the six AAA text inks can be stated; this theme does not state them. Left unstated, Flint darkens only the too-light ink: ev-share 'Norway' is #C38719 (about 3:1), against the guide's #754d06. China, Germany and United States keep their line inks, not #9a3709, #8e2f8e and #4b4baf."
+    },
+    {
+      "id": "year-abbreviation",
+      "status": "open",
+      "note": "Unchanged and still cannot be stated. Signature card: 2020 2022 2024, with no ’20 and neither 2019 nor 2025 labelled. us-unemployment: 2000 2010 2020, with no closing 2023. ev-share: labels stop at 2022 though the lines run to 2023. The guide's first, last and selected years in full are missing as well as the apostrophe form."
+    },
+    {
+      "id": "number-suffix",
+      "status": "improved",
+      "note": "With `compact.style: editorial` the y ticks now read 0, 500m, 1bn, 1.5bn (number-suffix and signature cards). Still off: the ruler mixes m and bn although one unit per ruler is the documented default (the guide has 0.5bn); 1bn rather than 1.0bn; the thin-space thousands separator cannot be stated (population: 1,000 1,500)."
+    },
+    {
+      "id": "type-scale-by-size",
+      "status": "open",
+      "note": "There is still no way to vary `type` by container width: `variants` exclude `type`, and `TypeRole.size` cannot name a scale step. On the tobacco cards the ticks now draw at the same ~12px as elsewhere; the 8px shrink is no longer visible."
+    },
+    {
+      "id": "dark-theme",
+      "status": "open",
+      "note": "No change: ThemeSpec holds one ink set, and the card draws no panels to compare."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "axis-title-kept-beside-deck",
+      "title": "Axis titles stay on the axis, rotated, when the author writes a deck",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles; the unit goes in the title's parentheses and on the tick labels (60%, 1.5bn). See typography-in-use and symbology-estimates: bare y labels with % and no title.",
+      "current": "Whenever the chart has an authored deck, `axisTitles: 'omit'` leaves the title on its axis (settleDeckTitles), drawn rotated: 'People' (signature, number-suffix), 'Prevalence (%)' (card-container, projected-hatch), 'EV share (%)' (series-text-ink). The unit then sits in that title, so the ticks go bare: 0 20 40 60 and 0 50 100. Without a deck the title becomes the deck instead ('Unemployment (%)' under a headline ending '(%)').",
+      "expected": "No title on either axis, and the % on every tick: 0, 20%, 40%, 60%.",
+      "proposal": "Add `annotation.axisTitles: 'never'`, which drops the title wherever the deck does not take it. The house can already add `annotation.unitPlacement: 'ticks'` so the % reaches the ticks.",
+      "charts": ["us-unemployment", "ev-share", "gapminder-bubble"]
+    },
+    {
+      "id": "baseline-drawn-black",
+      "title": "Zero baseline drawn pure black, not the stated grey",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "zero-line",
+      "rule": "'The zero baseline has a heavy, solid line style', drawn grey in every reference (typography-in-use, inspect-select, symbology-estimates). The theme states `ink.structure.zero: '#b2b2b2'` and `baseline: 'emphasised'`.",
+      "current": "us-unemployment: the baseline row is #000000 (pixel at y=289), and ev-share's is #1C1C1C, the darkest ink on the chart. The same black rule appears on temp-anomaly, medals-grouped, electricity-stacked and every gap card. population: the zero rule is grey between the bars, with a 4px black stub above India.",
+      "expected": "A heavy (~1.5–2px) grey rule (#b2b2b2 / #c4c4cc) that reads stronger than the dotted grid but not as black ink.",
+      "proposal": "Let `baseline` take `ink.structure.zero` (then `axis`) rather than the text ink. Draw it once on horizontal bars, so no black end stub is left.",
+      "charts": ["us-unemployment", "ev-share", "temp-anomaly", "medals-grouped", "electricity-stacked", "population"]
+    },
+    {
+      "id": "inline-values-dropped",
+      "title": "Stated endpoint labels and pie values never drawn",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "value-label-placement",
+      "rule": "'Explicit, inline value annotation is supplied in all charts': rule-based default labels (extremes, top X) when nothing is selected.",
+      "current": "The theme states `pointEmphasis: 'endpoints'` and `pointLabels: 'endpoints'`, yet no line shows an end value (us-unemployment, ev-share, signature card). The emphasis pass stands down whenever `geometry.point.presence` is shown ('the line already shows every observation'), even on us-unemployment, whose 24-point line draws no dots at all under `density: countable`. browser-pie: five slices and no values, despite `dataLabels.show: 'whenTheyFit'`.",
+      "expected": "The latest value printed at each line end ('3.6%', '93%'); the share on each wedge or beside it.",
+      "proposal": "Test the dots actually drawn (after density) before skipping end emphasis, and let `pointLabels` stand apart from the dot. Pies under `placement: outsideMark` should fall back to leader labels rather than to none.",
+      "charts": ["us-unemployment", "ev-share", "browser-pie"]
+    },
+    {
+      "id": "key-right-not-listed",
+      "title": "Colour key goes right of the plot, a placement the theme does not list",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "The key is centred in the container's footer, under the plot (symbology-estimates). The theme states `legend.placement: ['seriesEnd', 'bottom']`.",
+      "current": "card-container and projected-hatch cards: the 'Status' key (Estimated / Projected) stands right of the columns and takes ~110px of the plot's width. gapminder-bubble: the size key 'Population (M)' stands right while the colour key sits at the bottom.",
+      "expected": "Both keys centred in one row under the plot.",
+      "proposal": "Treat the placement list as the allowed set: wrap or shrink a key at `bottom` rather than move it to `right`, and report the departure.",
+      "charts": ["gapminder-bubble"]
+    },
+    {
+      "id": "other-not-grey",
+      "title": "'Other' takes a category ink instead of #cccccc",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "other-ink",
+      "rule": "'category/base/99 #cccccc: used for nominal data in the \"other\" category.'",
+      "current": "browser-pie: 'Other' is brand blue #008dc9; electricity-mix-area: 'Other' is green #40bf73. The theme states `overflow: '#cccccc'` but not `roles.other`, so a value named Other is coloured as an ordinary series.",
+      "expected": "'Other' in #cccccc in both charts.",
+      "proposal": "House: `ink.series.roles.other: '#cccccc'`. Flint: read a stated `overflow` as the `other` role ink when `roles.other` is unset.",
+      "charts": ["browser-pie", "electricity-mix-area"]
+    },
+    {
+      "id": "headline-bad-break",
+      "title": "Headlines break early or before a dash",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "The title is the indicator name with its unit, set on one line where it fits (inspect-select: the title runs the card's width).",
+      "current": "medals-grouped: 'Paris 2024 Olympic medals' / '— top nations'; line two opens with the em dash. ev-share: the break falls after 'new' with ~100px free before the header rule ends. temp-anomaly and electricity-stacked break after 'by', orphaning the qualifier.",
+      "expected": "A break never right before a dash. Lines filled to the block before breaking.",
+      "proposal": "Line breaking should keep a dash with the word before it and measure the block to the header rule's span.",
+      "charts": ["medals-grouped", "ev-share", "temp-anomaly", "electricity-stacked"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "abbreviated years",
+      "need": "First, last and selected years in full, the others as ’20 ’22; the selected year's tick bold.",
+      "proposal": "annotation.dateLabels: { abbreviate: 'apostrophe', keepFull: ['first', 'last', 'selected'] }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "card container",
+      "need": "Rounded light-grey border, a header band divided by a full-width rule, a footer band holding the centred key, on a #f7f7f7 page.",
+      "proposal": "layout.container: { border, radius, padding, header: { rule }, footer: { rule, holds: ['legend', 'source'] } }",
+      "probe": "card-container"
+    },
+    {
+      "term": "value status",
+      "need": "Projected rows hatched (filled marks), dotted (lines) and labelled in italic, in the series' own colour.",
+      "proposal": "semantic type 'ValueStatus' plus marks.status: { projected: { fill: 'hatch', line: 'dotted', label: 'italic' } }",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "context ink and selected weight",
+      "need": "Non-selected items in uniform #d9dae2; selected ones keep colour, gain a #1a1a1a outline and a bold value and tick label; only selected items labelled.",
+      "proposal": "ink.series.context, marks.emphasis: { outline, labelWeight: 'bold' }, dataLabels.show: 'emphasisOnly'",
+      "probe": "highlight"
+    },
+    {
+      "term": "type scale by container size",
+      "need": "Small/medium/large size sets (title 18/20px, ticks 12/14px) chosen by container width.",
+      "proposal": "allow `type` in variants guarded by canvasWidth, or type.scale: { small: [...], large: [...] } with TypeRole.size naming a step",
+      "probe": "type-weight-scale"
+    },
+    {
+      "term": "dark token set",
+      "need": "Every token with a dark-theme value, switched by the host.",
+      "proposal": "ink.dark: { surface, text, structure, series }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "thousands separator character",
+      "need": "A thin space as the thousands separator ('67 000', '1 150').",
+      "proposal": "annotation.numberFormat.separator: 'comma' | 'thinSpace' | locale id",
+      "probe": "number-format"
+    },
+    {
+      "term": "no axis titles, ever",
+      "need": "Drop axis titles outright, with the unit on the ticks, even when the author wrote a deck.",
+      "proposal": "annotation.axisTitles: 'never'",
+      "probe": "axis-title-relocation"
+    },
+    {
+      "term": "rule-based default labels",
+      "need": "With nothing selected, label the extremes or the top X columns.",
+      "proposal": "dataLabels.select: 'all' | 'extremes' | { top: n } (today `pointLabels` covers line ends only)",
+      "probe": "value-label-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "Ticks bare 0 5 10, with no %, though `unit: everyTick`.",
+        "x labels 2000 2010 2020; the line runs to 2023 unlabelled.",
+        "Zero baseline #000000, not the stated #b2b2b2.",
+        "No end dot or value despite `pointEmphasis`/`pointLabels: endpoints`."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below/above split into yellow #f4a81d and orange #f26829, two warm hues for opposite signs; WHO's diverging ramp runs orange to blue.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'.",
+        "Headline breaks after 'by'.",
+        "Key headed 'Direction'; the guide's keys carry no heading."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "'Norway' label #C38719, auto-darkened, not the AAA #754d06.",
+        "Ticks 0 50 100 with no %.",
+        "Deck 'EV share (%)' restates the headline.",
+        "x labels stop at 2022; the lines end at 2023."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "4px black stub above India on an otherwise grey zero rule.",
+        "Deck 'Population' adds nothing to '(millions)' in the headline.",
+        "Comma separator (1,000 1,500), not the guide's thin space.",
+        "No inline value on the top bars."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Headline line two opens with '— top nations'.",
+        "Gold/Silver/Bronze in yellow/orange/magenta: Silver reads orange.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Deck 'Share' and ticks 0 50 100 with no %.",
+        "Key headed 'Source'.",
+        "Headline breaks after 'by'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "'Other' in green #40bf73, not #cccccc.",
+        "End labels bold, unlike the regular-weight line-end labels on ev-share.",
+        "'Wind & solar' and 'Other' labels nearly touch."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Size key right of the plot, colour key at the bottom: two edges.",
+        "x keeps its 'GDP per capita' title while y moves into the deck.",
+        "Log x labelled only at 10,000 and 100,000.",
+        "Headline breaks before 'per capita (2018)'."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "No values on a five-slice pie.",
+        "'Other' in brand blue #008dc9.",
+        "Key's second row (Firefox, Other) flush left under a centred first row, though `align: center`."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "No deck; the guide's subtitle states geography and period.",
+        "Key ticks '−10' and '0' crowd within ~15px at the left end."
+      ]
+    }
+  ]
+}

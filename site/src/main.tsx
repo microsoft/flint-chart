@@ -30,12 +30,14 @@ import { MapsLab } from './playground/MapsLab';
 import { HeatmapLab } from './playground/HeatmapLab';
 import { ColorLab } from './playground/ColorLab';
 import { ColorRangeLab } from './playground/ColorRangeLab';
+import { ColorAuditLab } from './playground/ColorAuditLab';
 import { TalkDeckRoute, TalkIndex } from './talk/TalkDeck';
 import { DevDesign } from './routes/DevDesign';
 import { BandStretchingLab } from './playground/BandStretchingLab';
 import { TitleBalanceLab } from './playground/TitleBalanceLab';
 import { AxisLabelLab } from './playground/AxisLabelLab';
 import { TitleWrapLab } from './playground/TitleWrapLab';
+import { TitleEdgesLab } from './playground/TitleEdgesLab';
 import { CalendarAxisLab } from './playground/CalendarAxisLab';
 import { CategoricalTemporalLab } from './playground/CategoricalTemporalLab';
 import { ReleaseExamples100 } from './playground/release-examples/1.0.0';
@@ -47,6 +49,8 @@ import { ZoomClippingLab } from './playground/ZoomClippingLab';
 import { OverlayContainmentLab } from './playground/OverlayContainmentLab';
 import { LayoutInspector } from './playground/LayoutInspector';
 import { LayoutPlanLab } from './playground/LayoutPlanLab';
+import { GridlineRoundingLab } from './playground/GridlineRoundingLab';
+import { ValueStopsLab } from './playground/ValueStopsLab';
 import { FlintInteractive, InteractionGallery } from './routes/InteractionGallery';
 import { AdvancedInteractions } from './routes/AdvancedInteractions';
 import { ClickFocusLab } from './playground/ClickFocusLab';
@@ -61,7 +65,14 @@ import { InteractiveDataReportLab } from './playground/InteractiveDataReportLab'
 import { FullTestCases } from './playground/FullTestCases';
 import { DebugGym } from './playground/DebugGym';
 import { DenseMarks } from './playground/DenseMarks';
+import { D3VsFlint } from './playground/d3-vs-flint/D3VsFlint';
+import { D3Gap } from './playground/d3-vs-flint/D3Gap';
+import { SlopeGym } from './playground/SlopeGym';
 import { DensityLab } from './playground/DensityLab';
+import { AspectRatioLab } from './playground/AspectRatioLab';
+import { KeyPlacementLab } from './playground/KeyPlacementLab';
+import { PlotShapeLab } from './playground/plot-shape/PlotShapeLab';
+import { FirstLayoutBudgetPage } from './playground/FirstLayoutBudget';
 import { LegendLab } from './playground/LegendLab';
 import { BinningLab } from './playground/binning/BinningLab';
 import { AnnotationCaptionLab } from './playground/AnnotationCaptionLab';
@@ -69,6 +80,8 @@ import { MutedAnnotations } from './playground/MutedAnnotations';
 import { BaselineLab } from './playground/BaselineLab';
 import { TooltipCompare } from './playground/TooltipCompare';
 import { BaselineSweep } from './playground/BaselineSweep';
+import { EstimateAudit } from './playground/EstimateAudit';
+import { Wip } from './playground/Wip';
 import { BackendLayoutLab } from './playground/backend-layout/BackendLayoutLab';
 import { EvalPage } from './routes/eval/Eval';
 import { TabbedLab } from './playground/TabbedLab';
@@ -150,6 +163,8 @@ function AppRoutes({ locale }: { locale: Locale }) {
             { id: 'range', label: 'Colour range', element: <ColorRangeLab /> },
             { id: 'binned', label: 'Binned colour', element: <BinningLab /> },
           ]} />} />
+          <Route path="color-audit" element={<ColorAuditLab />} />
+          <Route path="colour-audit" element={<Navigate to="../color-audit" replace />} />
           <Route path="color" element={<Navigate to="../colour" replace />} />
           <Route path="color-range" element={<Navigate to="../colour?tab=range" replace />} />
           <Route path="band-stretching" element={<Navigate to="../canvas-fit?tab=bands" replace />} />
@@ -157,6 +172,7 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="titles" element={<TabbedLab tabs={[
             { id: 'wrap', label: 'Title wrap', element: <TitleWrapLab /> },
             { id: 'balance', label: 'Title balance', element: <TitleBalanceLab /> },
+            { id: 'edges', label: 'Left edges', element: <TitleEdgesLab /> },
           ]} />} />
           <Route path="title-wrap" element={<Navigate to="../titles" replace />} />
           <Route path="title-balance" element={<Navigate to="../titles?tab=balance" replace />} />
@@ -190,6 +206,8 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="overlay-containment" element={<Navigate to="../viewport?tab=overlay" replace />} />
           <Route path="layout-inspector" element={<LayoutInspector />} />
           <Route path="layout-plan" element={<LayoutPlanLab />} />
+          <Route path="gridline-rounding" element={<GridlineRoundingLab />} />
+          <Route path="value-stops" element={<ValueStopsLab />} />
           <Route path="interaction-test-cases" element={<ClickFocusLab />} />
           <Route path="click-focus" element={<Navigate to="../interaction-test-cases" replace />} />
           <Route path="annotation-lab" element={<AnnotationLab />} />
@@ -208,13 +226,22 @@ function AppRoutes({ locale }: { locale: Locale }) {
             { id: 'rules', label: 'Density rules', element: <DensityLab /> },
             { id: 'd3', label: 'D3 vs Flint', element: <DenseMarks /> },
           ]} />} />
+          <Route path="aspect-ratio" element={<AspectRatioLab />} />
+          <Route path="d3-vs-flint" element={<D3VsFlint />} />
+          <Route path="d3-gap" element={<D3Gap />} />
+          <Route path="slope-gym" element={<SlopeGym />} />
           <Route path="legend" element={<LegendLab />} />
+          <Route path="key-placement" element={<KeyPlacementLab />} />
+          <Route path="plot-shape" element={<PlotShapeLab />} />
+          <Route path="first-layout-budget" element={<FirstLayoutBudgetPage />} />
           <Route path="binning" element={<Navigate to="../colour?tab=binned" replace />} />
           <Route path="annotation-captions" element={<AnnotationCaptionLab />} />
           <Route path="muted-annotations" element={<MutedAnnotations />} />
           <Route path="baseline" element={<BaselineLab />} />
           <Route path="tooltip-compare" element={<TooltipCompare />} />
           <Route path="baseline-sweep" element={<BaselineSweep />} />
+          <Route path="estimate-audit" element={<EstimateAudit />} />
+          <Route path="wip" element={<Wip />} />
           <Route path="mcp-eval" element={<Navigate to="../eval/mcp" replace />} />
           {import.meta.env.DEV && (
             <Route path="eval" element={<EvalPage />}>

@@ -25,7 +25,7 @@ import type { ChartEncoding, ChannelSemantics } from './types';
 // 公共类型
 // -----------------------------------------------------------------------------
 
-export type ColorMapType = 'categorical' | 'sequential' | 'diverging';
+export type ColorMapType = 'categorical' | 'sequential' | 'diverging' | 'cyclic';
 
 export type ColorChannel = 'color' | 'group' | 'fill' | 'stroke';
 
@@ -92,6 +92,10 @@ function decideSchemeTypeFromChannel(
                 // resolve-semantics 里用 domainMid 表示 diverging 中点
                 divergingMidpoint: (hint as any).domainMid,
             };
+        }
+        // 若推荐为 cyclic，则按循环色带处理。
+        if (hint.type === 'cyclic') {
+            return { schemeType: 'cyclic' };
         }
         // 若推荐为 sequential，则直接按顺序色带处理。
         if (hint.type === 'sequential') {

@@ -59,7 +59,7 @@ assembleVegaLite(input)   // or assembleECharts, assembleChartjs, assembleHighch
        └── computeLayout()
              • Discrete axes — elastic budget (bars, heatmap cells)
              • Continuous axes — gas-pressure stretch (scatter, line)
-             • Global — facet grid, aspect ratio, radial / area models
+             • Global — plot shape window (§4), facet grid, radial / area models
        │
        ▼
 ══ STAGE 3 — CODE GENERATOR (per backend) ═══════════════════════
@@ -116,6 +116,18 @@ Because the orbit is computed over Flint's backend-neutral encoding IR, the same
 
 The optimizer receives `baseSize` (the target) and an optional `canvasSize` ceiling, then produces a `LayoutResult` that keeps the chart readable within the available space.
 
+### The first criterion: the plot's shape
+
+Before anything is fitted, the plot's shape (its width ÷ height) must stay one the chart reads well in. Every later decision — steps, stretch, where the keys go, how much a title may take — works inside that limit.
+
+![How a plot's shape is decided and held](figs/plot-shape.svg)
+
+- **Flint infers no range.** The plot takes the shape its base, banking or `equalAxes` and the stretch cap give it, and keeps it: when furniture takes room, the plot shrinks on its long side rather than flattening, and the room that frees is left unused.
+- **The aspect guard holds it everywhere.** Every layout the canvas fit or the first-layout search plans keeps the plot between its first layout's, its base's and its banked ratio, within 1.15×. A continuous side past it shrinks; bands the room widened step back, never under their first step.
+- **An author or house may state a range** (`plotAspect: { min?, max? }`), which replaces the hold; `equalAxes` and a map's projection still lock the shape.
+
+The rule, what was tried before it and why it was set aside: [Layout Plan §4.10](design-layout-plan.md#410-plot-shape-and-surface).
+
 ### Local optimization
 
 Each layout dimension (x, y, group, facet column/row, radius) is a flexible container:
@@ -127,7 +139,7 @@ Each layout dimension (x, y, group, facet column/row, radius) is a flexible cont
 
 ### Global optimization
 
-Aspect ratio (banking-to-45° for connected marks), facet row/column wrapping, and non-Cartesian charts (treemap, gauge, pie) sized from component counts.
+Plot shape within its window (above; banking for connected marks picks the ideal), facet row/column wrapping, and non-Cartesian charts (treemap, gauge, pie) sized from component counts.
 
 Implementation models: [Auto Layout Algorithm](/documentation/layout-model) — §2 elastic budget, §3 gas pressure, §4 circumference, §5 area.
 

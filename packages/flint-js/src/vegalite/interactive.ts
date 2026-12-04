@@ -67,6 +67,8 @@ import { GEO_PROJECTION_SIGNAL } from './interactions/navigation-geo';
 import { createDefaultStyle, DEFAULT_OPTIONS, Handler } from 'vega-tooltip';
 
 let tooltipSerial = 0;
+/** The chart showing Vega's one page-wide tooltip element, if any. */
+let sharedTooltipOwner: object | undefined;
 
 /** The house's type for the tooltip: its label face, at its label size kept between 11 and 13 px. */
 export function tooltipType(vlSpec: { config?: Record<string, any> }): { family: string; size: number } | undefined {
@@ -92,7 +94,18 @@ function createTooltip(container: HTMLElement, type?: { family: string; size: nu
         };
     if (container.ownerDocument === document) {
         const handler = new Handler();
-        return { call: styled(handler.call.bind(handler), () => document.getElementById(DEFAULT_OPTIONS.id)), destroy: () => undefined };
+        const token = {};
+        // Only the chart showing the shared element may hide it: another chart's hover-out or teardown leaves it be.
+        const owned: Handler['call'] = (h, event, item, value) => {
+            const hiding = value == null || value === '';
+            if (hiding && sharedTooltipOwner !== token) return;
+            sharedTooltipOwner = hiding ? undefined : token;
+            handler.call(h, event, item, value);
+        };
+        return {
+            call: styled(owned, () => document.getElementById(DEFAULT_OPTIONS.id)),
+            destroy: () => { if (sharedTooltipOwner === token) owned(undefined as any, new MouseEvent('mousemove'), undefined as any, null); },
+        };
     }
     const owner = container.ownerDocument;
     const element = owner.createElement('div');
@@ -136,6 +149,8 @@ export interface VegaInteractiveRendererOptions {
     defaults?: InteractionDefaults;
     /** The measure values the chart's updates mark, so the compile keeps them in the axis (`AssembleOptions.references`). */
     references?: AssembleOptions['references'];
+    /** The labels of the reference lines the chart mounts with, so the compile sets a gutter for them (`AssembleOptions.referenceLabels`). */
+    referenceLabels?: AssembleOptions['referenceLabels'];
     /** The enclosures the chart mounts with, so the compile pads an axis their outlines would cross (`AssembleOptions.enclosures`). */
     enclosures?: AssembleOptions['enclosures'];
     assistDistance?: number;
@@ -390,9 +405,12 @@ export function createVegaInteractiveRenderer(
             const withReferences: ChartAssemblyInput = options.references?.length && withRegions.options?.references === undefined
                 ? { ...withRegions, options: { ...withRegions.options, references: options.references } }
                 : withRegions;
-            const interactiveInput: ChartAssemblyInput = options.enclosures?.length && withReferences.options?.enclosures === undefined
-                ? { ...withReferences, options: { ...withReferences.options, enclosures: options.enclosures } }
+            const withReferenceLabels: ChartAssemblyInput = options.referenceLabels?.length && withReferences.options?.referenceLabels === undefined
+                ? { ...withReferences, options: { ...withReferences.options, referenceLabels: options.referenceLabels } }
                 : withReferences;
+            const interactiveInput: ChartAssemblyInput = options.enclosures?.length && withReferenceLabels.options?.enclosures === undefined
+                ? { ...withReferenceLabels, options: { ...withReferenceLabels.options, enclosures: options.enclosures } }
+                : withReferenceLabels;
             // A viewport on x changes the rows in view, so the compile leaves room for a live layout.
             const navigatesX = (options.interactions ?? []).some((interaction) => isCanvasInteraction(interaction)
                 && interaction.eventSource.type === 'navigation' && interaction.eventSource.axes !== 'y');

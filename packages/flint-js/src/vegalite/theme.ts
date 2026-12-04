@@ -14,13 +14,14 @@
  * Runs LAST, after `vlApplyLayoutToSpec`, which builds `spec.config` wholesale.
  */
 
-import type { DesignDecisions, PointShape, ReportDeparture, ResolvedText, ThemeReport } from '../core/theme/types.js';
+import type { DesignDecisions, LegendSwatch, PointShape, ReportDeparture, ResolvedText, SwatchFamily, ThemeReport } from '../core/theme/types.js';
 import type { HeaderPlan } from '../core/header-plan.js';
 import type { SourcePlan } from '../core/source-plan.js';
 import { RULE_GAP } from '../core/rule-plan.js';
 import { niceDomain, niceTicks } from '../core/ruler.js';
-import { compactExpr, compactPrint, type CompactPrint, type CompactRule } from '../core/number-compact.js';
+import { compactExpr, compactPrint, formatCompact, logRulerCompact, type CompactPrint, type CompactRule } from '../core/number-compact.js';
 import { discreteDomain } from './value-colors';
+import { seriesDomain, stackSequence } from './stack-order';
 import { applyTextCase, caseLabelExpr, textCaseExpr } from '../core/text-case.js';
 import { format as formatNumber } from 'd3-format';
 import { contrastingInk, contrastRatio, parseColor, luminance, mixHex, readableTextInk, toHex } from '../core/theme/presence.js';
@@ -29,7 +30,7 @@ import type { AxisLabelPlan } from '../core/axis-labels.js';
 import { bandsHoldSeveral, KEY_CHANNELS, statedStacking, type BuiltFacts, type Stacking } from '../core/structure.js';
 import { canvasContentWidth, fitDeckText, fitHeadlineText, plotHeightAfter, textPx, titleMeasures } from '../core/title-fit.js';
 import { tableTextMeasurer, textWidth } from '../core/text-width.js';
-import { alreadyNamed, keysBesideWidth, tickUnitOf, type TitlePlan } from '../core/title-plan.js';
+import { composeDeck, deckShare, keysBesideWidth, type TitlePlan } from '../core/title-plan.js';
 import { OWNED_AXIS_KEYS } from './owned-axis-keys.js';
 import { CONTINUOUS_BAR_STEP_FILL, coverageSizedMarks } from './templates/utils.js';
 import { LOCAL_DODGE_LANE_FILL } from './templates/bar.js';
@@ -40,13 +41,15 @@ import type { ValueLabelPlan } from '../core/value-label-plan';
 import { LABEL_SIDE, measureValueLabels } from '../core/value-label-measure';
 import { RADIAL_OUTSIDE_GAP } from '../core/arc-label-fit';
 import { groupPadding } from '../core/group-gaps';
-import { coupledPointOpacity, MIN_HALO_DOT, pointHaloWidth, pointOutlineWidth, type LayoutPlan } from '../core/plan';
+import { coupledPointOpacity, crowdedPointOpacity, MIN_HALO_DOT, pointHaloWidth, pointOutlineWidth, type LayoutPlan } from '../core/plan';
 import type { FurniturePlan } from '../core/furniture-plan';
 import type { SeriesEndLayout } from '../core/series-end';
 import type { LegendPlan, PlannedKey } from '../core/legend-plan';
+import { sampledKeyLegend } from './exact-labels';
 import { stepColorScale } from './color-classes';
 import { niceExtent } from './nice';
 import type { NeutralBand } from '../core/color-controls';
+import { SCALE_SUFFIXES, titleNamesUnit, unitSeparator } from '../core/field-semantics';
 
 /** Mark families that carry data values (as opposed to chrome). */
 const DATA_MARKS = new Set([
@@ -377,10 +380,17 @@ function titleOf(enc: any): string | undefined {
 
 export function realizeThemeVegaLite(
     spec: any, d: DesignDecisions, table: any[] = [],
-    planned: Partial<Pick<LayoutPlan, 'axisLabels' | 'title' | 'valueLabels' | 'furniture' | 'legend' | 'points' | 'pointSize' | 'lineWidth' | 'rules' | 'rowNames'>> = {},
+    planned: Partial<Pick<LayoutPlan, 'axisLabels' | 'title' | 'valueLabels' | 'furniture' | 'legend' | 'points' | 'pointSize' | 'crowding' | 'lineWidth' | 'rules' | 'rowNames'>> = {},
     colorNeutral?: NeutralBand,
+    /** Per positional field, what its zero is (`ZeroClass`): `arbitrary` zeros are not a base. */
+    zeroClasses: Record<string, string> = {},
+    /** Per arbitrary field, the landmark its reference line marks (°C 0, °F 32); absent, it has none. */
+    references: Record<string, number> = {},
+    /** The chart's `zeroLine_x` / `zeroLine_y`: `true` rules that axis's pivot, `false` none; unset, as the house says. */
+    zeroLine: Partial<Record<'x' | 'y', boolean>> = {},
 ): ThemeReport[] {
-    const { axisLabels, title, valueLabels, furniture, legend, points, pointSize, lineWidth, rules, rowNames } = planned;
+    d = withZeroLine(d, zeroLine);
+    const { axisLabels, title, valueLabels, furniture, legend, points, pointSize, crowding, lineWidth, rules, rowNames } = planned;
     const report: ThemeReport[] = [];
     const say: ReportDeparture = (path, code, message) => report.push({ stage: 'realize', path, code, message });
 
@@ -391,7 +401,7 @@ export function realizeThemeVegaLite(
     applyAxes(spec, config, d, table, say, axisLabels, furniture?.yTitle);
     clearAxisCorner(spec, config, table);
     moveAxisTitlesToSubtitle(spec, d, title?.deck);
-    applyZeroRule(spec, d, table);
+    applyZeroRule(spec, d, table, zeroClasses, references);
     applyMarks(spec, d, table, say, points, pointSize, lineWidth);
     applySeriesInk(spec, d, table, say, legend, colorNeutral);
     harmonizeLinePoints(spec, d, table, say, lineWidth);
@@ -417,12 +427,13 @@ export function realizeThemeVegaLite(
     applyTypeCase(spec, config, d, table, say);
     applyDisplayType(spec, d);
     applyTableStyle(spec, d);
-    applyPointOpacity(config, d, say, pointSize);
+    applyPointOpacity(config, d, say, pointSize, crowding);
     applyPointShape(spec, config, d);
     applyLegendSwatch(spec, d);
+    applyDotTint(spec, config, d);
     applyMinorGrid(spec, config, d, table, say);
     // Last among the layers, so it shares the scale every other layer finished with.
-    applyBaseline(spec, d, table);
+    applyBaseline(spec, d, table, zeroClasses, references);
     // After the baseline, which it takes away: the names start where the bars do.
     if (rowNames) placeRowNamesAbove(spec, d, table, rowNames);
     fitTitle(spec, d, table, say, title, keysBesideWidth(legend?.layout?.footprint, legend?.layout?.offsets?.right ?? VEGA_LITE_KEY_OFFSET));
@@ -451,15 +462,29 @@ function inkAreaEdges(spec: any): void {
 /**
  * How opaque the house's dots are. Vega-Lite draws unaggregated dots at 0.7 unless told; the
  * config tells it, and a chart that set its own opacity on the mark keeps it. A fading house's dots
- * that the plan shrank rise toward solid ({@link coupledPointOpacity}).
+ * that the plan shrank rise toward solid ({@link coupledPointOpacity}). Where a house states no dot
+ * opacity, dots stay solid unless crowded (and haloed dots always stay solid so their ring separates
+ * overlaps); crowded unhaloed scatters ease down via {@link crowdedPointOpacity}.
  */
-function applyPointOpacity(config: any, d: DesignDecisions, say: ReportDeparture, pointSize?: number): void {
+function applyPointOpacity(
+    config: any, d: DesignDecisions, say: ReportDeparture,
+    pointSize?: number, crowding?: LayoutPlan['crowding'],
+): void {
     const house = d.marks.point?.opacity;
-    if (house == null) return;
-    const opacity = coupledPointOpacity(house, d.marks.point?.size, pointSize);
-    if (opacity !== house) {
-        say('marks.point.opacity', 'fade-follows-shrink',
-            `the plot is full, so the dots shrink to ${pointSize}px² and their opacity rises from ${house} to ${opacity}: a lone dot stays readable while piles still darken`);
+    let opacity: number;
+    if (house != null) {
+        opacity = coupledPointOpacity(house, d.marks.point?.size, pointSize);
+        if (opacity !== house) {
+            say('marks.point.opacity', 'fade-follows-shrink',
+                `the plot is full, so the dots shrink to ${pointSize}px² and their opacity rises from ${house} to ${opacity}: a lone dot stays readable while piles still darken`);
+        }
+    } else if (dotHaloOn(d, pointSize) || !crowding) {
+        opacity = 1;
+    } else {
+        // `crowding.share` is already measured at the post-shrink dot size, so do not re-lift it with `coupledPointOpacity`.
+        opacity = crowdedPointOpacity(crowding.share);
+        say('marks.point.opacity', 'fade-from-crowding',
+            `${Math.round(crowding.share * 100)}% of the ${crowding.points} dots touch another, so their opacity eases to ${opacity} to show where they pile up`);
     }
     for (const family of ['point', 'circle', 'square'] as const) {
         config[family] = { ...(config[family] ?? {}), opacity };
@@ -473,10 +498,12 @@ function applyPointOpacity(config: any, d: DesignDecisions, say: ReportDeparture
  * to a darker pile, which the rings would break into a lattice. A house that fades its dots keeps the
  * opacity.
  */
-function dotHaloOn(d: DesignDecisions): boolean {
+function dotHaloOn(d: DesignDecisions, pointSize?: number): boolean {
     const dot = d.marks.point;
     // A hollow dot is its ring: one in the page's colour would leave nothing to see.
-    return Boolean(dot?.haloDots && dot.haloColor && !d.marks.outline && dot.filled !== false && (dot.opacity ?? 1) >= 1);
+    const size = pointSize ?? dot?.size ?? 30;
+    // A tinted dot's ring is its series ink; a halo in the page's colour would hide it.
+    return Boolean(dot?.haloDots && dot.haloColor && !d.marks.outline && dot.filled !== false && dot.tint === undefined && (dot.opacity ?? 1) >= 1 && size >= MIN_HALO_DOT);
 }
 
 /** Whether a dot mark sets its own opacity, on the mark or as an encoding: the chart's choice, which the halo yields to. */
@@ -498,21 +525,28 @@ function applyDotHalo(spec: any, config: any, d: DesignDecisions, say: ReportDep
         say('marks.point.halo', 'halo-yields-to-opacity',
             'the house fades its dots, and a ring would break the darker pile an opacity shows into a lattice, so the dots carry no ring');
     }
-    if (!dotHaloOn(d)) return;
+    if (!dotHaloOn(d)) {
+        const size = pointSize ?? dot?.size ?? 30;
+        if (dot?.haloDots && dot.haloColor && !d.marks.outline && dot.filled !== false && (dot.opacity ?? 1) >= 1 && size < MIN_HALO_DOT) {
+            say('marks.point.halo', 'halo-dropped-small-dots',
+                `the dots are ${size}px², too small for a ring that would be most of the dot, so the ring is dropped`);
+        }
+        return;
+    }
     const size = pointSize ?? dot!.size ?? 30;
     const ringed = size >= MIN_HALO_DOT;
     if (!ringed) {
         say('marks.point.halo', 'halo-dropped-small-dots',
-            `the dots are ${size}px², too small for a ring that would be most of the dot, so they are drawn solid without one`);
+            `the dots are ${size}px², too small for a ring that would be most of the dot, so the ring is dropped`);
+        return;
     }
     const width = pointHaloWidth(d, size);
     // `circle` and `square` are filled dots; a bare `point` is hollow unless the house fills it, and
     // its config also styles a line's dots, which take their halo from `config.line.point`.
     const families = dot!.filled === true ? (['point', 'circle', 'square'] as const) : (['circle', 'square'] as const);
     for (const family of families) {
-        config[family] = { ...(config[family] ?? {}), ...(ringed ? { stroke: dot!.haloColor, strokeWidth: width } : {}), opacity: 1 };
+        config[family] = { ...(config[family] ?? {}), stroke: dot!.haloColor, strokeWidth: width, opacity: 1 };
     }
-    if (!ringed) return;
     let saidChart = false;
     walk(spec, (node) => {
         const type = markTypeOf(node.mark);
@@ -578,35 +612,121 @@ function applyPointShape(spec: any, config: any, d: DesignDecisions): void {
     });
 }
 
+/**
+ * The house's tinted dots (`geometry.point.fill: tint`): a scatter's dot filled at a share of its
+ * series ink under a ring at full strength, as Carbon and Kraft Heinz draw them. The ring is the
+ * dot's edge, so it takes a faint ink's darker shade (`ink.series.minContrast`), and the key's
+ * swatch is drawn the same. A line's vertex dots sit on an opaque line and stay as they are.
+ */
+/** The most lines a wash is drawn under; past it the washes overlap into one muddy field. */
+const MAX_WASHED_SERIES = 2;
+
+function applyDotTint(spec: any, config: any, d: DesignDecisions): void {
+    const tint = d.marks.point?.tint;
+    if (tint === undefined) return;
+    const width = d.marks.outline?.width ?? 1.5;
+    const ring = (c: unknown) => (typeof c === 'string' ? d.series.visibility?.stroke[c.toLowerCase()] ?? c : c);
+    // Not `config.point`: Vega-Lite styles a line's vertex dots from it. Point marks take the tint below.
+    for (const family of ['circle', 'square'] as const) {
+        config[family] = { ...(config[family] ?? {}), filled: true, fillOpacity: tint, strokeOpacity: 1, strokeWidth: width, opacity: 1 };
+    }
+    walk(spec, (node) => {
+        const type = markTypeOf(node.mark);
+        if (!type || !POINT_MARKS.has(type) || node.__themeSynthetic || node.__themeRole) return;
+        const mark = normalizeMark(node.mark);
+        if (mark.filled === false || node.encoding?.stroke || mark.stroke != null) return;
+        const enc = node.encoding?.color ?? node.encoding?.fill;
+        if (enc?.field) {
+            const range = enc.scale?.range;
+            node.encoding = {
+                ...node.encoding,
+                stroke: Array.isArray(range)
+                    ? {
+                        field: enc.field, type: enc.type ?? 'nominal',
+                        ...(enc.sort !== undefined ? { sort: enc.sort } : {}),
+                        scale: { ...(enc.scale.domain ? { domain: enc.scale.domain } : {}), range: range.map(ring) },
+                        legend: null,
+                    }
+                    : { value: { expr: `scale('${node.encoding?.color ? 'color' : 'fill'}', datum[${JSON.stringify(enc.field)}])` } },
+            };
+            if (enc.legend !== null) {
+                const legend = typeof enc.legend === 'object' && enc.legend ? enc.legend : {};
+                const symbols = legend.encoding?.symbols ?? {};
+                enc.legend = {
+                    ...legend,
+                    encoding: {
+                        ...legend.encoding,
+                        symbols: {
+                            ...symbols,
+                            stroke: { value: { expr: `scale('${node.encoding?.color ? 'color' : 'fill'}', datum.value)` } },
+                            strokeWidth: { value: width },
+                            fillOpacity: { value: tint },
+                        },
+                    },
+                };
+            }
+        } else {
+            const ink = typeof mark.color === 'string' ? mark.color : typeof mark.fill === 'string' ? mark.fill : d.series.single;
+            node.mark = { ...mark, stroke: ring(ink) };
+        }
+        node.mark = { ...normalizeMark(node.mark), filled: true, fillOpacity: tint, strokeOpacity: 1, strokeWidth: width, opacity: 1 };
+    });
+}
+
+/** A rounded square in Vega's unit symbol space (a corner a little under a quarter of the side). */
+const ROUNDED_SQUARE_SYMBOL = 'M -1 -0.55 Q -1 -1 -0.55 -1 L 0.55 -1 Q 1 -1 1 -0.55 L 1 0.55 Q 1 1 0.55 1 L -0.55 1 Q -1 1 -1 0.55 Z';
+
 /** Vega's legend symbols for the house's swatches. */
-const VEGA_SWATCH: Record<NonNullable<DesignDecisions['legend']['swatch']>, string> = {
-    square: 'square', circle: 'circle', line: 'stroke',
+const VEGA_SWATCH: Record<LegendSwatch, string> = {
+    square: 'square', roundedSquare: ROUNDED_SQUARE_SYMBOL, circle: 'circle', line: 'stroke',
 };
 
 /** Marks drawn in stroke alone, whose key symbols Vega-Lite leaves unfilled. */
 const STROKED_MARKS = new Set(['line', 'trail', 'rule']);
 
+/** The family a mark's swatch is stated for. */
+function swatchFamily(mark: string): SwatchFamily | undefined {
+    if (STROKED_MARKS.has(mark)) return 'line';
+    if (mark === 'area') return 'area';
+    if (mark === 'bar' || mark === 'rect') return 'bar';
+    if (mark === 'point' || mark === 'circle' || mark === 'square' || mark === 'tick') return 'point';
+    if (mark === 'arc') return 'arc';
+    return undefined;
+}
+
 /**
- * The house's swatch for every key to categories. Written on the encoding, where Vega-Lite reads
- * it before the symbol it would infer from the mark. A key that is itself a shape or a size keeps
- * its symbols: those *are* the entries. A square or circle is a chip of fill, and a line is drawn
- * in stroke alone, so its key would be a hollow outline: a stroked mark keeps its own short stroke.
+ * The house's swatch for every key to categories, and its size. Written on the encoding, where Vega-Lite reads
+ * it per legend. One symbol for every mark leaves a line series its stroke; a symbol stated for lines
+ * (`{ line: 'square' }`) fills the chip from the series' colour, which Vega-Lite leaves out of a key to strokes.
  */
 function applyLegendSwatch(spec: any, d: DesignDecisions): void {
-    const swatch = d.legend.swatch;
-    if (!swatch) return;
-    const symbolType = VEGA_SWATCH[swatch];
+    const stated = d.legend.swatch;
+    const size = d.legend.swatchSize;
+    if (!stated && !size) return;
     walk(spec, (node) => {
         const enc = node.encoding;
         if (!enc) return;
-        if (swatch !== 'line' && STROKED_MARKS.has(markTypeOf(node.mark) ?? '')) return;
+        const family = swatchFamily(markTypeOf(node.mark) ?? '');
+        const swatch = typeof stated === 'string'
+            ? (family === 'line' && stated !== 'line' ? undefined : stated)
+            : stated && family ? stated[family] : undefined;
         for (const channel of ['color', 'fill', 'stroke'] as const) {
             const def = enc[channel];
             if (!def?.field || def.legend === null) continue;
             if (def.type === 'quantitative' || def.type === 'temporal') continue;
             if (enc.shape?.field === def.field || enc.size?.field === def.field) continue;
-            if (def.legend?.symbolType != null) continue;
-            enc[channel] = { ...def, legend: { ...(def.legend ?? {}), symbolType } };
+            const legend = { ...(def.legend ?? {}) };
+            if (swatch && legend.symbolType == null) {
+                legend.symbolType = VEGA_SWATCH[swatch];
+                if (family === 'line' && swatch !== 'line') {
+                    // (In the key's `encoding`, beside the entries Flint writes there; Vega-Lite reads one or the other.)
+                    legend.encoding = { ...(legend.encoding ?? {}), symbols: { ...(legend.encoding?.symbols ?? {}), fill: { value: { expr: `scale('${channel}', datum.value)` } } } };
+                }
+            }
+            // A chip's side or a circle's diameter: Vega sizes a symbol by its box's area.
+            const chip = swatch ? swatch !== 'line' : family !== 'line';
+            if (size && chip && legend.symbolSize == null) legend.symbolSize = size * size;
+            enc[channel] = { ...def, legend };
         }
     });
 }
@@ -717,8 +837,9 @@ function placeRowNamesAbove(spec: any, d: DesignDecisions, table: any[], plan: N
         };
     }
     // The names start where the bars do: a rule up the zero line would run through every one.
+    // (It may run on into the label gutter, `y` and `y2` set by value: it is still that rule.)
     spec.layer = spec.layer.filter((unit: any) => !(unit.__themeSynthetic && markTypeOf(unit.mark) === 'rule'
-        && unit.encoding?.x?.datum === 0 && !unit.encoding?.y));
+        && unit.encoding?.x?.datum === 0 && !unit.encoding?.y?.field));
     const label = d.axes.y?.label;
     const names = [...new Set(table.map((row) => row?.[field]).filter((value) => value != null))];
     const textCase = label?.textCase;
@@ -786,6 +907,21 @@ export function alignBandOrders(spec: any, table: any[]): void {
         }
     };
     visit(spec, false);
+}
+
+/**
+ * A chart with no house prints its rulers' large numbers compacted (200M, 1B) as the neutral
+ * grounding decided — the same rule and writer a house's rulers take.
+ */
+export function realizeRulerCompactVegaLite(spec: any, d: DesignDecisions, table: any[] = []): void {
+    walk(spec, (node) => {
+        for (const channel of ['x', 'y'] as const) {
+            const enc = node.encoding?.[channel];
+            const rule = d.axes[channel]?.compact;
+            if (!rule || !enc?.field || enc.type !== 'quantitative' || enc.bin || enc.axis === null || enc.axis?.labels === false) continue;
+            compactAxis(enc, rulerCompactRule(enc, rule, table), table);
+        }
+    });
 }
 
 /**
@@ -987,10 +1123,14 @@ function moveAxisTitlesToSubtitle(
     spec: any, decisions: DesignDecisions, plannedDeck?: string,
 ): void {
     if (spec.title === null) return;
-    const titles = new Map<string, Set<string>>();
     const head = spec.title && typeof spec.title === 'object' && !Array.isArray(spec.title) ? spec.title : { text: spec.title };
-    const said = (deckOnly: boolean) => [deckOnly ? [] : head.text, head.subtitle].flat(2).filter((t: unknown) => typeof t === 'string').join(' ');
+    const words = (t: unknown) => [t].flat(2).filter((s: unknown) => typeof s === 'string').join(' ');
+    const said = { headline: words(head.text) || undefined, authored: words(head.subtitle) || undefined };
+    const shares: Partial<Record<'x' | 'y', Array<ReturnType<typeof deckShare>>>> = {};
     for (const channel of ['x', 'y'] as const) {
+        // A unit nothing else on the chart carries goes after the author's deck.
+        const unitInDeck = decisions.axes[channel]?.unitInDeck;
+        if (unitInDeck) (shares[channel] ??= []).push({ unit: unitInDeck });
         if (decisions.axes[channel]?.title.placement !== 'subtitle') continue;
         walk(spec, node => {
             const encoding = node.encoding?.[channel];
@@ -999,19 +1139,15 @@ function moveAxisTitlesToSubtitle(
             const text = Array.isArray(title) ? title.join(' ') : title;
             if (typeof text !== 'string' || !text.trim()) return;
             encoding.axis = { ...encoding.axis, title: null };
-            const unlessNamed = decisions.axes[channel]?.title.unlessNamed;
-            if (unlessNamed && alreadyNamed(text, said(unlessNamed === 'deck'), tickUnitOf(decisions.axes[channel]))) return;
-            if (!titles.has(channel)) titles.set(channel, new Set());
-            titles.get(channel)!.add(text);
+            (shares[channel] ??= []).push(deckShare(text, channel, decisions, said));
         });
     }
-    if (!titles.size) return;
-    const labels = [...titles].map(([channel, names]) =>
-        `${titles.size > 1 ? `${channel.toUpperCase()}: ` : ''}${[...names].join(', ')}`);
+    if (!Object.values(shares).flat().some(Boolean)) return;
+    const deck = plannedDeck ?? composeDeck(said.authored, shares);
+    if (deck === undefined) return;
     const title = typeof spec.title === 'string' || Array.isArray(spec.title)
         ? { text: spec.title } : spec.title ?? { text: '' };
-    const subtitle = [title.subtitle ?? []].flat().join(' ');
-    spec.title = { ...title, subtitle: [plannedDeck ?? [subtitle, ...labels].filter(Boolean).join('; ')] };
+    spec.title = { ...title, subtitle: [deck] };
 }
 
 /**
@@ -1153,6 +1289,36 @@ function applyAxes(
         const floating = floatingMode(d);
         const floats = floatingFloor(spec, d, table);
         const floorIsGrid = domainShow && axis.indexing && floats && floating === 'omit';
+        // On a two-measure scatter where the house draws a baseline at zero, yield the outer padded
+        // spine when the perpendicular measure actually includes zero (including after ruler rounding
+        // like 0.4M → 0): `applyBaseline` then draws the dark rule right at `datum: 0` (Observable / D3
+        // style), leaving `scale.padding` as breathing room outside `0` for dots and bubbles.
+        const isTwoMeasure = d.axes.x?.role === 'measure' && d.axes.y?.role === 'measure';
+        if (domainShow && isTwoMeasure && d.baseline?.show) {
+            const perp = channel === 'x' ? 'y' : 'x';
+            let perpEnc: any;
+            walk(spec, (node) => { if (!perpEnc && node.encoding?.[perp]?.field) perpEnc = node.encoding[perp]; });
+            const perpScale = perpEnc?.scale ?? {};
+            const perpLog = NONLINEAR_SCALES.has(perpScale.type);
+            if (!perpLog && perpEnc?.type === 'quantitative') {
+                const dom = Array.isArray(perpScale.domain) && perpScale.domain.length === 2 && perpScale.domain.every((v: unknown) => typeof v === 'number')
+                    ? perpScale.domain as [number, number] : undefined;
+                const pZero = perpScale.zero !== false;
+                let pMin = Infinity;
+                let pMax = -Infinity;
+                for (const row of table ?? []) {
+                    const v = Number(row?.[perpEnc.field]);
+                    if (!Number.isFinite(v)) continue;
+                    if (v < pMin) pMin = v;
+                    if (v > pMax) pMax = v;
+                }
+                const pLo = dom?.[0] ?? perpScale.domainMin ?? (pZero ? Math.min(0, pMin) : pMin);
+                const pHi = dom?.[1] ?? perpScale.domainMax ?? (pZero ? Math.max(0, pMax) : pMax);
+                if (Number.isFinite(pLo) && Number.isFinite(pHi) && pLo <= 0 && pHi >= 0) {
+                    domainShow = false;
+                }
+            }
+        }
         // A range frame: the line spans the data alone and stands off the plot, on a continuous axis.
         const ranged = domainShow && floats && floating === 'rangeFrame' && continuousAxis(spec, channel);
         if (ranged) rangeFramed.push(channel);
@@ -1203,12 +1369,15 @@ function applyAxes(
         // belong to, so the grid is carried over the gutter as a tick in grid
         // ink. A house that draws its own ticks already has a mark there.
         if (themed.grid && axis.role === 'measure' && !axis.ticks.show
-            && axis.label.show !== false) {
+            && axis.label.show !== false && !themed.domain && !(isTwoMeasure && d.baseline?.show)) {
             const overshoot = gridOvershoot(axis);
+            // Drawn as the gridline itself, carried on: its ink, weight and dash.
             themed.ticks = true;
             themed.tickColor = axis.grid.color;
             themed.tickWidth = axis.grid.width;
             themed.tickSize = overshoot;
+            if (axis.grid.dash) themed.tickDash = axis.grid.dash;
+            markGridExtension(spec, channel, overshoot);
         }
         if (axis.ticks.offset) themed.tickOffset = axis.ticks.offset;
         if (axis.label.show === false) themed.labels = false;
@@ -1277,21 +1446,22 @@ function applyAxes(
             if (!axis.title.show) {
                 enc.axis = { ...(ax ?? {}), title: null };
             } else {
-                // The unit belongs in the title where the house keeps titles —
+                // The unit belongs in the title where the house asks for it there —
                 // `Weight (lb)`, not `1500 lb`, `2000 lb`, `2500 lb` — unless
-                // the field already says it.
+                // the field already says it. A blank title stays blank: a lone `($)` names nothing.
                 if (axis.title.unit) {
                     const current = enc.axis?.title ?? titleOf(enc);
-                    if (typeof current === 'string' && !current.includes(`(${axis.title.unit})`)) {
+                    if (typeof current === 'string' && current.trim() && !titleNamesUnit(current, axis.title.unit)) {
                         enc.axis = { ...(enc.axis ?? {}), title: `${current} (${axis.title.unit})` };
                     }
                 }
                 // The unit is written once. Where the title already carries it
                 // — "CO2 (ppm)" — a unit on every tick states it a second time
                 // down a ruler of "450 ppm", "400 ppm".
+                // A unit the drawn title says (on the axis, or in the deck it moves to) leaves the ticks
+                // bare; a blank title says nothing, and the ticks carry it.
                 const titleNow = enc.axis?.title ?? titleOf(enc);
-                if (axis.unit && axis.title.placement !== 'subtitle' && typeof titleNow === 'string'
-                    && titleNow.includes(axis.unit.text)) {
+                if (axis.unit && typeof titleNow === 'string' && titleNow.trim() && titleNamesUnit(titleNow, axis.unit.text)) {
                     unitNamedInTitle = true;
                 }
                 // A title lying flat above its own axis reads as a label, not
@@ -1316,21 +1486,16 @@ function applyAxes(
                         titleAngle: 0,
                         titleAlign: rightSeated ? 'right' : 'left',
                         titleAnchor: placement === 'inline' ? 'end' : 'start',
-                        // On a right-hand ruler the renderer has already
-                        // measured how wide the values ran, so leaving `titleX`
-                        // unset seats the title on that outer edge. A guessed
-                        // width cannot: it reads raw data rather than the ticks
-                        // actually drawn, which stood the numbers off the grid
-                        // on one chart and laid them back over the plot on
-                        // another whose field is computed.
-                        ...(rightSeated ? {} : { titleX: 0 }),
+                        // Leaving `titleX` unset lets Vega seat the title on the outer edge of the
+                        // drawn y-axis tick labels on both left-hand and right-hand rulers, flush
+                        // with the tick labels and the headline.
                         titleY: -lift,
                         titlePadding: 0,
                         titleBaseline: 'bottom',
                     };
-                    // Both sides' titles sit on one line, so the room above
-                    // the plot is bought once.
-                    if (flatTitleSides.size === 0 && flatYTitle.top > 0) growPadding(spec, 'top', flatYTitle.top);
+                    // Its line is bought once, from the plot (the plan's `flatYTitle` reserve). Vega
+                    // counts the title in the axis's bounds and stands the headline above it, so the
+                    // margin does not grow for it: that left the line's height blank over the headline.
                     flatTitleSides.add(side);
                 }
             }
@@ -1342,14 +1507,24 @@ function applyAxes(
             // prunes the *labels* that collide, not the lines or ticks under
             // them. Where the house draws a grid or ticks on such a scale, they
             // are cut back to the decades — the ones that will still carry a number.
-            if ((themed.grid || themed.ticks) && NONLINEAR_SCALES.has(enc.scale?.type)
+            // A labelled log ruler is chosen here too, in log space, from the labels
+            // as they will print; the count goes with the ticks, or Vega halves them
+            // down to their ends against the house's tick count (seven decades →
+            // $1,000 and $1B).
+            if ((themed.grid || themed.ticks || (enc.scale?.type === 'log' && axis.label.show !== false))
+                && NONLINEAR_SCALES.has(enc.scale?.type)
                 && (enc.axis?.tickCount ?? enc.axis?.values) == null) {
                 const span = plotSpan(spec, node, channel);
                 const ticks = enc.scale?.type === 'log'
-                    ? logTicks(table, enc.field, span, axis.label.fontSize ?? 10)
+                    ? logTicks(table, enc.field, span, {
+                        fontSize: axis.label.fontSize ?? 10,
+                        across: channel === 'y',
+                        separation: config[key]?.labelSeparation ?? 0,
+                        label: logLabelPrinter(enc, axis.compact, table),
+                    })
                     : decadeTicks(table, enc.field);
                 if (ticks) {
-                    enc.axis = { ...(enc.axis ?? {}), values: ticks };
+                    enc.axis = { ...(enc.axis ?? {}), values: ticks, tickCount: ticks.length };
                 }
             }
 
@@ -1412,7 +1587,7 @@ function applyAxes(
 
             // A measure the house compacts prints its ticks in one unit, chosen from the ticks.
             if (axis.compact && enc.type === 'quantitative' && !enc.bin && axis.label.show !== false
-                && !NONLINEAR_SCALES.has(enc.scale?.type) && !compactAxis(enc, axis.compact, table) && !saidCompact) {
+                && !compactAxis(enc, rulerCompactRule(enc, axis.compact, table), table) && !saidCompact) {
                 say(`axes.${channel}.compact`, 'compact-not-applied', 'the ruler’s labels are written by an expression the compaction cannot read, so they stay as they are');
                 saidCompact = true;
             }
@@ -1642,7 +1817,7 @@ function floatingValueScale(spec: any, indexChannel: 'x' | 'y'): boolean {
  * scale that never changes sign it is not a crossing but a corner. So the rule
  * is drawn only where the field runs both ways.
  */
-function applyZeroRule(spec: any, d: DesignDecisions, table: any[]): void {
+function applyZeroRule(spec: any, d: DesignDecisions, table: any[], zeroClasses: Record<string, string> = {}, references: Record<string, number> = {}): void {
     for (const channel of ['x', 'y'] as const) {
         const axis = d.axes[channel];
         const zero = axis?.zeroRule;
@@ -1651,6 +1826,13 @@ function applyZeroRule(spec: any, d: DesignDecisions, table: any[]): void {
             const enc = (body.encoding?.[channel]) ?? body.layer?.[0]?.encoding?.[channel];
             const field = enc?.field;
             if (!field || enc.type === 'nominal' || enc.type === 'ordinal') continue;
+            // The house rules its reference line (`grid.zero`); what it marks is the measure's. Where
+            // zero means something (a count's base, where a change turns negative) it is zero. An
+            // arbitrary scale marks its landmark instead (°C 0, °F 32, a stated pivot), and one with
+            // none (a year, a score, °C of unknown unit) marks nothing: its floor is `floating`'s.
+            const arbitrary = zeroClasses[field] === 'arbitrary';
+            const at = arbitrary ? references[field] : 0;
+            if (at === undefined) continue;
             let min = Infinity;
             let max = -Infinity;
             for (const row of table ?? []) {
@@ -1659,22 +1841,30 @@ function applyZeroRule(spec: any, d: DesignDecisions, table: any[]): void {
                 if (v < min) min = v;
                 if (v > max) max = v;
             }
-            if (!(min < 0 && max > 0)) continue;
+            if (!(min < at && max > at)) continue;
+            // A landmark is a reference, not a base: along an axis with no grid to step past, it is
+            // drawn light, never in the axis's ink, which would read as an axis standing mid-plot.
+            const light = arbitrary && axis?.grid?.show === false;
+            const color = light ? mixHex(d.surface.plot ?? d.surface.canvas ?? '#ffffff', zero.color, LANDMARK_LIGHT, zero.color) : zero.color;
+            const gutter = ruleIntoGutter(spec, d, channel);
             const rule = {
                 data: { values: [{}] },
                 mark: {
                     type: 'rule',
-                    color: zero.color,
-                    strokeWidth: zero.width ?? 1,
+                    color,
+                    strokeWidth: light ? 1 : zero.width ?? 1,
                     ...(zero.dash ? { strokeDash: zero.dash } : {}),
+                    ...crispOffset(spec, channel),
+                    ...gutter.mark,
                 },
-                encoding: { [channel]: { datum: 0 } },
+                encoding: { [channel]: { datum: at }, ...gutter.encoding },
             };
             // `appendLayer` turns a unit into a layer *and* promotes a
             // `facet`/`row`/`column` split to a real operator wrapping the
             // layer — Vega-Lite drops that split if it is left inside a layer's
             // encoding, which silently un-facets the chart.
             appendLayer(body, rule);
+            if (at === 0 && !light) closeStubAtZero(spec.config?.[channel === 'x' ? 'axisX' : 'axisY'], gridStub(spec, d, channel) > 0, { color: zero.color, width: zero.width ?? 1 }, true);
         }
     }
 }
@@ -1697,18 +1887,60 @@ function atLeastAsDark(ink: string | undefined, than: string | undefined): boole
     return !!a && !!b && luminance(a) <= luminance(b) + 1e-6;
 }
 
-function applyBaseline(spec: any, d: DesignDecisions, table: any[]): void {
+/**
+ * The chart's own word on the reference line (`chartProperties.zeroLine`) over the house's: `true`
+ * rules each measure's pivot in the house's zero style, or a quiet line a step past the grid where it
+ * states none; `false` rules none. The base bars and areas stand on is not a reference and stays.
+ */
+function withZeroLine(d: DesignDecisions, zeroLine: Partial<Record<'x' | 'y', boolean>>): DesignDecisions {
+    if (zeroLine.x === undefined && zeroLine.y === undefined) return d;
+    const axes = { ...d.axes };
+    for (const channel of ['x', 'y'] as const) {
+        const axis = axes[channel];
+        if (!axis || zeroLine[channel] === undefined) continue;
+        const surface = d.surface.plot ?? d.surface.canvas ?? '#ffffff';
+        const quiet = { show: true, color: mixHex(surface, d.text.primary, ZERO_LINE_STEP, d.text.primary), width: 1 };
+        axes[channel] = zeroLine[channel]
+            ? { ...axis, zeroRule: axis.zeroRule?.show ? axis.zeroRule : quiet }
+            : { ...axis, zeroRule: undefined, zeroLineOff: true } as typeof axis;
+    }
+    return { ...d, axes };
+}
+
+/** How far a quiet zero line a chart asks for comes from the plot toward the text ink. */
+const ZERO_LINE_STEP = 0.4;
+
+/**
+ * The reference line a chart asks for (`chartProperties.zeroLine: true`) with no house to draw it:
+ * Vega-Lite draws no line at zero of its own.
+ */
+export function realizeZeroLineVegaLite(
+    spec: any, d: DesignDecisions, table: any[], zeroClasses: Record<string, string>, references: Record<string, number>,
+    zeroLine: Partial<Record<'x' | 'y', boolean>>,
+): void {
+    applyZeroRule(spec, withZeroLine(d, { ...(zeroLine.x ? { x: true } : {}), ...(zeroLine.y ? { y: true } : {}) }), table, zeroClasses, references);
+}
+
+/** How far a landmark's reference line comes from the plot toward the house's zero ink, on an axis with no grid. */
+const LANDMARK_LIGHT = 0.45;
+
+function applyBaseline(spec: any, d: DesignDecisions, table: any[], zeroClasses: Record<string, string> = {}, references: Record<string, number> = {}): void {
     const base = d.baseline;
     if (!base?.show) return;
-    const measures = (['x', 'y'] as const).filter((ch) => d.axes[ch] && !d.axes[ch]!.indexing);
-    if (measures.length !== 1) return;
-    const channel = measures[0];
-    const index = channel === 'x' ? 'y' : 'x';
-    for (const body of plotBodies(spec)) {
+    const isTwoMeasure = d.axes.x?.role === 'measure' && d.axes.y?.role === 'measure';
+    const channels: ('x' | 'y')[] = isTwoMeasure
+        ? ['y', 'x']
+        : (['x', 'y'] as const).filter((ch) => d.axes[ch] && !d.axes[ch]!.indexing);
+    if (channels.length === 0) return;
+    type Ink = { color: string; width: number; kind: 'rule' | 'spine' };
+    // The rule a panel draws at zero along `channel`: `null` where it draws none there, `undefined`
+    // where the panel has no such axis.
+    const ruleAtZero = (body: any, channel: 'x' | 'y'): Ink | null | undefined => {
+        const index = channel === 'x' ? 'y' : 'x';
         const layers: any[] = body.layer ?? [body];
         const holder = layers.find((l) => l.encoding?.[channel]?.field) ?? body;
         const enc = holder.encoding?.[channel] ?? body.encoding?.[channel];
-        if (!enc?.field || enc.type !== 'quantitative' || enc.bin || enc.axis === null) continue;
+        if (!enc?.field || enc.type !== 'quantitative' || enc.bin || enc.axis === null) return undefined;
         // The chart's own first mark decides, not a fitted line laid over a scatter.
         const first = markTypeOf(layers.find((l) => !l.__themeSynthetic && l.mark)?.mark) ?? '';
         // A mark spanning two values (a range, a dumbbell's bar) or a ranking read top-down stands on nothing.
@@ -1719,8 +1951,20 @@ function applyBaseline(spec: any, d: DesignDecisions, table: any[]): void {
         // stand on zero: the left half of a pyramid, whose spine is its baseline.
         const ranked = enc.scale?.reverse === true && first !== 'bar';
         const ranged = connector || layers.some((l) => l.encoding?.[`${channel}2`] && !l.__themeSynthetic) || ranked;
-        const stands = ['bar', 'area', 'line', 'trail'].includes(first) && !ranged;
-        if (!stands) continue;
+        const isDot = ['point', 'circle', 'square'].includes(first);
+        const stands = (['bar', 'area', 'line', 'trail'].includes(first) || (isDot && isTwoMeasure)) && !ranged;
+        if (!stands) return null;
+        // An area stands on the axis it fills toward, not the one its outline runs along: a density
+        // or a ridge fills up from its own floor, so the values along x stand on nothing there.
+        if (first === 'area') {
+            const area = layers.find((l) => !l.__themeSynthetic && markTypeOf(l.mark) === 'area') ?? body;
+            const orient = normalizeMark(area.mark).orient;
+            const e = { ...(body.encoding ?? {}), ...(area.encoding ?? {}) };
+            const fills = orient === 'horizontal' ? 'x' : orient === 'vertical' ? 'y'
+                : e.x2 ? 'x' : e.y2 ? 'y'
+                    : e.x?.type === 'quantitative' && e.y && e.y.type !== 'quantitative' ? 'x' : 'y';
+            if (fills !== channel) return null;
+        }
         let min = Infinity;
         let max = -Infinity;
         for (const row of table ?? []) {
@@ -1729,7 +1973,7 @@ function applyBaseline(spec: any, d: DesignDecisions, table: any[]): void {
             if (v < min) min = v;
             if (v > max) max = v;
         }
-        if (!Number.isFinite(min)) continue;
+        if (!Number.isFinite(min)) return null;
         const scale = enc.scale ?? {};
         const log = NONLINEAR_SCALES.has(scale.type);
         const zero = scale.zero !== false && !log;
@@ -1739,35 +1983,163 @@ function applyBaseline(spec: any, d: DesignDecisions, table: any[]): void {
         const hi = domain?.[1] ?? scale.domainMax ?? (zero ? Math.max(0, max) : max);
         const atZero = !log && lo <= 0 && hi >= 0;
         // A base is at zero: along a floor the value axis does not start at zero, the line would
-        // claim a base the chart does not have — unless the house says its floor is kept
-        // (`floating: 'keep'`), or, saying nothing there, states its base strongly.
-        const alongFloor = d.floating ? d.floating === 'keep' : base.anyFloor;
-        if (!atZero && !alongFloor) continue;
+        // claim a base the chart does not have — however dark the house inks it — unless the house
+        // says its floor is the frame and kept (`floating: 'keep'`). On a scatter, dots only take
+        // a baseline at zero (never a fake floating baseline).
+        const alongFloor = !isDot && d.floating === 'keep';
+        if (!atZero && !alongFloor) return null;
         const atFloor = !atZero || lo === 0;
         // The house's own zero rule is that line where the data crosses zero.
-        if (atZero && min < 0 && max > 0 && d.axes[channel]?.zeroRule?.show) continue;
-        // The index axis's line already runs along the floor.
-        // A line at least as strong — as heavy and as dark — already states the base; a paler base
-        // laid over it would only weaken the line it sits on.
+        // (On an arbitrary scale that rule marks its landmark, so it stands at zero only where that is zero.)
+        const ruledAtZero = zeroClasses[enc.field] !== 'arbitrary' || references[enc.field] === 0;
+        if (atZero && min < 0 && max > 0 && d.axes[channel]?.zeroRule?.show && ruledAtZero) return { ...d.axes[channel]!.zeroRule!, kind: 'rule' };
+        // The chart turned the reference line off: a zero the marks only cross is not ruled; bars and areas still stand on it.
+        if ((d.axes[channel] as any)?.zeroLineOff && atZero && lo < 0 && hi > 0 && !['bar', 'area'].includes(first)) return null;
+        // An arbitrary zero (°C, an index) the chart merely crosses is not a base: nothing stands on it but
+        // bars and areas. It is then an ordinary gridline, ruled only where the house rules zero itself
+        // (`grid.zero`, above); the floor is the house's — its axis lines where it keeps them on a
+        // floating floor (`floating`), else the grid.
+        if (atZero && lo < 0 && hi > 0 && zeroClasses[enc.field] === 'arbitrary' && !['bar', 'area'].includes(first)) return null;
+        // The perpendicular axis's line already runs along the floor (only if `applyAxes` kept it).
+        // On a padded scatter axis at zero (e.g. `x` padded 4 px so dots clear the left labels),
+        // the outer spine sits `scale.padding` px off `0`; yield it so the baseline draws right
+        // at `datum: 0` (aligned with the `0` tick label, leaving the padding as breathing room).
         const line = d.axes[index]?.domain;
+        const perpAxisCfg = spec.config?.[index === 'x' ? 'axisX' : 'axisY'];
         const floorSide = channel === 'y' ? 'bottom' : 'left';
-        if (atFloor && line?.show && d.axes[index]?.orient === floorSide && line.width >= base.width
-            && atLeastAsDark(line.color, base.color)) continue;
+        const paddedOffSpine = typeof scale.padding === 'number' && scale.padding > 0;
+        if (atFloor && line?.show && perpAxisCfg?.domain !== false && d.axes[index]?.orient === floorSide && line.width >= base.width
+            && atLeastAsDark(line.color, base.color)) {
+            if (isDot && atZero && paddedOffSpine && perpAxisCfg) {
+                perpAxisCfg.domain = false;
+            } else {
+                // The line sits at zero only where the scale runs up from it, in a panel that draws it.
+                const perp = holder.encoding?.[index] ?? body.encoding?.[index];
+                return lo === 0 && scale.reverse !== true && perp?.axis !== null ? { ...line, kind: 'spine' } : null;
+            }
+        } else if (atFloor && line?.show && perpAxisCfg && perpAxisCfg.domain !== false && d.axes[index]?.orient === floorSide
+            && scale.reverse !== true) {
+            // The baseline is the stronger line along the floor: the axis line there would run half a
+            // pixel beside it, a second line, so it yields to the rule.
+            perpAxisCfg.domain = false;
+        }
         // At zero, a zero rule the house styled is the stronger statement: the line takes its ink,
         // weight and dash (GR2), whether or not the data reaches below it.
         const zeroStyle = d.axes[channel]?.zeroRule;
         const ink = atZero && zeroStyle?.show ? zeroStyle : base;
+        // When a two-measure scatter starts at (0, 0) with padding on the perpendicular axis,
+        // start the baseline rule at `datum: 0` on that axis too so the two rules meet in a
+        // clean `L` corner instead of poking `scale.padding` px past `(0, 0)`.
+        const perpEnc = holder.encoding?.[index] ?? body.encoding?.[index];
+        const perpScale = perpEnc?.scale ?? {};
+        const perpPad = isDot && atZero && typeof perpScale.padding === 'number' && perpScale.padding > 0;
+        let perpTrim: Record<string, any> = {};
+        if (perpPad && perpEnc?.type === 'quantitative' && !NONLINEAR_SCALES.has(perpScale.type)) {
+            const pDom = Array.isArray(perpScale.domain) && perpScale.domain.length === 2 && perpScale.domain.every((v: unknown) => typeof v === 'number')
+                ? perpScale.domain as [number, number] : undefined;
+            const pLo = pDom?.[0] ?? perpScale.domainMin;
+            const pHi = pDom?.[1] ?? perpScale.domainMax;
+            if (pLo === 0 && typeof pHi === 'number' && pHi > 0) {
+                perpTrim = {
+                    [index]: { datum: 0, type: 'quantitative', scale: { ...perpScale } },
+                    [`${index}2`]: { datum: pHi, type: 'quantitative' },
+                };
+            }
+        }
+        const gutter = ruleIntoGutter(spec, d, channel);
         appendLayer(body, {
             __themeSynthetic: true,
             data: { values: [{}] },
-            mark: { type: 'rule', color: ink.color, strokeWidth: ink.width, ...(ink.dash ? { strokeDash: ink.dash } : {}) },
+            mark: { type: 'rule', color: ink.color, strokeWidth: ink.width, ...(ink.dash ? { strokeDash: ink.dash } : {}), ...(atZero ? crispOffset(spec, channel, channel === 'x' && (scale.reverse === true ? lo === 0 : hi === 0)) : {}), ...(atZero && !perpTrim[index] ? gutter.mark : {}) },
             // The rule shares the panel's scale as stated: a layer without it would merge an explicit
             // domain with its own and let Vega-Lite widen the ruler (a pyramid's 30 became 35).
             encoding: atZero
-                ? { [channel]: { datum: 0, type: 'quantitative', ...(enc.scale ? { scale: { ...enc.scale } } : {}) } }
+                ? { [channel]: { datum: 0, type: 'quantitative', ...(enc.scale ? { scale: { ...enc.scale } } : {}) }, ...(perpTrim[index] ? perpTrim : gutter.encoding) }
                 : { [channel]: channel === 'y' ? { value: 'height' } : { value: 0 } },
-        });
+        }, isDot);
+        return atZero ? { ...ink, kind: 'rule' } : null;
+    };
+    for (const channel of channels) {
+        const drawn = plotBodies(spec).map((body) => ruleAtZero(body, channel)).filter((ink) => ink !== undefined);
+        const ink = drawn[0];
+        if (ink && drawn.every((other) => other && other.color === ink.color && other.width === ink.width)) {
+            closeStubAtZero(spec.config?.[channel === 'x' ? 'axisX' : 'axisY'], gridStub(spec, d, channel) > 0, ink, drawn.every((other) => other!.kind === 'rule'));
+        }
     }
+}
+
+/**
+ * The offset Vega draws axis lines, gridlines and ticks at (the axis `translate`, half a pixel so a 1px
+ * line fills one pixel row): a rule mark at a value set there lands on the same row as they do.
+ */
+function crispOffset(spec: any, channel: 'x' | 'y', rightEdge = false): Record<string, number> {
+    const translate = spec.config?.axis?.translate ?? 0.5;
+    // A line on the plot's right edge (a reversed scale's zero: a pyramid's left half) steps inward,
+    // so it stays within the plot rather than widening the panel a concat lays out by its bounds.
+    return translate ? { [channel === 'y' ? 'yOffset' : 'xOffset']: rightEdge ? -translate : translate } : {};
+}
+
+/**
+ * Where an axis carries its gridlines on past the plot into the label gutter (`gridOvershoot`), drawn as
+ * Vega ticks in the grid's own style. Recorded on the spec where it is made, so later passes tell the
+ * gridline's extension from a house's own ticks, which are a separate mark.
+ */
+function markGridExtension(spec: any, channel: 'x' | 'y', reach: number): void {
+    spec.usermeta = { ...(spec.usermeta ?? {}), flintGridExtension: { ...(spec.usermeta?.flintGridExtension ?? {}), [channel]: reach } };
+}
+
+/** How far an axis's gridlines run on into its label gutter, in px; 0 where it draws no such extension. */
+function gridStub(spec: any, _d: DesignDecisions, channel: 'x' | 'y'): number {
+    const reach = spec.usermeta?.flintGridExtension?.[channel];
+    return typeof reach === 'number' && reach > 0 ? reach : 0;
+}
+
+/**
+ * A rule at zero across a value axis whose grid runs on under its labels runs on with it, as one
+ * line to its `0`: the tick there would be a second line a half pixel off the first.
+ */
+function ruleIntoGutter(spec: any, d: DesignDecisions, channel: 'x' | 'y'): { encoding: Record<string, any>; mark: Record<string, number> } {
+    const reach = gridStub(spec, d, channel);
+    if (!reach) return { encoding: {}, mark: {} };
+    const orient = d.axes[channel]?.orient;
+    // The far end is the plot's own edge (`value: 'width' | 'height'`, resolved per panel, which a
+    // signal named `height` is not inside a concat) carried on by a mark offset.
+    if (channel === 'y') {
+        return orient === 'right'
+            ? { encoding: { x: { value: 0 }, x2: { value: 'width' } }, mark: { x2Offset: reach } }
+            : { encoding: { x: { value: 0 }, x2: { value: 'width' } }, mark: { xOffset: -reach } };
+    }
+    return orient === 'top'
+        ? { encoding: { y: { value: 0 }, y2: { value: 'height' } }, mark: { yOffset: -reach } }
+        : { encoding: { y: { value: 0 }, y2: { value: 'height' } }, mark: { y2Offset: reach } };
+}
+
+/**
+ * Zero, where a closed end's rule is drawn there. Vega sets gridlines and stubs half a pixel off the
+ * integer for crispness and the rule on it, so a gridline left under the rule peeks out beside it:
+ * where the rule is a mark, the gridline and stub at 0 give way (the rule itself runs into the gutter,
+ * `ruleIntoGutter`); where it is the axis line, on the gridlines' own pixel grid, the stub takes its ink.
+ */
+function closeStubAtZero(axisCfg: any, extension: boolean, ink: { color: string; width: number }, ruled: boolean): void {
+    if (!axisCfg) return;
+    const test = 'datum.value === 0';
+    const hide = (key: string) => {
+        if (typeof axisCfg[key] === 'object' && axisCfg[key] !== null) return;
+        axisCfg[key] = { condition: { test, value: 0 }, value: axisCfg[key] ?? 1 };
+    };
+    if (ruled && axisCfg.grid !== false) hide('gridOpacity');
+    // Only the gridline's own extension is closed here; a house's ticks are a separate mark.
+    if (!extension || axisCfg.ticks !== true) return;
+    if (ruled) {
+        hide('tickOpacity');
+        return;
+    }
+    axisCfg.tickColor = { condition: { test, value: ink.color }, value: axisCfg.tickColor };
+    if (typeof axisCfg.tickWidth === 'number' && axisCfg.tickWidth !== ink.width) {
+        axisCfg.tickWidth = { condition: { test, value: ink.width }, value: axisCfg.tickWidth };
+    }
+    // The axis line it continues is solid.
+    if (axisCfg.tickDash) axisCfg.tickDash = { condition: { test, value: [] }, value: axisCfg.tickDash };
 }
 
 /**
@@ -1881,14 +2253,24 @@ function decadeTicks(table: any[], field: string | undefined): number[] | undefi
     return out;
 }
 
+/** How a log ruler's labels print and are set, for choosing which of its ticks fit. */
+interface LogTickLabels {
+    fontSize: number;
+    /** Labels stacked down a vertical ruler, where each takes a line rather than its width. */
+    across: boolean;
+    separation: number;
+    label: (value: number) => string;
+}
+
 /**
- * Readable ticks for a base-10 log scale.
+ * Readable ticks for a base-10 log scale, chosen in log space from the labels as they print.
  *
- * Powers of ten always stand. The 2× and 5× positions join them only when the
- * narrowest transformed interval is at least 32px, so a wide log plot gains
- * useful interpolation without a compact one turning into a picket fence.
+ * Powers of ten stand where their labels fit apart, else every second or third decade, from a
+ * power of ten the step divides. The 2× and 5× positions join them only when the narrowest
+ * transformed interval is at least 32px and holds their labels, so a wide log plot gains useful
+ * interpolation without a compact one turning into a picket fence.
  */
-function logTicks(table: any[], field: string | undefined, span: number, fontSize = 10): number[] | undefined {
+function logTicks(table: any[], field: string | undefined, span: number, labels: LogTickLabels): number[] | undefined {
     if (!field || !Array.isArray(table) || table.length === 0 || span <= 0) return undefined;
     let min = Infinity;
     let max = -Infinity;
@@ -1904,15 +2286,52 @@ function logTicks(table: any[], field: string | undefined, span: number, fontSiz
     const decadePixels = span / logSpan;
     const lo = Math.floor(Math.log10(min));
     const hi = Math.ceil(Math.log10(max));
-    // 2 and 5 stand only where their labels fit: the closest pair, 1–2 and 5–10, lies a factor of
-    // two apart, and the widest label written in full has to sit between them with room to spare.
-    const widest = Math.max(...[lo, hi].map((exponent) => (5 * 10 ** exponent).toLocaleString('en-US').length)) * fontSize * 0.6;
-    const multipliers = decadePixels * Math.log10(2) >= Math.max(32, widest + 8) ? [1, 2, 5] : [1];
+    const exponents = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+    // The room a label takes along the ruler: its width across, its line down.
+    const extent = (value: number) => labels.across
+        ? labels.fontSize * 1.2
+        : labels.label(value).length * labels.fontSize * 0.6;
+    const gap = Math.max(labels.separation, 8);
+    const decadeRoom = Math.max(...exponents.map((e) => extent(10 ** e))) + gap;
+    const every = Math.max(1, Math.ceil(decadeRoom / decadePixels - 1e-9));
+    // The closest pair, 1–2 and 5–10, lies a factor of two apart.
+    const fiveRoom = Math.max(...exponents.flatMap((e) => [2, 5].map((m) => extent(m * 10 ** e)))) + gap;
+    const multipliers = every === 1 && decadePixels * Math.log10(2) >= Math.max(32, fiveRoom) ? [1, 2, 5] : [1];
     const ticks: number[] = [];
-    for (let exponent = lo; exponent <= hi; exponent++) {
+    for (const exponent of exponents) {
+        if (((exponent % every) + every) % every !== 0) continue;
         for (const multiplier of multipliers) ticks.push(multiplier * 10 ** exponent);
     }
     return ticks;
+}
+
+/**
+ * The compaction a non-linear ruler takes: each tick in its own unit, since one unit from its step
+ * would print `$1,000,000K`; on a log ruler, every tick from a thousand alike (`logRulerCompact`).
+ */
+function rulerCompactRule(enc: any, rule: CompactRule, table: any[]): CompactRule {
+    if (!NONLINEAR_SCALES.has(enc.scale?.type)) return rule;
+    if (enc.scale.type !== 'log' && enc.scale.type !== 'symlog') return { ...rule, per: 'value' };
+    const largest = Math.max(0, ...(Array.isArray(table) ? table : [])
+        .map((row) => Math.abs(Number(row?.[enc.field] ?? NaN)))
+        .filter(Number.isFinite));
+    return logRulerCompact(rule, largest);
+}
+
+/**
+ * A log ruler's labels as `compactAxis` will print them, with the sign or unit its label expression
+ * writes around the number, for measuring which ticks fit.
+ */
+function logLabelPrinter(enc: any, compact: CompactRule | undefined, table: any[]): (value: number) => string {
+    const expr: string = typeof enc.axis?.labelExpr === 'string' ? enc.axis.labelExpr : '';
+    const prefix = /(['"])([^'"]*)\1\s*\+\s*format\(datum\.value/.exec(expr)?.[2] ?? '';
+    const suffix = /format\(datum\.value,\s*(['"])[^'"]*\1\)\s*\+\s*(['"])([^'"]*)\2/.exec(expr)?.[3] ?? '';
+    const rule = compact && enc.type === 'quantitative' && !enc.bin ? rulerCompactRule(enc, compact, table) : undefined;
+    const full = formatNumber(',');
+    return (value) => {
+        const print = rule ? compactPrint([value], rule, 'exact') : undefined;
+        return `${prefix}${print ? formatCompact(value, print, formatNumber) : full(value)}${suffix}`;
+    };
 }
 
 /**
@@ -2018,15 +2437,18 @@ function tagWithUnit(
 ): string {
     const label = existing ? `(${existing})` : 'datum.label';
     // `10%` but `420 ppm` — a symbol sits against the number, a word does not.
-    const quoted = JSON.stringify(/^[A-Za-z]/.test(unit) ? ` ${unit}` : unit);
+    const quoted = JSON.stringify(`${unitSeparator(unit)}${unit}`);
     const tagged = PREFIX_UNITS.has(unit)
         ? `(indexof(${label}, ${quoted}) === 0 ? ${label} : ${quoted} + ${label})`
         : `${label} + ${quoted}`;
-    if (where === 'everyTick') return tagged;
+    // Zero is the same in any unit: `0`, not `$0` or `0M`. Where one tick alone carries the unit, it
+    // keeps it even at zero, or the axis would say it nowhere.
+    if (where === 'everyTick') return `datum.value === 0 ? ${label} : ${tagged}`;
+    const scaled = (SCALE_SUFFIXES as readonly string[]).includes(unit) ? `datum.value === 0 ? ${label} : ${tagged}` : tagged;
     const at = where === 'firstTick' ? 'datum.index === 0'
         : where === 'lastTick' ? 'datum.index === 1'
             : 'datum.index === 0 || datum.index === 1';
-    return `${at} ? ${tagged} : ${label}`;
+    return `${at} ? ${scaled} : ${label}`;
 }
 
 /** A value as a label prints it: compacted where the house compacts, else in its format. */
@@ -2076,7 +2498,7 @@ const UNIT_LABEL_FIELD = '__flintValueWithUnit';
 /** A printed number with its unit before or after it: `"$" + …`, `… + "%"`, `… + " ppm"`. */
 function withUnitExpr(shown: string, unit: string | undefined): string {
     if (!unit) return shown;
-    const quoted = JSON.stringify(/^[A-Za-z]/.test(unit) ? ` ${unit}` : unit);
+    const quoted = JSON.stringify(`${unitSeparator(unit)}${unit}`);
     return PREFIX_UNITS.has(unit) ? `${quoted} + ${shown}` : `${shown} + ${quoted}`;
 }
 
@@ -2329,15 +2751,18 @@ function applyMarks(
     // just took out, so they leave these alone.
     const fittedDots = new Set<any>();
     if (m.point?.show) {
+        const vertexFilled = m.point.vertexFilled ?? m.point.filled;
         config.line.point = {
-            filled: m.point.filled !== false,
+            filled: vertexFilled !== false,
             // A vertex confirms a path's position; the primary size is the size
             // of a dot that *is* the reading. Houses that separate them say so.
             size: m.point.vertexSize ?? m.point.size ?? 24,
+            // Line vertices sit on an opaque line and must stay solid rather than inherit Vega-Lite's 0.7.
+            opacity: 1,
             ...(m.point.ink ? { color: m.point.ink } : {}),
             // A hollow dot *is* its ring: the ring takes the dot's ink. A halo or an outline in the
             // page's colour would be the only stroke left, and the dot would vanish.
-            ...(m.point.filled === false
+            ...(vertexFilled === false
                 ? { strokeWidth: m.point.haloWidth ?? m.outline?.width ?? 1.5 }
                 : m.outline
                     ? { stroke: m.outline.color, strokeWidth: pointOutlineWidth(d, m.point.vertexSize ?? m.point.size ?? 24) }
@@ -2450,11 +2875,11 @@ function applyMarks(
             const mark = normalizeMark(node.mark);
             if (!mark.point) return;
             const point = typeof mark.point === 'object' ? mark.point : {};
-            const hollow = (point.filled ?? dot.filled) === false;
+            const hollow = (point.filled ?? dot.vertexFilled ?? dot.filled) === false;
             const size = dot.size ?? point.size ?? 30;
             mark.point = {
                 ...point,
-                ...(point.filled == null ? { filled: dot.filled !== false } : {}),
+                ...(point.filled == null ? { filled: (dot.vertexFilled ?? dot.filled) !== false } : {}),
                 ...(dot.size != null ? { size: dot.size } : {}),
                 // A hollow dot is its ring: a stroke in the page's colour would leave nothing to see.
                 ...(hollow ? {} : { stroke: m.outline?.color ?? dot.haloColor }),
@@ -2473,7 +2898,7 @@ function applyMarks(
             const mark = normalizeMark(node.mark);
             if (!mark.point) return;
             const point = typeof mark.point === 'object' ? mark.point : {};
-            const hollow = (point.filled ?? m.point?.filled) === false;
+            const hollow = (point.filled ?? m.point?.vertexFilled ?? m.point?.filled) === false;
             mark.point = {
                 ...point,
                 ...(hollow ? {} : { stroke: m.outline!.color }),
@@ -2482,6 +2907,16 @@ function applyMarks(
             node.mark = mark;
         });
     }
+    // Line vertex overlays compile to unaggregated `point` marks, which Vega-Lite defaults to 0.7.
+    // Keep every line's vertex dots solid unless the mark itself asked for lower opacity.
+    walk(spec, (node) => {
+        if (!LINE_MARKS.has(markTypeOf(node.mark) ?? '')) return;
+        const mark = normalizeMark(node.mark);
+        if (!mark.point) return;
+        const point = typeof mark.point === 'object' ? mark.point : {};
+        if (point.opacity != null) return;
+        node.mark = { ...mark, point: { ...point, opacity: 1 } };
+    });
     // The same size wherever a dot is drawn — and `config.point` alone does
     // not reach them all: `circle` and `square` are their own mark types with
     // their own config blocks, and most scatters are drawn as one of those, so
@@ -2871,13 +3306,21 @@ function dropGridUnderSpine(spec: any, config: any): void {
         const named = sharedScales && spec.resolve?.scale?.[gridCh] !== 'independent';
         const bandPosition = gridCfg.bandPosition ?? (gridCfg.tickBand === 'extent' ? 0 : 0.5);
         const s = JSON.stringify(gridCh);
-        const onSpine = named
-            ? `abs(scale(${s}, datum.value) + bandwidth(${s}) * ${bandPosition} - ${atLow ? 'min' : 'max'}(range(${s})[0], range(${s})[1])) < 0.5`
-            : `datum.index === ${far}`;
         walk(spec, (node) => {
             const enc = node.encoding?.[gridCh];
             if (!enc?.field || enc.axis === null) return;
             if (enc.axis?.gridColor && typeof enc.axis.gridColor === 'object') return;
+            // A padded scatter axis (explicit `scale.padding` or Vega-Lite's 5 px continuousPadding)
+            // shifts its end tick a few pixels off the spine; drop that sliver gridline too so no
+            // double line sits right beside the axis spine.
+            const dotMark = ['point', 'circle', 'square', 'tick'].includes(markTypeOf(node.mark) ?? '');
+            const pad = typeof enc.scale?.padding === 'number'
+                ? Math.max(0, enc.scale.padding)
+                : (dotMark && enc.type === 'quantitative' ? (config?.scale?.continuousPadding ?? 5) : 0);
+            const tol = pad > 0 ? pad + 1 : 0.5;
+            const onSpine = named
+                ? `abs(scale(${s}, datum.value) + bandwidth(${s}) * ${bandPosition} - ${atLow ? 'min' : 'max'}(range(${s})[0], range(${s})[1])) < ${tol}`
+                : `datum.index === ${far}`;
             enc.axis = {
                 ...(enc.axis ?? {}),
                 gridColor: {
@@ -3461,13 +3904,14 @@ function padScaleForDots(spec: any, points: LayoutPlan['points'], table: any[]):
             const count = typeof enc.scale?.nice === 'number' ? enc.scale.nice : undefined;
             const rounded = count != null ? roundedFieldDomain(enc, table, count) : undefined;
             if (rounded) pinned[ch] = rounded;
-            // Where the domain's ends, rounded here or by the axis ruler, already leave a dot's radius
-            // of room, padding would only pull the end ticks off the plot's edge: the axis line drawn
-            // there would sit below the zero it stands for.
+            // Where the domain starts at zero (closed origin) or its rounded ends already leave a
+            // dot's radius of room, padding would pull `0` off the corner spine and let perpendicular
+            // gridlines poke past it. Arbitrary non-zero ends keep padding when a dot sits on an edge.
             const ends: [number, number] | undefined = rounded
                 ?? (typeof enc.scale?.domainMin === 'number' && typeof enc.scale?.domainMax === 'number'
                     ? [enc.scale.domainMin, enc.scale.domainMax] : undefined);
-            const roomy = domainClearsDots(ends, plainFieldExtent(enc, table), points.lengths?.[ch], radius);
+            const closed = !!ends && (ends[0] === 0 || ends[1] === 0);
+            const roomy = closed || domainClearsDots(ends, plainFieldExtent(enc, table), points.lengths?.[ch], radius);
             enc.scale = {
                 ...(enc.scale ?? {}),
                 ...(roomy ? {} : { padding: radius }),
@@ -3890,8 +4334,9 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                         saidSequentialDomain = true;
                     }
                 }
-                // The house's bins are about as many classes at round values, not its count of equal cuts.
-                if (quantize) stepColorScale(enc, range, s.quantize!, table, pivot, { neutral: s.mode === 'diverging' ? colorNeutral : undefined });
+                // The house's bins are about as many classes at round values (at quantiles about the pivot where a
+                // few values lie far out), not its count of equal cuts.
+                if (quantize) stepColorScale(enc, range, s.quantize!, table, pivot, { neutral: s.mode === 'diverging' ? colorNeutral : undefined, skew: s.quantize });
                 continue;
             }
             // Categorical: an ordered set consumed by index, with the overflow
@@ -4326,14 +4771,10 @@ function applyLegend(
     if (planned.titleClearance !== undefined) {
         config.legend.offset = (config.legend.offset ?? 18) + planned.titleClearance;
     }
-    // A top or bottom key reads as a caption to the whole graphic, so the house
-    // would rather it began where the title does than indented to the plot.
-    // Vega-Lite has no way to say so: `legend.layout` was dropped after v4 and
-    // is silently discarded, and the only remaining route — `orient: 'none'`
-    // with an explicit `legendX` — would have to guess the width of the axis
-    // labels it must clear. That guess is wrong often enough to be worse than
-    // the indent, so the key stays where the renderer measures it.
-    if (l.orient === 'top-right' || l.orient === 'top-left') {
+    // A top or bottom key reads as a caption to the whole graphic: under a title at the start it
+    // begins where the title does (`legend.frame`). Vega sets such a row from the plot, so
+    // `vlWriteKeyLayout` places it (`orient: 'none'`) the planned width of the y labels out.
+    if (l.orient === 'top-right' || l.orient === 'top-left' || l.orient === 'bottom-left' || l.orient === 'bottom-right') {
         config.legend.fillColor = d.surface.plot;
         config.legend.padding = 4;
         config.legend.strokeColor = null;
@@ -4365,9 +4806,9 @@ function applyLegend(
         for (const channel of ['size', 'color', 'opacity'] as const) {
             const enc = node.encoding?.[channel];
             if (!enc?.field || enc.legend === null || enc.legend?.values) continue;
-            const samples = keyOf(channel, enc)?.samples;
-            if (!samples) continue;
-            enc.legend = { ...(enc.legend ?? {}), values: samples };
+            const key = keyOf(channel, enc);
+            if (!key?.samples) continue;
+            enc.legend = { ...(enc.legend ?? {}), ...sampledKeyLegend(enc.legend, key) };
         }
     });
 }
@@ -5226,7 +5667,7 @@ function labelOneBody(
     // does not clear it; instead the measure scale is given headroom so the
     // tallest bar stops short of the plot ceiling and its label lands in
     // whitespace inside the plot.
-    if (!inside && planned.form === 'ends') {
+    const reserveRoomPast = (ends: any[]) => {
         if (horizontal) {
             let reserved = false;
             if (onMarkBody) {
@@ -5243,7 +5684,7 @@ function labelOneBody(
                     // Where the bars grow one way, the room runs on the axis itself: the domain extends
                     // by the share of the plot the labels take, so every bar keeps its length and the
                     // axis, its ticks and its grid reach the plot's edge rather than stopping short.
-                    const end = !reversed && !hasNegative ? labelRoomEnd(encodings, table, measure, enc, plotWidth, inset) : undefined;
+                    const end = !reversed && !hasNegative ? labelRoomEnd(encodings, ends, measure, enc, plotWidth, inset) : undefined;
                     for (const encoding of encodings) {
                         encoding.scale = end
                             ? { ...(encoding.scale ?? {}), domainMax: end.max, nice: false, ...(end.min !== undefined ? { domainMin: end.min } : {}) }
@@ -5263,6 +5704,42 @@ function labelOneBody(
         } else if (onMarkBody) {
             if (planned.headroom) addMeasureHeadroom(body, measureChannel, measure.field, planned.headroom);
         }
+    };
+    if (!inside && planned.form === 'ends') reserveRoomPast(table);
+
+    // A stack whose values replace the ruler prints its total past its end, in the label's type,
+    // bold: the one number on the bar that is not a segment's.
+    if (stackedSegments && planned.totals && onMarkBody && !hasNegative) {
+        const band: 'x' | 'y' = horizontal ? 'y' : 'x';
+        const bandEnc = enc[band];
+        if (typeof bandEnc?.field === 'string') {
+            const sums = new Map<unknown, number>();
+            for (const row of table) {
+                const v = Number(row?.[measure.field]);
+                if (Number.isFinite(v)) sums.set(row?.[bandEnc.field], (sums.get(row?.[bandEnc.field]) ?? 0) + v);
+            }
+            const totalsLayer: any = withInteractionTextLabel({
+                __themeSynthetic: true,
+                transform: [{ aggregate: [{ op: 'sum', field: measure.field, as: measure.field }], groupby: [bandEnc.field] }],
+                mark: {
+                    type: 'text', font: t.font, fontSize: t.fontSize, fontWeight: 'bold',
+                    ...(t.fontStyle ? { fontStyle: t.fontStyle } : {}),
+                    ...geometry(false),
+                    color: onPlot(t.color ?? d.text.primary),
+                },
+                encoding: {
+                    [band]: stripAxis(bandEnc),
+                    [measureChannel]: { field: measure.field, type: 'quantitative', stack: null },
+                    text: { field: measure.field, type: 'quantitative', ...(d.dataLabels.format ? { format: d.dataLabels.format } : {}) },
+                    ...(body.encoding?.color ? { color: { value: onPlot(t.color ?? d.text.primary) } } : {}),
+                },
+            }, { presentation: 'independent' });
+            if (d.dataLabels.unit || d.dataLabels.compact) {
+                printWithUnit(totalsLayer, totalsLayer, measure.field, d.dataLabels.format, d.dataLabels.unit, d.dataLabels.compact);
+            }
+            appendLayer(body, totalsLayer);
+            reserveRoomPast([...sums.values()].map((total) => ({ [measure.field]: total })));
+        }
     }
     return layer;
 }
@@ -5275,10 +5752,14 @@ function stripAxis(enc: any): any {
     return out;
 }
 
-function appendLayer(body: any, layer: any): void {
+function appendLayer(body: any, layer: any, before = false): void {
     // A facet operator draws its spec in every panel; the layer joins that spec.
-    if (body.facet && body.spec) { appendLayer(body.spec, layer); return; }
-    if (body.layer) { body.layer.push(layer); return; }
+    if (body.facet && body.spec) { appendLayer(body.spec, layer, before); return; }
+    if (body.layer) {
+        if (before) body.layer.unshift(layer);
+        else body.layer.push(layer);
+        return;
+    }
     const base: any = { mark: body.mark };
     if (body.encoding) base.encoding = body.encoding;
     delete body.mark;
@@ -5290,7 +5771,7 @@ function appendLayer(body: any, layer: any): void {
     // on top of each other. So the split is promoted to a real facet operator
     // and the layers go inside it.
     const split = ['facet', 'row', 'column'].filter((c) => base.encoding?.[c]);
-    if (split.length === 0) { body.layer = [base, layer]; return; }
+    if (split.length === 0) { body.layer = before ? [layer, base] : [base, layer]; return; }
 
     const facet: any = {};
     for (const channel of split) {
@@ -5419,6 +5900,12 @@ function applyGradientFills(spec: any, d: DesignDecisions, table: any[], say: Re
 
     const wash = g.lineWash;
     if (!wash) return;
+    // A wash is drawn under one or two lines, as the guides show it; past that the washes overlap
+    // into a muddy field that hides the lines they sit under.
+    if ((d.bound.seriesCount ?? 0) > MAX_WASHED_SERIES) {
+        say('geometry.line.wash', 'wash-dropped', `${d.bound.seriesCount} series would lay their washes over one another, so the lines are drawn without one (the wash is drawn under at most ${MAX_WASHED_SERIES})`);
+        return;
+    }
     const FILLED = new Set(['area', 'bar', 'rect', 'point', 'circle', 'square', 'arc']);
     const washable = (node: any, siblings: any[]) => {
         if (node.__themeSynthetic || markTypeOf(node.mark) !== 'line') return false;
@@ -5656,8 +6143,11 @@ function applyArcRules(spec: any, d: DesignDecisions, table: any[]): void {
             const sortsItself = owned?.type === 'quantitative' && owned.field !== '__flintArcOrder';
             if (rules.order && colour?.field && !sortsItself) {
                 const field = colour.field as string;
+                // A key the palette folded (`__flintColorKey`) is in no row of the table: its domain is
+                // already largest first, the shared "Others" last.
+                const folded = field === OVERFLOW_KEY_FIELD && Array.isArray(colour.scale?.domain);
                 let names: string[];
-                if (rules.order === 'largestFirst' && theta?.field) {
+                if (rules.order === 'largestFirst' && theta?.field && !folded) {
                     const totals = new Map<string, number>();
                     for (const row of table) {
                         const k = String(row?.[field]);
@@ -5841,7 +6331,11 @@ function applyVisibleInks(spec: any, d: DesignDecisions, say: ReportDeparture): 
         const mark = normalizeMark(node.mark);
         const enc = node.encoding?.color;
         const range: unknown = enc?.scale?.range;
-        if (LINE_MARKS.has(type)) {
+        // A hollow dot is its ring, a stroke: it keeps a line's contrast, not a fill's. Vega-Lite draws
+        // a bare `point` hollow unless filled; a circle or square only where the house rings its dots.
+        const hollowDot = POINT_MARKS.has(type)
+            && (mark.filled ?? (type === 'point' ? d.marks.point?.filled ?? false : d.marks.point?.filled ?? true)) === false;
+        if (LINE_MARKS.has(type) || hollowDot) {
             if (enc?.field && Array.isArray(range)) {
                 const next = range.map((c) => strokeOf(c) ?? c);
                 if (next.some((c, i) => c !== range[i])) {
@@ -5877,7 +6371,7 @@ function applyVisibleInks(spec: any, d: DesignDecisions, say: ReportDeparture): 
     });
     if (darkened.size) {
         say('ink.series.minContrast', 'faint-ink-darkened',
-            `lines in ${[...darkened].join(', ')} were too faint against the plot and are drawn in a darker shade of the same hue`);
+            `lines and rings in ${[...darkened].join(', ')} were too faint against the plot and are drawn in a darker shade of the same hue`);
     }
     if (edged.size) {
         say('ink.series.minContrast', 'faint-ink-edged',
@@ -6188,7 +6682,9 @@ function applySeriesEndLabels(
         },
         encoding: {
             [domainChannel]: stripAxis(domain),
-            [valueChannel]: layout ? { ...stripAxis(labelValue), title: null } : stripAxis(labelValue),
+            // Packed names read a working field; the layer takes the value's own title so the merged
+            // axis keeps it (a `null` here drops the whole axis title in Vega-Lite's merge).
+            [valueChannel]: layout ? { ...stripAxis(labelValue), title: titleOf(value) ?? null } : stripAxis(labelValue),
             text: { field: t.textCase ? '__seriesEndName' : textField, type: 'nominal' },
             ...(colourEnc?.field ? { color: { ...colourEnc, legend: null } } : {}),
         },
@@ -6328,9 +6824,9 @@ function bandEndLabels(
     const t = d.legend.label;
     const along = domainChannel === 'x' ? (body.width ?? spec.width) : (body.height ?? spec.height);
     const across = valueChannel === 'y' ? (body.height ?? spec.height) : (body.width ?? spec.width);
-    const order: string[] = Array.isArray(enc.color?.scale?.domain)
-        ? enc.color.scale.domain.map((s: any) => String(s))
-        : orderedValues(table, seriesField);
+    // Top-first, as the bands stand: the house's stack order read from the outside in.
+    const order: string[] = stackSequence(d.marks.stackOrder, enc.color?.field ? seriesDomain(enc.color, table) : orderedValues(table, seriesField),
+        table, { series: seriesField, measure: value.field, run: domain.field }).map((s) => String(s)).reverse();
     const homeless = namesTheBandCannotHold({
         table,
         domainField: domain.field,
@@ -6632,9 +7128,9 @@ function applyPointEmphasis(spec: any, d: DesignDecisions, say: ReportDeparture)
     appendLayer(body, {
         __themeSynthetic: true,
         transform,
-        // A house that draws its dots hollow draws its end markers hollow too (M5): a ring in the
-        // series ink round the surface, the house's outline width.
-        mark: d.marks.point?.filled === false
+        // A house that draws its line's dots hollow draws its end markers hollow too (M5): a ring in
+        // the series ink round the surface, the house's outline width.
+        mark: (d.marks.point?.vertexFilled ?? d.marks.point?.filled) === false
             ? {
                 type: 'point',
                 filled: false,
@@ -6801,24 +7297,31 @@ function applyFurniture(spec: any, d: DesignDecisions, planned: LayoutPlan['rule
     if (!d.furniture.length || !planned || 'refused' in planned) return false;
     const handled = false;
 
-    // The plan sized each rule to the block it closes and took their room from the plot. A rule at
-    // the foot is drawn on the canvas, `RULE_GAP` under everything the renderer laid out and across
-    // the width the title spans: a concatenated rule lines up with the plot's origin, not the labels
-    // beside it.
+    // The plan took each rule's room from the plot. Both rules are drawn on the canvas across the
+    // width the title spans: a concatenated child lines up with the plot's origin, not the labels
+    // beside it, and its width would be the plan's estimate of the block, not the drawn one. A rule
+    // below the title keeps its height in the concatenation, as a spacer one pixel wide, and is set
+    // on the canvas level with it once the title is final (`placeRulesBelowTitle`). A rule at the
+    // foot is drawn `RULE_GAP` under everything the renderer laid out.
     const before: any[] = [];
+    const belowTitle: CanvasFurnitureItem[] = [];
     takeFromPlotHeight(spec, planned.room);
     for (const item of planned.rules) {
+        const base = normalizePadding(spec.padding);
         if (item.edge === 'top') {
             before.push({
                 __themeSynthetic: true,
-                mark: { type: 'rect', color: item.color ?? d.text.primary },
-                width: item.width,
+                mark: { type: 'rect', opacity: 0, aria: false },
+                width: 1,
                 height: item.height,
                 data: { values: [{}] },
             });
+            belowTitle.push({
+                kind: 'rule', left: base.left, height: item.height, color: item.color ?? d.text.primary,
+                ...(item.stated ? { width: item.width } : { right: base.right }),
+            });
             continue;
         }
-        const base = normalizePadding(spec.padding);
         growPadding(spec, 'bottom', item.height + RULE_GAP);
         const rule: CanvasFurnitureItem = {
             kind: 'rule', left: base.left, bottom: base.bottom, height: item.height, color: item.color ?? d.text.primary,
@@ -6849,16 +7352,78 @@ function applyFurniture(spec: any, d: DesignDecisions, planned: LayoutPlan['rule
         padding: spec.padding,
         ...(spec.usermeta ? { usermeta: spec.usermeta } : {}),
         ...(spec.title ? { title: spec.title } : {}),
-        spacing: 6,
+        spacing: RULE_GAP,
         vconcat: [...before, inner],
         ...(keyed.size
             ? { resolve: { legend: Object.fromEntries([...keyed].map((c) => [c, 'independent'])) } }
             : {}),
         config: spec.config,
+        [RULES_BELOW_TITLE]: belowTitle,
     };
     for (const key of Object.keys(spec)) delete spec[key];
     Object.assign(spec, outer);
     return true;
+}
+
+/** Where `applyFurniture` leaves the rules below the title until the title is final. */
+const RULES_BELOW_TITLE = '__flintRulesBelowTitle';
+
+/**
+ * Set the rules below the title on the canvas, each level with the spacer that holds its room: the
+ * top margin, the title's drawn height and its offset down, which Vega rounds up to a whole pixel,
+ * then each earlier rule and its gap. Run once nothing will change the title or the top margin
+ * again. The height is Vega's: each line is set from the top, `fontSize` tall, `lineHeight` (default
+ * `fontSize + 2`) apart, the deck `subtitlePadding` below the headline.
+ */
+export function placeRulesBelowTitle(spec: any): void {
+    const rules: CanvasFurnitureItem[] | undefined = spec[RULES_BELOW_TITLE];
+    delete spec[RULES_BELOW_TITLE];
+    if (!rules?.length) return;
+    let y = normalizePadding(spec.padding).top + Math.ceil(titleDrop(spec));
+    const placed = rules.map((rule) => {
+        const at = { ...rule, y };
+        y += rule.height + RULE_GAP;
+        return at;
+    });
+    spec.usermeta = { ...(spec.usermeta ?? {}), [CANVAS_FURNITURE_KEY]: [...readCanvasFurniture(spec), ...placed] };
+}
+
+/** How far below the top of the drawn graphic Vega starts the views under a spec's title. */
+function titleDrop(spec: any): number {
+    const title = typeof spec.title === 'string' || Array.isArray(spec.title) ? { text: spec.title } : spec.title;
+    if (!title) return 0;
+    const config = { ...spec.config?.title, ...title };
+    if ((config.orient ?? 'top') !== 'top') return 0;
+    const lines = (text: unknown): number => {
+        const all = [text ?? []].flat().flatMap((line) => (typeof line === 'string' && config.lineBreak ? line.split(config.lineBreak) : [line]));
+        return all.some((line) => typeof line === 'string' && line !== '') ? all.length : 0;
+    };
+    // A text's box: its top against the line's, then its height, as Vega bounds it.
+    const box = (count: number, fontSize: number, lineHeight: number | undefined) => {
+        const lh = lineHeight ?? fontSize + 2;
+        const baseline = config.baseline ?? 'top';
+        const offset = Math.round(
+            baseline === 'top' ? 0.79 * fontSize
+                : baseline === 'middle' ? 0.30 * fontSize
+                    : baseline === 'bottom' ? -0.21 * fontSize
+                        : baseline === 'line-top' ? 0.29 * fontSize + 0.5 * lh
+                            : baseline === 'line-bottom' ? 0.29 * fontSize - 0.5 * lh : 0,
+        );
+        return { top: (config.dy ?? 0) + offset - Math.round(0.8 * fontSize), height: fontSize + lh * (count - 1) };
+    };
+    const headlines = lines(config.text);
+    const decks = lines(config.subtitle);
+    if (!headlines && !decks) return 0;
+    const headline = box(Math.max(1, headlines), config.fontSize ?? 13, config.lineHeight);
+    let top = headline.top;
+    let bottom = headline.top + headline.height;
+    if (decks) {
+        const deck = box(decks, config.subtitleFontSize ?? 12, config.subtitleLineHeight);
+        const below = headline.height + (config.subtitlePadding ?? 3);
+        top = Math.min(top, below + deck.top);
+        bottom = Math.max(bottom, below + deck.top + deck.height);
+    }
+    return bottom - top + (config.offset ?? 4) - top;
 }
 
 /** Normalise Vega-Lite's number|object padding into a full-sided object. */
@@ -7054,8 +7619,9 @@ export function fitBinnedKeyLength(spec: any, config: any, table: any[], block?:
         const plain = typeof enc.legend?.format === 'string' && /^,\.\d+~f$/.test(enc.legend.format);
         const stated = (typeof enc.legend?.format === 'string' && !plain) || enc.legend?.labelExpr !== undefined;
         let wanted = need(stated ? enc.legend.format ?? ',' : ',');
-        // Edges that do not fit at full precision print compactly: −38,501 becomes −39k.
-        if (wanted > cap && !stated) {
+        // Edges that do not fit at full precision print compactly: −38,501 becomes −39k. Small edges
+        // gain nothing, and would read in milli-units (0.3 as "300m").
+        if (wanted > cap && !stated && edges.some((edge) => Math.abs(edge) >= 1000)) {
             enc.legend = { ...(enc.legend ?? {}), format: '~s' };
             wanted = need('~s');
         }

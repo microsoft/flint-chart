@@ -163,8 +163,10 @@ counts their labels.
   a key to values, the colour fold ("Others (N)", across the whole chart), each key's entries.
 - **Key layout** (`planKeyLayout`, `core/legend-layout.ts`): each key's edge, columns, label and
   title wrapping, and how keys sharing an edge stand, searched by cost. Keys are measured as Vega
-  sets them. The theme's ranked placements are cheap; an edge it did not rank costs more than an
-  extra row of keys. A theme's `arrangement`, `titlePosition` and `align` are preferences priced the
+  sets them. A theme's ranked placements are the edges it allows. Where none of them holds the key,
+  another edge is open, but where the box is known it is taken only if it leaves the plot a fifth
+  more room within the box than the theme's best edge; otherwise the key keeps the theme's look. A key
+  that leaves is reported as a departure. A theme's `arrangement`, `titlePosition` and `align` are preferences priced the
   same way; they give way only where keys would overflow, with a departure reported. The plan owns
   the gap between keys (1.5 label sizes, or for `spread` the room the keys leave) and the anchor;
   keys in a row share its middle.
@@ -216,6 +218,244 @@ between them, which it then keeps, and emit writes that gap where Vega-Lite read
 and column field, on a facet operator's spec, and again after the theme moves the facet; the config
 holds a `{ row, column }` pair only for a wrapped facet, since a field without its own gap takes a
 config pair whole.
+
+## §4.10 Plot shape and surface
+
+> Status, revised 2026-12-03: Flint infers no range for the plot's shape, from the base or the axes.
+> An author or house states one (`plotAspect: { min?, max? }`); otherwise the aspect guard is the rule:
+> the plot keeps its first layout's, its base's or its banked shape within 1.15×, now on every layout the
+> first-layout search plans, and the room that frees is left unused (see *What is built now*, at the
+> end). The class-window model below, with the base widening the window and the plot following its room
+> past it, was explored and set aside: ranked by the room it fills, it let furniture flatten a plot
+> into shapes Flint would never draw (a scatter at 2.5:1 under a two-line headline and a key). It is
+> kept as a record, with its lab (`#/playground/plot-shape`). It superseded a 2026-12-02 draft that
+> composed ranges per chart type.
+
+*Left: the base sets the window; four stages move the plot's ratio inside it; constraints override.
+Right: the plot's ratio against its room's, for two measures (range 0.8 – 1.5) — followed fully inside
+the window, slowly past it, never under the floor; a 900 × 100 base widens the window's upper edge.*
+
+### The problem
+
+A chart's **plot** is the rectangle the data is drawn in. Its **shape** is its width ÷ height
+(written *ratio* below). Two sizes used to decide it at once: the base size (400 × 300) was both the
+box the drawing must fit and the shape the plot aimed for, so keys and a headline flattened a 4:3
+plot further, and a host that asked for a 900 × 100 strip got a 9:1 scatter. Two failures sit at
+either end:
+
+- **Shape fixed:** the plot ignores the room. Dragging a resize handle changes only the empty space
+  around it; the chart feels dead.
+- **Shape follows the room fully:** the plot takes whatever ratio the room has. A scatter becomes a
+  strip, a line chart on a phone becomes a column.
+
+The rule below sits between them: the plot follows the room readily within a range where it reads
+well, and ever more slowly past it.
+
+### Surface and plot are separate
+
+| | Plot shape | Surface |
+|---|---|---|
+| What | the plot's width ÷ height | the plot and its furniture: the whole drawing |
+| Set by | the chart: a range it reads well in | the host: `canvasSize`, else the base size |
+| Kind | soft: free within a window, slower past it | hard: the box the drawing must fit in |
+
+The **base size is a room, not a shape**: it holds the plot *and* what stands around it (axes, keys,
+headline, deck). It never sets the plot's ratio directly. It sets how far the plot's ratio may go
+(the *window*, below).
+
+### Shape classes, by axis roles (not by chart type)
+
+A plot's shape rule comes from what its axes are, never from its chart type. Research (perception
+studies, tool defaults, newsroom style guides) found no basis for a table of ratios per chart type:
+only lines have a perceptual theory (banking, itself contested), scatter's "near square" is a weak,
+task-dependent finding, and tools and houses key their defaults to scale type or set one shape for
+everything. So there are four classes:
+
+| Class | Axes | What has a shape | Range (starting values) |
+|---|---|---|---|
+| **Two measures** | two continuous measures read against each other (scatter, bubble, regression, connected scatter) | the plot | 0.8 – 1.5, ideal from the data |
+| **Measure over index** | a continuous measure along a time or ordered axis (line, area) | the plot | 0.8 – 2, ideal from banking |
+| **Band** | one banded axis (bars, columns, box plots, strips) | **each band**: its length ÷ its thickness | 2 – 9 (bars); the plot's ratio follows from the count of bands |
+| **Cells** | two banded axes (heatmap) | **each cell** | 0.67 – 1.5 |
+
+For bands and cells the range applies to one band or cell, not to the plot: a bar chart of 20
+categories and one of 3 have very different plot ratios and the same well-shaped bars.
+
+### The pipeline: four stages inside a window
+
+The plot's ratio is decided in four stages. Each stage moves it, but only within the **window** (next
+section); past the window's edges a stage's push is followed slowly (see *Following the room*).
+
+1. **Intrinsic: what is free.** The axis types decide which sides have a shape at all. Two continuous
+   axes: both sides are free. A banded side: its length is the bands' steps; only the length side
+   is free, and its range is per band.
+2. **Data: where the ideal sits.** Banking (measure over index) or the data's spread on each axis
+   (two measures) picks the ideal inside the window. It never moves the window itself.
+3. **Canvas: how the room pushes.** Crowding and density stretch a crowded axis; the room's own
+   shape pulls the plot toward it. Free within the window, slowly past it.
+4. **Furniture: what the room leaves.** Keys, headline, deck and axis labels take their room from
+   the surface; the plot gets what is left (the *plot room*, measured by the first-layout search,
+   `planLayout`). The result goes through the same window, so furniture cannot flatten a plot past
+   it either.
+
+**Constraints override all four.** A locked shape skips them: `equalAxes` (x and y share a unit, so
+the data fixes the ratio), a template whose shape is fixed (a map's projection, `fillsCanvas`), or an
+author's stated plot size or ratio. The stages then only fit the locked shape into the room; the base
+still sets the size.
+
+### The window: the base widens the range, at a discount
+
+The window starts as the class's range `[lo, hi]` and the **base's ratio** `b` (base width ÷ base
+height, as the author stated it) widens the edge on its own side, at a discount. In log ratios
+(`ρ = ln ratio`):
+
+```text
+wide base   (ρ_b > ρ_hi):  ρ_hi' = ρ_hi + γ_hi · (ρ_b − ρ_hi)
+tall base   (ρ_b < ρ_lo):  ρ_lo' = max(ρ_floor, ρ_lo − γ_lo · (ρ_lo − ρ_b))
+base within the range:     the window is the range
+```
+
+- A base within the range leaves the window as it is: a 4:3 base keeps a scatter in 0.8 – 1.5.
+- A wide base widens only the upper edge, so a 900 × 100 strip may hold a wider plot than a 4:3
+  base would, but far less wide than the strip itself.
+- A tall base relaxes only the lower edge, at a smaller discount (`γ_lo < γ_hi`), and never past the
+  class's **floor**.
+- The base's ratio is taken as stated, not after furniture: it is the author's intent, and it stays
+  put while the furniture changes with the room.
+- For bands and cells the window is per band or cell, so the base (and the room) are read per band
+  too, through the band count: a base of 6 columns at 4:3 asks bars of 6 ÷ 1.33 = 4.5 (length ÷
+  thickness), inside 2 – 9, and leaves the window as it is.
+
+### Following the room
+
+Inside the window the plot follows the room (the plot room of stage 4) **fully**: any ratio in the
+window reads well, so there is no reason to leave room unused. Past an edge it follows at a slow
+rate `β`, with a smooth knee so a drag across the edge shows no corner:
+
+```text
+ρ_room within the window:  ρ_plot = ρ_room
+ρ_room past the upper edge: ρ_plot = ρ_hi' + β_hi · (ρ_room − ρ_hi')
+ρ_room past the lower edge: ρ_plot = ρ_lo' − β_lo · (ρ_lo' − ρ_room),  never below ρ_floor
+```
+
+A drag past the window still moves the plot, so the chart answers the hand; it moves slowly, so the
+chart keeps its shape. Where nothing constrains the room (no canvas, a free side), the stage-2 ideal
+decides.
+
+### Tall and wide are not alike
+
+Wide rooms are the common case (web pages, slides, dashboard strips) and mostly harmless: lines read
+well wide (banking points there), scatters moderately. Tall rooms (phones) are where charts break: a
+tall line exaggerates every slope, and a tall scatter stretches its cloud. So the tall side is
+treated more carefully at every step:
+
+| | Wide side | Tall side |
+|---|---|---|
+| The base widens the window by | `γ_hi` = 0.4 | `γ_lo` = 0.25 (lines 0.15) |
+| Past the window the plot follows at | `β_hi` = 0.3 (two measures), 0.4 (lines) | `β_lo` = 0.2 (two measures), 0.15 (lines) |
+| Hard floor | none | lines 0.7, two measures 0.65 |
+| Spare room goes first to | keys beside the plot, whole key names, flat x labels | keys above the plot, a headline that wraps rather than shrinks, flat x labels |
+| Small multiples | more columns | more rows, before any panel grows taller |
+
+The lower edge of lines is 0.8, not 1: mobile charts are near square, and an edge at 1 would leave a
+phone's canvas mostly empty.
+
+### Worked windows
+
+Ranges as above: two measures 0.8 – 1.5, lines 0.8 – 2.
+
+| Base | Base ratio | Two-measure window | Line window |
+|---|---|---|---|
+| 400 × 300 | 1.33 | 0.8 – 1.5 | 0.8 – 2 |
+| 900 × 100 | 9 | 0.8 – 3.07 | 0.8 – 3.65 |
+| 360 × 640 | 0.56 | 0.73 – 1.5 | 0.76 – 2 |
+| 200 × 800 | 0.25 | 0.65 (floor) – 1.5 | 0.7 (floor) – 2 |
+
+And the plot in a 400 × 300 base's window as the room changes (two measures, window 0.8 – 1.5):
+
+| Plot room | Room ratio | Plot ratio | Room left over |
+|---|---|---|---|
+| 4:3 | 1.33 | 1.33 | none |
+| 16:9 | 1.78 | 1.58 | about 11% of the width |
+| 3:1 | 3 | 1.84 | about 39% of the width |
+| phone, after its furniture (330 × 480) | 0.69 | 0.78 | about 11% of the height |
+
+### Where the spare room goes
+
+Room the plot does not take is first offered to the furniture (the first-layout search prefers, in a
+wide room, keys beside the plot and whole names; in a tall room, keys above and a wrapped headline).
+What is still left is trimmed: the drawing is smaller than its canvas and the host places it.
+
+### Warnings
+
+The curve alone would hide a poor canvas, so the plan reports one (a `plot-shape` note) when either:
+
+- the plot is held against its room by more than 1.5× (a third or more of the room unused), or
+- the plot's shorter side, as shown, falls under its floor (100 px; a small multiple's panel 60 px).
+
+A 900 × 100 strip triggers the second: after a headline and x labels its plot is about 50 px tall,
+which no shape fixes. Hosts and the dev pages surface the note.
+
+### Small multiples
+
+The wrap absorbs the room's shape first: a wide room takes more columns, a tall one more rows (the
+first-layout search tries the wrap whose grid best fills the room). The window and the curve then
+set each panel's shape, so a grid is far less sensitive to an extreme room than a single plot. The
+grid as a whole prefers 1 – 2 (width ÷ height).
+
+### Themes
+
+A house states ranges, never per chart type:
+
+- one general range for the plot (`layout.plotShape`), and optionally a narrower one for two
+  measures (a house that wants square scatters sets 1 – 1.1) and one for bands (its bar taste, with
+  its band gaps);
+- `γ`, `β` and the floors stay Flint's: they describe how charts degrade, not house style.
+
+### Resizing
+
+A resize changes only the room. The window stays (it is the base's), and the plot follows the new
+room through the same curve, so a drag is continuous and monotonic. The first-layout search's
+hysteresis keeps an arrangement on screen until another reads clearly better.
+
+### What is built now: the aspect guard on every layout, and a stated range
+
+![How a plot's shape is decided and held](figs/plot-shape.svg)
+
+The plot is sized as before (`computeLayout`: the natural range around the base, banking and stretch,
+the aspect guard on a refitted layout), and the keys compete with the plot as before. Two things changed:
+
+- **The hold.** The first-layout search lays a chart out again for its measured furniture (P1, the fit
+  on it, a second round, a small multiple's wrap or keys above). Those layouts had no aspect guard: a
+  plot took whatever room the furniture left, so a scatter under a two-line headline and a top key
+  came out 346 × 145 (2.4) where v1.1 drew 235 × 153 (1.53). Each now carries a hold (`shapeHold`, from
+  `shapeHold()` in `core/plot-shape.ts`): from the least of the first layout's ratio, the base's and the
+  banked ideal, ÷1.15, to the greatest, ×1.15, as the aspect guard holds a refitted plot. A continuous side past it shrinks; bands the room widened step back
+  toward their first layout's step, never under it; nothing grows. The room freed is left unused.
+- **A stated range.** `plotAspect: { min?, max? }`, from the chart or a theme's `compileDefaults`, holds
+  the plot by its free sides (it may also grow a continuous side toward it within the stretch cap,
+  where bands set the other) and the search ranks against it in place of the hold on the first
+  layout's shape (`scoreLayout`).
+- **Keys measured where they stand.** A layout laid out for furniture measured on another one may
+  set its keys on another edge (a narrower plot lets them rise above it; the containment moves them).
+  It is then measured again with the keys where they stand and laid out once more, so the plot no
+  longer leaves room for keys that moved away (a line under five long names: 118 × 102 → 235 × 153).
+
+The search's shape cost is otherwise as before: past 1.3× of the first layout's plot (`drift`). Across
+the gallery at a canvas the size of its base (400 × 320; four houses; 1,466 charts), plots moving more
+than 1.15× from v1.1's shape fell from 146 to 115, scatters and regressions no longer widen (1.44 →
+1.7 – 2.0 before), and the search plans fewer layouts a chart (5.55 → 4.04). What still moves is mostly
+small multiples rewrapping toward the base's shape; a stacked bar that loses height to a taller key,
+its bands already at their first step, and a heatmap (no continuous side) are not held.
+
+| Part | State |
+|---|---|
+| Surface and plot separated; furniture measured before the plot is laid out | built: the first-layout search |
+| The aspect guard on every layout the search plans | built (`shapeHold`, `computeLayout`'s stated shape and hold) |
+| An author's or house's range | built (`plotAspect`) |
+| Small multiples: wrap chosen by how well the grid fills the room | built (the search's `W` try) |
+| Banking and the two-measure spread ratio as the ideal | built (`computeBankingAR`), clamped to 0.5 – 3 |
+| Class windows, the base widening them, the plot following its room | set aside (above); the lab keeps it |
 
 # §5 Templates in the plan
 
@@ -473,6 +713,21 @@ gives the reason for each choice and what it changed.
 - A theme's closing rules are planned: sized to the block without the canvas floor a title keeps,
   their room taken from the plot where its height is stated (905 compiles); a theme carrying its grid
   past the plot as ticks has that room kept (308).
+
+**Plot shape** (§4.10)
+
+- Shape rules by axis roles, not chart type: perception research supports banking for lines only
+  (and finds no single right ratio even there), scatter's square is weak and task-dependent, and
+  tools (Vega-Lite, Observable Plot, Datawrapper) and houses (BBC 640 × 450, The Economist by column
+  width) key shape to scale type or set one shape for everything.
+- Bands and cells shaped per band or cell, not per plot: the plot's ratio is an output of the count.
+- The base widens a window rather than setting the ratio: a base that set it made shape arbitrary
+  (a 900 × 100 strip, a 9:1 scatter); a base that set nothing made the chart ignore the author.
+- Full follow within the window, slow follow past it: a fixed shape makes a resize feel dead, full
+  follow distorts; a discount inside the window would only leave readable room unused.
+- The tall side discounted harder, with floors: tall plots exaggerate slopes and stretch clouds;
+  phones still need near-square, so the line range starts at 0.8.
+- `γ`, `β` and floors are Flint's, ranges the theme's: how a chart degrades is not house style.
 
 **Templates**
 

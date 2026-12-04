@@ -1,0 +1,615 @@
+{
+  "id": "keys",
+  "title": "Keys: placement, titles, swatches",
+  "summary": "This topic covers where a key stands, whether it carries a field title, and what symbol and content each entry shows. Stage LG1 fixed inside keys that covered marks, but keys still fall to a right-hand column on most houses whatever `legend.placement` lists (a regression at WWF and Urban Institute), and the ThemeSpec still cannot drop key titles house-wide or state a swatch beyond one shape for non-line marks.",
+  "candidates": [
+    {
+      "id": "placement-falls-right",
+      "title": "Keys fall to a right-hand column although the theme lists only top or bottom",
+      "status": "regression",
+      "type": "bug",
+      "severity": "high",
+      "houses": [
+        "wwf",
+        "urban-institute",
+        "dallas-morning-news",
+        "ons",
+        "cfpb",
+        "justice-innovation-lab",
+        "nzz",
+        "who",
+        "aws-cloudscape",
+        "unhcr",
+        "bbc",
+        "economist",
+        "material",
+        "ebay",
+        "metlife",
+        "pinterest-gestalt",
+        "mailchimp",
+        "sonos",
+        "visa",
+        "orange",
+        "semrush",
+        "cmu",
+        "dell",
+        "trafford",
+        "adobe-spectrum",
+        "tractie",
+        "uswds",
+        "michelin"
+      ],
+      "problem": "Houses that state `placement: ['top']`, `['bottom']` or `['seriesEnd', 'top']` get a vertical key right of the plot on area, pie, dash and bubble charts, often on bars too, narrowing the plot by ~90–130px (Urban Institute ev-share plot ~220px of a ~400px tile; BBC temp-anomaly squeezed to ~170px with vertical decade labels). WWF regressed: ev-share, which keyed at the bottom last review, now joins every other chart on the right; Urban Institute's signature key moved from the top to the right. On gapminder-bubble the size key takes its own edge in at least ten houses (Trafford, Adobe, WHO, Cloudscape, eBay, Pinterest: colour key at the bottom, 'Population (M)' at the right; Tractie: inside the plot), and CFPB's fall to the right appears tied to its flat y-title variant.",
+      "proposal": "Treat `legend.placement` as the allowed set: try each listed placement in order (after `seriesEnd`, the next entry such as `top`), wrapping the row or stacking a second row before moving, and fall back to an unlisted `right` only when nothing fits, reported as a departure on `legend.placement`. Apply the same list to size and gradient keys, putting a size key beside the colour key per `legend.arrangement`.",
+      "examples": [
+        {
+          "house": "wwf",
+          "gap": "key-placement-ignored",
+          "note": "Bottom-only theme, yet the medals key stands right of the plot; the gallery's ev-share now does the same."
+        },
+        {
+          "house": "urban-institute",
+          "chart": "ev-share",
+          "note": "A vertical key in a column right of the plot under a `placement: ['top']` theme, the plot cut to ~220px."
+        },
+        {
+          "house": "aws-cloudscape",
+          "chart": "gapminder-bubble",
+          "note": "The colour key sits bottom-left as stated but the 'Population (M)' size key stands top-right."
+        }
+      ]
+    },
+    {
+      "id": "key-title-never",
+      "title": "A house cannot say its keys are never titled",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "visa",
+        "elastic",
+        "visma",
+        "gitlab",
+        "cfpb",
+        "liferay",
+        "ibm-carbon",
+        "aws-cloudscape",
+        "unhcr",
+        "finastra",
+        "bbc",
+        "justice-innovation-lab",
+        "urban-institute",
+        "semrush",
+        "usaid-oha",
+        "dell",
+        "michelin",
+        "goldman-sachs",
+        "london-city-intelligence",
+        "salesforce",
+        "microsoft",
+        "cato",
+        "material",
+        "datadog",
+        "ebay",
+        "mailchimp",
+        "minnpost",
+        "trafford",
+        "sunlight",
+        "tractie"
+      ],
+      "problem": "About thirty guides draw colour keys with no field title, but `legend.title` offers only `whenAmbiguous | always` and the deprecated `omit` is read as `whenAmbiguous`, so 'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' / 'Population (M)' (gapminder-bubble) and 'Temp (°C)' (temp-heatmap) print in bold in nearly every house. Houses that used `omit` lost untitled keys (London City Intelligence's 'Series'; Liferay's signature 'Device' key was untitled before), and Datadog's two titled key rows take ~45px of a 340px tile.",
+      "proposal": "Add `legend.title: 'never'` (or `{ categorical: 'never', size: 'always' }`) as a house rule distinct from the author's per-encoding opt-out, letting size and gradient keys keep a unit-bearing title.",
+      "examples": [
+        {
+          "house": "london-city-intelligence",
+          "chart": "electricity-stacked",
+          "note": "A bold 'Source' title the house's `omit` once removed, now read as `whenAmbiguous`."
+        },
+        {
+          "house": "salesforce",
+          "chart": "temp-anomaly",
+          "note": "'Direction' opens the key in the near-white axis-title ink #C9C7C5, where the specimens have no key title."
+        },
+        {
+          "house": "datadog",
+          "chart": "gapminder-bubble",
+          "note": "Bold 'Continent' and 'Population (M)' titles head two key rows that take ~45px of the tile."
+        }
+      ]
+    },
+    {
+      "id": "key-auto-misses-line-look",
+      "title": "Line and area keys don't show how the series is drawn: no dash, markers alone, circles for areas",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": [
+        "visa",
+        "london-city-intelligence",
+        "liferay",
+        "twilio-paste",
+        "trafford",
+        "nzz",
+        "gov-canada",
+        "cfpb",
+        "mailchimp",
+        "gitlab",
+        "redhat-patternfly",
+        "mayo-clinic"
+      ],
+      "problem": "types.ts says `swatch: 'auto'` gives a stroke for lines, but once a line carries points or a redundant shape the key shows bare markers: Visa's ev-share keys dashed series as filled dots, Twilio's ●■▲✚ glyphs are ~16px against ~7px line markers, Liferay draws the dash round the marker's outline, and London City Intelligence's Observed/Projected dash key shows two identical blue squares. Area charts key as tinted, outlined or hatched circles (GitLab, Visa, PatternFly, Mayo electricity-mix-area) while the guides ask for a line chip or a square.",
+      "proposal": "Under `auto`, key a line series as a short stroke in its own dash with its marker on it, solid-outlined and at `geometry.point` size; key an area by a stroke or a square carrying its fill or hatch. Expose the sample as `legend.swatch: 'lineWithPoint'`.",
+      "examples": [
+        {
+          "house": "nzz",
+          "gap": "stroke-key",
+          "note": "Norway, China and Germany lines keyed by filled circles rather than strokes."
+        },
+        {
+          "house": "gov-canada",
+          "gap": "legend-card",
+          "note": "Marker-only swatches with no line through them, beside the guide's line-and-marker key."
+        },
+        {
+          "house": "visa",
+          "chart": "ev-share",
+          "note": "Each entry is a filled circle (China a faint dashed ring), so the dash that separates the series never reaches the key."
+        }
+      ]
+    },
+    {
+      "id": "swatch-vocabulary",
+      "title": "Swatch shape stops at the mark family: no square for lines, no rounded corners, size or outline",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "adobe-spectrum",
+        "redhat-patternfly",
+        "metlife",
+        "michelin",
+        "dell",
+        "dallas-morning-news",
+        "goldman-sachs",
+        "gitlab",
+        "liferay",
+        "tractie",
+        "minnpost",
+        "ibm-carbon",
+        "pearson",
+        "aviva",
+        "ons",
+        "orange",
+        "wwf",
+        "semrush",
+        "morningstar",
+        "nzz",
+        "cato",
+        "elastic",
+        "apple-hig",
+        "cmu",
+        "visma",
+        "sonos"
+      ],
+      "problem": "`legend.swatch: 'square' | 'circle'` now exists, but 'a line series keeps its stroke', so PatternFly, MetLife, Michelin, Dell, Dallas and Spectrum still get strokes on ev-share where they draw a chip for every series, and GitLab cannot ask for line chips on areas and squares on columns at once. Nothing states a rounded square (Spectrum, Dell, Liferay, Tractie, MinnPost, Carbon), a size (Pearson 44px, Aviva 20px, ONS 12px, Carbon 13px, WWF 42×16px), a black outline (Orange), a ring (Morningstar), a checkbox (Semrush) or a 45° stroke (NZZ). Many improved gaps also note the house could state `swatch` today and doesn't (Apple, CMU, Cato, Visma, Sonos, Elastic keep square bar keys).",
+      "proposal": "Let `legend.swatch` take a shape per mark family (`{ line, area, bar, point, arc }`) that applies to line series too, add `roundedSquare` (or `swatchRadius`) and `legend.swatchSize`, and set `swatch` in the houses whose guides already ask for circles or squares.",
+      "examples": [
+        {
+          "house": "dell",
+          "gap": "legend-swatch",
+          "note": "Dots for Latitude/XPS where the guide draws a rounded-square chip for every mark."
+        },
+        {
+          "house": "ons",
+          "gap": "circle-key",
+          "note": "Square swatches for Gold/Silver/Bronze; the guide's 12px circles and 20×3px round-capped line keys cannot be stated."
+        },
+        {
+          "house": "metlife",
+          "chart": "ev-share",
+          "note": "Line series keyed with strokes; `swatch: 'square'` would still leave them as strokes."
+        }
+      ]
+    },
+    {
+      "id": "key-wraps-early",
+      "title": "Keys wrap with room to spare: pie keys break 3 + 2, entry names break mid-name",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "finastra",
+        "rss",
+        "visa",
+        "trafford",
+        "adobe-spectrum",
+        "ibm-carbon",
+        "sprout-social",
+        "unhcr",
+        "apple-hig",
+        "kraft-heinz",
+        "shopify-polaris",
+        "usaid-oha",
+        "uswds",
+        "economist",
+        "goldman-sachs",
+        "london-city-intelligence",
+        "salesforce",
+        "microsoft",
+        "cato",
+        "monash-climate",
+        "pinterest-gestalt",
+        "datadog",
+        "airbnb-visx",
+        "minnpost",
+        "hdx",
+        "visma",
+        "who",
+        "pearson",
+        "elastic"
+      ],
+      "problem": "browser-pie's five-entry key breaks after three entries in over twenty houses with half the row free, and electricity-mix-area's six entries go 3 + 3 (Visa: ~120px free on the right); Visma and WHO set the second row flush left under a centred first row despite `align: center`. Entry names break too: 'Wind & / solar' in most right-hand columns and Pearson's 'Below / average' beside a plot with room.",
+      "proposal": "Wrap a row key against the width its edge offers (the canvas or title block), not a fixed column count, keep each entry name on one line before wrapping, and align a wrapped row's lines by `legend.align`.",
+      "examples": [
+        {
+          "house": "finastra",
+          "chart": "browser-pie",
+          "note": "'Chrome Safari Edge' over 'Firefox Other', both rows narrower than the plot."
+        },
+        {
+          "house": "visa",
+          "chart": "electricity-mix-area",
+          "note": "Two rows of three with ~120px free at the right of the first row."
+        },
+        {
+          "house": "who",
+          "chart": "browser-pie",
+          "note": "Firefox and Other flush left under a centred first row."
+        }
+      ]
+    },
+    {
+      "id": "key-align-plot-not-title",
+      "title": "A top key starts at the plot's edge, not the headline's",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": [
+        "nzz",
+        "kraft-heinz",
+        "mayo-clinic",
+        "usaid-oha",
+        "semrush",
+        "michelin"
+      ],
+      "problem": "Under `legend.align: 'start'` and a start-anchored title block, top keys begin ~30–85px right of the headline: Kraft Heinz ev-share headline x≈78, key x≈127; Mayo medals-grouped 63 vs 105; NZZ ~85px on the stroke-key card. Semrush's ev-share key starts at x≈135, between the headline (≈73) and the plot (≈118), on neither edge.",
+      "proposal": "Measure `legend.align` for keys above the plot from `layout.titleBlock.frame` (`content` or `plot`), so headline, deck and key share one left edge.",
+      "examples": [
+        {
+          "house": "kraft-heinz",
+          "chart": "ev-share",
+          "note": "Headline at x≈78, key row at x≈127."
+        },
+        {
+          "house": "mayo-clinic",
+          "chart": "medals-grouped",
+          "note": "Gold/Silver/Bronze start at x≈105, ~40px in from the headline at x≈63."
+        },
+        {
+          "house": "semrush",
+          "chart": "ev-share",
+          "note": "Key at x≈135, aligned with neither the headline nor the plot."
+        }
+      ]
+    },
+    {
+      "id": "show-wrong-keys",
+      "title": "`legend.show` hides the key that names series, keeps size and ramp keys, and gives one series none",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": [
+        "vtex",
+        "morningstar",
+        "uswds",
+        "datadog"
+      ],
+      "problem": "VTEX states `legend.show: 'never'`: gapminder-bubble still draws the 'Population (M)' size key and temp-heatmap a 'Temp (°C)' ramp, while the continent key is the one dropped, and ev-share, medals-grouped, electricity-stacked and browser-pie name their colours nowhere. Morningstar states `show: 'always'` yet us-unemployment and population get no key ('nothing to key'), and USWDS's single-series key is missing; Datadog wants the opposite, no key on hover-capable tiles.",
+      "proposal": "Make `never` apply to every key and, for static output, fall back to series-end names or slice labels (`legend.fallback: 'directLabels' | 'none'`); add `legend.singleSeries: 'omit' | 'name' | 'nameAndLatest'` and `legend.show: 'whenStatic'`.",
+      "examples": [
+        {
+          "house": "vtex",
+          "gap": "legend-never",
+          "note": "The three-entry size key is drawn despite `show: 'never'`, while the colours stay unexplained."
+        },
+        {
+          "house": "uswds",
+          "gap": "single-series-key",
+          "note": "No swatch-and-name key above the single series, where the guide names the measure in a one-entry key."
+        },
+        {
+          "house": "morningstar",
+          "chart": "us-unemployment",
+          "note": "No key column and no latest value for the one series, under `show: 'always'`."
+        }
+      ]
+    },
+    {
+      "id": "inline-names-bars-pies",
+      "title": "Bars and pies get a key box where the theme asks for names in place",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": [
+        "ibcs",
+        "taso",
+        "human-managed",
+        "cmu",
+        "visa",
+        "ons"
+      ],
+      "problem": "Themes listing `seriesEnd` or `inline` (IBCS `['seriesEnd','inline','top']`, TASO `['seriesEnd']`, Human Managed `['seriesEnd','inline','right']`, CMU) get names in place only on lines and areas; medals-grouped and electricity-stacked get a swatch key, and browser-pie a right-hand key with only percentages (or none, Visa) on the slices. Human Managed's signature still keys 'Tier' at the right instead of naming segments beside Q4.",
+      "proposal": "Realize `inline` and `seriesEnd` for grouped and stacked bars (names beside the last band's segments) and for arcs (name and value on or beside each wedge, as `dataLabels.show` already allows for pies of five slices or fewer) before the next placement.",
+      "examples": [
+        {
+          "house": "human-managed",
+          "chart": "browser-pie",
+          "note": "A swatch key at the right while the slices carry only percentages."
+        },
+        {
+          "house": "ibcs",
+          "chart": "medals-grouped",
+          "note": "A square-swatch key under the deck instead of Gold/Silver/Bronze beside the last group's columns."
+        },
+        {
+          "house": "taso",
+          "chart": "electricity-stacked",
+          "note": "A titled 'Source' key at the right, unreported, though the only listed placement is `seriesEnd`."
+        }
+      ]
+    },
+    {
+      "id": "key-title-misjudged",
+      "title": "`whenAmbiguous` titles keys the headline or the values already explain",
+      "status": "open",
+      "type": "bug",
+      "severity": "low",
+      "houses": [
+        "bbc",
+        "cmu",
+        "morningstar",
+        "economist",
+        "opower",
+        "sprout-social",
+        "mayo-clinic",
+        "bbc-audiences",
+        "orange",
+        "gov-canada",
+        "goldman-sachs",
+        "shopify-polaris",
+        "ebay",
+        "metlife",
+        "sonos"
+      ],
+      "problem": "types.ts says `whenAmbiguous` drops the title when the headline already names the field, yet temp-heatmap's key heading 'Temp (°C)' repeats the headline's '(°C)' in over a dozen houses. temp-anomaly's 'Direction: Below average / Above average' is kept although the values name themselves and the zero rule explains the colours (BBC, CMU, Morningstar).",
+      "proposal": "Count a headline or deck that carries the field's unit as naming it, and treat values that are self-describing phrases (more than one word, or containing the field's sense) as proof the key needs no title.",
+      "examples": [
+        {
+          "house": "bbc",
+          "chart": "temp-anomaly",
+          "note": "A titled 'Direction' key whose entries already read 'Below average' / 'Above average'."
+        },
+        {
+          "house": "economist",
+          "chart": "temp-heatmap",
+          "note": "Key heading 'Temp (°C)' repeats the headline's '(°C)'."
+        },
+        {
+          "house": "cmu",
+          "chart": "temp-anomaly",
+          "note": "A 'Direction' key is added for colours the zero line already explains."
+        }
+      ]
+    },
+    {
+      "id": "key-entry-content",
+      "title": "Key entries cannot carry values or statistics, and a key cannot be boxed or headed",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "aviva",
+        "elastic",
+        "gitlab",
+        "morningstar",
+        "opower",
+        "sunlight",
+        "gov-canada",
+        "wwf"
+      ],
+      "problem": "Aviva (high), Elastic, GitLab, Morningstar and Opower put a value or statistic in each entry ('£82,000 Investment costs', '93% 38% 25%', 'Avg · Max', the latest price); `legend.endValue` reaches only line-end names, so every key is names only. Sunlight boxes its key in #E5E2E0 with a #C0C0BB border, Gov Canada uses a white card headed 'Legend', and WWF heads it 'Key' over a rule; Flint draws a bare list, with Sunlight's 40 gridline running through 'Bronze'.",
+      "proposal": "Add `legend.entryValue: 'none' | 'latest' | 'total'` and `legend.statistics: ['mean', 'max']` set in the value-label format, and `legend.container: { fill, stroke, radius, padding }` with `legend.heading: { text, rule }`.",
+      "examples": [
+        {
+          "house": "gitlab",
+          "gap": "legend-stats",
+          "note": "A 'Series' key of chips and names with no 'Avg · Max' after each entry."
+        },
+        {
+          "house": "elastic",
+          "gap": "legend-values",
+          "note": "Ring chips and names only; the card's '93% 38% 25%' value column cannot be stated."
+        },
+        {
+          "house": "sunlight",
+          "gap": "legend-box",
+          "note": "Bare swatches inside the plot corner, no fill or border, a gridline through 'Bronze'."
+        }
+      ]
+    },
+    {
+      "id": "gradient-key-labels",
+      "title": "Gradient keys crowd '−10' and '0' at the cold end, or leave it unlabelled",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": [
+        "visa",
+        "nzz",
+        "gitlab",
+        "who",
+        "adobe-spectrum",
+        "ibm-carbon",
+        "unhcr",
+        "sunlight",
+        "rss",
+        "cmu",
+        "london-city-intelligence",
+        "monash-climate",
+        "minnpost",
+        "baltimore-storymaps",
+        "morningstar",
+        "tractie",
+        "airbnb-visx",
+        "material",
+        "mailchimp",
+        "ons",
+        "human-managed",
+        "vtex",
+        "urban-institute"
+      ],
+      "problem": "temp-heatmap's ramp runs −10…40 but most keys label only −10, 0 and 40, with '−10' and '0' within ~15px at the left end and nothing between 0 and 40, where most cells fall (MinnPost, Urban Institute, Monash, London City). Others label 0 10 20 30 and leave the sub-zero end, Moscow's winter, unlabelled (ONS, Material, Mailchimp, Airbnb, Tractie).",
+      "proposal": "Choose gradient-key labels by spacing along `legend.gradientLength`: always label both ends, add round interior stops, and drop a label that would collide rather than crowd it.",
+      "examples": [
+        {
+          "house": "minnpost",
+          "chart": "temp-heatmap",
+          "note": "'−10' and '0' crowd the left end, '40' stands alone at the right with no 10/20/30."
+        },
+        {
+          "house": "ons",
+          "chart": "temp-heatmap",
+          "note": "Labels 0 10 20 30 but not the cold end below 0."
+        },
+        {
+          "house": "urban-institute",
+          "chart": "temp-heatmap",
+          "note": "Only 40, 0 and −10 are labelled; nothing between 0 and 40."
+        }
+      ]
+    },
+    {
+      "id": "smaller-issues",
+      "title": "Smaller issues: inside key over data, end names, key order, key-title style, markers",
+      "status": "open",
+      "type": "bug",
+      "severity": "low",
+      "houses": [
+        "sunlight",
+        "economist",
+        "monash-climate",
+        "ebay",
+        "liferay",
+        "salesforce",
+        "cato",
+        "radx-up",
+        "rss",
+        "twilio-paste",
+        "pearson"
+      ],
+      "problem": "LG1 left Sunlight's signature key in the top-right corner over the Norway line (2022–23). Economist's ev-share and electricity-mix-area flip the ruler to the left once names take the right margin, and Monash's end names are ~6px, under the 12px key-label size. Key and stack order cannot be stated (eBay, Liferay read the key top-down from the wrong end). Key titles take the axis-title style instead of the house's: Salesforce's near-white #C9C7C5, bold at Cato and RSS, bold italic at RADx-UP, which also stacks the title above the row on browser-pie despite `titlePosition: 'inline'`. Twilio and Pearson's us-unemployment drops every marker despite `point.presence: 'full'`.",
+      "proposal": "Count line ends as marks in LG1's clear-corner test; keep the ruler on its stated side and set `seriesEnd` names in `type.keyLabel`; add `legend.order`; resolve key titles from `type.keyTitle`, else the key labels' face; honour `point.presence: 'full'` up to a stated density before omitting markers.",
+      "examples": [
+        {
+          "house": "sunlight",
+          "gap": "legend-overlap",
+          "note": "The two-entry key in the top-right corner masks the Norway line between 2022 and 2023 on the signature."
+        },
+        {
+          "house": "economist",
+          "chart": "ev-share",
+          "note": "The 0–100 ruler moves to the left once 'Norway' and the other names take the right margin."
+        },
+        {
+          "house": "twilio-paste",
+          "gap": "markers",
+          "note": "A bare navy line with no marker on any of the 24 years despite `point.presence: 'full'`."
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "untitled keys",
+      "need": "Colour keys never carry a field title as a house rule; `legend.title` offers only `whenAmbiguous | always` and `omit` is read as `whenAmbiguous`.",
+      "proposal": "legend.title: 'never' (or { categorical: 'never', size: 'always' })",
+      "houses": ["visa", "elastic", "visma", "gitlab", "cfpb", "liferay", "ibm-carbon", "aws-cloudscape", "unhcr", "finastra", "justice-innovation-lab", "urban-institute", "semrush", "usaid-oha", "dell", "michelin", "london-city-intelligence", "salesforce", "microsoft", "cato", "tractie", "material", "ebay", "mailchimp", "minnpost", "trafford", "sunlight", "goldman-sachs", "bbc", "datadog"]
+    },
+    {
+      "term": "more swatch shapes",
+      "need": "Rounded-square chips, hollow rings for donuts, checkbox swatches with an unchecked state, and outlined squares; `legend.swatch` offers only auto, square, circle and line.",
+      "proposal": "legend.swatch: 'roundedSquare' | 'ring' | 'checkbox', legend.swatchRadius (px), legend.swatchOutline: { ink, width }",
+      "houses": ["adobe-spectrum", "liferay", "dell", "tractie", "minnpost", "ibm-carbon", "morningstar", "semrush", "orange"]
+    },
+    {
+      "term": "swatch size",
+      "need": "A stated swatch size: 12px (ONS, Orange), 13px (Carbon), 20px (Aviva), 44px (Pearson), 42×16px rectangles (WWF), and a line sample's length and width.",
+      "proposal": "legend.swatchSize: number | { width, height }",
+      "houses": ["ons", "orange", "ibm-carbon", "aviva", "pearson", "wwf", "michelin"]
+    },
+    {
+      "term": "swatch per mark family",
+      "need": "A chip for line series too, or a different symbol per mark (line chip for areas, square for columns, 45° stroke for lines); today 'a line series keeps its stroke' and one value covers every mark.",
+      "proposal": "legend.swatch: { line, area, bar, point, arc }, with square/circle applying to lines",
+      "houses": ["gitlab", "michelin", "nzz", "ons", "adobe-spectrum", "metlife", "redhat-patternfly"]
+    },
+    {
+      "term": "line-with-marker sample",
+      "need": "A short stroke in the series' dash with its marker on it, matching how the line is drawn.",
+      "proposal": "legend.swatch: 'lineWithPoint'",
+      "houses": ["trafford", "liferay", "gov-canada", "twilio-paste"]
+    },
+    {
+      "term": "values in key entries",
+      "need": "Each entry carries its value or statistics ('£82,000 Investment costs', latest value, 'Avg · Max'); `legend.endValue` reaches only line-end names.",
+      "proposal": "legend.entryValue: 'none' | 'latest' | 'total', legend.statistics: ['mean', 'max'], legend.layout: 'inline' | 'table'",
+      "houses": ["aviva", "elastic", "morningstar", "gitlab"]
+    },
+    {
+      "term": "key container and heading",
+      "need": "A filled, bordered or shadowed box around the key, and a house heading ('Legend', 'Key' over a rule) in place of the field name.",
+      "proposal": "legend.container: { fill, stroke, radius, shadow, padding }, legend.heading: { text, rule }",
+      "houses": ["sunlight", "gov-canada", "wwf"]
+    },
+    {
+      "term": "key rows, columns and overflow",
+      "need": "Up to two rows below the plot, a two-column pie key, or a move to the upper right with scrolling when the top row does not fit.",
+      "proposal": "legend.maxRows, legend.columns, legend.overflow: { fallback, scroll }",
+      "houses": ["orange", "mailchimp", "microsoft"]
+    },
+    {
+      "term": "key order",
+      "need": "The key read in stack order (base first or top first), independent of data order.",
+      "proposal": "legend.order: 'stackBottomUp' | 'stackTopDown' | 'domain'",
+      "houses": ["ebay", "liferay"]
+    },
+    {
+      "term": "key fallback and static-only keys",
+      "need": "With no key, series still named in static output; or a key only where no hover tooltip is available.",
+      "proposal": "legend.fallback: 'directLabels' | 'none', legend.show: 'whenStatic'",
+      "houses": ["vtex", "datadog"]
+    },
+    {
+      "term": "single-series key",
+      "need": "A one-entry key naming the measure (and its latest value) above a single-series chart.",
+      "proposal": "legend.singleSeries: 'omit' | 'name' | 'nameAndLatest'",
+      "houses": ["morningstar", "uswds"]
+    },
+    {
+      "term": "marker shape sequence",
+      "need": "An ordered list of marker shapes paired with the colour sequence for the redundant shape channel; `geometry.point.shape` names one glyph.",
+      "proposal": "geometry.point.shapes: PointShape[]",
+      "houses": ["twilio-paste", "tractie"]
+    }
+  ]
+}

@@ -31,6 +31,8 @@ import { PinsDemo } from './LayoutPlanPinsDemo';
 import { MonitorDemo } from './LayoutPlanMonitorDemo';
 import { MorphDemo } from './LayoutPlanMorphDemo';
 import { ThemeFuserDemo } from './LayoutPlanThemeDemos';
+import { RulerRoundingDemo } from './LayoutPlanRulerDemo';
+import { useScrollToAt } from './useScrollToAt';
 import './overflow-viewport-lab.css';
 import './layout-plan-lab.css';
 // ─── 1. Live layout ────────────────────────────────────────────────────────
@@ -157,12 +159,16 @@ function LiveLayoutDemo() {
 // ─── Page ──────────────────────────────────────────────────────────────────
 
 export function LayoutPlanLab() {
+  useScrollToAt();
   return (
     <div className="dev-page ov-page lp-page">
       <header className="dev-page-heading ov-heading">
         <h1>Layout plan</h1>
         <p>Flint analyses the data once, plans the layout, then writes the spec. A chart that keeps its analysis can plan again whenever its window, rows, size or theme change.</p>
       </header>
+
+      <GroupHeading title="Rounding and gridlines" />
+      <RulerRoundingDemo />
 
       <GroupHeading title="When the data in view changes" />
       <LiveLayoutDemo />
