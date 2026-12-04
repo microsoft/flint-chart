@@ -73,7 +73,7 @@ describe('the estimate of small multiples', () => {
         return Number(svg.match(/<svg[^>]*height="([\d.]+)"/)![1]);
     };
     const cities = ['Lisbon', 'Oslo', 'Cairo', 'Lima'];
-    const grid = (theme: string | undefined, encodings: Record<string, string>) => openVegaLiteSession({
+    const grid = (theme: string | undefined, encodings: { column?: string; row?: string }) => openVegaLiteSession({
         data: { values: cities.flatMap((city, c) => Array.from({ length: 10 }, (_, i) => ({ city, half: i % 2 ? 'A' : 'B', x: i + c, y: (i * 7 + c * 3) % 20 }))) },
         semantic_types: { city: 'Category', half: 'Category', x: 'Quantity', y: 'Quantity' },
         ...(theme ? { theme_spec: theme } : {}),
