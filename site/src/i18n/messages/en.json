@@ -415,7 +415,7 @@
       "release120": {
         "date": "12/03/2026",
         "dateTime": "2026-12-03",
-        "text": "Layouts that measure themselves to fit their canvas; cyclic, set and lopsided diverging colours; slope charts."
+        "text": "A new layout algorithm, better colour (cyclic, designated and diverging scales), and slope charts."
       },
       "release110": {
         "date": "11/15/2026",
