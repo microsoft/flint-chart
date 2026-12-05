@@ -213,7 +213,11 @@ function Scaled({ input, canvas, notes, size = TILE }: { input: ChartAssemblyInp
     : { left: '50%', top: '50%', transform: `translate(-50%, -50%) scale(${SCALE})`, transformOrigin: '50% 50%' };
   const fits = drawn && drawn.width <= BOX.width + 0.5 && drawn.height <= BOX.height + 0.5;
   return (
-    <div style={{ width: size.width, height: size.height, position: 'relative', overflow: canvas ? 'visible' : 'hidden' }}>
+    <div style={{
+      // A step's slot takes in what its drawing runs past the canvas, so the steps stand evenly apart as drawn.
+      width: canvas && drawn ? Math.max(size.width, drawn.width * SCALE) : size.width,
+      height: size.height, position: 'relative', overflow: canvas ? 'visible' : 'hidden',
+    }}>
       <div ref={ref} style={{ position: 'absolute', ...place }}>
         <FlintView spec={input} renderer="svg" compact />
       </div>
@@ -225,7 +229,7 @@ function Scaled({ input, canvas, notes, size = TILE }: { input: ChartAssemblyInp
       ) : null}
       {canvas ? (
         <div aria-hidden style={{
-          position: 'absolute', inset: 0, border: `2px solid ${drawn && !fits ? '#cf222e' : '#2da44e'}`, borderRadius: 2,
+          position: 'absolute', left: 0, top: 0, width: size.width, height: size.height, boxSizing: 'border-box', border: `2px solid ${drawn && !fits ? '#cf222e' : '#2da44e'}`, borderRadius: 2,
           opacity: drawn ? 1 : 0, pointerEvents: 'none',
         }} />
       ) : null}
@@ -233,7 +237,7 @@ function Scaled({ input, canvas, notes, size = TILE }: { input: ChartAssemblyInp
   );
 }
 
-/** Room between the steps, enough for what a step's drawing runs past its canvas. */
+/** Room between the steps on the board's width; the arrows share what the drawings leave of it. */
 const GAP = 150;
 const ARROW = <svg width="36" height="18" viewBox="0 0 36 18" aria-hidden style={{ flex: 'none' }}><path d="M2 9h30M26 3l6 6-6 6" fill="none" stroke="#8c959f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 
@@ -242,7 +246,7 @@ function Steps() {
     <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', gap: 0, padding: '28px 0 18px' }}>
       {STEPS.map((stepAt, i) => (
         <div key={i} style={{ display: 'contents' }}>
-          {i ? <div style={{ width: GAP, height: TILE.height, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 8, boxSizing: 'border-box' }}>{ARROW}</div> : null}
+          {i ? <div style={{ flex: 1, minWidth: 48, height: TILE.height, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{ARROW}</div> : null}
           <figure style={{ margin: 0, display: 'grid', alignSelf: 'start' }}>
             <Scaled input={stepAt.input} canvas notes={stepAt.notes} />
             <figcaption style={{ width: TILE.width, marginTop: 44, position: 'relative', zIndex: 1, display: 'grid', gap: 6 }}>
