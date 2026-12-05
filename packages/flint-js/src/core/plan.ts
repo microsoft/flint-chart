@@ -36,7 +36,7 @@ import { planAxisLabels, resolveLabelOverflow, type AxisLabelPlan } from './axis
 import { timeAxisStacks, timeRowRoom } from './temporal-ticks';
 import { sequenceKindOf } from './label-sequence';
 import { LAYOUT_COSTS } from './layout-costs';
-import { askedBounds, shapeHold, type AspectBounds } from './plot-shape';
+import { askedBounds, shapeHold } from './plot-shape';
 import { MOST_LAYOUTS, carriedTreatment, changedOutright, measuredAllowance, readsClean, scoreLayout, type LayoutSearch, type LayoutTry, type LayoutTryName } from './layout-search';
 import { CANVAS_FIT_LIMITS, DRAWING_PADDING, LEGIBILITY_MARGIN, describeTreatment, plotFitScale, judgeCanvas, readingCost, treatmentCost, type CanvasFitEstimate, type CanvasFitResult, type CanvasParts } from './canvas-fit';
 import { measureReserve, NO_RESERVE, xLabelOverhang, type FurnitureReserve, type FurnitureSpacing } from './furniture-reserve';

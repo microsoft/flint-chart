@@ -503,6 +503,7 @@ default:
   - Want a comfortable size that may grow for dense data → set `chart_spec.baseSize = { width, height }`.
   - Want a fixed slot it must fit inside → set `chart_spec.canvasSize = { width, height }` alone; the chart fills it and shrinks to fit (a host narrower than the slot lays the chart out again for the room it has).
   - Both → aims for `baseSize`, grows toward `canvasSize`, never beyond.
+- **Keep the plot's shape:** `options.plotAspect = { min?, max? }` (width ÷ height, each panel's in small multiples) holds the plot within that range; `min` equal to `max` fixes it. Unset, Flint keeps the shape it gives the plot. Use it only when the shape matters (a square scatter, a wide strip).
 - **Force log / zero baseline:** the `logScale_*` / `includeZero_*` chart
   properties (`list_chart_types` with a `chartType` lists them).
 - **Zero line:** `chartProperties.zeroLine_x` / `zeroLine_y` (`true` / `false`) draw or remove the reference line at an axis's zero. Unset, a zero that means something (amounts, change) is ruled as the house rules it, and an arbitrary one (°C, a year) is not; set `true` when the chart is about crossing it (freezing). It is drawn at the field's pivot: 32 for a °F field, or a stated `divergingMidpoint`. For a labelled line at another value, use the `annotate-reference` update op.

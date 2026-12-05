@@ -1434,9 +1434,9 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
 - Treated only lowercase `start` and `end` Waterfall Type values as total
   anchors in Vega-Lite; other values now remain floating deltas colored by sign.
 
-[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.2.0...HEAD
-[1.2.0]: https://github.com/microsoft/flint-chart/compare/1.1.1...1.2.0
-[1.1.1]: https://github.com/microsoft/flint-chart/compare/1.1...1.1.1
+[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.2...HEAD
+[1.2.0]: https://github.com/microsoft/flint-chart/compare/cd3c6fb0...1.2
+[1.1.1]: https://github.com/microsoft/flint-chart/compare/1.1...cd3c6fb0
 [1.1.0]: https://github.com/microsoft/flint-chart/compare/f098e497...1.1
 [1.0.1]: https://github.com/microsoft/flint-chart/compare/1.0...f098e497
 [1.0.0]: https://github.com/microsoft/flint-chart/compare/0.5.1...1.0

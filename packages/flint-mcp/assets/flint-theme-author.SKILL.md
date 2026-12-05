@@ -197,7 +197,7 @@ the authored blocks and their jobs:
 | `facets` | Headers, frames, axis repetition, spacing, columns, and scale sharing |
 | `layout` | Density, target width, title block, and band step |
 | `chartDefaults` | Optional defaults keyed by registered chart type or `*`; caller values still win |
-| `compileDefaults` | Preferred base size, canvas size, and supported assemble options |
+| `compileDefaults` | Preferred base size, canvas size, and supported assemble options (e.g. `plotAspect: { min, max }`, the plot shapes the house allows) |
 | `interaction` | Tooltip format and semantic selection-boundary paint |
 | `variants` | Conditional policy adaptations; variants may not change `ink` or `type` |
 

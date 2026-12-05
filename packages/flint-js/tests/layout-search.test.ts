@@ -11,7 +11,7 @@ import { MOST_LAYOUTS, scoreLayout } from '../src/core/layout-search';
 const LONG = ['Management, professional & related', 'Natural resources, construction & maintenance',
     'Production, transportation & material moving', 'Sales & office occupations', 'Service occupations'];
 
-const scatter = (names: string[], theme: string, canvas: { width: number; height: number }, options: Record<string, unknown> = {}) => ({
+const scatter = (names: string[], theme: string | Record<string, unknown>, canvas: { width: number; height: number }, options: Record<string, unknown> = {}) => ({
     data: { values: names.flatMap((series, s) => Array.from({ length: 12 }, (_, i) => ({ series, x: 2 + ((i * 37 + s * 11) % 30), y: 1 + ((i * 53 + s * 29) % 60) / 10 }))) },
     semantic_types: { series: 'Category', x: 'Quantity', y: 'Quantity' },
     theme_spec: theme,
