@@ -67,6 +67,7 @@ import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate'
 import { applyPivot, applyTransform, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { ecGetTemplateDef } from './templates';
 import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
+import { localeWarnings } from '../core/calendar-names';
 import { toTypeString, type SemanticAnnotation } from '../core/field-semantics';
 import { filterOverflow } from '../core/filter-overflow';
 import { computeLayout, computeChannelBudgets, deriveStretchCaps, planBandLabels, resolveBaseSize, resolveFacetColumnsOption } from '../core/compute-layout';
@@ -136,7 +137,7 @@ export function assembleECharts(input: ChartAssemblyInput): any {
         throw new Error(`Unknown ECharts chart type: ${chartType}. Use ecAllTemplateDefs to see available types.`);
     }
 
-    const warnings: ChartWarning[] = [];
+    const warnings: ChartWarning[] = [...localeWarnings(input.options?.locale)];
 
     // Validate discrete property values against the template's options before
     // they reach `instantiate` (map known labels → values, drop unknowns).
@@ -160,7 +161,7 @@ export function assembleECharts(input: ChartAssemblyInput): any {
 
     const prelimConvertedData = convertTemporalData(data, semanticTypes);
     const prelimSemantics = resolveChannelSemantics(
-        normalized.encodings, data, semanticTypes, prelimConvertedData, { chartType: chartTemplate.chart },
+        normalized.encodings, data, semanticTypes, prelimConvertedData, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
     const typedRawEncodings: Record<string, ChartEncoding> = {};
     for (const [ch, enc] of Object.entries(normalized.encodings)) {
@@ -206,7 +207,7 @@ export function assembleECharts(input: ChartAssemblyInput): any {
     const convertedData = convertTemporalData(data, semanticTypes);
 
     const channelSemantics = resolveChannelSemantics(
-        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart },
+        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
 
     // Finalize zero-baseline (requires template mark knowledge)

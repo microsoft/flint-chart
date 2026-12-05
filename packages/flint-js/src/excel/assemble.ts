@@ -27,6 +27,7 @@ import type {
     SemanticResult,
 } from '../core/types';
 import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
+import { localeWarnings } from '../core/calendar-names';
 import { resolvePivotAggregate } from '../core/field-semantics';
 import { categoryOrder, type CategoryOrder } from '../core/channel-decisions';
 import { computeChannelBudgets, computeLayout, deriveStretchCaps, resolveBaseSize } from '../core/compute-layout';
@@ -225,7 +226,7 @@ export function assembleExcel(input: ChartAssemblyInput): ExcelChartSpec {
     // ── Phase 0 (reused core): resolve per-channel semantics ────────────────
     let convertedData = convertTemporalData(rawData, semanticTypes);
     const sem: SemanticResult = resolveChannelSemantics(
-        encodings, rawData, semanticTypes, convertedData, { chartType: flintType },
+        encodings, rawData, semanticTypes, convertedData, { chartType: flintType, locale: input.options?.locale },
     );
     const typeOf = (ch: string) => sem[ch]?.type;
     const isMeasure = (ch: string) => typeOf(ch) === 'quantitative';
@@ -340,7 +341,7 @@ export function assembleExcel(input: ChartAssemblyInput): ExcelChartSpec {
     const bubbleSizes = sizeField
         ? normalizedBubbleSizes(convertedData, sizeField, typeOf('size'), plot.width, plot.height)
         : undefined;
-    const warnings: ChartWarning[] = [];
+    const warnings: ChartWarning[] = [...localeWarnings(input.options?.locale)];
 
     if (!catField || !measField) {
         throw new Error(

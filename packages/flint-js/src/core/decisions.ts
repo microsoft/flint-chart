@@ -54,6 +54,8 @@ export interface EncodingTypeDecision {
 export interface EncodingTypeContext {
     /** The chart type the channel is drawn in. */
     chartType?: string;
+    /** `options.locale`: the language the data is written in, for its month and day names. */
+    locale?: string;
 }
 
 /**

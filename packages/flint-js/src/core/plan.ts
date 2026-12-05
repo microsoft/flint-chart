@@ -2731,6 +2731,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // design questions are Flint's own, such as whether this chart can carry its values at this density.
     const design = groundTheme(theme ?? {}, {
         chartType: context.chartType,
+        ...(options.locale ? { locale: options.locale } : {}),
         measureText,
         markChannel: template.markCognitiveChannel,
         markTypes: structure.marks,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
+from .calendar_names import locale_calendar_names
 from .type_registry import (
     TYPE_REGISTRY,
     get_registered_types,
@@ -496,6 +497,8 @@ _ORDINAL_SEQUENCES: dict[str, list[dict[str, Any]]] = {
 
 
 def _build_lookup(seq: dict[str, Any]) -> dict[str, int]:
+    if seq.get("names") is not None:
+        return seq["names"]
     m: dict[str, int] = {}
     labels = seq["labels"]
     ci = seq["caseInsensitive"]
@@ -505,24 +508,47 @@ def _build_lookup(seq: dict[str, Any]) -> dict[str, int]:
     return m
 
 
-def _match_sequence(values: list[Any], sequences: list[dict[str, Any]]) -> Optional[list[str]]:
+def _key_of(seq: dict[str, Any], value: str) -> str:
+    if seq.get("key") is not None:
+        return seq["key"](value)
+    return value.lower() if seq["caseInsensitive"] else value
+
+
+def _locale_sequences(semantic_type: str, locale: Any, declared: bool) -> list[dict[str, Any]]:
+    """The month or day names of ``locale`` as one sequence; none for other types or no locale.
+    ``declared``: the field is declared that type; where it is only guessed from its values, names
+    one character long are left out (``金`` is Friday and gold)."""
+    if semantic_type not in ("Month", "Day"):
+        return []
+    names = locale_calendar_names(locale)
+    if not names:
+        return []
+    if semantic_type == "Month":
+        place = names["months"] if declared else names["guessMonths"]
+        return [{"labels": names["monthLabels"], "caseInsensitive": True, "names": place, "key": names["key"]}]
+    place = names["weekdays"] if declared else names["guessWeekdays"]
+    return [{"labels": names["weekdayLabels"], "caseInsensitive": True, "names": place, "key": names["key"]}]
+
+
+def _distinct_values(values: list[Any]) -> list[str]:
     seen: dict[str, None] = {}
     for v in values:
         s = str(v) if v is not None else ""
         if s and s not in seen:
             seen[s] = None
-    unique_values = list(seen.keys())
+    return list(seen.keys())
+
+
+def _first_match(unique_values: list[str], sequences: list[dict[str, Any]]) -> tuple[list[str], int] | None:
     if not unique_values:
         return None
 
     for seq in sequences:
         lookup = _build_lookup(seq)
-        ci = seq["caseInsensitive"]
         matched: list[tuple[str, int]] = []
         unmatched: list[str] = []
         for val in unique_values:
-            key = val.lower() if ci else val
-            idx = lookup.get(key)
+            idx = lookup.get(_key_of(seq, val))
             if idx is not None:
                 matched.append((val, idx))
             else:
@@ -531,18 +557,38 @@ def _match_sequence(values: list[Any], sequences: list[dict[str, Any]]) -> Optio
             matched.sort(key=lambda p: p[1])
             result = [v for v, _ in matched]
             result.extend(unmatched)
-            return result
+            return result, len(matched)
     return None
 
 
-def infer_ordinal_sort_order(semantic_type: str, values: list[Any]) -> Optional[list[str]]:
+def _match_sequence(values: list[Any], sequences: list[dict[str, Any]]) -> Optional[list[str]]:
+    found = _first_match(_distinct_values(values), sequences)
+    return found[0] if found else None
+
+
+def _match_sequences(
+    values: list[Any], sequences: list[dict[str, Any]], semantic_type: str, locale: Any, declared: bool,
+) -> list[str] | None:
+    """The locale's sequence against the English ones: more values held wins, the locale's on a tie."""
+    own = _locale_sequences(semantic_type, locale, declared)
+    if not own:
+        return _match_sequence(values, sequences)
+    unique = _distinct_values(values)
+    english = _first_match(unique, sequences)
+    local = _first_match(unique, own)
+    if local and (not english or local[1] >= english[1]):
+        return local[0]
+    return english[0] if english else None
+
+
+def infer_ordinal_sort_order(semantic_type: str, values: list[Any], locale: Any = None) -> Optional[list[str]]:
     sequences = _ORDINAL_SEQUENCES.get(semantic_type)
     if sequences:
-        return _match_sequence(values, sequences)
+        return _match_sequences(values, sequences, semantic_type, locale, True)
 
     if not semantic_type or semantic_type in ("Category", "Unknown"):
-        for seqs in _ORDINAL_SEQUENCES.values():
-            result = _match_sequence(values, seqs)
+        for type_name, seqs in _ORDINAL_SEQUENCES.items():
+            result = _match_sequences(values, seqs, type_name, locale, False)
             if result:
                 return result
 

@@ -1181,9 +1181,10 @@ export interface ThemeChartDefaults {
  * cannot be applied after the fact like ink.
  *
  * Three levels, in order: what the caller put in the chart spec, then this,
- * then flint's own defaults. A house sets the middle one.
+ * then flint's own defaults. A house sets the middle one. `locale` is not among them: the language
+ * the data is written in is the host's to state, not a house's.
  */
-export interface ThemeCompileDefaults extends Partial<AssembleOptions> {
+export interface ThemeCompileDefaults extends Partial<Omit<AssembleOptions, 'locale'>> {
     baseSize?: { width: number; height: number };
     canvasSize?: { width: number; height: number };
 }

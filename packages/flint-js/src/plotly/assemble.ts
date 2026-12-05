@@ -43,6 +43,7 @@ import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate'
 import { applyPivot, applyTransform, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { plGetTemplateDef } from './templates';
 import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
+import { localeWarnings } from '../core/calendar-names';
 import { computeZeroDecision, zeroMarkType, zeroSemanticType } from '../core/semantic-types';
 import { filterOverflow } from '../core/filter-overflow';
 import { computeLayout, computeChannelBudgets, deriveStretchCaps, planBandLabels, resolveBaseSize, resolveFacetColumnsOption } from '../core/compute-layout';
@@ -122,7 +123,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
         throw new Error(`Unknown Plotly chart type: ${chartType}. Use plAllTemplateDefs to see available types.`);
     }
 
-    const warnings: ChartWarning[] = [];
+    const warnings: ChartWarning[] = [...localeWarnings(input.options?.locale)];
 
     const normalizedProps = normalizeChartProperties(
         chartTemplate.properties, input.chart_spec.chartProperties,
@@ -162,7 +163,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     // `typedRawEncodings` step (a cheap preliminary semantics pass).
     const prelimConverted = convertTemporalData(data, semanticTypes);
     const prelimSemantics = resolveChannelSemantics(
-        normalized.encodings, data, semanticTypes, prelimConverted, { chartType: chartTemplate.chart },
+        normalized.encodings, data, semanticTypes, prelimConverted, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
     const typedRawEncodings: Record<string, ChartEncoding> = {};
     for (const [ch, enc] of Object.entries(normalized.encodings)) {
@@ -198,7 +199,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     const convertedData = convertTemporalData(data, semanticTypes);
 
     const channelSemantics = resolveChannelSemantics(
-        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart },
+        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
 
     // Finalize zero-baseline (requires template mark knowledge)
@@ -534,6 +535,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
         || (figure.data ?? []).some((t: any) => t?.stackgroup != null);
     const design = groundTheme(themeSpec ?? {}, {
         chartType,
+        ...(input.options?.locale ? { locale: input.options.locale } : {}),
         markChannel: chartTemplate.markCognitiveChannel,
         markTypes,
         namesOnMarks: (chartProperties as any)?.showSeriesInLabel === true,

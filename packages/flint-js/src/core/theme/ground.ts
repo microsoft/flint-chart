@@ -86,6 +86,8 @@ import { isGapSize, type GroupSpacing } from '../group-gaps.js';
  */
 export interface GroundingContext {
     chartType: string;
+    /** `options.locale`: the language the data is written in, for its month and day names. */
+    locale?: string;
     /** How the renderer measures text; unset reads the width table. */
     measureText?: TextMeasurer;
     /** Template's `markCognitiveChannel`, widened for `angle`/`text` families. */
@@ -215,7 +217,8 @@ export function resolveCompileDefaults<T extends Record<string, any>>(
     const merged: Record<string, any> = { ...stated };
     const report: ThemeReport[] = [];
     for (const [key, value] of Object.entries(house)) {
-        if (value === undefined) continue;
+        // The data's language is the host's to state (`options.locale`); a house's look cannot set it.
+        if (value === undefined || key === 'locale') continue;
         if (stated[key] !== undefined) {
             report.push({
                 stage: 'ground',
@@ -808,7 +811,7 @@ function keyNamesItselfOf(ctx: GroundingContext, channel: string | undefined): b
     const field = ctx.channelSemantics?.[channel]?.field;
     if (!field) return false;
     if (ctx.headline && alreadyNamed(field, ctx.headline)) return true;
-    const kind = selfNamingKind(ctx.table.map((row) => row?.[field]));
+    const kind = selfNamingKind(ctx.table.map((row) => row?.[field]), ctx.locale);
     return Boolean(kind && namedAsItsKind(field, kind));
 }
 
