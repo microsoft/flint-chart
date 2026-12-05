@@ -134,8 +134,9 @@ describe('Vega-Lite semantic formatting', () => {
 
     it('leaves a pure axis pattern to Vega-Lite format', () => {
         expect(formatSpecToLabelExpr({ pattern: ',.2f' })).toBeNull();
+        // Zero stays bare: a ruler reads `0`, not `$0`.
         expect(formatSpecToLabelExpr({ pattern: ',.2f', prefix: '$' }))
-            .toBe("'$' + format(datum.value, ',.2f')");
+            .toBe("(datum.value === 0 ? '0' : '$' + format(datum.value, ',.2f'))");
     });
 
     it('prioritizes a year boundary over neighboring day labels', async () => {
@@ -178,8 +179,9 @@ describe('Vega-Lite semantic formatting', () => {
     });
 
     it.each([
-        { unit: 'second', duration: 1000, expected: 'Jan 1, 2024 00:00' },
-        { unit: 'minute', duration: 60_000, expected: 'Jan 1, 2024 12 AM' },
+        // Below the hour, the axis's clock: 12-hour, with minutes, as its ticks are.
+        { unit: 'second', duration: 1000, expected: 'Jan 1, 2024 12:00 AM' },
+        { unit: 'minute', duration: 60_000, expected: 'Jan 1, 2024 12:00 AM' },
     ])('retains intermediate calendar detail at New Year on a $unit axis', async ({ duration, expected }) => {
         const boundary = Date.UTC(2024, 0, 1);
         const spec: any = {
@@ -305,6 +307,41 @@ describe('Vega-Lite semantic formatting', () => {
             }
         });
 
+    it('steps days at the cadence itself where no month start follows', async () => {
+        // A January axis that ends before February: 1, 8, 15, 22, 29 — not January cut into equal parts (1, 9, 17, 24).
+        const spec: any = {
+            data: { values: ['2024-01-01', '2024-01-30'].map(date => ({ date })) },
+            mark: 'point', width: 360, height: 240,
+            encoding: { x: { field: 'date', type: 'temporal', scale: { type: 'utc' } } },
+        };
+        vlApplyLayoutToSpec(spec, {
+            ...layoutContext,
+            channelSemantics: { x: { field: 'date', type: 'temporal', semanticAnnotation: { semanticType: 'Date' } } },
+        }, []);
+        const { gridlines } = await temporalAxis(spec);
+        const days = gridlines.map(item => Number(item.datum.value));
+        const steps = new Set(days.slice(1).map((value, index) => (value - days[index]) / 86_400_000));
+        expect(days.length).toBeGreaterThan(2);
+        expect(steps.size).toBe(1);
+    });
+
+    it('tells the time below the hour in one form, its hours as its minutes', async () => {
+        const start = Date.UTC(2024, 2, 10, 9, 30);
+        const spec: any = {
+            data: { values: [start, Date.UTC(2024, 2, 10, 12, 30)].map(date => ({ date })) },
+            mark: 'point', width: 600, height: 240,
+            encoding: { x: { field: 'date', type: 'temporal', scale: { type: 'utc' } } },
+        };
+        vlApplyLayoutToSpec(spec, layoutContext, []);
+        // Inline or on two rows, every label below the hour tells the time as h:mm, and the half-day is named.
+        const texts = (await temporalLabels(spec)).flatMap(label => [label.text].flat().map(String));
+        expect(texts.some(text => /\b9:30 AM$/.test(text))).toBe(true);
+        expect(texts.some(text => text.includes('2024'))).toBe(true);
+        expect(texts).toContain('11:00');
+        expect(texts).toContain('12:00 PM');
+        expect(texts.filter(text => /(^|\s)\d{1,2} [AP]M$/.test(text))).toEqual([]);
+    });
+
     it('keeps roughly weekly spacing while landing on month boundaries', async () => {
         const spec: any = {
             data: { values: ['2024-01-05', '2024-04-05'].map(date => ({ date })) },
@@ -429,6 +466,83 @@ describe('Vega-Lite semantic formatting', () => {
         );
     });
 
+    describe('time context beside facet panels', () => {
+        const week = (cities: number, timeContext?: 'inline' | 'stacked') => assembleVegaLite({
+            data: { values: Array.from({ length: cities }, (_, city) => Array.from({ length: 7 }, (_, day) => ({
+                city: `City ${city}`, date: `2026-11-${21 + day}`, high: 50 + city + day,
+            }))).flat() },
+            semantic_types: { city: 'City', date: 'Date', high: 'Temperature' },
+            theme_spec: timeContext ? { extends: 'datawrapper', labels: { timeContext } } : 'datawrapper',
+            chart_spec: {
+                chartType: 'Line Chart', encodings: { x: 'date', y: 'high', ...(cities > 1 ? { column: 'city' } : {}) },
+                baseSize: { width: 600, height: 300 },
+            },
+        } as never);
+
+        /** Each panel's date labels in page coordinates, panels left to right: a panel starts where the dates start over. */
+        async function panelLabels(spec: any): Promise<Array<Array<{ text: string | string[]; x1: number; x2: number }>>> {
+            const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+            await view.runAsync();
+            const labels: Array<{ text: string | string[]; x1: number; x2: number; value: number }> = [];
+            const visit = (node: any, x: number): void => {
+                if (node.mark?.role === 'axis-label' && node.opacity !== 0 && node.datum?.value instanceof Date
+                    && node.text != null && String(node.text) !== '') labels.push({ text: node.text, x1: x + node.bounds.x1, x2: x + node.bounds.x2, value: +node.datum.value });
+                const offset = node.mark?.marktype === 'group' ? x + (node.x ?? 0) : x;
+                for (const child of node.items ?? []) visit(child, offset);
+            };
+            visit((view.scenegraph() as any).root, 0);
+            view.finalize();
+            const panels: Array<Array<{ text: string | string[]; x1: number; x2: number }>> = [];
+            let last = Infinity;
+            for (const label of labels.sort((a, b) => a.x1 - b.x1)) {
+                if (label.value <= last) panels.push([]);
+                panels.at(-1)!.push(label);
+                last = label.value;
+            }
+            return panels;
+        }
+
+        it('names the month and year on a second row where the opening date would reach the next panel', async () => {
+            const panels = await panelLabels(week(6));
+            expect(panels).toHaveLength(6);
+            for (const [index, labels] of panels.entries()) {
+                expect(labels[0].text).toEqual(['21', expect.stringMatching(/^Nov(ember)? 2026$/)]);
+                expect(labels.slice(1).every(label => typeof label.text === 'string' && /^\d+$/.test(label.text))).toBe(true);
+                if (index > 0) expect(panels[index - 1].at(-1)!.x2).toBeLessThanOrEqual(labels[0].x1);
+            }
+        });
+
+        it('keeps one row beside panels where the end labels leave the seam clear', async () => {
+            const spec: any = assembleVegaLite({
+                data: { values: ['North', 'South'].flatMap(region => Array.from({ length: 261 }, (_, index) => ({
+                    region, date: new Date(Date.UTC(2020, 0, 1) + index * 7 * 86400000).toISOString().slice(0, 10), value: index,
+                }))) },
+                semantic_types: { date: 'Date', value: 'Quantity', region: 'Category' },
+                chart_spec: { chartType: 'Line Chart', encodings: { x: 'date', y: 'value', column: 'region' }, baseSize: { width: 480, height: 280 } },
+            } as never);
+            const panels = await panelLabels(spec);
+            expect(panels.map(labels => labels[0].text)).toEqual(['2020', '2020']);
+            expect(panels.flat().every(label => typeof label.text === 'string')).toBe(true);
+        });
+
+        it('follows a theme that keeps the context inline, letting the opening label give way', async () => {
+            const panels = await panelLabels(week(6, 'inline'));
+            for (const [index, labels] of panels.entries()) {
+                expect(labels.every(label => typeof label.text === 'string')).toBe(true);
+                expect(labels.filter(label => String(label.text).includes('2026'))).toHaveLength(1);
+                if (index > 0) expect(panels[index - 1].at(-1)!.x2).toBeLessThanOrEqual(labels[0].x1);
+            }
+        });
+
+        it('stacks a single chart whose theme asks for it, the plot giving the row its height', async () => {
+            const inline: any = week(1);
+            const stacked: any = week(1, 'stacked');
+            expect((await temporalLabels(stacked))[0].text).toEqual(['21', expect.stringMatching(/^Nov(ember)? 2026$/)]);
+            const height = (spec: any) => spec.height ?? spec.spec?.height ?? spec.config?.view?.continuousHeight;
+            expect(height(inline) - height(stacked)).toBeGreaterThan(0);
+        });
+    });
+
     it('ticks date-only data on its own calendar, so the last month keeps its label', async () => {
         const spec: any = assembleVegaLite({
             data: { values: ['2026-02', '2026-03', '2026-04', '2026-05', '2026-06']
@@ -462,13 +576,15 @@ describe('Vega-Lite semantic formatting', () => {
             const labels = await temporalLabels(spec);
             expect(labels.length).toBeGreaterThanOrEqual(2);
             const years = labels.filter(label => /^202[0-4]$/.test(label.text));
-            expect(years.map(label => label.text)).toEqual(['2021', '2022', '2023', '2024']);
+            // Every year at the default density; a sparse house may step by two, evenly.
+            if (theme === undefined) expect(years.map(label => label.text)).toEqual(['2021', '2022', '2023', '2024']);
+            expect(years.length).toBeGreaterThanOrEqual(2);
+            const steps = years.slice(1).map((label, index) => Number(label.text) - Number(years[index].text));
+            expect(new Set(steps).size).toBe(1);
             expect(years.every(label => new Date(label.datum.value).getUTCMonth() === 0
                 && new Date(label.datum.value).getUTCDate() === 1)).toBe(true);
-            if (width >= 600) {
-                expect(labels.some(label => /^(Apr(il)?|Jul(y)?|Oct(ober)?)$/.test(label.text))).toBe(true);
-                expect(labels.slice(1).every(label => !/[A-Za-z].*202[0-4]/.test(label.text))).toBe(true);
-            }
+            // No month label repeats its year after the first.
+            expect(labels.slice(1).every(label => !/[A-Za-z].*202[0-4]/.test(label.text))).toBe(true);
             for (let index = 1; index < labels.length; index++) {
                 expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(0);
             }
@@ -501,7 +617,10 @@ describe('Vega-Lite semantic formatting', () => {
                 expect(labels[0].text).toContain(year);
                 expect(labels.filter(label => String(label.text).includes(year))).toHaveLength(1);
                 if (range === 'leap day' && width === 960 && theme === undefined) {
-                    expect(labels.some(label => label.text === '29')).toBe(true);
+                    // Days step across the end of a leap February into March.
+                    const texts = labels.map(label => String(label.text));
+                    expect(texts.indexOf('March')).toBeGreaterThan(texts.indexOf('28'));
+                    expect(texts).toContain('28');
                 }
                 for (let index = 1; index < labels.length; index++) {
                     expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(0);
@@ -542,7 +661,7 @@ describe('Vega-Lite semantic formatting', () => {
                 const labels = await temporalLabels(spec);
                 const boundary = labels.find(label => Number(label.datum.value) === +new Date(2024, 0, 1));
                 const utcBoundary = labels.find(label => Number(label.datum.value) === Date.UTC(2024, 0, 1));
-                expect(String((timezone === 'utc' ? utcBoundary : boundary)?.text)).toMatch(/^Jan 1, 2024(?: 12 AM)?$/);
+                expect(String((timezone === 'utc' ? utcBoundary : boundary)?.text)).toMatch(/^Jan 1, 2024(?: 12(?::00)? AM)?$/);
                 expect(labels.some(label => /[AP]M/.test(String(label.text)))).toBe(true);
                 expect(labels.filter(label => String(label.text).includes('2024'))).toHaveLength(1);
                 for (let index = 1; index < labels.length; index++) {

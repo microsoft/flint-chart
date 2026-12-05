@@ -6,6 +6,7 @@
 // 但真正的颜色数组与选盘策略完全在 Plotly backend 本地实现，并尽量贴近 Plotly 默认配色。
 
 import type { ColorDecision, ColorMapType } from '../core/color-decisions';
+import { CYCLIC_SCHEME_STOPS, DEFAULT_CYCLIC_SCHEME, sampleCyclicBins } from '../core/cyclic-schemes';
 
 export type PlotlyPaletteId = 'plotly10' | 'light24' | 'viridis' | 'RdBu' | string;
 
@@ -153,6 +154,11 @@ export function pickPlotlyPalette(decision: ColorDecision | undefined): string[]
         if (divergingFirst && divergingFirst.colors.length) {
             return divergingFirst.colors;
         }
+    } else if (schemeType === 'cyclic') {
+        const stops = CYCLIC_SCHEME_STOPS[DEFAULT_CYCLIC_SCHEME];
+        return categoryCount && categoryCount > 1
+            ? sampleCyclicBins(stops, categoryCount)
+            : stops;
     }
 
     const fallback = getPaletteForScheme('plotly10');

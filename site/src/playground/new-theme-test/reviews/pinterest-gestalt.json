@@ -1,0 +1,261 @@
+{
+  "id": "pinterest-gestalt",
+  "date": "2026-12-01",
+  "verdict": "The bare chart reads as Gestalt: #0081FE single ink, the 01–06 palette in order, #CDCDCD rules only across the value axis, no axis lines, 50% bars with 4px value-end corners and a bottom-left key. What gives it away is the measure name, which the guide leaves to the heading. Flint either turns it into the deck or prints it as a rotated y title, despite `axisTitles: omit`. The decade labels on temp-anomaly still run together, and there is no card.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "'United States' no longer wraps, and the deck no longer gains '; Population'. Bars, corners, rules and labels match the specimen. New departure: a rotated 'Population' axis title stands left of the 0–1,500 labels, which the specimen omits (see new gap measure-title-rotated)."
+    },
+    {
+      "id": "card-container",
+      "status": "open",
+      "note": "Still a bare chart: no rounded #CDCDCD container, no datapoint row, no line-swatch key. The ~8px tick labels are gone (now ~12px). Today it shows a rotated 'Unemployment (%)' title, and the floating floor puts '3' ~12px under '4'. ThemeLayout still has no container field."
+    },
+    {
+      "id": "forecast-style",
+      "status": "open",
+      "note": "Unchanged: the projected half is dashed at 3px and straight, with Flint's own dash rhythm. The key is titled 'Series' and stands right of the plot although the theme says `placement: ['bottom']`. The deck suffix has become a rotated 'Capacity (GW)' title. No forecast field in types.ts."
+    },
+    {
+      "id": "pattern-fill",
+      "status": "improved",
+      "note": "W4 now keeps its slot on the axis (W1 … W6) instead of vanishing, so the gap reads as a gap. The slot is empty, though: no grey diagonal hatch and no 'No data'. `marks.texture` and `ink.series.roles.missing` now exist, but they are per-series fills, not a placeholder for a missing value."
+    },
+    {
+      "id": "tooltip-style",
+      "status": "open",
+      "note": "No tooltip to compare in a static panel; the earlier 8px tick labels are now 12px. `ThemeInteraction` still carries only `tooltipFormat`, `selectionBoundary` and `highlight`: no surface, radius, shadow or pin-to-top placement. With no deck given, Flint makes 'Unemployment (%)' the deck."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint draws the light house only (navy/teal/purple on white). `variants` still may not vary `ink`, so the #111111 surface and the dark 01–12 palette need a second theme."
+    },
+    {
+      "id": "label-collision",
+      "status": "open",
+      "note": "The card is marked 'addressed · A1', but today's left panel still prints '1880s1900s1920s1940s…2020s' as one unbroken string, and so does gallery temp-anomaly at full tile width. Nothing is thinned, wrapped or turned. A rotated 'Anomaly (°C)' title has also appeared."
+    },
+    {
+      "id": "adjacent-pairs",
+      "status": "open",
+      "note": "This card has no chart panels, so I judged it from the theme file and types.ts. `categoricalByCount` can now name a set per series count, but there is still no forbidden-adjacency list and no series ceiling that reports or facets past four colours."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "measure-title-rotated",
+      "title": "The measure is restated: as the deck, or as a rotated y title",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "axis-title-relocation",
+      "rule": "Axis titles are omitted; 'the heading and datapoint name the metric' (layout redline: placeholder tick pills only, no axis title).",
+      "current": "With `axisTitles: omit`, the result depends on the deck. A chart without a deck gets the field name as its deck ('Population', 'Count', 'Share', 'Unemployment (%)' under a headline ending '(%)'). A chart that has a deck gets a rotated grey title beside the axis: 'Population' (signature), 'Unemployment (%)' (card-container), 'Capacity (GW)' (forecast-style), 'Impressions' (pattern-fill), 'EV share (%)' (dark-mode), 'Anomaly (°C)' (label-collision). gapminder-bubble also keeps an x title, 'GDP per capita'.",
+      "expected": "No axis titles. The headline and deck are left as written, and the field name is never appended or rotated in.",
+      "proposal": "Under `omit`, never fall back to a rotated title. Add `annotation.axisTitles: 'drop'` (or `relocate: 'never'`) for product houses whose heading carries the metric.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "key-leaves-bottom",
+      "title": "Keys move to the right although the house states bottom only",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Legend bottom-left, 16px below the plot (layout redline). Swatch: a short line for lines, a square for bars and areas.",
+      "current": "electricity-mix-area: a vertical key on the right with circle swatches, and 'Wind & / solar' wrapping onto two lines. gapminder-bubble: the 'Population (M)' size key on the right while the colour key is at the bottom. forecast-style card: the 'Series' key on the right. The theme says `legend.placement: ['bottom'], direction: 'horizontal'`.",
+      "expected": "One horizontal row, bottom-left, for every key. Square swatches for areas. Names kept on one line.",
+      "proposal": "Treat a one-entry `placement` list as binding (shrink the plot or wrap the row rather than move to `right`). Size keys should honour `bottom` too.",
+      "charts": [
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "title-centred",
+      "title": "Headline centred on the pie",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "title-alignment",
+      "rule": "Heading left-aligned at the top of the card (layout redline: 'Heading' flush with the card's 24px inset).",
+      "current": "browser-pie: 'Desktop browser market share, 2024' is centred over the pie. Every Cartesian tile and the heatmap start at the left. The theme states `layout.titleBlock.anchor: 'start'`.",
+      "expected": "Headline flush left on every chart type.",
+      "proposal": "Apply `titleBlock.anchor` in the arc template; it keeps a centred default.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "pie-not-donut",
+      "title": "Full five-slice pie where the guide allows only a 2–3-slice donut",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "pie-rules",
+      "rule": "'Use donuts and pie charts only with 2–3 categories and percentage values', sorted largest to smallest clockwise, with square segment ends.",
+      "current": "browser-pie: a solid pie with five wedges (Chrome … Other), no hole and no percentages. The key wraps 3 + 2 with circle swatches.",
+      "expected": "A donut, with Edge/Firefox/Other folded into 'Other' or a warning past three slices, and % labels.",
+      "proposal": "The house can state `geometry.arc.hole: 0.6` and `order: 'largestFirst'` (both exist, both unset). The slice ceiling needs a chart-type policy (`chartPolicy.arc.maxSlices: 3`).",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "tick-count-inconsistent",
+      "title": "Three value ticks on lines, six on grouped bars",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "Five ticks above the breakpoint and three below (`tickCount 5|3`); the specimen shows five rules.",
+      "current": "us-unemployment, ev-share, electricity-stacked: three rules (0/5/10, 0/50/100) on a full-size tile. medals-grouped: six (0–50 by 10). This comes from `tickDensity: 'sparse'`, which aims at ~3 regardless of width.",
+      "expected": "Five rules on full tiles, three under the breakpoint.",
+      "proposal": "House: `structure.axis.measure.guides: { min: 5, max: 6 }` with a `canvasWidth: { lt: … }` variant for three. No new field needed.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "electricity-stacked",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "stack-top-square",
+      "title": "Top of a stacked column loses its 4px corners",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "bar-shape",
+      "rule": "`roundedRadius = [4, 4, 0, 0]` on the outer end of the bar; inner stacked segments square, with a 2px gap.",
+      "current": "electricity-stacked: the top Nuclear segments (France, United States, Germany) end square. The single columns in the signature card do round 4px. The 2px white separators between segments are right.",
+      "expected": "4px corners on the topmost segment of each stack only.",
+      "proposal": "Round the value end of the last segment in a stack under `geometry.band.cornerRadius`, as its doc promises ('a stack still reads as one column').",
+      "charts": [
+        "electricity-stacked"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "chart card and KPI datapoints",
+      "need": "A rounded, 24px-padded container with a heading, a row of datapoints (label, big number, ↑/↓ trend pill, a selected tile in light blue with a blue border) and 24/24/16px gaps.",
+      "proposal": "layout.container: { padding, cornerRadius, border, elevation } and type/ink roles for chart_spec.datapoints[] (trend pill inks from ink.series.status, selected-tile fill)",
+      "probe": "card-container"
+    },
+    {
+      "term": "tooltip box",
+      "need": "A white, shadowed, 16px-rounded box, 8px padding, max-width 300px, shown immediately and pinned to the top of the chart on touch.",
+      "proposal": "interaction.tooltip: { surface, text, radius, padding, elevation, maxWidth, placement: 'follow' | 'pinTop' }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "dark token pairs",
+      "need": "#111111 surface, #A5A5A5 subtle text, #767676 rules and a separate 01–12 dark palette, chosen by context.",
+      "proposal": "ink.modes.dark: Partial<ThemeInk>, selected by a colorScheme option",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "forecast stroke",
+      "need": "Forecast rows drawn 2px, dashed 8-8 and monotone in the series' own ink, while actuals stay 3px straight.",
+      "proposal": "annotation.forecast: { dash: [8, 8], width: 2, interpolation: 'monotone' } read from a forecast status on rows",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "missing-value placeholder",
+      "need": "An unavailable reading drawn as a full-height grey diagonal hatch in its slot, labelled 'No data'.",
+      "proposal": "marks.missing: { show: 'placeholder', texture: 'diagonal', ink, label } (marks.texture is per-series only)",
+      "probe": "pattern-fill"
+    },
+    {
+      "term": "colour-pair exclusions and series ceiling",
+      "need": "Never place pairs 1&8, 2&6, 7&9 … next to each other; at most 4 colours per bar or line chart, small multiples beyond.",
+      "proposal": "ink.series.avoidAdjacent: [[1, 8], [2, 6], …] and legend.maxSeries with a facet-or-report fallback",
+      "probe": "chart-type-policy"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "Only three value rules (0, 5, 10) on a full tile."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels run together: '1880s1900s1920s…2020s'.",
+        "Headline wraps after 'by', leaving 'decade (°C vs 1951–1980)' on line two.",
+        "Y labels mix decimals: '1.5 1 0.5 0 −0.5'.",
+        "Key titled 'Direction'; Below/Above take palette 01 navy and 02 teal."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "'0' and '2018' crowd each other at the bottom-left corner.",
+        "Deck 'EV share (%)' restates the headline."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' adds nothing to the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name.",
+        "Six value rules here against three on the line tiles."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Top segments square; the guide rounds the stack's outer end 4px.",
+        "Key titled 'Source'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Key on the right, vertical, with circle swatches; 'Wind & solar' wraps.",
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "'%' on every tick despite `unit: never`."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Size key right of the plot, colour key below: two edges.",
+        "X title 'GDP per capita' drawn while the y measure goes to the deck.",
+        "Headline wraps, leaving 'per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred.",
+        "Full pie of five wedges, no hole, no percentages.",
+        "Key wraps 3 + 2 with half the row free.",
+        "'Other' takes #0081FE, the house's single-series 'total' blue."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The house defines no sequential ramp; Flint ramps from near-white to #0081FE, so Moscow's winter cells nearly vanish against the white card.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

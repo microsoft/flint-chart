@@ -21,6 +21,10 @@ export interface LiveLayout {
     barFill: number | null;
     /** Whether value labels print, the smallest stacked segment that keeps its number, and the number format. */
     labels: { show: boolean; minValue: number; format: string };
+    /** The y ruler Flint planned for the window, or null where the backend rounds y itself. */
+    ruler: { domain: [number, number]; values: number[] } | null;
+    /** Whether the printed values replace the y ruler in this window: it hides wherever they print. */
+    replacesRuler?: boolean;
 }
 
 export interface LiveLayoutPlanner {
@@ -92,6 +96,19 @@ function liveAxisLabels<C extends 'x' | 'y'>(channel: C, planned: AxisLabelPlan)
     return out as LiveLayout[C];
 }
 
+/** The ruler an assembled spec states on its quantitative y: its unrounded domain and its tick values. */
+function yRulerOf(vlSpec: Node): LiveLayout['ruler'] {
+    let ruler: LiveLayout['ruler'] = null;
+    walkSpec(vlSpec, (node) => {
+        const enc = node.encoding?.y;
+        if (ruler || enc?.type !== 'quantitative' || !Array.isArray(enc.axis?.values) || enc.scale?.nice !== false) return;
+        const { domain, domainMin, domainMax } = enc.scale;
+        const ends = Array.isArray(domain) ? domain : [domainMin, domainMax];
+        if (typeof ends[0] === 'number' && typeof ends[1] === 'number') ruler = { domain: [ends[0], ends[1]], values: enc.axis.values };
+    });
+    return ruler;
+}
+
 /** The live layout an assembled chart was planned with. */
 export function liveLayoutOf(
     vlSpec: Node, xField: string, axisLabels: Record<'x' | 'y', AxisLabelPlan>, dataLabels: DesignDecisions['dataLabels'] | undefined,
@@ -105,6 +122,8 @@ export function liveLayoutOf(
             minValue: dataLabels?.segmentMinValue ?? 0,
             format: dataLabels?.format ?? '',
         },
+        ruler: yRulerOf(vlSpec),
+        replacesRuler: dataLabels?.replacesRuler?.includes('y') === true,
     };
 }
 
@@ -154,8 +173,8 @@ export function liveLayoutPlanner(
 /**
  * Binds the planned layout to a navigated chart: axis label settings read the live layout
  * signal, a bar centred on the x scale keeps its share of the live step, and the rows
- * outside the viewport leave the data every mark and scale derives from, so the y domain
- * and the value labels follow the rows in view. Whole x values leave together, so no stack
+ * outside the viewport leave the data every mark and scale derives from, so the y ruler
+ * (as the plan sets it for the window) and the value labels follow the rows in view. Whole x values leave together, so no stack
  * is cut. Returns false when the chart has no such bar.
  */
 export function bindLiveLayout(vegaSpec: Node, xScale: string, yScale: string | undefined, planner: LiveLayoutPlanner): boolean {
@@ -183,6 +202,19 @@ export function bindLiveLayout(vegaSpec: Node, xScale: string, yScale: string | 
     for (const bar of bars) {
         bar.encode.update.width = { signal: `max(1, (scale(${scale}, ${step}) - scale(${scale}, 0)) * ${live}.barFill)` };
     }
+    // The y ruler follows the plan for the rows in view; a window the plan leaves unruled falls back to the data's extent.
+    if (initial.ruler && yScale) {
+        walkVegaGroups(vegaSpec, (group) => {
+            for (const scale of group.scales ?? []) {
+                if (scale.name !== yScale || typeof scale.domainMin !== 'number' || typeof scale.domainMax !== 'number') continue;
+                scale.domainMin = { signal: `${live}.ruler ? ${live}.ruler.domain[0] : null` };
+                scale.domainMax = { signal: `${live}.ruler ? ${live}.ruler.domain[1] : null` };
+            }
+            for (const axis of group.axes ?? []) {
+                if (axis.scale === yScale && Array.isArray(axis.values)) axis.values = { signal: `${live}.ruler ? ${live}.ruler.values : null` };
+            }
+        });
+    }
     walkVegaGroups(vegaSpec, (group) => {
         for (const axis of group.axes ?? []) {
             if (axis.labels === false) continue;
@@ -193,6 +225,23 @@ export function bindLiveLayout(vegaSpec: Node, xScale: string, yScale: string | 
             }
         }
     });
+    // Where the printed values replace the y ruler, it shows only in the windows that print none:
+    // its numbers blank (so their gutter closes) and its ticks, grid and line fade where they print.
+    if (initial.replacesRuler && yScale) {
+        const shown = `!(${live}.labels.show && ${live}.replacesRuler)`;
+        walkVegaGroups(vegaSpec, (group) => {
+            for (const axis of group.axes ?? []) {
+                if (axis.scale !== yScale) continue;
+                const encode = (axis.encode ??= {});
+                const update = (part: string) => ((encode[part] ??= {}).update ??= {});
+                const text = update('labels').text;
+                const printed = text?.signal ?? 'datum.label';
+                if (!text || text.signal) update('labels').text = { signal: `${shown} ? (${printed}) : ''` };
+                else update('labels').opacity = { signal: `${shown} ? 1 : 0` };
+                for (const part of ['ticks', 'grid', 'domain']) update(part).opacity = { signal: `${shown} ? 1 : 0` };
+            }
+        });
+    }
 
     const datasets = new Map<string, Node>((vegaSpec.data ?? []).map((dataset: Node) => [dataset.name, dataset]));
     let shared = datasets.get(bars[0].from?.data ?? bars[0].from?.facet?.data);
@@ -262,7 +311,15 @@ export function bindTemporalAxisTicks(
             delete axis.tickCount;
             const text = axis.encode?.labels?.update?.text;
             if (text && typeof text === 'object' && 'signal' in text) {
-                text.signal = `${signal}.labels[toString(toNumber(datum.value))] || ''`;
+                text.signal = `${signal}.labels[toString(time(datum.value))] || ''`;
+            }
+            // A stacked axis sets its labels from their left edge, as planned with them.
+            if (inputs.timeContext === 'stacked') {
+                const offset = `${signal}.offsets[toString(toNumber(datum.value))]`;
+                axis.labelOffset = { signal: `${offset} || 0` };
+                axis.encode = { ...axis.encode, labels: { ...axis.encode?.labels, update: {
+                    ...axis.encode?.labels?.update, align: { signal: `${offset} != null ? 'left' : 'center'` },
+                } } };
             }
         }
     });

@@ -2,8 +2,22 @@
 // Licensed under the MIT License.
 
 import { exactPattern } from '../core/sample-format';
+import type { PlannedKey } from '../core/legend-plan';
 
 const FORMAT_CALL = /format\(datum\.value,\s*(['"])([^'"]*)\1\)/g;
+
+/**
+ * A sampled key's values and how it prints them: compacted labels (250M, 1B) exactly as the plan
+ * measured them, else the field's format made exact for the samples.
+ */
+export function sampledKeyLegend(legend: any, key: Pick<PlannedKey, 'samples' | 'sampleLabels' | 'sampleLabelsCompact'>): { values: number[]; format?: string; labelExpr?: string } {
+    const values = key.samples!;
+    if (key.sampleLabelsCompact && key.sampleLabels) {
+        const labels = key.sampleLabels;
+        return { values, labelExpr: values.reduceRight((rest, value, i) => `datum.value === ${value} ? ${JSON.stringify(labels[i])} : ${rest}`, 'datum.label') };
+    }
+    return { values, ...exactLegendLabels(legend ?? {}, values) };
+}
 
 /**
  * The format a key's values print in, precise enough for each: a size key's sampled values, a

@@ -39,7 +39,7 @@ import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate'
 import { applyPivot, applyTransform, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { cjsGetTemplateDef } from './templates';
 import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
-import { computeZeroDecision, zeroMarkType } from '../core/semantic-types';
+import { computeZeroDecision, zeroMarkType, zeroSemanticType } from '../core/semantic-types';
 import { filterOverflow } from '../core/filter-overflow';
 import { computeLayout, computeChannelBudgets, deriveStretchCaps, planBandLabels, resolveBaseSize, resolveFacetColumnsOption } from '../core/compute-layout';
 import { xLabelOverflow } from '../core/plan';
@@ -175,7 +175,11 @@ export function assembleChartjs(input: ChartAssemblyInput): any {
                 .map(r => r[cs.field])
                 .filter((v: any) => v != null && typeof v === 'number' && !isNaN(v));
             cs.zero = computeZeroDecision(
-                cs.semanticAnnotation.semanticType, channel, effectiveMarkType, numericValues,
+                zeroSemanticType(
+                    cs.semanticAnnotation.semanticType, data, cs.field,
+                    channelSemantics[channel === 'y' ? 'x' : 'y']?.field, channelSemantics.color?.field ?? channelSemantics.detail?.field, effectiveMarkType,
+                ),
+                channel, effectiveMarkType, numericValues,
             );
         }
     }

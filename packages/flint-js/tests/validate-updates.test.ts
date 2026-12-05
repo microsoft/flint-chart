@@ -42,6 +42,7 @@ describe('validateChart updates: shape', () => {
             { op: 'set-style', targets: [target], value: { state: 'emphasized' } },
             { op: 'annotate-text', target, value: null },
             { op: 'annotate-region', name: 'r', value: { x: [0, 1], text: 'Recovery' } },
+            { op: 'annotate-reference', name: 'avg', value: { y: 1, text: 'Average' } },
             { op: 'annotate-enclosure', name: 'e', value: { targets: [target], shape: 'hull' } },
             { op: 'set-viewport', axes: 'x', value: { x: [0, 1] } },
             { op: 'set-order', scope: 'category', field: 'a', values: [2, 1] },
@@ -162,12 +163,18 @@ describe('validateChart updates: each op on the chart', () => {
         expect(only(line([{ type: 'navigate' }]), viewport).ok).toBe(true);
     });
 
-    it('checks a region\'s bounds against the chart\'s axes, and an enclosure\'s targets against its rows', () => {
+    it('checks a region\'s bounds and a reference line\'s value against the chart\'s axes, and an enclosure\'s targets against its rows', () => {
         const region = (value: unknown) => only(line(), { op: 'annotate-region', name: 'r', value } as ChartUpdateOp);
         expect(region({ x: ['2022-11-01', '2022-12-01'], text: 'Holidays' })).toMatchObject({ ok: true, text: 'region "r" over x 2022-11-01 to 2022-12-01, captioned "Holidays"' });
         expect(region({ x: ['2022-11-01', null] }).ok).toBe(true);
         expect(region({ x: ['2022-11-01'] }).reason).toContain('exactly two bounds');
         expect(region({ y: [0.8, 'high'] }).reason).toContain('is not a value of the y axis');
+        const reference = (value: unknown) => only(line(), { op: 'annotate-reference', name: 'avg', value } as ChartUpdateOp);
+        expect(reference({ y: 0.9, text: 'Average' })).toMatchObject({ ok: true, text: 'reference line "avg" at y 0.9, labelled "Average"' });
+        expect(reference({ x: '2022-12-01' }).ok).toBe(true);
+        expect(reference({ y: 'high' }).reason).toContain('is not a value of the y axis');
+        expect(validateChart(line(), 'vegalite', { updates: [{ id: 'u', ops: [{ op: 'annotate-reference', name: 'avg', value: { x: '2022-12-01', y: 0.9 } }] }] }).errors[0]?.message)
+            .toContain('annotate-reference has a missing or malformed "value"');
         const enclosure = (targets: unknown[]) => only(line(), { op: 'annotate-enclosure', name: 'e', value: { targets, text: 'Late year' } } as ChartUpdateOp);
         expect(enclosure([{ select: { where: { month: { in: ['2022-11-01', '2022-12-01'] } } } }]).ok).toBe(true);
         expect(enclosure([{ select: { key: { month: '2021-01-01' } } }]).reason).toContain('no row has');
@@ -195,5 +202,18 @@ describe('validateChart updates: each op on the chart', () => {
         expect(note('Overtook East in March', 'nyt').updates![0].ops[0].advice).toBeUndefined();
         // Without value labels the value is read off the axis, not printed.
         expect(note('Online leads: 61').updates![0].ops[0].advice).toBeUndefined();
+    });
+
+    it('reads a label printed with its unit (+61%) as printing the field it is computed from', () => {
+        const input = {
+            data: { values: [{ region: 'East', rise: 55 }, { region: 'Online', rise: 61 }] },
+            semantic_types: { region: 'Category', rise: { semanticType: 'Percentage', unit: '%' } },
+            theme_spec: { extends: 'nyt', annotation: { numberFormat: { signed: true } } },
+            chart_spec: { chartType: 'Bar Chart', encodings: { y: { field: 'region' }, x: { field: 'rise' } }, chartProperties: { showValueLabels: true } },
+        } as ChartAssemblyInput;
+        const checked = validateChart(input, 'vegalite', {
+            updates: [{ id: 'n', ops: [{ op: 'annotate-text', target: { select: { key: { region: 'Online' } } }, value: { text: '61' } }] }],
+        });
+        expect(checked.updates![0].ops[0].advice).toContain('repeats rise 61');
     });
 });

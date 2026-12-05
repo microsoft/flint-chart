@@ -159,6 +159,17 @@ export const PROBE_ALIASES: Record<string, string> = {
   'sort-policy': 'ordering', 'residual-last': 'ordering', 'sort-lost-with-labels': 'ordering',
   'label-chip': 'value-label-placement',
   'axis-placement': 'axis-structure', 'axis-line-style': 'axis-structure',
+  // Ids the 2026-12-01 re-review introduced, folded into the issues they belong to.
+  'label-size-floor': 'tick-label-fit', 'min-text-size': 'tick-label-fit', 'axis-label-size': 'tick-label-fit',
+  'label-fit': 'tick-label-fit', 'row-label-truncation': 'tick-label-fit', 'turned-column-labels': 'tick-label-fit',
+  'legend-title': 'legend-content', 'stack-order': 'ordering', 'title-alignment': 'title-block',
+  'type-size-consistency': 'type-weight-scale', 'other-ink': 'category-color-binding', 'residual-ink': 'category-color-binding',
+  'category-label-ink': 'text-ink-contrast', 'adjacent-ink-contrast': 'text-ink-contrast', 'min-contrast-shift': 'text-ink-contrast',
+  'tick-density': 'axis-structure', 'axis-ticks': 'axis-structure', 'category-ticks': 'axis-structure',
+  'point-style': 'point-visibility', 'line-markers': 'point-visibility', 'marker-shape-order': 'redundant-encoding',
+  'end-label-spacing': 'value-label-placement', 'category-inset': 'plot-surface-layout',
+  'type-size-scaling': 'type-weight-scale',
+  'ramp-orientation': 'ramp-choice', 'diverging-direction': 'ramp-choice', 'ramp-selection': 'ramp-choice', 'ramp-interpolation': 'ramp-choice',
 };
 
 Object.assign(PROBES, {
@@ -182,6 +193,7 @@ Object.assign(PROBES, {
   'point-visibility': 'Markers on lines: presence, size and visibility.',
   'preset-drift': 'A shipped preset disagrees with the published guide it is named after.',
   'office-theme-import': 'Importing a corporate Office theme as the palette.',
+  'ramp-choice': 'Which continuous ramp a house uses and which way it runs: its own sequential or diverging ramp, which end is hot, how it interpolates.',
 });
 
 /**
@@ -225,7 +237,7 @@ export const ISSUE_FAMILIES: IssueFamily[] = [
     id: 'colour',
     label: 'Colour system',
     principle: 'Houses describe colour as roles and rules, not one ordered list: a set per series count, per mark family, bound to a value, statuses with polarity, a text variant of each ink, a light and a dark mode. The fix is a colour *model* the compiler resolves per chart (count, mark, semantics, surface) — and reports when it falls back — rather than more lists.',
-    issues: ['count-palette', 'per-mark-palette', 'category-color-binding', 'status-colors', 'text-ink-contrast', 'palette-structure', 'dark-mode', 'pattern-fill', 'gradient-fill', 'office-theme-import'],
+    issues: ['count-palette', 'per-mark-palette', 'category-color-binding', 'status-colors', 'text-ink-contrast', 'palette-structure', 'ramp-choice', 'dark-mode', 'pattern-fill', 'gradient-fill', 'office-theme-import'],
   },
   {
     id: 'type',

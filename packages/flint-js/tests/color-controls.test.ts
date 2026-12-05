@@ -98,9 +98,14 @@ describe('colour controls on the encoding (Vega-Lite)', () => {
     expect(scale.domain).toEqual([-2000, 2000]);
   });
 
-  it('pivots on the chart-local mid', () => {
-    const scale = (assembleVegaLite(heatmap({ mid: 500 })) as any).encoding.color.scale;
-    expect(scale.domainMid).toBe(500);
+  it('pivots on the chart-local mid and clips asymmetric arms to nice outward ends with [lo, mid, hi] ticks', () => {
+    const vl = assembleVegaLite(heatmap({ mid: 500 })) as any;
+    const scale = vl.encoding.color.scale;
+    // Net runs −1,400 … 1,200 about mid 500 (step 500 → [−1,500, 1,500]): below reach 2,000, above 1,000
+    // → extent [0, 0.75] so 500 sits at ramp midpoint 0.5 and the key labels [-1500, 500, 1500].
+    expect(scale.domain).toEqual([-1500, 1500]);
+    expect(scale.scheme).toEqual({ name: 'redblue', extent: [0, 0.75] });
+    expect(vl.encoding.color.legend.values).toEqual([-1500, 500, 1500]);
   });
 
   it('binds colours to categories for this chart', () => {
@@ -113,6 +118,45 @@ describe('colour controls on the encoding (Vega-Lite)', () => {
     const inkOf = (value: string) => scale.range[scale.domain.indexOf(value)];
     expect(inkOf('Win')).toBe('#2a9d8f');
     expect(inkOf('Loss')).toBe('#e76f51');
+  });
+
+  it('skips perceptually close palette entries when binding category colours (unthemed and themed)', () => {
+    const rows = [
+      { brand: 'Brand A', share: 34 },
+      { brand: 'Brand B', share: 28 },
+      { brand: 'Brand C', share: 21 },
+      { brand: 'Brand D', share: 17 },
+    ];
+    // Locking #1f77b4 (category10 blue) must skip tableau10's near-identical #4c78a8.
+    const unthemed = assembleVegaLite({
+      data: { values: rows },
+      semantic_types: { brand: 'Category', share: 'Percentage' },
+      chart_spec: {
+        chartType: 'Bar Chart',
+        encodings: { x: 'brand', y: 'share', color: { field: 'brand', colors: { 'Brand A': '#1f77b4' } } },
+      },
+    } as any) as any;
+    const uScale = unthemed.encoding.color.scale;
+    const uInk = (b: string) => uScale.range[uScale.domain.indexOf(b)];
+    expect(uInk('Brand A')).toBe('#1f77b4');
+    expect(uInk('Brand B')).not.toBe('#4c78a8');
+    expect(uInk('Brand B')).toBe('#f58518');
+
+    // Same perceptual exclusion under a theme whose first ink is close to the locked colour.
+    const themed = assembleVegaLite({
+      data: { values: rows },
+      semantic_types: { brand: 'Category', share: 'Percentage' },
+      chart_spec: {
+        chartType: 'Bar Chart',
+        encodings: { x: 'brand', y: 'share', color: { field: 'brand', colors: { 'Brand A': '#d62728' } } },
+      },
+      theme_spec: 'economist',
+    } as any) as any;
+    const tScale = cellScale(themed);
+    const tInk = (b: string) => tScale.range[tScale.domain.indexOf(b)];
+    expect(tInk('Brand A')).toBe('#d62728');
+    // Economist's red #e3120b is perceptually close to #d62728 and must not be assigned to another brand.
+    expect(tScale.range.filter((c: string) => c.toLowerCase() === '#e3120b')).toHaveLength(0);
   });
 });
 

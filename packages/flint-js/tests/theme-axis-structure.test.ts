@@ -74,3 +74,22 @@ describe('AX1: axes styled by side', () => {
         expect(bars(role, true).config.axisY.domainWidth).toBe(2);
     });
 });
+
+describe('AX1: a scatter’s axes', () => {
+    const points = [{ a: 1, b: 4 }, { a: 2, b: 3 }, { a: 3, b: 5 }, { a: 4, b: 2 }];
+    const chart = (chartType: string, theme: unknown) => assembleVegaLite({
+        data: { values: points }, semantic_types: { a: 'Quantity', b: 'Quantity' },
+        chart_spec: { chartType, encodings: { x: 'a', y: 'b' } }, theme_spec: theme,
+    } as any) as any;
+    // A house that rules its measure axes with a hairline and draws no line under categories.
+    const theme = house({ measure: { line: 'hairline' }, categorical: { line: 'omit' } });
+
+    it('rules both axes of a plain scatter as the house rules a measure axis', () => {
+        expect(axes(chart('Scatter Plot', theme)).bottom?.domain).toBe(true);
+        expect(axes(chart('Regression', theme)).bottom?.domain).toBe(true);
+    });
+
+    it('keeps the line under categories on a line read along x', () => {
+        expect(axes(chart('Line Chart', theme)).bottom?.domain).toBe(false);
+    });
+});

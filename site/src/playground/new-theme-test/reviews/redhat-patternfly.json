@@ -1,0 +1,257 @@
+{
+  "id": "redhat-patternfly",
+  "date": "2026-12-01",
+  "verdict": "Bare charts now look much like PatternFly: thin flat #0066CC bars, a light-grey L of axes with outward ticks, no grid, the unordered multi-colour set, 30% areas with their 2px edge, and right-hand keys. What gives it away most is the type: Red Hat Text and Display never load, so everything is set in Noto Sans. Also missing: the card that should carry the title, bars at a fixed 10px rather than a share of the band, and square key swatches (Flint draws circles or strokes).",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The six product names now sit flat (no −45° turn). Thin 30% blue bars, the #E0E0E0 L with ticks, no grid, rotated 'Sales' and centred 'Product' all match. Still different: the ruler stops at 70 where the specimen runs to 100 in tens; the x labels (RHEL … CloudForms) are set visibly smaller than the 12px y labels to fit; both panels are in Noto Sans, not Red Hat Text."
+    },
+    {
+      "id": "bar-width",
+      "status": "open",
+      "note": "Three single bars are still ~30px (30% of a 105px band) against the expected 10px. Grouped bars are no longer 2px slivers: about 10px each in the hue-family card, but ~5px in the narrower gallery medals-grouped tile, so the width still varies with category count. `BandGeometry` still has no absolute width."
+    },
+    {
+      "id": "hue-family-order",
+      "status": "open",
+      "note": "Unchanged: Gold blue, Silver yellow, Bronze green. `ink.series.ordinal` with `selection.ordered: 'ramp'` could now give a declared-order trio one family's shades, but there is no family-per-group rule and no base→lightest→darkest order, so nesting cannot be stated."
+    },
+    {
+      "id": "tooltip-style",
+      "status": "open",
+      "note": "No tooltip in the static panel. The ~9px tick labels are fixed (now 12px). `ThemeInteraction` still has no fill, text, radius or pointer for the tooltip. The y ruler now floats at 3 and steps by 1 (3…10), where the hand-made panel runs 0–10 by 2."
+    },
+    {
+      "id": "card",
+      "status": "open",
+      "note": "Flint still draws the title and grey deck inside a bare chart: no white card, shadow or kebab header. The y axis floats from 3 here, against 0–10% in the expected card. No container field in ThemeLayout."
+    },
+    {
+      "id": "donut-centre",
+      "status": "open",
+      "note": "The ring has clean 3px white gaps, but the centre is empty. The right-hand key has round swatches and names only ('Cats', not 'Cats: 35'). There is still no field for a centre total or for values in the key."
+    },
+    {
+      "id": "pattern-success",
+      "status": "open",
+      "note": "Passed is still solid blue and Failed yellow, and nothing is hatched. `marks.texture.patterns` now exists, but it is positional (palette order), so it cannot pick 'the success portion'. ink.series.status cannot be keyed to declared outcome values."
+    },
+    {
+      "id": "area-edge",
+      "status": "closed",
+      "note": "The 2px #0066CC line now runs along the top of the 30% wash, matching the hand-made panel. electricity-mix-area draws an edge on every stacked band too."
+    },
+    {
+      "id": "heatmap-row-labels",
+      "status": "closed",
+      "note": "The card has no panels; I judged it from gallery temp-heatmap: Singapore … Moscow sit flat and right-aligned beside their rows, and Jan–Dec sit flat."
+    },
+    {
+      "id": "interactive-legend",
+      "status": "open",
+      "note": "The card has no panels, so I judged it from types.ts. `interaction` has `selectionBoundary` and `highlight`, but no dim opacity for non-hovered series and no hidden-series swatch (eye-slash) or label ink."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "house-face-not-loaded",
+      "title": "Red Hat Text/Display never load; every chart is set in Noto Sans",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "font-source",
+      "rule": "Red Hat Text for labels and Red Hat Display for titles (pf-chart-legend: geometric Display headings 'How do you want to visualize the data?', Text for tick labels).",
+      "current": "The theme names \"'Red Hat Text', RedHatText, 'Noto Sans', …\". The page has no such face, so every gallery tile and gap panel falls back to Noto Sans: wider letterforms, a different 'g' and 'a', and an 18px headline that reads as generic UI type.",
+      "expected": "Red Hat Display headlines and Red Hat Text labels, loaded with the theme.",
+      "proposal": "type.fonts: [{ family: 'Red Hat Text', src, weight }] (an @font-face source the realisation injects or the MCP card loads), with a warning when a named family falls back.",
+      "charts": [
+        "us-unemployment",
+        "population",
+        "medals-grouped",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "key-swatches-not-square",
+      "title": "Key swatches are circles and strokes, not PatternFly's squares",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "legend-swatch",
+      "rule": "Legend data type square: 14px labels beside small square swatches (PatternFly legend tokens, donut example).",
+      "current": "browser-pie and the donut card use filled circles. electricity-mix-area uses outlined, tinted circles. ev-share uses short strokes. Only the bar keys (medals, stacked, anomaly) are square.",
+      "expected": "Solid square swatches on every key.",
+      "proposal": "House: `legend.swatch: 'square'` (exists, unset). Note that the field still keeps a stroke for line series; PatternFly squares those too, so `swatch: 'square'` should be able to apply to lines.",
+      "charts": [
+        "browser-pie",
+        "electricity-mix-area",
+        "ev-share"
+      ]
+    },
+    {
+      "id": "other-in-orange",
+      "title": "'Other' wedge in orange, next to the reserved red-orange",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "residual-ink",
+      "rule": "Greys (#C7C7C7 …) de-emphasise; red-orange is reserved for failure, and orange #CA6C0F sits beside it.",
+      "current": "browser-pie: 'Other' takes the fifth unordered ink, orange #CA6C0F, as strong as Chrome's blue. The theme's `overflow` is #C7C7C7 but `roles.other` is unset.",
+      "expected": "'Other' in grey #C7C7C7.",
+      "proposal": "House: `ink.series.roles.other: '#C7C7C7'` (the field exists).",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "normalised-area-unit",
+      "title": "100%-stacked area titled with the raw unit",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the axis title (`unitsInAxisTitle`); the title must name what the ruler shows.",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' beside a 0%–100% ruler. The headline's '(share)' is right; the axis contradicts it.",
+      "expected": "'Share of generation (%)', with bare 0–100 ticks or the % on the ticks only.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "dots-straddle-axis",
+      "title": "Scatter dots drawn across the axis line",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "Axis lines are a quiet #E0E0E0 L that frames the data; nothing in the guide overlaps marks and axes.",
+      "current": "gapminder-bubble: the leftmost Africa dot (~66 years) is centred on the y-axis line, half of it outside the plot, because the log x domain ends exactly at the smallest value. The lowest Africa dot (~54) sits on the floor just as closely.",
+      "expected": "A little padding on a scatter's domain (or a nice log floor such as 1,000) so every dot sits wholly inside the L.",
+      "proposal": "Pad continuous scatter domains by the largest dot radius when the axis line is drawn (`structure.axis.crossMeasure.line` not `omit`).",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "font source",
+      "need": "Red Hat Text and Red Hat Display loaded with the theme, not assumed present on the page.",
+      "proposal": "type.fonts: [{ family, src, weight, style }]",
+      "probe": "font-source"
+    },
+    {
+      "term": "absolute bar width",
+      "need": "Every bar 10px (`chart_bar_Width`), whatever the category count, with equal gaps.",
+      "proposal": "geometry.band.width: 10 (px), `fraction` as a cap",
+      "probe": "bar-shape"
+    },
+    {
+      "term": "hue families and in-family order",
+      "need": "Five shades per family, read base → lightest → darkest → 200 → 400; one family per group in the order blue, green, teal, purple, yellow, orange, red-orange, black.",
+      "proposal": "ink.series.families: { blue: [5], … }, familyOrder: [2, 0, 4, 1, 3], selection.grouped: 'familyPerGroup'",
+      "probe": "count-palette"
+    },
+    {
+      "term": "card container",
+      "need": "A white, softly shadowed card whose header carries the title (and a kebab), the chart below without its own title.",
+      "proposal": "layout.container: { kind: 'card', padding, radius, elevation, titleInHeader: true }",
+      "probe": "card-container"
+    },
+    {
+      "term": "tooltip flyout",
+      "need": "Dark #1F1F1F flyout, #E0E0E0 text, radius 6, padding 8, 10px pointer, 'Name: value'.",
+      "proposal": "interaction.tooltip: { fill, text, radius, padding, pointer }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "donut centre and key values",
+      "need": "Large total in the hole with a grey unit beneath ('100 / Pets'); key entries with values ('Cats: 35').",
+      "proposal": "annotation.partToWhole: { centre: 'total', centreLabel: 'unit' } in type.display; legend.values: 'inline'",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "semantic hatch",
+      "need": "Hatch exactly the de-emphasised outcome (success), so the solid red-orange failure stands out.",
+      "proposal": "marks.texture.apply: 'positive' | 'negative' | values[], with ink.series.status keyed to declared outcome values",
+      "probe": "pattern-fill"
+    },
+    {
+      "term": "legend hover/hide states",
+      "need": "Hover dims every other series and label; a hidden series' swatch becomes an eye-slash and its label greys.",
+      "proposal": "interaction.focus: { dimOpacity }, interaction.legendToggle: { hiddenSwatch: 'eyeSlash', hiddenLabelInk }",
+      "probe": "focus-hover-state"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "'0' and '2000' crowd each other at the axis corner.",
+        "The y ruler starts at 0 here, but the same series floats from 3 (stepping by 1) in the card and tooltip panels."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "The x axis runs along −0.4 under the plot, while the bars hang from a grey 0 rule; Victory crosses the x axis at zero.",
+        "Below average in blue (PatternFly's 'success' family) and Above in yellow; the house has no warming/cooling pair."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Year labels include 2019 and 2021, which have no readings.",
+        "Key uses stroke swatches."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Bars ~6px thick in ~20px bands, below the guide's 10px."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Bars ~5px with ~2px gaps inside each group; the hue-family card at a wider size gives ~10px."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "'United States' wraps onto two lines.",
+        "Key title 'Source' in bold."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' beside a 0%–100% ruler.",
+        "'Wind & solar' wraps in the key; outlined circle swatches.",
+        "Headline wraps, leaving '1990–2020 (share)' on line two."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "The leftmost Africa dot straddles the y-axis line.",
+        "Log x axis labels only 10,000 and 100,000.",
+        "Large opaque Asia bubbles hide smaller dots behind them."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie where the guide prefers a donut with the total in the centre (`geometry.arc.hole` unset).",
+        "'Other' in orange #CA6C0F; circle swatches."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Axis titles 'City' and 'Month' restate self-evident axes."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,234 @@
+{
+  "id": "wwf",
+  "date": "2026-12-01",
+  "verdict": "Where the headline is drawn large it reads as WWF: condensed capitals, the panda top-left, aqua tints, a black value axis with outward ticks and no grid. It gives itself away in two places. Every key sits right of the plot under a field-name title with small dots, never the LPR 'Key' over a rule. And headlines that would fit on one line are shrunk to ~14px, barely above the 13px deck.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The headline is now in condensed capitals with the panda above it, and long x names wrap instead of being cut. Still off: the key stands right of the plot, headed 'Region', with small squares and no 'Key' rule; the x names repeat the key; a rotated 'Decline (%)' title now sits on the axis (the deck no longer gains it); there is no © line. The white values inside the columns are no longer drawn, which matches the guide's column example."
+    },
+    {
+      "id": "key-legend",
+      "status": "improved",
+      "note": "The donut is now thick, with a value in every segment (29% 25% 17% 14% 15%), clockwise from 12 o'clock. Still: the key stands right, headed 'Activity', with round dots; no 'Key' word and no rule. `legend.swatch: 'square'` now exists (this theme leaves it unset), but there is no way to ask for the wide 42×16 rectangle. Segment labels flip between white and black (new gap)."
+    },
+    {
+      "id": "big-number-donut",
+      "status": "open",
+      "note": "Still two categories: 'Lost' in aqua, 'Remaining' in pale aqua #66BDBD, a key headed 'Part', and no centre number. The '33%' and '67%' labels straddle the ring's edges, half on white. `geometry.arc.hole` and `type.display` exist, but nothing prints the part in the hole or greys the remainder ('Remaining' is not an `other` role name)."
+    },
+    {
+      "id": "caps-headline",
+      "status": "closed",
+      "note": "Every headline, on gallery charts and cards, is in capitals in the condensed face. Their size is a separate problem (see headline-shrinks)."
+    },
+    {
+      "id": "source-and-logo",
+      "status": "improved",
+      "note": "The panda now sits top-left above the headline on every chart (furniture `image`, `aboveTitle`). `chart_spec.source` and `theme.source` now exist, but the card passes no source and the theme states no `source` block, so no © line prints."
+    },
+    {
+      "id": "key-placement-ignored",
+      "status": "regressed",
+      "note": "Still on the right on every keyed chart: the medals card, the signature, temp-anomaly, medals-grouped, electricity-stacked, the area, the scatter, the pie and the heatmap's gradient. ev-share, the line chart that earlier got its key at the bottom, now puts it on the right as well."
+    },
+    {
+      "id": "subject-hue",
+      "status": "open",
+      "note": "Unchanged: ThemeSpec still fixes one categorical list, so the hue cannot be a parameter with tints derived from it."
+    },
+    {
+      "id": "condensed-face",
+      "status": "open",
+      "note": "There is still no font-source field. The screenshots show the Arial Narrow fallback only because this machine has it installed."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "headline-shrinks",
+      "title": "Headlines that would fit on one line shrink to ~14px, barely above the deck",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "title-wrapping",
+      "rule": "Short, bold, condensed upper-case headlines are the loudest element ('RHINO POACHING INCREASES >9,300%' runs at several times the caption size). The theme states `headline.size: 24` and `deck.size: 13`.",
+      "current": "us-unemployment, population, medals-grouped and browser-pie set the headline with a ~10px cap height (≈14px), against a 13px deck. temp-anomaly, ev-share and electricity-stacked keep ~22–24px, wrapped onto two lines. The headline fit (×0.82, floor deck+1) and the canvas fit (×0.72) compound; the panda, headline and deck already take the top ~45% of a 340px tile.",
+      "expected": "One headline size across charts: break onto two lines at ~24px (or at most one step down), never within 1px of the deck.",
+      "proposal": "Apply one of the two fits, not both; keep the headline at least ~1.4× the deck. Expose `type.headline.fit: 'wrap' | 'shrink'` with its own floor.",
+      "charts": ["us-unemployment", "population", "medals-grouped", "browser-pie"]
+    },
+    {
+      "id": "tints-merge-on-lines",
+      "title": "Tints of one hue cannot tell lines, dots and stacks apart",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "per-mark-palette",
+      "rule": "One hue and its tints, a full-strength colour first ('Do' example: four columns with clearly stepped lightness, dark teal, very pale, light, mid).",
+      "current": "The palette order is #009191, #66BDBD, #007476, #B1DFDC, #33A7A7, so series 1, 3 and 5 are near-twins. ev-share: Norway #009191 and Germany #007476 are hard to tell apart where they cross, and the United States line is #A8D4D1, faint on white. electricity-stacked: Nuclear and Fossil look alike. gapminder-bubble: Europe and Asia dots look alike, and Africa's #B1DFDC dots almost vanish.",
+      "expected": "Adjacent series a full lightness step apart (dark, light, mid, pale), and lines no paler than mid-tint.",
+      "proposal": "House: reorder the tints by alternating lightness, and use `ink.series.byMark.line` / `point` with mid-to-dark tints only. Flint: raise `minContrast.stroke` for single-hue palettes, or add `marks.redundantChannels: ['dash']` for lines.",
+      "charts": ["ev-share", "electricity-stacked", "gapminder-bubble", "medals-grouped"]
+    },
+    {
+      "id": "axis-title-kept-beside-deck",
+      "title": "Axis titles stay on the axis, rotated, when the author writes a deck",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "The guide's column example has a bare 0–100 ruler with no axis title; the unit goes in the headline or deck.",
+      "current": "`axisTitles: 'omit'` keeps the title on a drawn axis whenever the deck is authored: a rotated 'Decline (%)' (signature), a rotated 'Count' (key-placement card), and 'Population' under the x axis (caps-headline and source-and-logo cards). gapminder-bubble keeps 'GDP per capita' under x.",
+      "expected": "No axis titles. The deck ('…since 1970, %') already says what the ruler measures.",
+      "proposal": "`annotation.axisTitles: 'never'`.",
+      "charts": ["gapminder-bubble"]
+    },
+    {
+      "id": "segment-label-ink-flips",
+      "title": "Segment labels flip between white and black within one donut",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "value-label-placement",
+      "rule": "LPR donut: white bold condensed percentages in every segment, the pale ones included.",
+      "current": "key-legend card: 29% and 15% are white; 25%, 17% and 14% are black. browser-pie: 65% and Edge's 12% are white; Safari's 12%, 6% and 5% are black. `inkMode: 'contrastWithMark'` at 3:1 sends #66BDBD and #33A7A7 to black.",
+      "expected": "One label ink across a part-to-whole set: white, with the palest tint dropped from donuts or its label set outside.",
+      "proposal": "House: `dataLabels.inkMode: 'fixed'` and a lower `dataLabels.minContrast`. Flint: choose one ink per label set when every mark is in one hue.",
+      "charts": ["browser-pie"]
+    },
+    {
+      "id": "other-not-grey",
+      "title": "'Other' takes a tint instead of light grey",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "other-ink",
+      "rule": "Light grey #D9D6D6 for remainders and context (single-value donut, map bases).",
+      "current": "browser-pie: 'Other' is #33A7A7, a fifth aqua tint. electricity-mix-area gets #D9D6D6 for 'Other' only because it is the sixth series and falls to `overflow`. The theme does not state `roles.other`.",
+      "expected": "'Other' in #D9D6D6 wherever it appears.",
+      "proposal": "House: `ink.series.roles.other: '#D9D6D6'`. Flint: read `overflow` as the `other` ink when `roles.other` is unset.",
+      "charts": ["browser-pie"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "'Key' heading with rule",
+      "need": "An italic 'Key' over a full-width black rule above the entries, whatever the field is called.",
+      "proposal": "legend.heading: { text: 'Key', rule: 'below', type }",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "wide rectangular swatch",
+      "need": "42×16px rectangles beside each key entry; `legend.swatch: 'square'` gives only a chip.",
+      "proposal": "legend.swatchSize: { width, height }",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "single-value donut",
+      "need": "One arc in the full-strength colour, the remainder in context grey, the share set huge in the hole with a smaller %.",
+      "proposal": "marks.arc: { centerLabel: 'display', remainder: 'context' } with the part named in the chart spec",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "subject hue",
+      "need": "One secondary hue per layout, chosen by subject, with tints derived from it.",
+      "proposal": "ink.series.scheme: { hue, tints: [1, 0.6, 0.3] } overridable per chart",
+      "probe": "subject-palette"
+    },
+    {
+      "term": "font source",
+      "need": "Load the WWF condensed face where licensed, with Arial Narrow Bold stated as its stand-in.",
+      "proposal": "type.fonts: [{ family, src, weight }]",
+      "probe": "font-source"
+    },
+    {
+      "term": "headline fit policy",
+      "need": "Break a long headline onto two lines rather than shrink it toward the deck size.",
+      "proposal": "type.headline.fit: 'wrap' | 'shrink' with minSize",
+      "probe": "title-wrapping"
+    },
+    {
+      "term": "no axis titles, ever",
+      "need": "Drop axis titles outright, even when the author wrote a deck.",
+      "proposal": "annotation.axisTitles: 'never'",
+      "probe": "axis-title-relocation"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Headline ~14px (10px cap height) against a 13px deck.",
+        "Deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "x labels stop at 2020; the line runs to 2023."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Key 'Direction' right of the plot.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'.",
+        "Panda, two-line headline and deck take the top half; the plot starts at y≈165 of 340."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Norway #009191 and Germany #007476 nearly identical.",
+        "United States line #A8D4D1, faint on white.",
+        "Key right, headed 'Country'."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Headline ~14px.",
+        "Deck 'Population' adds nothing to '(MILLIONS)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Headline ~14px.",
+        "Gold #009191 and Bronze #007476 near-twins.",
+        "Deck 'Count'; key right."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Nuclear #009191 and Fossil #007476 near-twins.",
+        "Deck 'Share'; key right, headed 'Source'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "Every tick carries %, despite `unit: never`.",
+        "Key right with round swatches; 'Wind & solar' wraps onto two lines."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa dots #B1DFDC barely visible; Europe and Asia near-twins.",
+        "x keeps a 'GDP per capita' title.",
+        "Log x labelled only at 10,000 and 100,000.",
+        "Colour and size keys both right."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline ~14px.",
+        "Full pie; the house's form is the donut (`geometry.arc.hole` unset).",
+        "Labels mix white (65%, Edge 12%) and black (Safari 12%, 6%, 5%).",
+        "'Other' #33A7A7, not light grey."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Gradient key right of the plot, not below."
+      ]
+    }
+  ]
+}

@@ -7,15 +7,20 @@
  *   of the theme matrix it changed, before and after, so a fix can be reviewed for what it improves and what
  *   it moves in existing themes. Only charts whose rendered SVG changed are listed as visual.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { FlintView } from '../../components/FlintView';
 import { ScaleToFit } from '../../components/ScaleToFit';
 import { VegaLiteView } from '../../components/VegaLiteView';
+import { PREVIEW_CASES } from '../../shared/preview-cases';
 import { useHouseFonts } from '../house-fonts';
-import { FindingsView, IssuesView } from '../new-theme-test/IssuesView';
-import { Badge, Md, issueHref } from '../new-theme-test/gaps';
+import { Badge, Expected, Md, houseHref } from '../new-theme-test/gaps';
+import { canonicalProbe } from '../new-theme-test/findings';
+import { REVIEWS, StatusBadge } from '../new-theme-test/review';
+import { STYLE_GUIDE_THEMES } from '../new-theme-test/themes';
 import { AREAS, type Area, type Stage } from './stages';
 import { AREA_CASES, type FixCase } from './cases';
+import { REFERENCES, TOPICS, TOPIC_OF_ISSUE, TOPIC_ORDER, themeFor, weight, type Candidate, type CandidateExample, type D3Reference, type TopicFile } from './topics';
 import summary from './stages/summary.json';
 
 export interface Change {
@@ -98,7 +103,20 @@ export function ChangeCard({ change, look, beforeLabel = 'Before' }: { change: C
   );
 }
 
-const PAGE = 8;
+
+/** Mounts its children once scrolled near, so a page of charts draws as it is read. */
+function Lazy({ height, children }: { height: number; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || shown) return;
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setShown(true); observer.disconnect(); } }, { rootMargin: '400px' });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [shown]);
+  return <div ref={ref} style={shown ? undefined : { minHeight: height }}>{shown ? children : null}</div>;
+}
 
 /** The cases a stage added, before and after. */
 function StageCases({ area, stage }: { area: Area; stage: Stage }) {
@@ -109,177 +127,362 @@ function StageCases({ area, stage }: { area: Area; stage: Stage }) {
     return () => { live = false; };
   }, [area.id]);
   const cases = (AREA_CASES[area.id] ?? []).filter((c) => c.stage === stage.id);
-  if (!cases.length) return null;
+  if (!cases.length) return <StageChanges stage={stage} />;
   const beforeLabel = (c: FixCase) => (c.before === 'baseline'
     ? (file?.baselines?.[c.stage] ? `Before (code just before ${c.stage.toUpperCase()})` : `Before (code before the ${area.label.toLowerCase()} work)`)
     : 'input' in c.before ? 'Before (the house as written)'
       : `Before (without ${c.before.strip.map((p) => p.split('.').pop()).join(', ')})`);
+  if (!file) return <p className="tp-muted">Loading…</p>;
   return (
-    <section className="tp-section">
-      <h2>Cases this fix added <span className="tp-count">{cases.length}</span></h2>
-      <p className="tp-muted" style={{ maxWidth: 860 }}>
-        Each case is a chart picked to show the rule. It stays in the theme matrix, so a later stage that moves it lists it under “Earlier case”.
-      </p>
-      {!file && <p className="tp-muted">Loading…</p>}
-      {file && cases.map((c) => {
+    <>
+      {cases.map((c) => {
         const r = file.cases[c.id];
-        if (!r) return <p key={c.id} className="tp-open">{c.id}: not generated</p>;
+        if (!r) return null;
         const change: Change = { key: c.id, group: 'case', theme: c.theme, label: c.title, ...r };
         return <ChangeCard key={c.id} change={change} look={c.look} beforeLabel={beforeLabel(c)} />;
       })}
-    </section>
+    </>
   );
 }
 
-function StageView({ area, stage }: { area: Area; stage: Stage }) {
+/** A stage with no picked cases: the first house charts it visibly changed, before and after. */
+function StageChanges({ stage }: { stage: Stage }) {
   const [data, setData] = useState<StageData | undefined>();
-  const [group, setGroup] = useState<'all' | Change['group']>('all');
-  const [theme, setTheme] = useState('all');
-  const [specOnly, setSpecOnly] = useState(false);
-  const [page, setPage] = useState(0);
   useEffect(() => {
     let live = true;
-    setData(undefined);
     void STAGE_FILES[`./stages/${stage.id}.json`]?.().then((d) => { if (live) setData(d); });
     return () => { live = false; };
   }, [stage.id]);
-  useEffect(() => setPage(0), [group, theme, specOnly, stage.id]);
+  if (!data) return <p className="tp-muted">Loading…</p>;
+  const shown = data.changes.filter((c) => c.visual && c.before && c.after).slice(0, 3);
+  if (!shown.length) return <p className="tp-muted">No chart changed visibly: the stage is an option no house states yet, or it changed the spec only.</p>;
+  return <>{shown.map((change) => <ChangeCard key={change.key} change={change} />)}</>;
+}
 
-  const changes = data?.changes ?? [];
-  const themes = [...new Set(changes.filter((c) => group === 'all' || c.group === group).map((c) => c.theme))].sort();
-  const shown = changes.filter((c) => (group === 'all' || c.group === group) && (theme === 'all' || c.theme === theme) && (specOnly || c.visual));
-  const s = SUMMARY[stage.id];
-  const count = (g: string, kind: 'visual' | 'spec') => s?.changed?.[`${g}:${kind}`] ?? 0;
+const TYPE_LABEL: Record<Candidate['type'], string> = { bug: 'Flint bug', vocabulary: 'Missing word', visual: 'Visual quality' };
+const TYPE_TONE: Record<Candidate['type'], string> = { bug: 'kind-realization', vocabulary: 'kind-expressiveness', visual: 'kind-visual-quality' };
+const org = (house: string) => themeFor(STYLE_GUIDE_THEMES, house)?.org.replace(/\s*[(–—-].*$/, '') ?? house;
+const topicHref = (topic: string, anchor?: string) => `#/playground/theme-improvement?topic=${topic}${anchor ? `&at=${anchor}` : ''}`;
 
+/** Each stage, and the area that holds it, under the topic its issue belongs to. */
+const STAGES_BY_TOPIC = new Map<string, { area: Area; stage: Stage }[]>();
+for (const area of AREAS) {
+  for (const stage of area.stages) {
+    const topic = TOPIC_OF_ISSUE.get(canonicalProbe(stage.issue)) ?? 'marks';
+    STAGES_BY_TOPIC.set(topic, [...(STAGES_BY_TOPIC.get(topic) ?? []), { area, stage }]);
+  }
+}
+
+function HouseChips({ houses, limit = 12 }: { houses: string[]; limit?: number }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? houses : houses.slice(0, limit);
   return (
-    <div>
-      <h1>{stage.title}</h1>
-      <p className="tp-lead"><strong>Rule:</strong> {stage.rule}</p>
-      <div className="tp-stats">
-        {stage.kind === 'option' && <div className="tp-stat"><strong className="tp-done">Option</strong>nothing changes until a theme states it</div>}
-        {(['preset', 'no-theme', 'house', 'case'] as const).filter((g) => g !== 'case' || count(g, 'visual') > 0).map((g) => (
-          <div key={g} className="tp-stat">
-            <strong>{count(g, 'visual')}<span className="tp-muted" style={{ fontSize: 12, fontWeight: 400 }}> / {s?.byGroup?.[g] ?? 0}</span></strong>
-            {g === 'case' ? 'earlier cases moved' : `${GROUP_LABEL[g].toLowerCase()} charts changed`}
-          </div>
-        ))}
-      </div>
-      <Md>{stage.doc}</Md>
-      {stage.decisions?.length ? (
-        <div className="tp-review">
-          <strong>For review</strong>
-          <ul>{stage.decisions.map((d) => <li key={d}><Md inline>{d}</Md></li>)}</ul>
-        </div>
-      ) : null}
-      <p className="tp-muted">Answers the issue <a href={issueHref(stage.issue)}><code>{stage.issue}</code></a>.</p>
+    <span className="tp-chips">
+      {shown.map((house) => <a key={house} className="tp-house-chip" href={houseHref(house)}>{org(house)}</a>)}
+      {houses.length > limit && (
+        <button type="button" className="tp-link-button" onClick={() => setAll((v) => !v)}>{all ? 'fewer' : `+${houses.length - limit} more`}</button>
+      )}
+    </span>
+  );
+}
 
-      <StageCases area={area} stage={stage} />
+/** The Flint input an example draws: its gap card's chart, or a gallery case under the house theme. */
+function exampleInput(example: CandidateExample): { input?: any; label: string } {
+  const theme = themeFor(STYLE_GUIDE_THEMES, example.house);
+  const name = theme?.org.replace(/\s*[(–—-].*$/, '') ?? example.house;
+  if (!theme) return { label: name };
+  if (example.gap) return { input: theme.gaps.find((g) => g.id === example.gap)?.flint, label: name };
+  const preview = PREVIEW_CASES.find((c) => c.id === example.chart);
+  return {
+    label: name,
+    input: preview && {
+      data: { values: preview.data },
+      semantic_types: preview.semantic_types,
+      chart_spec: { chartType: preview.chartType, encodings: preview.encodings, baseSize: { width: 340, height: 230 }, title: preview.title, ...(preview.chartProperties ? { chartProperties: preview.chartProperties } : {}) },
+      theme_spec: theme.theme,
+    },
+  };
+}
+
+function ExampleNote({ example }: { example: CandidateExample }) {
+  const theme = themeFor(STYLE_GUIDE_THEMES, example.house);
+  const check = example.gap ? REVIEWS.get(example.house)?.gaps.find((g) => g.id === example.gap) : undefined;
+  return (
+    <p className="tp-example-note">
+      <a href={houseHref(example.house)}>{theme?.org.replace(/\s*[(–—-].*$/, '') ?? example.house}</a>
+      {' · '}<code className="tp-probe">{example.gap ?? example.chart}</code>
+      {check && <> <StatusBadge status={check.status} /></>}
+      <span> — <Md inline>{example.note}</Md></span>
+    </p>
+  );
+}
+
+function FlintPanel({ label, input }: { label: string; input: any }) {
+  const spec = useMemo(() => input, [input]);
+  return (
+    <figure>
+      <figcaption>{label}</figcaption>
+      <ScaleToFit height={320} minHeight={120} adaptiveHeight padding={2}>
+        <FlintView spec={spec} renderer="svg" compact showWarnings={false} />
+      </ScaleToFit>
+    </figure>
+  );
+}
+
+function ReferencePanel({ reference }: { reference?: D3Reference }) {
+  return (
+    <figure className="tp-reference">
+      <figcaption>D3 reference: {reference ? reference.caption : 'not drawn yet'}</figcaption>
+      {reference && <ScaleToFit height={320} minHeight={120} adaptiveHeight padding={2}>{reference.render()}</ScaleToFit>}
+    </figure>
+  );
+}
+
+/** A further example: Flint under the house theme, beside the guide's hand-made chart where its gap card has one. */
+function Example({ example }: { example: CandidateExample }) {
+  const { input, label } = exampleInput(example);
+  const gap = example.gap ? themeFor(STYLE_GUIDE_THEMES, example.house)?.gaps.find((g) => g.id === example.gap) : undefined;
+  if (!input) return null;
+  return (
+    <div className="tp-example">
+      <ExampleNote example={example} />
+      <Lazy height={260}>
+        <div className={gap?.expectedSpec ? 'tp-panels' : 'tp-panels tp-panels-one'}>
+          <FlintPanel label={`Flint today, ${label} theme`} input={input} />
+          {gap?.expectedSpec && (
+            <figure>
+              <figcaption>What the guide asks for (hand-made)</figcaption>
+              <Expected gap={gap} />
+            </figure>
+          )}
+        </div>
+      </Lazy>
+    </div>
+  );
+}
+
+function CandidateCard({ topic, candidate }: { topic: string; candidate: Candidate }) {
+  const [primary, ...rest] = candidate.examples;
+  const reference = REFERENCES.get(`${topic}/${candidate.id}`);
+  const { input, label } = primary ? exampleInput(primary) : { input: undefined, label: '' };
+  const fixed = Boolean(candidate.resolved);
+  return (
+    <article className="tp-candidate" id={`${topic}-${candidate.id}`} data-candidate={`${topic}/${candidate.id}`}>
+      <header className="tp-candidate-head">
+        <span className={`tp-sev tp-sev-${candidate.severity}`} title={`${candidate.severity} severity`} />
+        <h3>{candidate.title}</h3>
+        {fixed ? <Badge tone="done">fixed · {candidate.resolved!.stage}</Badge> : candidate.status === 'regression' && <Badge tone="bad">regression</Badge>}
+        <Badge tone={TYPE_TONE[candidate.type]}>{TYPE_LABEL[candidate.type]}</Badge>
+        <span className="tp-count">{candidate.houses.length} {candidate.houses.length === 1 ? 'house' : 'houses'}</span>
+      </header>
+      {primary && <ExampleNote example={primary} />}
+      <Lazy height={300}>
+        <div className={fixed ? 'tp-panels tp-panels-three' : 'tp-panels'} data-panels>
+          {fixed
+            ? <figure><figcaption>Issue: Flint before {candidate.resolved!.stage}</figcaption><ScaleToFit height={320} minHeight={120} adaptiveHeight padding={2}><VegaLiteView spec={candidate.resolved!.before} renderer="svg" /></ScaleToFit></figure>
+            : input && <FlintPanel label={`Issue: Flint today, ${label} theme`} input={input} />}
+          <ReferencePanel reference={reference} />
+          {fixed && input && <FlintPanel label="Fixed: Flint today" input={input} />}
+        </div>
+      </Lazy>
+      <div className="tp-candidate-text">
+        {fixed && <p className="tp-done"><Md inline>{candidate.resolved!.note}</Md></p>}
+        <p><Md inline>{candidate.problem}</Md></p>
+        <p><strong>Proposal.</strong> <Md inline>{candidate.proposal}</Md></p>
+        <HouseChips houses={candidate.houses} />
+      </div>
+      {rest.length > 0 && (
+        <details className="tp-more">
+          <summary>{rest.length} more {rest.length === 1 ? 'example' : 'examples'}</summary>
+          {rest.map((example, i) => <Example key={`${example.house}-${i}`} example={example} />)}
+        </details>
+      )}
+    </article>
+  );
+}
+
+function ResolvedStage({ area, stage, linked }: { area: Area; stage: Stage; linked?: boolean }) {
+  const s = SUMMARY[stage.id];
+  const houses = s?.changed?.['house:visual'] ?? 0;
+  const [open, setOpen] = useState(Boolean(linked));
+  useEffect(() => { if (linked) setOpen(true); }, [linked]);
+  return (
+    <details className="tp-resolved" id={`stage-${stage.id}`} open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary className="tp-resolved-head">
+        <span className="tp-resolved-title">{stage.title}</span>
+        <Badge tone="done">{stage.kind === 'option' ? 'option' : 'default'}</Badge>
+        {houses > 0 && <span className="tp-count">{houses} house charts changed</span>}
+        <span className="tp-resolved-rule">{stage.rule}</span>
+      </summary>
+      {/* The charts draw only once the entry is opened. */}
+      {open && (
+        <div className="tp-resolved-body">
+          <details className="tp-more">
+            <summary>How it was done</summary>
+            <Md>{stage.doc}</Md>
+          </details>
+          <StageCases area={area} stage={stage} />
+        </div>
+      )}
+    </details>
+  );
+}
+
+function TopicPage({ topic, file, anchor }: { topic: (typeof TOPIC_ORDER)[number]; file?: TopicFile; anchor?: string }) {
+  const resolved = STAGES_BY_TOPIC.get(topic.id) ?? [];
+  const candidates = [...(file?.candidates ?? [])].filter((c) => !c.resolved).sort((a, b) => weight(b) - weight(a));
+  const fixedCandidates = (file?.candidates ?? []).filter((c) => c.resolved);
+  const houses = new Set(candidates.flatMap((c) => c.houses));
+  return (
+    <article>
+      <p className="tp-eyebrow"><a href="#/playground/theme-improvement">Theme improvement</a> /</p>
+      <h1>{file?.title ?? topic.label}</h1>
+      {file && <p className="tp-lead">{file.summary}</p>}
+      <div className="tp-stats">
+        <div className="tp-stat"><strong>{candidates.length}</strong>open candidates</div>
+        <div className="tp-stat"><strong>{candidates.filter((c) => c.status === 'regression').length}</strong>regressions</div>
+        <div className="tp-stat"><strong>{houses.size}</strong>houses affected</div>
+        <div className="tp-stat"><strong>{fixedCandidates.length + resolved.length}</strong>resolved</div>
+      </div>
+      {candidates.length > 1 && (
+        <ol className="tp-toc">
+          {candidates.map((c) => <li key={c.id}><a href={`#${topic.id}-${c.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`${topic.id}-${c.id}`)?.scrollIntoView({ behavior: 'smooth' }); }}>{c.title}</a> <span className="tp-count">{c.houses.length}</span></li>)}
+        </ol>
+      )}
 
       <section className="tp-section">
-        <h2>Every other chart this stage changed</h2>
-        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', alignItems: 'center', fontSize: 13, marginBottom: 12 }}>
-          <select value={group} onChange={(e) => { setGroup(e.target.value as typeof group); setTheme('all'); }} aria-label="Group">
-            <option value="all">All groups</option><option value="preset">Shipped presets</option><option value="no-theme">No theme</option><option value="house">Style-guide houses</option><option value="case">Earlier cases</option>
-          </select>
-          <select value={theme} onChange={(e) => setTheme(e.target.value)} aria-label="Theme">
-            <option value="all">All themes ({themes.length})</option>
-            {themes.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
-          <label><input type="checkbox" checked={specOnly} onChange={(e) => setSpecOnly(e.target.checked)} /> include spec-only changes</label>
-          <span className="tp-muted">{data ? `${shown.length} shown` : 'Loading…'}</span>
+        <h2>Unresolved <span className="tp-count">{candidates.length}</span></h2>
+        {!file && <p className="tp-muted">Candidates for this topic are not written yet.</p>}
+        {candidates.map((candidate) => <CandidateCard key={candidate.id} topic={topic.id} candidate={candidate} />)}
+      </section>
+
+      {file?.vocabulary.length ? (
+        <section className="tp-section">
+          <h2>Missing words <span className="tp-count">{file.vocabulary.length}</span></h2>
+          <p className="tp-section-lead">What the guides say here that no ThemeSpec field can state.</p>
+          <table className="tp-table tp-vocab tp-vocab-topic">
+            <thead><tr><th>Term</th><th>Houses</th><th>The guides ask</th><th>Proposal</th></tr></thead>
+            <tbody>
+              {file.vocabulary.map((entry) => (
+                <tr key={entry.term}>
+                  <td><code>{entry.term}</code></td>
+                  <td className="tp-num" title={entry.houses.map(org).join(', ')}>{entry.houses.length}</td>
+                  <td><Md inline>{entry.need}</Md></td>
+                  <td><Md inline>{entry.proposal}</Md></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ) : null}
+
+      <section className="tp-section tp-resolved-section">
+        <h2>Resolved <span className="tp-count">{fixedCandidates.length + resolved.length}</span></h2>
+        <p className="tp-section-lead">Fixes already landed for this topic. Open one to see the charts that show it before and after.</p>
+        {fixedCandidates.map((candidate) => <CandidateCard key={candidate.id} topic={topic.id} candidate={candidate} />)}
+        {resolved.length > 0 && fixedCandidates.length > 0 && <h3 className="tp-earlier">Earlier stages</h3>}
+        {resolved.map(({ area, stage }) => <ResolvedStage key={stage.id} area={area} stage={stage} linked={anchor === `stage-${stage.id}`} />)}
+        {!resolved.length && !fixedCandidates.length && <p className="tp-muted">None yet.</p>}
+      </section>
+    </article>
+  );
+}
+
+function Cover({ onOpen }: { onOpen: (topic: string, anchor?: string) => void }) {
+  const all = TOPIC_ORDER.flatMap((topic) => (TOPICS.get(topic.id)?.candidates ?? []).filter((c) => !c.resolved).map((candidate) => ({ topic, candidate })));
+  const next = [...all].sort((a, b) => weight(b.candidate) - weight(a.candidate)).slice(0, 10);
+  const reviewed = REVIEWS.size;
+  return (
+    <div>
+      <h1>Theme improvement</h1>
+      <p className="tp-lead">
+        What the {reviewed} <a href="#/playground/new-theme-test">style guides</a> still find wrong, grouped by topic, as of their
+        re-review on {[...REVIEWS.values()][0]?.date ?? '—'}. Each topic page lists its open candidates with charts, the words the
+        ThemeSpec lacks, and the fixes already landed with their before and after.
+      </p>
+
+      <section className="tp-section">
+        <h2>Next up</h2>
+        <p className="tp-section-lead">The candidates worth doing first across topics: regressions, then by houses affected and severity.</p>
+        <ol className="tp-next">
+          {next.map(({ topic, candidate }) => (
+            <li key={`${topic.id}-${candidate.id}`}>
+              <a href={topicHref(topic.id, candidate.id)} onClick={(e) => { e.preventDefault(); onOpen(topic.id, candidate.id); }}>{candidate.title}</a>
+              <span className="tp-next-meta">
+                {candidate.status === 'regression' && <Badge tone="bad">regression</Badge>}
+                <Badge tone={TYPE_TONE[candidate.type]}>{TYPE_LABEL[candidate.type]}</Badge>
+                <span className="tp-count">{candidate.houses.length} {candidate.houses.length === 1 ? 'house' : 'houses'} · {topic.label}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="tp-section">
+        <h2>Topics</h2>
+        <div className="tp-topic-list">
+          {TOPIC_ORDER.map((topic) => {
+            const file = TOPICS.get(topic.id);
+            const candidates = (file?.candidates ?? []).filter((c) => !c.resolved);
+            const houses = new Set(candidates.flatMap((c) => c.houses)).size;
+            const regressions = candidates.filter((c) => c.status === 'regression').length;
+            const top = [...candidates].sort((a, b) => weight(b) - weight(a)).slice(0, 3);
+            return (
+              <a key={topic.id} className="tp-topic-row" href={topicHref(topic.id)} onClick={(e) => { e.preventDefault(); onOpen(topic.id); }}>
+                <span className="tp-topic-name">{file?.title ?? topic.label}</span>
+                <span className="tp-topic-counts">
+                  {candidates.length} open{regressions ? <> · <span className="tp-bad">{regressions} regressed</span></> : null} · {houses} houses · {(STAGES_BY_TOPIC.get(topic.id) ?? []).length} resolved
+                </span>
+                <span className="tp-topic-summary">{file?.summary ?? 'Not written yet.'}</span>
+                {top.length > 0 && <span className="tp-topic-top">{top.map((c) => c.title).join(' · ')}</span>}
+              </a>
+            );
+          })}
         </div>
-        {shown.slice(page * PAGE, (page + 1) * PAGE).map((change) => <ChangeCard key={change.key} change={change} />)}
-        {shown.length > PAGE && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
-            <button type="button" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button>
-            <span>Page {page + 1} of {Math.ceil(shown.length / PAGE)}</span>
-            <button type="button" disabled={(page + 1) * PAGE >= shown.length} onClick={() => setPage((p) => p + 1)}>Next</button>
-          </div>
-        )}
       </section>
     </div>
   );
 }
 
-function AreaOverview({ area, onOpen }: { area: Area; onOpen: (id: string) => void }) {
-  const cases = AREA_CASES[area.id] ?? [];
-  return (
-    <div>
-      <h1>{area.title}</h1>
-      <p className="tp-lead">
-        {area.intro} Every stage is compiled before and after over the same theme matrix (preview cases with no theme and under every
-        shipped preset, the style-guide houses' charts, and every case added so far) and compared as rendered SVG. Stages are cumulative.
-      </p>
-      <table className="tp-table">
-        <thead>
-          <tr><th>Stage</th><th>Kind</th><th>Rule</th><th>Cases</th><th>Presets changed</th><th>No theme</th><th>Houses</th><th>Earlier cases moved</th></tr>
-        </thead>
-        <tbody>
-          {area.stages.map((stage) => {
-            const st = SUMMARY[stage.id];
-            const n = (g: string) => st?.changed?.[`${g}:visual`] ?? 0;
-            return (
-              <tr key={stage.id}>
-                <td style={{ whiteSpace: 'nowrap' }}><a href={`#/playground/theme-improvement?area=${area.id}&stage=${stage.id}`} onClick={(e) => { e.preventDefault(); onOpen(stage.id); }}>{stage.label}</a></td>
-                <td className={stage.kind === 'option' ? 'tp-done' : undefined}>{stage.kind === 'option' ? 'option' : 'default'}</td>
-                <td>{stage.rule}</td>
-                <td>{cases.filter((c) => c.stage === stage.id).length}</td>
-                <td className={n('preset') ? undefined : 'tp-muted'}>{n('preset')}</td>
-                <td className={n('no-theme') ? undefined : 'tp-muted'}>{n('no-theme')}</td>
-                <td>{n('house')}{stage.kind === 'option' ? ' opted in' : ''}</td>
-                <td className={n('case') ? undefined : 'tp-muted'}>{n('case')}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <section className="tp-section"><Md>{area.note}</Md></section>
-    </div>
-  );
+/** The topic an old link meant: a stage, an issue, or an area. */
+function topicOfOldLink(params: URLSearchParams): string | undefined {
+  const stage = params.get('stage');
+  if (stage) {
+    for (const [topic, list] of STAGES_BY_TOPIC) if (list.some(({ stage: s }) => s.id === stage)) return topic;
+  }
+  const issue = params.get('issue');
+  if (issue) return TOPIC_OF_ISSUE.get(canonicalProbe(issue));
+  return undefined;
 }
-
-type View = 'issues' | 'findings' | 'fixes';
 
 export function ThemeImprovement() {
   // The house faces load before any chart measures its text, so before and after draw in the house's type.
   const fontsReady = useHouseFonts();
   const [params, setParams] = useSearchParams();
-  // A link may name only a stage (gap cards do): that opens the fixes at the area holding it.
-  const view: View = params.get('view') === 'findings' ? 'findings'
-    : params.get('view') === 'fixes' || params.get('stage') || params.get('area') ? 'fixes' : 'issues';
-  const active = params.get('stage') ?? 'overview';
-  const area = AREAS.find((a) => a.id === params.get('area'))
-    ?? AREAS.find((a) => a.stages.some((st) => st.id === active)) ?? AREAS[0];
-  const stage = area.stages.find((st) => st.id === active);
-  const go = (next: Record<string, string>) => { setParams(next); window.scrollTo({ top: 0 }); };
-  const openStage = (id: string, areaId = area.id) => go({ view: 'fixes', area: areaId, stage: id });
-
+  const requested = params.get('topic') ?? topicOfOldLink(params);
+  const topic = TOPIC_ORDER.find((t) => t.id === requested);
+  const anchor = params.get('at') ?? (params.get('stage') ? `stage-${params.get('stage')}` : undefined);
+  const open = (id: string | null, at?: string) => {
+    setParams(id ? { topic: id, ...(at ? { at } : {}) } : {});
+    window.scrollTo({ top: 0 });
+  };
+  useEffect(() => {
+    if (!anchor || !topic || !fontsReady) return;
+    const id = anchor.startsWith('stage-') ? anchor : `${topic.id}-${anchor}`;
+    const timer = window.setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' }), 300);
+    return () => window.clearTimeout(timer);
+  }, [anchor, topic, fontsReady]);
   return (
-    <div className="tp-page">
-      <h1>Theme improvement</h1>
-      <p className="tp-lead tp-muted">
-        The issues the <a href="#/playground/new-theme-test">style guides</a> add up to, and the fixes made against them.
-      </p>
-      <nav className="tp-tabs" aria-label="Views">
-        <button type="button" className={view === 'issues' ? 'is-on' : undefined} onClick={() => go({ view: 'issues' })}>Issues</button>
-        <button type="button" className={view === 'findings' ? 'is-on' : undefined} onClick={() => go({ view: 'findings' })}>Findings and bugs</button>
-        <button type="button" className={view === 'fixes' ? 'is-on' : undefined} onClick={() => go({ view: 'fixes' })}>Fixes</button>
-      </nav>
+    <div className="tp-page tp-improve">
+      {topic && (
+        <nav className="tp-topic-strip" aria-label="Topics">
+          {TOPIC_ORDER.map((t) => (
+            <button key={t.id} type="button" className={t.id === topic.id ? 'is-on' : undefined} onClick={() => open(t.id)}>{t.label}</button>
+          ))}
+        </nav>
+      )}
       {!fontsReady ? <p className="tp-muted">Loading house fonts…</p>
-        : view === 'issues' ? <IssuesView issue={params.get('issue')} onIssue={(issue) => setParams({ view: 'issues', issue })} />
-          : view === 'findings' ? <FindingsView />
-            : (
-              <>
-                <nav className="tp-tabs tp-tabs-sub" aria-label="Areas">
-                  {AREAS.map((a) => <button key={a.id} type="button" className={a.id === area.id ? 'is-on' : undefined} onClick={() => openStage('overview', a.id)} data-area={a.id}>{a.label}</button>)}
-                </nav>
-                <nav className="tp-tabs tp-tabs-sub" aria-label="Stages">
-                  <button type="button" className={!stage ? 'is-on' : undefined} onClick={() => openStage('overview')}>Overview</button>
-                  {area.stages.map((st) => <button key={st.id} type="button" className={st.id === active ? 'is-on' : undefined} onClick={() => openStage(st.id)} data-stage={st.id}>{st.label}</button>)}
-                </nav>
-                {stage ? <StageView key={stage.id} area={area} stage={stage} /> : <AreaOverview area={area} onOpen={(id) => openStage(id)} />}
-              </>
-            )}
+        : topic ? <TopicPage key={topic.id} topic={topic} file={TOPICS.get(topic.id)} anchor={anchor} /> : <Cover onOpen={open} />}
     </div>
   );
 }

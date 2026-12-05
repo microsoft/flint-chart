@@ -1,0 +1,248 @@
+{
+  "id": "dell",
+  "date": "2026-12-01",
+  "verdict": "Inside the plot it reads as DDS: Roboto, the navy/burnt-orange categorical04 start, gridlines both ways, a dark-grey L of axes, a rotated near-black y title and filled markers. What gives it away is the key, a bold field-name title ('Product', 'Direction', 'Source') over dot swatches where DDS draws an untitled row of rounded squares. Type size also drifts from tile to tile, and none of it sits in a card.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Unchanged from the earlier observation: no card or grey page; x title is the field name 'Month' (the guide's '2022' needs chart-spec text); y runs 0–35 in fives, not 0–40 in tens; key has dots, not rounded squares. The key also carries a bold 'Product' title the specimen does not have (see new gap), and January/April are inset ~70px from the axes where the specimen puts them on the frame."
+    },
+    {
+      "id": "card-container",
+      "status": "open",
+      "note": "Still no container: title, deck and plot straight on the page; `layout.titleBlock.gap` is still a word. The side issue from last time is gone: tick labels now read at ~12px with years every 5 (2000…2020), no longer ~9px."
+    },
+    {
+      "id": "legend-swatch",
+      "status": "improved",
+      "note": "`legend.swatch` now accepts 'square' | 'circle' | 'line', so a square chip for every mark can be stated; the theme does not state it, and the 640px card still shows dots for Latitude/XPS. The rounded corner itself still has no field. Placement right at 640px, bottom under 480px, both honoured."
+    },
+    {
+      "id": "cursor-tooltip",
+      "status": "open",
+      "note": "Unchanged: `ThemeInteraction` has `tooltipFormat`, `selectionBoundary` and `highlight` only; no grouped by-x tooltip, cursor rule or legend ordering."
+    },
+    {
+      "id": "legend-isolate",
+      "status": "open",
+      "note": "Unchanged: both series at full ink; nothing in ThemeSpec says what other series do on legend hover or click."
+    },
+    {
+      "id": "bar-labels",
+      "status": "open",
+      "note": "Focus-bold still not stateable. Static side now draws 'Bangladesh' in full (no 'Banglad…'), but the field's unit 'm' has moved onto every tick and label as '173M', '400M' while the y title shrank to 'Population' (see new gap); vertical gridlines run through each bar's centre, which the hand-made chart omits."
+    },
+    {
+      "id": "palette-20",
+      "status": "closed",
+      "note": "No gallery chart has 13+ series, so judged from the theme: categorical20 is stated as `ink.series.categoricalByCount[20]`, alongside categorical04/12. electricity-mix-area (6 series) correctly steps up to categorical12 (blue-500 first)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-title-cannot-be-dropped",
+      "title": "Keys carry a bold field-name title the house never draws",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Legend 'title: no' (research record); the 'Building a chart — Do' specimen shows only 'Latitude  XPS' with swatches, no heading.",
+      "current": "Bold near-black key titles on signature/cursor/isolate cards ('Product'), temp-anomaly ('Direction'), electricity-stacked ('Source'), gapminder-bubble ('Continent', 'Population (M)'), temp-heatmap ('Temp (°C)'). `legend.title` offers only 'whenAmbiguous' | 'always' (and deprecated 'omit', read as whenAmbiguous); a house cannot say never.",
+      "expected": "Untitled keys: the deck or headline names the series.",
+      "proposal": "`legend.title: 'never'` (colour keys), keeping size/gradient keys titled where their unit needs it.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "unit-moves-to-ticks",
+      "title": "A field unit lands on every tick despite units-in-title",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the axis title ('Population (millions)', 'Total sales'); ticks bare (Layout spec, simple bar spec).",
+      "current": "bar-labels card: field unit 'm' becomes 'M' on every tick (0, 100M … 400M) and value label (173M … 340M); the y title reads just 'Population'. The theme states `unitsInAxisTitle: true` and the default `unitPlacement: 'title'`, which says ticks carry the unit only where no title is drawn.",
+      "expected": "Title 'Population (m)' (or '(millions)'), ticks 0 100 200 300 400, labels 173 … 340.",
+      "proposal": "When a title is drawn and `unitPlacement: 'title'`, keep a field's own scale unit out of the tick and value-label format."
+    },
+    {
+      "id": "ordinal-line-inset",
+      "title": "Line points inset from the frame on a month axis",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "category-inset",
+      "rule": "'Building a chart — Do': January sits on the y axis and April on the right edge of the plot; the gridlines are the month positions.",
+      "current": "Signature, legend-swatch, cursor and isolate cards: January ~68px right of the y axis, April ~68px short of the right edge (half-band padding on the point scale), leaving the line floating inside the frame.",
+      "expected": "First and last readings on the plot edges.",
+      "proposal": "`structure.axis.categorical.inset: 'none' | 'halfStep'` for point (line) axes."
+    },
+    {
+      "id": "gridlines-through-bars",
+      "title": "Category gridlines run through the middle of each bar",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "'Gridlines should reflect the scale determined by your x- and y-axes'; the guide's bar specimen (and the hand-made bar card) has horizontal gridlines only.",
+      "current": "bar-labels card, medals-grouped, temp-anomaly: a vertical #e1e1e1 line stands at each band centre, visible above every bar/group; population draws them through the horizontal bars' value scale only (correct).",
+      "expected": "On banded axes, no category gridline (or one between bands), measure gridlines only.",
+      "proposal": "Ground `grid.category: 'full'` to between-band lines or none when the axis is banded; or `structure.grid.category: { bands: 'omit' | 'between' }`.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "type-size-drifts",
+      "title": "Headline and key sizes change from chart to chart",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "type-size-consistency",
+      "rule": "One type scale in the fixed card template: title regular ~20px, key labels 14px (theme: headline 20, keyLabel 14).",
+      "current": "Gallery tiles of the same 492px card: browser-pie headline ~20px with ~14px key labels; ev-share and medals-grouped headlines ~13px with ~9px key labels; temp-anomaly key labels ~8px. The legend-swatch card at 640px goes the other way (title ~24px, ticks ~14px).",
+      "expected": "20px headline and 14px key labels on every chart, whatever the plot's density or canvas width.",
+      "proposal": "Treat stated `type.*.size` as fixed under a product-UI house (e.g. `type.scaling: 'fixed' | 'fit'`), shrinking only to `type.minSize` when content will not fit.",
+      "charts": [
+        "browser-pie",
+        "ev-share",
+        "medals-grouped",
+        "temp-anomaly",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "narrow-variant-key-side",
+      "title": "Pie and bubble keys stay at the right under the narrow-width variant",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend at the right on desktop, below the x-axis title on tablet/mobile (theme variant: `canvasWidth < 480` → `placement: ['bottom']`).",
+      "current": "Seven gallery tiles put the key at the bottom-left, as the variant says. browser-pie and gapminder-bubble, in the same tile size, keep it at the right of the plot.",
+      "expected": "All tiles at this width with the key below the plot, left-aligned.",
+      "proposal": "Apply the variant's placement to arc and two-key (colour + size) layouts too, or report why it was refused.",
+      "charts": [
+        "browser-pie",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "untitled key",
+      "need": "Keys with no heading on every chart; the deck names the series.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "rounded-square swatch",
+      "need": "Key chips as small rounded squares for every mark, lines included.",
+      "proposal": "legend.swatch: 'roundedSquare' or legend.swatchRadius (px)",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "card template",
+      "need": "White card, 1px #e1e1e1 border, 4px radius on a #f5f6f7 page; 24px padding, 32px header-to-plot, 24px plot-to-key.",
+      "proposal": "layout.container: { padding, border, radius, page } plus px values for layout.titleBlock.gap and legend.gaps.plot",
+      "probe": "card-container"
+    },
+    {
+      "term": "grouped cursor tooltip",
+      "need": "One tooltip per x listing every series in legend order, a cursor rule, persistent until dismissed.",
+      "proposal": "interaction.tooltip: { group: 'byX', order: 'legend', cursor: 'rule', persist: 'untilDismissed' }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "focus and mute states",
+      "need": "Legend hover mutes other series; click isolates; focused bar label bold.",
+      "proposal": "interaction.focus: { trigger, others: { opacity }, isolateOnClick, valueLabel: { weight } }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "fixed type scale",
+      "need": "Product-UI type that does not scale with the canvas or the plot's density.",
+      "proposal": "type.scaling: 'fixed' | 'fit'",
+      "probe": "type-size-consistency"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No markers on the 24-point line; DDS puts a dot on every reading (`geometry.point.density: 'all'` is available but unset).",
+        "Axis title 'Unemployment (%)' repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'decade (°C vs 1951–1980)'.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Dark #636363 x axis line sits at the −0.4 floor; the zero the bars hang from is a mid-grey (~#b1b1b1) rule.",
+        "Bold 'Direction' key title; vertical gridlines through each bar."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Axis title 'EV share (%)' repeats the headline's '(%)'.",
+        "Key swatches are dots.",
+        "Headline ~13px, against ~20px on browser-pie in the same tile size."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Rotated 'Country' title beside the country names adds nothing.",
+        "Axis title 'Population' drops the '(millions)' the headline carries."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Y title 'Count' is the field name.",
+        "Vertical gridlines stand at each group's centre, above the bars.",
+        "Headline ~13px and key labels ~9px, smaller than the stated 20/14px."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by'.",
+        "Bold 'Source' key title."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Y title 'Generation (TWh)' over a 0%–100% share axis.",
+        "Area key uses dots, not square chips.",
+        "Headline wraps after 'by'."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Log x carries only 10,000 and 100,000.",
+        "The x range ends at the data: the leftmost Africa dot sits on the y axis line and the rightmost Asia dot on the plot's right edge (guide: axis max should exceed the data).",
+        "Two bold key titles stacked right of the plot.",
+        "Keys at the right although the narrow-width variant asks for bottom."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key at the right in ~14px labels while other tiles put a ~9px key at the bottom."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Rotated 'City' title beside city names adds nothing."
+      ]
+    }
+  ]
+}

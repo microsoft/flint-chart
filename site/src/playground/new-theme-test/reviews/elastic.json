@@ -1,0 +1,234 @@
+{
+  "id": "elastic",
+  "date": "2026-12-01",
+  "verdict": "The Borealis palette, the full light grid in both directions, thin unsmoothed lines, 20% washes now edged by their 1.5px line and the right-hand key all read as Elastic Charts. What gives it away is the axis furniture: one row of time labels centred on their gridlines with the date folded into the first ('Mar 1, 2019 11 AM'), units moved into a '(%)' axis title instead of onto the ticks, and a titled key with no value column.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "Lines, both grids, 10px blue-grey ticks and a right key still match. Worse than before: the ticks are now bare (0–35) with the unit moved into a rotated 'Load (%)' title, where the old Flint panel (and the baseline) had % on every tick; the x title reads 'Time'. Unchanged: one row of time labels ('Mar 1, 2019 11 AM', 11:15, 11:30, 11:45) centred under the gridlines; key headed 'Window', stroke swatches, names only."
+    },
+    {
+      "id": "two-level-time",
+      "status": "improved",
+      "note": "Half is now statable: `labels.timeContext: 'stacked'` puts the date on a second row under the tick labels. The house theme does not set it, so the card still shows one inline row ('Mar 1, 2019 11 AM', 11:15 …) at 15-minute steps. Labels starting just right of their gridline still have no field."
+    },
+    {
+      "id": "area-edge",
+      "status": "closed",
+      "note": "Gap card and electricity-mix-area: every stacked band carries a 1.5px line in its own ink over its 20% wash; the 1m spikes read clearly."
+    },
+    {
+      "id": "legend-values",
+      "status": "improved",
+      "note": "Partly: where a line draws its hollow points (gap card, ev-share) the key now shows matching ring chips. The signature key keeps stroke swatches, and areas get tinted rings. `legend.swatch: 'circle'` now exists and would give the baseline's filled chips, but the theme does not set it. Still no value column: the card's '93% 38% 25%' cannot be stated (`legend.endValue` is for line-end names only)."
+    },
+    {
+      "id": "auto-points",
+      "status": "closed",
+      "note": "`geometry.point.density: 'sparse'` works as asked: ev-share and the gap card draw white-filled points with a 1.5px series ring at each year; the per-minute signature and us-unemployment lines stay bare."
+    },
+    {
+      "id": "crosshair",
+      "status": "open",
+      "note": "Static chart only. `interaction` still has only `tooltipFormat`, `selectionBoundary` and `highlight`; no crosshair stroke/dash/band, focus stroke width or dimmed opacity."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint keeps the white chart beside the #111C2C expected panel. ThemeSpec still states one surface; no paired dark inks."
+    },
+    {
+      "id": "accent-on-neutral",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this was judged from the theme, types.ts and the population tile. There is still no `ink.series.context`/emphasis ink and no chart-spec emphasis slot; every population bar takes the single teal."
+    },
+    {
+      "id": "zero-margins",
+      "status": "open",
+      "note": "Text-only card (no panels). `layout.density` is still the only padding control (compact/normal/airy); no px margin. The gallery canvases keep Flint's own padding around the axis titles."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "unit-in-title-not-ticks",
+      "title": "Units go into a '(%)' axis title instead of onto every tick",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Both baselines: ticks '0%' … '30%' (and '0.00' … '60.00'), with the axis title 'System Load' carrying no unit.",
+      "current": "The theme says `annotation.unit: 'everyTick'`, but `unitPlacement` defaults to `title`, so signature, ev-share and us-unemployment print bare ticks (0 … 100) under 'Load (%)', 'EV share (%)', 'Unemployment (%)'. electricity-mix-area does the opposite: % on every tick and '(TWh)' in the title.",
+      "expected": "Ticks '0%', '20%' …; title 'EV share' / 'Load'.",
+      "proposal": "House theme: `annotation.unitPlacement: 'ticks'`. Flint could warn when `unit: 'everyTick'` is stated with `unitPlacement: 'title'`, since the first has no effect.",
+      "charts": [
+        "ev-share",
+        "us-unemployment",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "hollow-bubbles",
+      "title": "Scatter bubbles drawn as hollow rings",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "per-mark-palette",
+      "rule": "'Bubble points radius 2, filled, no stroke'; only line vertices are white-filled.",
+      "current": "gapminder-bubble: every bubble is a 1.5px ring with a white centre, because `geometry.point.fill: 'hollow'` (stated for line vertices) applies to scatter dots too. The light-pair inks (Americas #A6EDEA, Africa #BFDBFF) as thin rings almost vanish on white (the 64 and 66 dots).",
+      "expected": "Solid filled dots in the series ink; hollow only on line vertices.",
+      "proposal": "Split vertex and dot fill: `geometry.point.vertexFill: 'hollow'` (or `fill: { vertex, dot }`).",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-title-always-drawn",
+      "title": "Keys carry a heading the house never draws",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend title: no (both baselines: swatch, name, value only).",
+      "current": "'Window', 'Direction', 'Source', 'Continent' headings over the keys (signature, temp-anomaly, electricity-stacked, gapminder-bubble). `legend.title` offers only `whenAmbiguous` | `always`; dropping it needs each chart's encoding.",
+      "expected": "Untitled keys.",
+      "proposal": "`legend.title: 'never'` for colour keys (size keys may keep theirs).",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "stack-order-first-on-top",
+      "title": "First series stacks on top; Elastic puts it at the base",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "stack-order",
+      "rule": "area-stacked baseline: the first series (15m, teal) at the base, then light teal, blue on top; key lists them base-first.",
+      "current": "Area-edge card: 1m (teal) on top, 15m (blue) at the base, against the baseline's 15m teal at the base. electricity-stacked and electricity-mix-area likewise put colour 1 (Nuclear, Coal) at the top.",
+      "expected": "Colour 1 at the baseline, key order matching.",
+      "proposal": "`marks.stackOrder: 'firstAtBase' | 'firstOnTop'`.",
+      "charts": [
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "time label beside its gridline",
+      "need": "Temporal tick labels left-aligned just right of their gridline; categorical labels stay centred.",
+      "proposal": "structure.axis.categorical.temporalLabelAnchor: 'afterTick' | 'centred'",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "legend value column",
+      "need": "Each key row: circle, series name, current/last value right-aligned in a column.",
+      "proposal": "legend.values: 'none' | 'last' | 'current'",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "untitled key",
+      "need": "No key heading, ever, on colour keys.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "vertex vs dot fill",
+      "need": "White-filled vertices on lines, solid bubbles on scatters.",
+      "proposal": "geometry.point.vertexFill: 'solid' | 'hollow'",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "crosshair and focus",
+      "need": "Dashed [4,4] 1px #0B64DD crosshair with a faint band; focused line 2.5px, others at 25%.",
+      "proposal": "interaction.crosshair: { stroke, dash, band }, interaction.focus: { strokeWidth, othersOpacity }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "dark mode",
+      "need": "Borealis dark inks (#111C2C surface, #2B394F grid, #CAD3E2 text) switched by the host.",
+      "proposal": "ink.modes.dark: Partial<ThemeInk>",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "zero margins",
+      "need": "Plot and labels flush to the panel edge (all margins 0).",
+      "proposal": "layout.margin: number | { top, right, bottom, left }"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "Y title 'Country' repeats what the names already say; the guide would drop it on a self-explanatory title.",
+        "All bars teal; no accent/neutral split possible."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Signed bars split by the strong/light teal pair, not by the status inks the theme states (#24C292 / #F6726A).",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Key heading 'Direction'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Square key chips; the house uses circles.",
+        "Y title 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Nuclear (colour 1) stacks on top.",
+        "Y title 'Share' over 0–100 with no %.",
+        "'United States' wraps to two lines under its column while the other names are one line."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Bare ticks under 'EV share (%)'.",
+        "United States in #BFDBFF is barely visible on white, as are its hollow points.",
+        "The '0' y label sits on the 2018 corner, crowding the first x label."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Bare ticks under 'Unemployment (%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Title 'Generation (TWh)' over a 0%–100% share axis.",
+        "Coal (colour 1) stacks on top; its edge runs along the 100% frame line.",
+        "'Other' wash in #FFC7DB is almost invisible; key entry 'Wind & solar' wraps."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "'Other' takes pink #EE72A6 from the palette; the theme states `overflow: '#CAD3E2'` but not `roles.other`."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Bubbles are hollow rings; light-pair rings nearly vanish.",
+        "Log x axis labels only 10,000 and 100,000; no gridline label at the left end.",
+        "Key heading 'Continent'."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Cells near 5–10 °C (Seattle Jan/Oct/Dec, Moscow Apr) read pale mint green, a hue in neither the Borealis cool nor warm ramp.",
+        "Y title 'City' and key heading 'Temp (°C)' repeat the headline."
+      ]
+    }
+  ]
+}

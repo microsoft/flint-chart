@@ -1,0 +1,269 @@
+{
+  "id": "ons",
+  "date": "2026-12-01",
+  "verdict": "Close to the ONS service-manual look: Open Sans in #222222, a bold headline over a semibold deck, Ocean blue, pale Grey 20 gridlines with a Grey 40 zero line, no axis lines, a flat unit title over the y axis, coloured line-end labels and a grey 'Source:' line. What gives it away first is the key: bars, stacks, scatters and pies put it in a titled column right of the plot (squares for bars), where ONS sets 12px circles in a row above it. Then every chart with a flat y title opens on an empty band ~60px deep above the headline.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Now right: semibold deck; years flat at 2000 2005 … 2020; 0–10 labels flat at full size; Grey 20 grid with no axis lines. Still off: bare ticks under 'Unemployment (%)' where the specimen has '0% … 10%' under 'Percentage of labour force'; the columns stand apart at ~80% of the band where the specimen cuts them with a 1px white line; no source line (none given). The headline starts ~60px lower in its panel than the hand-made one does, over an empty band (new gap), and wraps after 'crisis and' with ~90px of the panel to spare."
+    },
+    {
+      "id": "source-line",
+      "status": "closed",
+      "note": "'Source: Office for National Statistics' in ~16px Grey 75 under the plot, flush with the headline. (The probe's text is the harness's, not the UN source the hand-made panel names.) The same panel's ruler reads '0 500M 1B 1.5B' under a deck saying 'millions' (new gap)."
+    },
+    {
+      "id": "circle-key",
+      "status": "open",
+      "note": "Square swatches for Gold/Silver/Bronze, and the key stands in a column right of the plot rather than in a row above it (new gap). The 'Count' title no longer touches the key. `legend.swatch: 'circle'` now exists and the house could state it, but not the 12px diameter or the 20×3px round-capped line key."
+    },
+    {
+      "id": "direct-labels",
+      "status": "improved",
+      "note": "Light inks now switch to a darker text variant: China is olive (~#8a9b2e) beside its Spring-green line, and the gallery's 'United States' is legible in coral. The names are still regular weight, not semibold, because they take `type.keyLabel`. Stacked-area end labels (electricity-mix-area) are bold, so line and area direct labels disagree."
+    },
+    {
+      "id": "zero-line",
+      "status": "closed",
+      "note": "Zero-line card and temp-anomaly: the 0 rule is Grey 40 at ~1.5px, a step up from the Grey 20 grid, not black. Decades flat. The ruler still runs 1.5 … −0.5 in mixed decimals, where the hand-made panel steps 1.0 … −0.2."
+    },
+    {
+      "id": "annotation-kit",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme and types.ts. ChartUpdate `annotate-region` (an x range with text) and `set-overlay` (a rule) can now carry the range and the reference line for one chart. The house still cannot state the Grey 10 band fill, the 2px 4/4 Grey 40 dash, or a curved open-headed Grey 100 arrow, and there is no arrow op."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme and types.ts. Nothing in ThemeSpec names an emphasis ink (Ocean blue) and a context ink (Grey 40). A ChartUpdate `set-style` can recolour Nigeria per chart, but the house pairing cannot be stated."
+    },
+    {
+      "id": "labels-shrunk-turned",
+      "status": "closed",
+      "note": "This card has no screenshot panel; judged from other cards and the gallery. Signature years are flat at 5-year steps, zero-line decades flat, and the gallery's medal countries, electricity countries and heatmap months flat ('United States' wrapped). No label is turned anywhere, and labels are at full size on the cards. Gallery tiles with a flat y title read at ~9–10px, but that is the whole tile scaled down (new gap), not the labels shrunk."
+    },
+    {
+      "id": "unit-on-ticks",
+      "status": "open",
+      "note": "This card has no screenshot panel; judged from the signature and direct-labels cards and the gallery. The ticks are bare ('0 2 4 … 10', '0 20 … 100') with the % only in the flat titles 'Unemployment (%)' and 'EV share (%)'. electricity-mix-area does print '0%–100%', because its normalised scale formats as percent. The population ruler now reads '500M 1B 1.5B' on the source-line card and '500 1,000 1,500' in the gallery, never '500 m'."
+    },
+    {
+      "id": "semibold-deck",
+      "status": "closed",
+      "note": "This card has no screenshot panel. The signature, source-line, circle-key, direct-labels and zero-line cards all draw the deck visibly semibold, matching the hand-made panels."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-right-not-above",
+      "title": "Keys fall to a column right of the plot",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "legend-placement",
+      "rule": "'The legend should be above the chart, aligned to the left-hand side' (Titles-and-source, Legend-bars-line: one row under the deck, left-aligned with the title, wrapping across the chart's width).",
+      "current": "medals-grouped, electricity-stacked, temp-anomaly, gapminder-bubble, browser-pie and the circle-key card all draw the key as a vertical column right of the plot, cutting the plot to ~60–70% of the tile. Bar keys use squares, and keys carry bold titles ('Direction', 'Source', 'Continent', 'Population (M)'). The theme states `placement: ['seriesEnd', 'top'], direction: 'horizontal', align: 'start'`: where series-end names cannot apply (bars, pies, scatters), the key should fall back to `top`.",
+      "expected": "A row of circle swatches above the plot, left-aligned with the headline, with no key title.",
+      "proposal": "When `seriesEnd` cannot apply, take the next placement in the list (`top`) rather than the renderer's right-hand default.",
+      "charts": [
+        "medals-grouped",
+        "electricity-stacked",
+        "temp-anomaly",
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "flat-title-band-above-headline",
+      "title": "Flat y title opens an empty band above the headline",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "Title block at the top of the chart, then the key, then the flat unit title, then the plot (Titles-and-source).",
+      "current": "Every chart with a flat y title starts its headline ~55–60px below the tile top: us-unemployment, temp-anomaly, ev-share, medals-grouped, electricity-stacked, electricity-mix-area and gapminder-bubble. Charts without one (population, browser-pie, temp-heatmap) start at ~30px. The signature, circle-key, direct-labels and zero-line cards show the same band, ~60px deeper than the hand-made panels beside them. The compiled spec carries `padding.top: 62`. The taller canvas is scaled into the tile, so these tiles read at ~70%: 14px labels come out ~9–10px, against the ~20px headline of the unscaled temp-heatmap.",
+      "expected": "Headline at the top margin; the flat title's room taken between the deck/key and the plot.",
+      "proposal": "Reserve the flat y title's height inside the title block's gap, not as canvas top padding above the headline.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "compact-ticks-wrong-magnitude",
+      "title": "Ruler compacted to 500M/1B/1.5B under a deck in millions",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "Comma thousands separators ('25,000'); non-currency units in the axis title or subtitle (Titles-and-source: '0 5,000 10,000 … 25,000').",
+      "current": "Source-line card: deck 'Population, millions, selected countries, 2023' over '0 500M 1B 1.5B'. The values are already millions, so 'B' states a thousandfold error. The gallery's population tile prints '0 500 1,000 1,500' for the same field.",
+      "expected": "0 400 800 1,200 1,600, the unit in the deck alone.",
+      "proposal": "House: `numberFormat.compact.show: 'never'`. Flint: never compact a field whose unit is already a multiple (millions), as types.ts promises."
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw unit in its title",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "A short y title describing the unit ('Percentage of adults'), % on every tick.",
+      "current": "electricity-mix-area: the flat title reads 'Generation (TWh)' over a 0%–100% ruler.",
+      "expected": "'Share of generation' (or 'Percentage of generation') over 0%–100%.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "scatter-one-way-grid",
+      "title": "Scatter gridded one way only",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "Gridlines 'typically one direction … both for scatter, extended past the top/right so the grid isn't squared off'.",
+      "current": "gapminder-bubble: horizontal gridlines only; the log x axis has neither grid nor ticks between 10,000 and 100,000.",
+      "expected": "Grey 20 gridlines both ways on scatters.",
+      "proposal": "House: `structure.grid.crossMeasure: 'full'` (exists, unset; it falls back to `category: omit`).",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "title-wraps-short",
+      "title": "Headline and deck wrap well short of the space they have",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Title and subtitle run across the chart's width (Titles-and-source: the subtitle wraps only at the plot's right edge).",
+      "current": "Zero-line card: the deck breaks after '1951 to 1980,' at ~525px while the headline above runs to ~665px. Direct-labels card: the headline wraps after 'more than' with ~170px of the panel to spare. In the gallery, ev-share wraps after 'new' at ~305px on a 490px tile, and electricity-mix-area and gapminder-bubble wrap at the key or end-label edge rather than the tile's.",
+      "expected": "Deck on one line under the zero-line headline; ev-share's headline on one line.",
+      "proposal": "Measure the title block against the full content width, not the plot's width once end labels or keys take the right margin.",
+      "charts": [
+        "ev-share",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "key swatch size and line cap",
+      "need": "12px circles for fills; a 20px × 3px round-capped line for line series; a 12px Grey 30 square for ranges.",
+      "proposal": "legend.swatch: { fill: 'circle' | 'square', line: 'stroke', size: 12, lineLength: 20, lineWidth: 3, cap: 'round' }",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "direct-label role",
+      "need": "Line-end names semibold in the data colour, while the key stays regular Grey 100.",
+      "proposal": "type.directLabel (a TypeRole read by series-end names and area labels)",
+      "probe": "type-weight-scale"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "Important categories in Ocean blue (or Chartbuilder orange #f39431), the rest Grey 40.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "annotation styles",
+      "need": "Curved 1px Grey 100 arrow with an open head; 2px 4/4 dashed Grey 40 reference line; Grey 10 range band; 14px Grey 100 text.",
+      "proposal": "annotation.marks: { arrow: { curve, head: 'open', weight, ink }, referenceLine: { weight, dash, ink }, range: { fill } }",
+      "probe": "annotation"
+    },
+    {
+      "term": "symbol units on ticks",
+      "need": "% and currency symbols on every tick even when a title names the unit; other units only in the title or deck.",
+      "proposal": "annotation.unitPlacement: { symbols: 'ticks', words: 'title' } (today one value for every unit)",
+      "probe": "unit-placement"
+    },
+    {
+      "term": "OpenType features",
+      "need": "Open Sans with stylistic set 1 ('ss01': open-tail g, serifed capital I).",
+      "proposal": "TypeRole.features: { ss01: true } (font-feature-settings)",
+      "probe": "font-source"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Empty ~60px band above the headline; whole tile scaled to ~70%.",
+        "Flat title 'Unemployment (%)' restates the headline's '(%)'; ticks bare.",
+        "A dot marks only the last reading (`pointEmphasis: latest`) with no value beside it."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below/above split in Ocean blue and Spring green with a titled 'Direction' key; ONS draws a single series in Ocean blue alone.",
+        "Ruler 1.5 1 0.5 0 −0.5: mixed decimals and a top step 50% above the 1.02 maximum (zero-line card: hand-made 1.0 … −0.2 in 0.2 steps).",
+        "Key column right of the plot."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "End names regular weight; the guide's are semibold.",
+        "Headline wraps after 'new', though the plot runs ~90px wider than the wrap."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "x title 'Population' under the ruler; the headline already says '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Square swatches in a right-hand column.",
+        "Flat title 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source' in bold, which reads as the ONS source line's word; square swatches in a right-hand column.",
+        "Fossil in Beetroot purple at the base; the guide asks for logical order and consistent category colours, which nothing here supplies.",
+        "Flat title 'Share' is the field name; the headline carries the '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Flat title 'Generation (TWh)' over a 0%–100% ruler.",
+        "Area end labels are bold while line-end labels elsewhere are regular.",
+        "'Wind & solar' and 'Other' end labels nearly touch at the right edge.",
+        "Headline wraps after 'by' at the end-label edge."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Horizontal grid only.",
+        "Log x axis with two labels; ONS says avoid log scales.",
+        "Colour and size keys in a right-hand column with bold titles."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key right of the pie; ONS labels slices directly with category and value.",
+        "No values shown anywhere on the chart."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Drawn at full scale (~22px headline) while the other tiles are shrunk, so the gallery mixes two type sizes.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Key labels 0 10 20 30 but not its cold end, though Moscow's winter runs below 0."
+      ]
+    }
+  ]
+}

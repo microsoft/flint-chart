@@ -1,0 +1,401 @@
+{
+  "id": "values",
+  "title": "Value labels vs the axis",
+  "summary": "This topic covers printed values: when a house prints them, where they sit on or beside the mark, what ink they take, and whether they replace or sit beside the value axis. Stages L1–L6 fixed fitting, inside placement, ring labels and the stray axis title where values replace the ruler, but `dataLabels.show` now applies only where the house drops its axis, so eleven houses that ask for values beside a kept ruler print none, and dodged, stacked, line and pie values are still withheld in several houses.",
+  "candidates": [
+    {
+      "id": "values-beside-kept-axis",
+      "title": "Values are refused wherever the house keeps its value axis",
+      "status": "regression",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "visa",
+        "sprout-social",
+        "finastra",
+        "justice-innovation-lab",
+        "gov-canada",
+        "pearson",
+        "baltimore-storymaps",
+        "cato",
+        "radx-up",
+        "human-managed",
+        "clarity"
+      ],
+      "problem": "Eleven guides ask for a value on every bar or column and also keep the ruler (Gov Canada: 'Numerical values should always be shown beside visual elements' and 'Both the x and y-axes should always be labeled'; Visa's README bars keep the 1m–8m ruler and grid). types.ts now reads `dataLabels.show` ('always' or 'whenTheyFit') as applying only where `axis.measure.suppressWhenValuesPrinted` drops the axis, so population, medals-grouped, temp-anomaly and electricity-stacked print no values in any of these houses. This is a loss: Gov Canada, RADx-UP, Cato, Baltimore and Human Managed signatures printed values last review and now print none.",
+      "proposal": "Add `dataLabels.withAxis: 'replace' | 'alongside'` (or let `show: 'always'` mean always). With 'alongside' the habit applies while the ruler and grid stay, and `axis.measure.suppressWhenValuesPrinted` keeps meaning 'replace'.",
+      "examples": [
+        {
+          "house": "gov-canada",
+          "chart": "medals-grouped",
+          "note": "No count above any column, though the axis and both titles are drawn as the guide asks."
+        },
+        {
+          "house": "baltimore-storymaps",
+          "chart": "population",
+          "note": "The dotted 0–1,000 axis stays but the grey bar-end values ('779', '770' …) and the white '993' inside the top bar are gone."
+        },
+        {
+          "house": "human-managed",
+          "chart": "electricity-stacked",
+          "note": "No values in the segments, where earlier runs drew them white/navy beside the 0/5/10/15 ruler."
+        }
+      ]
+    },
+    {
+      "id": "dodged-stacked-time-bars-refused",
+      "title": "Dodged, stacked and time-banded bars skip stated values, and the returned ruler ignores the house's grid and line",
+      "status": "regression",
+      "type": "bug",
+      "severity": "high",
+      "houses": [
+        "metlife",
+        "sonos",
+        "ibcs",
+        "justice-innovation-lab",
+        "cato",
+        "visa"
+      ],
+      "problem": "`show: 'whenTheyFit'` keeps the axis wherever bars are dodged, run along time or stack more than three series, and `show: 'always'` still skips stack segments: MetLife's grouped bar list now draws a 0–60 ruler and no values (it printed them before), Sonos's stacked bar lost its bold white shares, IBCS's electricity-stacked prints nothing although France's 65-point Nuclear segment has room, and JIL/Cato dodged bars and Visa's monthly bars print nothing. Where the labels are withheld the ruler returns with a restored grid that IBCS states as `grid.measure: 'omit'`, and MetLife's medals-grouped and temp-anomaly come back without a y axis line because the variant's `measure.line: 'omit'` stays on.",
+      "proposal": "Label dodged bars per bar when their slots fit (L3 already measures the slot), and label stack segments wherever they fit, whatever the series count or a time axis. When labels are truly withheld, let a stated `grid.measure: 'omit'` win over the grid-restored floor, and restore the measure line together with the ruler.",
+      "examples": [
+        {
+          "house": "metlife",
+          "gap": "bar-list",
+          "note": "Grouped list: a 0–60 ruler with dotted rules and no values, where the variant earlier printed values and dropped the axis."
+        },
+        {
+          "house": "sonos",
+          "gap": "label-and-value",
+          "note": "The stacked bar's sections no longer carry their bold white shares (65, 12, 12, 6)."
+        },
+        {
+          "house": "ibcs",
+          "chart": "electricity-stacked",
+          "note": "No segment values, a 0–100 ruler and light gridlines despite `show: 'always'` and `grid.measure: 'omit'`."
+        }
+      ]
+    },
+    {
+      "id": "label-ink-on-marks",
+      "title": "Label ink on marks ignores the house's pairing: flips within a set, too little contrast, wrong ink on palette slots",
+      "status": "regression",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "shopify-polaris",
+        "finastra",
+        "wwf",
+        "human-managed"
+      ],
+      "problem": "`inkMode: 'contrastWithMark'` picks, mark by mark, the first ink that clears 3:1. Shopify's values inside the bar ends are now near-black where the guide (and the earlier run) has white; WWF's donut mixes white 29%/15% with black 25%/17%/14%; Human Managed's '12%' on #81919A is white at ~3.3:1 where navy gives ~4.8:1. Finastra states a per-slot label ink (white only on violet) but browser-pie prints white '12%' on pink, and `categoricalText` is for text in the series colour, not on the mark.",
+      "proposal": "Add `ink.series.categoricalOnMark: string[]` (parallel to `categorical`) read under a new `dataLabels.inkMode: 'byPalette'`. Under `contrastWithMark`, pick the higher-contrast of the two inks, and keep one ink across a label set whose marks share a hue.",
+      "examples": [
+        {
+          "house": "shopify-polaris",
+          "gap": "labels-above-bars",
+          "note": "Values inside the bar ends are near-black, where the guide prints them white."
+        },
+        {
+          "house": "finastra",
+          "chart": "browser-pie",
+          "note": "'12%' is white on Safari's pink; the house's label-ink array says black on every slot but violet."
+        },
+        {
+          "house": "wwf",
+          "chart": "browser-pie",
+          "note": "65% and Edge's 12% are white while Safari's 12%, 6% and 5% are black in the same donut."
+        }
+      ]
+    },
+    {
+      "id": "line-values-not-drawn",
+      "title": "Stated line-end and vertex values are never drawn",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": [
+        "who",
+        "visa",
+        "ibcs"
+      ],
+      "problem": "WHO states `pointEmphasis`/`pointLabels: 'endpoints'`, yet us-unemployment and ev-share show no end value: the emphasis pass stands down because `geometry.point.presence` is shown, even though `density: countable` draws no dots on the 24-point line. Visa states `pointLabels: 'all'` but Flint refuses vertex labels ('sampling points') and draws no series-end names while a key is shown. IBCS lines should carry their last value at the end ('Norway 93') in place of the ruler, but us-unemployment, ev-share and electricity-mix-area keep 0–10 / 0–100 rulers with light grids.",
+      "proposal": "Test the dots actually drawn (after density) before skipping end emphasis, and let `pointLabels` stand apart from the dot. Let `pointLabels: 'all'` override the sampling guard for short series (≤ 12 vertices), and count `legend.endValue` as printed values for `axis.measure.suppressWhenValuesPrinted`.",
+      "examples": [
+        {
+          "house": "who",
+          "chart": "us-unemployment",
+          "note": "No '3.6%' at the line end and no dots, though the theme asks for endpoint labels."
+        },
+        {
+          "house": "visa",
+          "chart": "ev-share",
+          "note": "No value at any vertex and no names at the line ends; the key above is the only identification."
+        },
+        {
+          "house": "ibcs",
+          "chart": "ev-share",
+          "note": "A 0–100 ruler with light gridlines instead of last values at the line ends."
+        }
+      ]
+    },
+    {
+      "id": "pie-heatmap-values-dropped",
+      "title": "Stated values on pies, donuts and heatmap cells are not printed",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": [
+        "finastra",
+        "who",
+        "gov-canada",
+        "pearson",
+        "clarity"
+      ],
+      "problem": "types.ts promises the habit on charts with no value axis (pies of five slices or fewer, cells coloured by the measure), yet browser-pie prints no values under Gov Canada's `show: 'always'` or WHO's, Pearson's and Clarity's `whenTheyFit`/`outsideMark`. Finastra's six-slice payments donut has no percentages because the five-slice limit overrides its 'always', and its temp-heatmap prints nothing in 72 cells.",
+      "proposal": "Print pie values under the same rule as bars, falling back to leader labels when `placement: 'outsideMark'` leaves no room inside. Let `show: 'always'` override the five-slice limit, and check why heatmap cells skip the habit.",
+      "examples": [
+        {
+          "house": "gov-canada",
+          "chart": "browser-pie",
+          "note": "Five slices, `show: 'always'`, and no value on any wedge."
+        },
+        {
+          "house": "who",
+          "chart": "browser-pie",
+          "note": "No share on or beside any of the five wedges despite `show: 'whenTheyFit'`."
+        },
+        {
+          "house": "finastra",
+          "chart": "temp-heatmap",
+          "note": "No values in the 72 cells despite `dataLabels.show: 'always'`."
+        }
+      ]
+    },
+    {
+      "id": "short-bars-push-labels-out",
+      "title": "Short bars push their labels outside, where the guides keep every value inside",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "bbc",
+        "rss",
+        "justice-innovation-lab"
+      ],
+      "problem": "BBC, RSS and JIL print values inside the bar (white at the end, or at the base under `anchor: 'start'`), and the guides keep all of them inside. Flint moves the shortest bars' labels outside in dark ink: BBC's Bangladesh '173M', RSS's Brazil and Bangladesh, JIL's Nigeria, Brazil and Bangladesh, which breaks JIL's base-aligned column. The redundant 'M' suffix (filed under rulers) makes these labels too long, and nothing lets a label shrink before it moves out.",
+      "proposal": "Once the redundant unit suffix is dropped (rulers topic), add `dataLabels.fallback: 'shrink'`: step the label down toward `type.minSize` before moving it past the bar.",
+      "examples": [
+        {
+          "house": "bbc",
+          "gap": "value-label-placement",
+          "note": "'173M' falls outside in dark ink where the guide's bare '173' fits inside."
+        },
+        {
+          "house": "rss",
+          "gap": "labels-replace-axis",
+          "note": "Brazil and Bangladesh labels fall back to black outside their bars; the guide keeps all eight inside."
+        },
+        {
+          "house": "justice-innovation-lab",
+          "gap": "labels-at-bar-start",
+          "note": "The three short bars jump past their ends, breaking the column of base-aligned numbers."
+        }
+      ]
+    },
+    {
+      "id": "series-end-label-style",
+      "title": "Series-end names are bold on areas but regular on lines, and sit too close to the last marker",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": [
+        "unhcr",
+        "clarity",
+        "who",
+        "ons",
+        "cmu",
+        "pearson"
+      ],
+      "problem": "UNHCR's labels are Regular 8pt throughout, yet electricity-mix-area sets 'Coal', 'Gas', 'Hydro' bold while ev-share's line ends are regular. The same split shows in WHO, ONS, CMU and Clarity, where area end labels are also ~11px against ~9px on lines, all from the same `seriesEnd` placement. Clarity's 'Norway' and 'China' start ~4px past a 70px² marker, and Pearson's names touch the last symbol with no gap ('●science').",
+      "proposal": "Draw area and line series-end names from one type role (`type.keyLabel`), and measure the end-label gap from the marker's radius, not the line end (~8–12px clear).",
+      "examples": [
+        {
+          "house": "unhcr",
+          "chart": "electricity-mix-area",
+          "note": "Bold area end names beside the stack, where the guide's end labels are regular."
+        },
+        {
+          "house": "clarity",
+          "chart": "ev-share",
+          "note": "Regular ~9px end labels starting just past the last marker; compare the bold ~11px ones on electricity-mix-area."
+        },
+        {
+          "house": "ons",
+          "chart": "electricity-mix-area",
+          "note": "Area end labels bold while line-end labels elsewhere are regular."
+        }
+      ]
+    },
+    {
+      "id": "bar-list-layouts",
+      "title": "Bar-list layouts cannot be stated: names inside the bar, a leading value column, a grey track",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "datadog",
+        "metlife"
+      ],
+      "problem": "Datadog's Top List puts each name inside its pale bar and the bold values in a right-aligned column before the bars, with no axes. Flint keeps the names on a left axis and a 0–1.5B ruler beside the end labels, and `labels.rowNames` offers only beside, above or auto. MetLife's bar list sets each bar on a full-length light-grey track with a big percentage aligned past the track's end; ThemeSpec has no track, and `placement: 'column'` aligns to the longest bar.",
+      "proposal": "Add `labels.rowNames: 'inside'` and `dataLabels.placement: 'leadingColumn'`, plus `geometry.band.track: { presence, ink }` and `dataLabels.columnAt: 'track' | 'longestBar'`.",
+      "examples": [
+        {
+          "house": "datadog",
+          "gap": "top-list",
+          "note": "Saturated bars, names on a left axis and a kept ruler, where the Top List has names inside and a leading value column."
+        },
+        {
+          "house": "metlife",
+          "chart": "population",
+          "note": "Values printed at each bar tip with the ruler dropped, but no grey track and no value column at the track's end."
+        }
+      ]
+    },
+    {
+      "id": "smaller-issues",
+      "title": "Smaller issues: label chips, focus-bold labels, two-role labels, rule-based defaults, an unstated suppress",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "low",
+      "houses": [
+        "bbc",
+        "dell",
+        "sonos",
+        "who",
+        "urban-institute"
+      ],
+      "problem": "BBC's GEL pointer labels (a coloured chip on a stem ending in a ring) cannot be stated, because `type.annotation` is a type role only. Dell's bar label cannot turn bold on focus, and Sonos's Regular name over a Bold value sized to its section has no words. WHO wants rule-based default labels (extremes, top X), and Urban Institute keeps the ruler, grid and 'Population' title beside its bar-end values because the house theme does not state `suppressWhenValuesPrinted`.",
+      "proposal": "`annotation.labelStyle: { fill, ink, underline, stem }`; `interaction.focus.valueLabel: { weight }`; `dataLabels.content: ['label','value']` with `placement: 'cornerBottomStart'` and `sizeBy: 'markArea'`; `dataLabels.select: 'all' | 'extremes' | { top: n }`. Urban Institute: set `structure.axis.measure.suppressWhenValuesPrinted: true` in the house theme.",
+      "examples": [
+        {
+          "house": "bbc",
+          "gap": "label-chip",
+          "note": "A bare line with no chip, underline, stem or ring marker on the 2020 reading."
+        },
+        {
+          "house": "dell",
+          "gap": "bar-labels",
+          "note": "The focused bar's label stays regular weight; focus-bold cannot be stated."
+        },
+        {
+          "house": "urban-institute",
+          "gap": "labels-replace-axis",
+          "note": "The 0–1.5B ruler, its vertical gridlines and the 'Population' title stay under the bar-end labels."
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "values alongside a kept axis",
+      "need": "Print a value on every bar, column or segment while the value ruler and grid stay.",
+      "proposal": "dataLabels.withAxis: 'replace' | 'alongside' (or `show: 'always'` taken literally)",
+      "houses": [
+        "visa",
+        "sprout-social",
+        "finastra",
+        "justice-innovation-lab",
+        "gov-canada",
+        "pearson",
+        "baltimore-storymaps",
+        "cato",
+        "radx-up",
+        "human-managed",
+        "clarity"
+      ]
+    },
+    {
+      "term": "per-bar labels in dodged groups",
+      "need": "Label every bar of a grouped chart when its slot fits, rather than refusing the whole group.",
+      "proposal": "dataLabels.dodged: true (or the default when slots fit)",
+      "houses": [
+        "justice-innovation-lab",
+        "cato",
+        "metlife"
+      ]
+    },
+    {
+      "term": "per-slot label ink",
+      "need": "A fixed text colour for labels on each palette slot (white on violet, black elsewhere).",
+      "proposal": "ink.series.categoricalOnMark: string[] with dataLabels.inkMode: 'byPalette'",
+      "houses": [
+        "finastra"
+      ]
+    },
+    {
+      "term": "rule-based default labels",
+      "need": "With nothing selected, label the extremes or the top X columns.",
+      "proposal": "dataLabels.select: 'all' | 'extremes' | { top: n }",
+      "houses": [
+        "who"
+      ]
+    },
+    {
+      "term": "vertex labels with a key and end names",
+      "need": "A value above every line vertex and the series name at its end, alongside the key.",
+      "proposal": "pointLabels: 'all' honoured for short series; legend.placement: ['top', 'seriesEnd']",
+      "houses": [
+        "visa"
+      ]
+    },
+    {
+      "term": "names inside bars, leading value column",
+      "need": "Top List: category name inside each bar at its left; bold values right-aligned in a column before the bars.",
+      "proposal": "labels.rowNames: 'inside' and dataLabels.placement: 'leadingColumn'",
+      "houses": [
+        "datadog"
+      ]
+    },
+    {
+      "term": "bar track and value column at track end",
+      "need": "Each bar on a thin light-grey full-length track, the big % aligned just past the track's end.",
+      "proposal": "geometry.band.track: { presence, ink }; dataLabels.columnAt: 'track' | 'longestBar'",
+      "houses": [
+        "metlife"
+      ]
+    },
+    {
+      "term": "label + value pair",
+      "need": "Name in Regular above the value in Bold, at a section's bottom-left, the value sized to its section.",
+      "proposal": "dataLabels.content: ['label','value'], dataLabels.placement: 'cornerBottomStart', dataLabels.sizeBy: 'markArea'",
+      "houses": [
+        "sonos"
+      ]
+    },
+    {
+      "term": "vertex markers on areas",
+      "need": "Coloured dots with a white ring at every area vertex, each with a small bold value.",
+      "proposal": "geometry.area.vertices: { presence, size, halo, valueLabel }",
+      "houses": [
+        "sonos"
+      ]
+    },
+    {
+      "term": "annotation label chip",
+      "need": "A coloured chip with an underline and a stem ending in a dot or ring on the point.",
+      "proposal": "annotation.labelStyle: { fill, ink, underline, stem: { end: 'dot' | 'ring' | 'none' }, beak }",
+      "houses": [
+        "bbc"
+      ]
+    },
+    {
+      "term": "focus-bold value label",
+      "need": "A bar's value label turns bold when the bar is hovered or focused.",
+      "proposal": "interaction.focus.valueLabel: { weight: 'bold' }",
+      "houses": [
+        "dell"
+      ]
+    }
+  ]
+}

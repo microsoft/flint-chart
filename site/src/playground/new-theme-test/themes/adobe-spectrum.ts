@@ -67,6 +67,8 @@ const theme: ThemeSpec = {
     baseline: 'full',
   },
   marks: {
+    // RSC stacks the first series last: Other → Mac → Windows from zero, Windows seafoam at the end.
+    stackOrder: 'firstOnTop',
     bandFraction: 0.6,
     strokeWeight: 2.5,
     cornerRadius: 6,
@@ -82,7 +84,7 @@ const theme: ThemeSpec = {
     arc: { gap: 2, gapStyle: 'rule' },
   },
   labels: { truncation: 'ellipsis' },
-  legend: { show: 'always', placement: ['bottom'], direction: 'horizontal', title: 'whenAmbiguous', align: 'center' },
+  legend: { show: 'always', placement: ['bottom'], direction: 'horizontal', title: 'whenAmbiguous', align: 'center', swatch: { line: 'roundedSquare', area: 'roundedSquare', bar: 'roundedSquare', point: 'roundedSquare', arc: 'roundedSquare' }, swatchSize: 16 },
   dataLabels: { show: 'never', placement: 'outsideMark' },
   annotation: { axisTitles: 'always', axisTitlePlacement: 'rotated', axisTitleGap: 16, numberFormat: { thousands: 'suffix', compact: { style: 'upper', threshold: 1000 } } },
   layout: { titleBlock: { anchor: 'start', gap: 'tight' } },
@@ -295,7 +297,7 @@ const spectrum: StyleGuideTheme = {
     'Built from scratch from React Spectrum Charts’ Spectrum 2 Vega config and colour tokens (the prose guide pages were unreachable). Adobe Clean is proprietary; every panel falls back to Source Sans 3, the face RSC itself names as fallback.',
     'Stated directly: the seafoam-first categorical token order (6 as `categorical`, all 16 as `categoricalExtended` — the guide’s count sets are prefixes, so nothing is lost), gray-800 / gray-700 / gray-300 inks, one 14px size for every axis, key and value label, the 22px left-anchored title, no axis lines or ticks with a dark rule at zero, value-axis gridlines only, 6px rounded value ends with a 0.4 band padding, 2.5px lines without points, 0.8 area opacity, white separators between stacked segments and donut wedges, a centred bottom key, Viridis and red–blue ramps, K-abbreviated thousands.',
     'Approximated: the transparent background (stated as white, since the guide expects a light Spectrum view behind it); the diverging default (RSC defaults to orange–yellow–seafoam but only publishes its end points, so the fully specified red–blue scheme is used).',
-    'Not stated: the rounded-square key swatch, the donut’s summary metric, the two-line date axis, hover fading, the dark theme and the S/M/L size tiers — see the gaps.',
+    'Stated since the swatch words: the 16px rounded-square key swatch for every mark. Not stated: the donut’s summary metric, the two-line date axis, hover fading, the dark theme and the S/M/L size tiers — see the gaps.',
   ].join('\n\n'),
   gaps: [
     {

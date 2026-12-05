@@ -1,0 +1,276 @@
+{
+  "id": "liferay",
+  "date": "2026-12-01",
+  "verdict": "The tiles read as Lexicon at a glance: the ten flat colours in order, a light frame with no axis lines, dashed horizontal rules on bars and a solid grid on lines, slate Source Sans labels and a key at the right. The giveaway is text the specimens never carry. Every key has a bold title ('Device', 'Source', 'Network'), and a bare field name sits as a deck over the plot ('Visits', 'Count', 'Share'). Square swatches and a square frame complete the difference.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The 2px rim is gone (columns sample flat #4B9FFF to the edge) and the quarter names now sit on one line each. Now different from the specimen: the key carries a bold 'Device' title (it was untitled before), and a lone 'Visits' deck sits above the plot. Unchanged: the frame is square-cornered (pixel check). Columns inside a group stand ~2px apart where the specimen leaves about a third of a bar. The key lists Desktop first where the guide lists TVs first, with sharp square swatches. The rules overshoot the frame (see new gap)."
+    },
+    {
+      "id": "redundant-encoding",
+      "status": "improved",
+      "note": "Dash and marker now follow the colour order: Norway solid with circles, China dashed with squares, Germany dotted with triangles, US dotted with crosses. The guide's own pairings (blue dotted squares, red dashed circles) still cannot be stated. The key still shows a marker alone with no line sample, and the dash is drawn round the marker's outline (see new gap)."
+    },
+    {
+      "id": "stack-key-order",
+      "status": "open",
+      "note": "Unchanged: Desktop (blue) still sits on top of every column, TVs at the base, and the key reads Desktop…TVs, now under a 'Device' title. The stacked columns also nearly touch (~4px apart) where the specimen leaves wide gaps. `legend.swatch: 'square'` now exists, but there is no rounded square, and nothing sets stack or key order."
+    },
+    {
+      "id": "rounded-frame",
+      "status": "open",
+      "note": "No chart on the card; judged from the signature card and the theme: the frame's top-left corner is a hard 90° join (the hand-made panel's corner is rounded). `structure.frame` is a RuleSpec with no radius."
+    },
+    {
+      "id": "selection",
+      "status": "open",
+      "note": "Unchanged: the Flint panel shows only the resting state. `ThemeInteraction` still has only `tooltipFormat`, `selectionBoundary` and `highlight`; nothing sets 40% opacity, 1px lines or a semi-bold key entry for the rest."
+    },
+    {
+      "id": "donut",
+      "status": "improved",
+      "note": "Slices now run in data order clockwise from 12 o'clock (Facebook, Twitter, Linkedin, Other). Still off: 'Other' is teal, not #F1F2F5. The key sits at the right with circle swatches and a new bold 'Network' title, not a row above. There is no frame round the donut. The ring is ~60% of the radius against the specimen's ~40% (`geometry.arc.hole` could state 0.6)."
+    },
+    {
+      "id": "forecast",
+      "status": "open",
+      "note": "No shaded future: one blue line, dashed after 2023, dots on every reading. The deck no longer carries '; Capacity (GW)', but a rotated 'Capacity (GW)' y title now stands beside the axis although the theme says `axisTitles: 'omit'`. The key is still on the right, with a bold 'Series' title and ring symbols."
+    },
+    {
+      "id": "area-edge-outlines-bars",
+      "status": "closed",
+      "note": "Medals card and signature: columns are flat to their edges (#4B9FFF from x=174 to 197, then white), with no #E7E7ED rim and no seam between touching bars."
+    },
+    {
+      "id": "area-opacity",
+      "status": "improved",
+      "note": "Each band now has its 2px edge line in its own ink, so the boundaries read. Still stacked: the four countries climb to ~165 on a 0–150 ruler under an 'EV share (%)' deck, so the 10% wash fills bands that never overlap. The edges carry neither the series' dash nor its markers, though the guide gives areas 'the same borders and shapes as line charts'. The key draws hollow rings. No theme guard for stacking exists."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-titles-drawn",
+      "title": "Every key carries a bold title the specimens never show",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-title",
+      "rule": "charts-12, charts-16 and charts-26 keys list entries only ('TVs / Tablet / Mobile / Desktop', 'Facebook / Twitter …', '2014 … 2017'); the research record says title: none.",
+      "current": "'Device' (signature, stack-key-order), 'Network' (donut), 'Series' (forecast), 'Source' (electricity-stacked), 'Direction' (temp-anomaly), 'Continent' and 'Population (M)' (gapminder-bubble), 'Temp (°C)' (temp-heatmap). `legend.title` offers only `whenAmbiguous | always`.",
+      "expected": "Untitled keys.",
+      "proposal": "legend.title: 'never'",
+      "charts": [
+        "electricity-stacked",
+        "temp-anomaly",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "field-name-as-deck",
+      "title": "Omitted axis titles come back: as a one-word deck, or rotated when a deck exists",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles and no title block: the tile's surrounding card names the measure (charts-12, charts-26).",
+      "current": "With `axisTitles: 'omit'` and no deck, the field name moves into the subtitle slot: 'Visits' alone over the signature plot; 'Count', 'Share', 'Population', 'Anomaly (°C)', 'EV share (%)', 'Unemployment (%)' under headlines that already say it; 'Generation (TWh)' over a 0%–100% share ruler; 'Life expectancy' names only the y axis of a scatter. Where the author gives a deck, a rotated y title is drawn instead: 'Capacity (GW)' on the forecast card, 'Count' on the area-edge card.",
+      "expected": "No axis titles at all; a deck only when the author writes one.",
+      "proposal": "An `annotation.axisTitles: 'never'` that drops the title outright; and with `omit`, skip the move when the headline already names the measure or the field name is all it would say.",
+      "charts": [
+        "medals-grouped",
+        "electricity-stacked",
+        "population",
+        "temp-anomaly",
+        "ev-share",
+        "us-unemployment",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "rules-overshoot-frame",
+      "title": "Horizontal rules poke out of the frame's left side",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "The frame stands in for the axis lines: no ticks, rules stop at the frame (charts-12, charts-26).",
+      "current": "Signature card: every horizontal rule (0, 100 … 400) starts at x=119, 7px left of the frame edge at x=126, like the ticks the theme omits (`measure.ticks: 'omit'`). us-unemployment: 5px stubs at x≈105–110 on each rule. Vertical rules stop clean at the bottom edge.",
+      "expected": "Rules end at the frame.",
+      "proposal": "Clip grid rules to the plot when `structure.frame` is drawn, or drop the tick-band offset when ticks are omitted.",
+      "charts": [
+        "us-unemployment",
+        "medals-grouped",
+        "ev-share"
+      ]
+    },
+    {
+      "id": "key-marker-dashed-outline",
+      "title": "Key markers take the series dash on their outline",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-swatch",
+      "rule": "charts-26: each key entry is a short line sample in the series' dash with the marker centred on it.",
+      "current": "Redundant-encoding card and ev-share: the China square, Germany triangle and US cross have serrated edges where the dash pattern is drawn round the glyph; Norway's circle (solid series) is clean. No line segment is drawn.",
+      "expected": "Solid markers on a dashed line sample.",
+      "proposal": "Draw the dash on a stroke swatch and keep the marker's own outline solid (a `legend.swatch: 'lineAndMarker'`).",
+      "charts": [
+        "ev-share"
+      ]
+    },
+    {
+      "id": "band-labels-shrunk",
+      "title": "Category labels shrunk below the stated 12px",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "label-size-floor",
+      "rule": "Slate 12px-ish labels throughout, the same on both axes (charts-12: 'First quarter' matches '400').",
+      "current": "medals-grouped: 'United States', 'China' … with ~6px cap height against 8px for the y labels (≈9px type against 12px stated); temp-anomaly decades and electricity-stacked countries the same. Wider bands (signature) keep full size.",
+      "expected": "12px on both axes; wrap or thin before shrinking.",
+      "proposal": "House: `type.minSize: 12`. Flint: rank shrinking after `wrap` and `skip` in the label plan.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly",
+        "electricity-stacked"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "rounded plot frame",
+      "need": "A 1px #E7E7ED frame with ~4px radius round every plot and the donut.",
+      "proposal": "structure.frame: { presence, weight, color, radius } (RuleSpec gains `radius`)",
+      "probe": "card-container"
+    },
+    {
+      "term": "rounded-square and line+marker swatches",
+      "need": "Rounded squares for bars and slices; a dashed line sample with the marker for lines.",
+      "proposal": "legend.swatch: 'roundedSquare' | 'lineAndMarker'",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "stack and key order",
+      "need": "First colour at the base of the stack; key reads top-down as the stack does.",
+      "proposal": "geometry.band.stackOrder: 'paletteFromBase' plus legend.order: 'stack'",
+      "probe": "stack-order"
+    },
+    {
+      "term": "per-series dash and marker sets",
+      "need": "The nth flat colour always with its own dash and marker (blue dotted squares, red dashed circles…).",
+      "proposal": "marks.redundantChannels: { dash: number[][], shape: PointShape[] } indexed with ink.series.categorical",
+      "probe": "marker-shape-order"
+    },
+    {
+      "term": "inactive state",
+      "need": "On select or hover the others drop to 40% opacity and 1px lines, the hue unchanged; the key entry goes semi-bold.",
+      "proposal": "interaction.inactive: { opacity: 0.4, lineWidth: 1 } and interaction.activeKeyLabel: { weight: 'semibold' }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "residual category ink",
+      "need": "'Other' painted #F1F2F5 and sorted last, wherever it falls in the data.",
+      "proposal": "chart_spec encodings.color.other plus ink.series.residual",
+      "probe": "other-ink"
+    },
+    {
+      "term": "forecast band",
+      "need": "Future readings over a pale shaded background that starts at 'now'.",
+      "proposal": "annotation.forecast: { style: 'band', fill } with a semantic marker for projected rows",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "overlap vs stack",
+      "need": "10% fills only when areas overlap; stacked bands at full ink.",
+      "proposal": "variants guard `isStacked` (or geometry.area.opacity: { overlapping, stacked })",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "no key title",
+      "need": "Keys never titled.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-title"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name.",
+        "Country labels ~9px against 12px y labels.",
+        "Y ruler 0–50 with the top '50' at the frame where the data stops at 44."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Deck 'Share' under a headline ending '(%)'.",
+        "Key titled 'Source'; key lists Nuclear (top of stack) first, but the first colour sits on top rather than at the base.",
+        "Country labels shrunk; 'United States' wraps.",
+        "Columns ~4px apart, far tighter than the specimen's wide gaps between bars."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Y labels mix precision: '1' between '1.2' and '0.8'.",
+        "Key titled 'Direction'.",
+        "Decade labels ~9px."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key markers with serrated dashed outlines; no line samples.",
+        "Deck 'EV share (%)' repeats the headline's '(%)'.",
+        "Every year 2018–2023 gets a vertical rule although only 2018, 2020, 2022, 2023 carry readings."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No markers on the line although the house draws them on every series (`point.presence: 'full'`); 24 readings exceed the countable default.",
+        "Rules poke ~5px left of the frame."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share ruler.",
+        "Coal's top edge is a blue line drawn along the frame's top at 100%.",
+        "'Wind & solar' wraps in the key."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "A full pie; the guide prefers a donut (`geometry.arc.hole` is unset; `chartDefaults` covers only 'Donut Chart').",
+        "'Other' in pink (fifth colour), not the near-white grey.",
+        "Key swatches are circles; the guide's are rounded squares."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Shape redundancy reaches the scatter: Asia triangles, Americas squares, Africa crosses, so bubble sizes are hard to compare across shapes.",
+        "Keys titled 'Continent' and 'Population (M)'.",
+        "Deck 'Life expectancy' names only the y axis.",
+        "Log x axis labels only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Singapore, Delhi and Cairo's summer cells are near-identical saturated blues; the nine-step ramp is interpolated, so cold Moscow cells wash to near-white.",
+        "Key titled 'Temp (°C)', repeating the headline."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' adds nothing to '(millions)' in the headline.",
+        "A single-series bar chart, correctly one colour with no key."
+      ]
+    }
+  ]
+}

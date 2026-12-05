@@ -37,12 +37,24 @@ export const HEADER_TITLE_GAP_EM = 1;
 /** The header block to the plot, as a multiple of the title's gap to the keys: never less, never far more. */
 export const HEADER_PLOT_GAP = { least: 1.25, most: 2.5 };
 /**
+ * Under a title, the header's gaps are set in one unit, the type of the title block's last line (its
+ * deck, else its headline), which grows with the canvas as the title does: the block to the keys under
+ * it at this many of that type — clearly more than the deck's own leading — and the keys to the plot
+ * at a fixed multiple of that, so headline, deck, keys and plot keep one rhythm at every size.
+ */
+export const HEADER_RHYTHM = { titleToKeys: 0.7, keysToPlot: 1.6 };
+/**
  * Between keys side by side, and keys one above another beside the plot: wide enough to tell one key
  * from the next, about twice the air between two entries of one key, in em.
  */
 export const KEY_ROW_GAP_EM = 2.25;
 /** A key's gap to the plot, in em of its labels, by the house's density. */
 export const KEY_GAP_EM: Record<Density, number> = { compact: 0.8, normal: 1, airy: 1.4 };
+/**
+ * The least a key stands from the plot, in em of its own labels, however small the plot or squeezed
+ * the canvas: the key's type is not squeezed, so a gap squeezed past this reads as touching.
+ */
+export const KEY_GAP_LEAST_EM = 0.75;
 
 /**
  * How the gaps ease with the plot's shorter side: smoothly from 0.7 on a small tile to 1.3 on a large
@@ -86,7 +98,8 @@ export function keyRowGap(labelFontSize: number, plotSide?: number, spec?: KeyGa
 
 /** The gap from a key to the plot. */
 export function keyGap(labelFontSize: number, density: Density = 'normal', plotSide?: number, spec?: KeyGapSpec, scale = 1): number {
-    return gapPx(spec?.plot ?? KEY_GAP_EM[density], labelFontSize, plotSide, spec?.plot !== undefined ? GAP_FLOOR : PLOT_GAP_FLOOR, scale);
+    if (spec?.plot !== undefined) return gapPx(spec.plot, labelFontSize, plotSide, GAP_FLOOR, scale);
+    return Math.max(Math.round(KEY_GAP_LEAST_EM * labelFontSize), gapPx(KEY_GAP_EM[density], labelFontSize, plotSide, PLOT_GAP_FLOOR, scale));
 }
 
 /** The gap between the title block and keys standing under it. */
@@ -113,19 +126,35 @@ export function keyGaps(input: {
     topKeys: boolean;
     /** The title's gap to what is under it, as the theme sets it. */
     titleGap: number;
+    /** The type of the title block's last line (its deck, else its headline), in px: the header's unit of air. */
+    titleType?: number;
     /** The share of the house's room a squeezed canvas has, which every gap is scaled by; 1 leaves them as set. */
     scale?: number;
+    /** Spare canvas room beyond the drawing on each axis, allowing legend-to-plot gaps to breathe when roomy. */
+    spare?: { width?: number; height?: number };
     atLeast?: Partial<Record<string, number>>;
 }): { offsets: Record<'left' | 'right' | 'top' | 'bottom', number>; headerGap?: number } {
     const scale = input.scale ?? 1;
     const gap = keyGap(input.labelFontSize, input.density, input.plotSide, input.spec, scale);
     const header = input.titled && input.topKeys;
-    const headerGap = header ? headerInnerGap(input.labelFontSize, input.plotSide, input.spec, scale) : undefined;
+    // One rhythm under a title: the title block's type sets both gaps, unless the house sets them.
+    const rhythm = header && input.titleType && input.spec?.title === undefined;
+    const headerGap = !header ? undefined
+        : rhythm ? Math.max(TITLE_GAP_FLOOR, Math.round(HEADER_RHYTHM.titleToKeys * input.titleType! * scale))
+            : headerInnerGap(input.labelFontSize, input.plotSide, input.spec, scale);
     const below = headerGap === undefined ? gap
         : input.spec?.plot !== undefined ? gap
-            : Math.max(PLOT_GAP_FLOOR, Math.round(Math.min(HEADER_PLOT_GAP.most * headerGap,
-                Math.max(HEADER_PLOT_GAP.least * headerGap, input.titleGap * gapEase(input.plotSide) * scale))));
-    const offsets = { left: gap, right: gap, bottom: gap, top: below };
+            : rhythm ? Math.max(PLOT_GAP_FLOOR, gap, Math.round(HEADER_RHYTHM.keysToPlot * headerGap))
+                : Math.max(PLOT_GAP_FLOOR, Math.round(Math.min(HEADER_PLOT_GAP.most * headerGap,
+                    Math.max(HEADER_PLOT_GAP.least * headerGap, input.titleGap * gapEase(input.plotSide) * scale))));
+    // When the canvas has spare room (and the theme did not pin an exact plot gap), let legend-to-plot
+    // padding breathe gently — up to +12 px using at most a quarter of the spare room.
+    const extraW = input.spec?.plot === undefined && input.spare?.width && input.spare.width > 0
+        ? Math.min(12, Math.round(input.spare.width * 0.25)) : 0;
+    const extraH = input.spec?.plot === undefined && input.spare?.height && input.spare.height > 0
+        ? Math.min(10, Math.round(input.spare.height * 0.2)) : 0;
+    // (A header's rhythm is not loosened by spare room: its gaps hold their proportion.)
+    const offsets = { left: gap + extraW, right: gap + extraW, bottom: gap + extraH, top: below + (rhythm ? 0 : extraH) };
     for (const [edge, least] of Object.entries(input.atLeast ?? {})) {
         if (least !== undefined && edge in offsets) offsets[edge as keyof typeof offsets] = Math.max(offsets[edge as keyof typeof offsets], least);
     }

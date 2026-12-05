@@ -1,0 +1,563 @@
+{
+ "id": "product-ui",
+ "title": "Product UI: cards, tooltips, hover, dark mode",
+ "summary": "Product UI covers what surrounds and answers the chart inside an app: the card, tooltips, hover and focus states, dark mode, accessibility furniture and sizing to the tile. Almost none of it can be stated today (88 of 90 earlier gaps still open, two improved): ThemeSpec has one ink set and an `interaction` block of three paints, and the gallery adds a layout bug where charts are scaled or shrunk to fit their tiles instead of laid out at the tile's width.",
+ "candidates": [
+  {
+   "id": "dark-mode-ink-pairs",
+   "title": "Only the light inks can be drawn: no paired dark (or inverse) ink set",
+   "status": "open",
+   "type": "vocabulary",
+   "severity": "high",
+   "houses": [
+    "adobe-spectrum",
+    "airbnb-visx",
+    "aws-cloudscape",
+    "datadog",
+    "ebay",
+    "elastic",
+    "finastra",
+    "gitlab",
+    "ibm-carbon",
+    "kraft-heinz",
+    "london-city-intelligence",
+    "michelin",
+    "tractie",
+    "orange",
+    "pinterest-gestalt",
+    "shopify-polaris",
+    "sonos",
+    "sprout-social",
+    "twilio-paste",
+    "visma",
+    "clarity",
+    "who",
+    "microsoft",
+    "apple-hig",
+    "metlife"
+   ],
+   "problem": "Twenty-five houses publish a dark or inverse version of every chart ink: Spectrum inverts its grey ramp while the hues stay, Carbon g100, Clarity and Sprout switch to their own lighter categorical tints, Visma and Orange also flip sequential ramps, Microsoft and Apple follow the host's light/dark/high-contrast theme. Every gap card shows only the light chart beside the hand-made dark one: ThemeSpec has one `ink` set, `surface.source: 'host'` can take a dark ground but series and structure inks don't follow, and `ThemeVariant.then` excludes `ink`, so London's inverse house has to be a full copy of the theme. MetLife's #F2F2F2 fifth colour, meant for dark grounds, still lands on white as a near-empty 'Other' wedge (improved: now outlined).",
+   "proposal": "Add `ink.modes: { dark?: Partial<ThemeInk>, highContrast?: Partial<ThemeInk> }` merged over the light inks when the host's colour scheme asks, with a `sequential.invertInDark` flag for houses that flip ramps. Let a categorical entry carry `{ color, on: 'light' | 'dark' }` so grounding skips it on the wrong surface.",
+   "examples": [
+    {
+     "house": "adobe-spectrum",
+     "gap": "dark-mode",
+     "note": "Flint's light chart beside the guide's #1D1D1D version, where only the greys invert and the hues stay."
+    },
+    {
+     "house": "ibm-carbon",
+     "gap": "dark-theme",
+     "note": "Purple 50 / Teal 70 / Magenta 70 on white against g100's Teal 40 / Purple 30 / Blue 50 on #161616: a different categorical sequence, not just a dark ground."
+    },
+    {
+     "house": "clarity",
+     "gap": "dark-mode",
+     "note": "`surface.source: 'host'` could take the #21333b ground, but the series and axis inks would stay at their light values."
+    }
+   ]
+  },
+  {
+   "id": "card-container",
+   "title": "Charts cannot sit in the house's card: no border, radius, padding, page ground or header actions",
+   "status": "open",
+   "type": "vocabulary",
+   "severity": "high",
+   "houses": [
+    "aws-cloudscape",
+    "dell",
+    "ebay",
+    "apple-hig",
+    "aviva",
+    "material",
+    "human-managed",
+    "ibm-carbon",
+    "goldman-sachs",
+    "mayo-clinic",
+    "michelin",
+    "pinterest-gestalt",
+    "redhat-patternfly",
+    "salesforce",
+    "semrush",
+    "uswds",
+    "who",
+    "dallas-morning-news",
+    "twilio-paste",
+    "shopify-polaris",
+    "datadog",
+    "airbnb-visx",
+    "metlife"
+   ],
+   "problem": "Twenty-three guides put every chart in a container: USWDS a 1px border, 8px radius and 16px padding; Cloudscape a 16px-radius shadowed card whose header is the headline with actions at the right; Dell 24px padding and 32px from header to plot; the Dallas Morning News a 0.25pt box round head, chart and source; usually on a grey page (#F4F4F6, #F2F5F7, #FAFAFA, #f7f7f7). Flint draws title, deck and plot straight on the page on every card and signature (WHO's header rule even stops at the plot edge), and `structure.frame` frames only the plot. Header controls (eBay's tabs and pill, Semrush's period tabs, Goldman's Export band, Mayo's filter, Red Hat's kebab, Salesforce's 'View Report') have no slot either.",
+   "proposal": "Add `layout.container: { fill, border: { color, width }, radius, shadow, padding (px), titleIn: 'body' | 'header', header/footer rules }` drawn round title block, chart and footer, plus `ink.surface.page` for the ground. Reserve a `chart_spec.headerActions` slot that the host fills.",
+   "examples": [
+    {
+     "house": "aws-cloudscape",
+     "gap": "card-container",
+     "note": "Title and deck float on the bare page; the guide's card has a 16px radius, soft shadow, 20px padding and the headline as its header."
+    },
+    {
+     "house": "uswds",
+     "gap": "card",
+     "note": "A bare chart where the guide draws a bordered, rounded white card round heading, summary, chart and source."
+    },
+    {
+     "house": "who",
+     "gap": "card-container",
+     "note": "No border or header/footer bands: the header rule runs only to the plot's right edge and the key sits right of the plot instead of in the footer band."
+    }
+   ]
+  },
+  {
+   "id": "width-not-held",
+   "title": "Charts don't hold the tile's width: over-wide ones are scaled down, narrow ones shrink inside it",
+   "status": "open",
+   "type": "bug",
+   "severity": "high",
+   "houses": [
+    "aws-cloudscape",
+    "gitlab",
+    "nzz",
+    "uswds",
+    "ons",
+    "visma",
+    "unhcr",
+    "orange",
+    "dell",
+    "bbc",
+    "cfpb",
+    "catalyst-california",
+    "goldman-sachs",
+    "ibm-carbon",
+    "bbc-audiences",
+    "finastra",
+    "pearson",
+    "opower"
+   ],
+   "problem": "Houses state one type scale for every size (Cloudscape 12px labels and 18px header, GitLab 12px/14px), yet the gallery draws each chart at its own canvas and fits that to the tile: Cloudscape's medals-grouped shrinks to ~55% (headline ~10px, ticks ~7px), GitLab's electricity-stacked and gapminder-bubble print smaller than population, and NZZ, USWDS, BBC, Visma, Dell and ONS show headlines from ~13px to ~22px tile to tile. The other way, narrow charts shrink to their content: Catalyst's #fafafa canvas ends at the pie (~250px of the card), Goldman's electricity-stacked plot is ~180px wide in a 492px tile with its headline centred over it, and IBM Carbon, BBC Audiences, Finastra and Pearson leave a third to half of the tile empty.",
+   "proposal": "Lay every chart out at its `baseSize` (or the host width) instead of scaling a fitted canvas: count the flat y title and bottom key into the height budget, widen a short plot's step to fill the width, paint `ink.surface.canvas` across the whole canvas and anchor the title block to its content edge.",
+   "examples": [
+    {
+     "house": "aws-cloudscape",
+     "chart": "medals-grouped",
+     "note": "The graphic is drawn at ~55% of the tile: headline ~10px and ticks ~7px against the house's 18px and 12px."
+    },
+    {
+     "house": "gitlab",
+     "chart": "electricity-stacked",
+     "note": "Headline and axis labels visibly smaller than on the population or us-unemployment tiles."
+    },
+    {
+     "house": "catalyst-california",
+     "chart": "browser-pie",
+     "note": "The #fafafa canvas is a ~250px grey panel inside the card, leaving white bands either side."
+    }
+   ]
+  },
+  {
+   "id": "tooltip-paint",
+   "title": "The tooltip box can't take the house's fill, border, radius, pointer or placement",
+   "status": "open",
+   "type": "vocabulary",
+   "severity": "medium",
+   "houses": [
+    "visa",
+    "twilio-paste",
+    "gitlab",
+    "ibm-carbon",
+    "aws-cloudscape",
+    "sprout-social",
+    "redhat-patternfly",
+    "shopify-polaris",
+    "vtex",
+    "orange",
+    "semrush",
+    "gov-canada",
+    "michelin",
+    "goldman-sachs",
+    "microsoft",
+    "monash-climate",
+    "airbnb-visx",
+    "pinterest-gestalt",
+    "mailchimp",
+    "minnpost",
+    "clarity",
+    "material",
+    "ebay"
+   ],
+   "problem": "Twenty-three guides specify the tooltip as closely as the chart: Twilio's inverse #121C2D card with a #8891AA border and 8px radius, Red Hat's dark #1F1F1F flyout with a 10px pointer, Clarity's white box with a 2px #009adb border and tail, Goldman's box filled in the hovered series' colour, Microsoft's callout right of the point that flips at the edge, Pinterest's pinned to the top on touch. `ThemeInteraction` holds only `tooltipFormat`, `selectionBoundary` and `highlight`, so every house gets the same default box and each gap card shows the static chart beside the hand-made popover.",
+   "proposal": "Add `interaction.tooltip: { fill (colour | 'series' | 'inverse'), text (TypeRole), titleWeight, border: { color, width }, radius, shadow, padding, maxWidth, pointer, placement: 'follow' | 'right' | 'above' | 'pinTop', flip }`, applied by every preset that opens a tooltip.",
+   "examples": [
+    {
+     "house": "twilio-paste",
+     "gap": "tooltip",
+     "note": "The bare line beside the inverse #121C2D card with its #8891AA border, 8px radius and white 14px Inter."
+    },
+    {
+     "house": "redhat-patternfly",
+     "gap": "tooltip-style",
+     "note": "No state to compare: the guide's dark flyout with radius 6, padding 8 and a 10px pointer has no field to land in."
+    },
+    {
+     "house": "goldman-sachs",
+     "gap": "series-tooltip",
+     "note": "The guide fills the tooltip with the hovered series' colour, a fill no theme word can name."
+    }
+   ]
+  },
+  {
+   "id": "focus-fade",
+   "title": "Hover and key focus can't fade or dim the other series by the house's amount",
+   "status": "open",
+   "type": "vocabulary",
+   "severity": "medium",
+   "houses": [
+    "adobe-spectrum",
+    "ebay",
+    "elastic",
+    "ibm-carbon",
+    "liferay",
+    "semrush",
+    "dell",
+    "redhat-patternfly",
+    "aws-cloudscape",
+    "visa",
+    "visma",
+    "orange",
+    "gitlab",
+    "michelin",
+    "minnpost",
+    "clarity",
+    "material",
+    "mayo-clinic"
+   ],
+   "problem": "Houses state what happens to the marks not in focus: Spectrum fades them to 20% and thickens the hovered line 0.5px, Elastic 25% with a 2.5px focus line, Carbon, Semrush, eBay and Cloudscape 30%, Liferay 40% with 1px lines; Visma darkens the others instead, GitLab and Michelin raise the hovered fill, MinnPost and Clarity draw a white or hollow hover marker, Red Hat greys a hidden series' key entry. The gap cards show every series at full strength with an inert key: `hover-group-focus` and `legend-toggle` are chart-spec presets with a per-chart `dimOpacity` (default 0.25), and no theme field reaches them.",
+   "proposal": "Add `interaction.focus: { othersOpacity, others: 'fade' | 'darken', focusedStrokeDelta, hoverFillOpacity, hoverMarker: { fill: 'surface', outline }, keyClick: 'toggle' | 'isolate', hiddenOpacity }`, used as the defaults of the hover-group-focus, click-group-focus and legend-toggle presets.",
+   "examples": [
+    {
+     "house": "adobe-spectrum",
+     "gap": "hover-fade",
+     "note": "All four lines at full strength where Norway hovered should leave the other three at 20%."
+    },
+    {
+     "house": "liferay",
+     "gap": "selection",
+     "note": "Only the resting state: nothing sets the others to 40% opacity and 1px lines or the selected key entry to semi-bold."
+    },
+    {
+     "house": "semrush",
+     "gap": "legend-hover",
+     "note": "Hovering a key item should fade the other series to 30%; every line stays at full ink."
+    }
+   ]
+  },
+  {
+   "id": "accessibility-furniture",
+   "title": "A house can't require alt text, a data table, a download or keyboard focus",
+   "status": "open",
+   "type": "vocabulary",
+   "severity": "high",
+   "houses": [
+    "uswds",
+    "pearson",
+    "twilio-paste",
+    "cfpb",
+    "gov-canada",
+    "clarity",
+    "catalyst-california",
+    "visa",
+    "mayo-clinic"
+   ],
+   "problem": "USWDS ships a visually hidden data table with every chart (the SVG aria-hidden), CFPB requires alt text of at most 250 characters plus downloadable data, Canada.ca puts the raw table under every chart, Visa a data-table button, and Pearson and Twilio make every mark keyboard-focusable with a visible ring. The chart spec has no description slot, ThemeSpec cannot default `accessible-navigation` or paint a focus ring, and the MCP card's `view: 'table'` switch (the improvement Clarity notes) is a reader toggle the house cannot ask for.",
+   "proposal": "Add `chart_spec.description: { short, long }` and a ThemeSpec `accessibility: { dataTable: 'visuallyHidden' | 'toggle' | 'below' | 'none', download, altTextMax, defaults: ['accessible-navigation'], focusRing: { color, width, offset } }`.",
+   "examples": [
+    {
+     "house": "gov-canada",
+     "gap": "data-table",
+     "note": "The chart stands alone where the guide prints its raw data table beneath it."
+    },
+    {
+     "house": "visa",
+     "gap": "focus-hover-state",
+     "note": "Static hatched bars: no keyboard focus outline, no dimming of the rest and no data-table button bottom-left."
+    }
+   ]
+  },
+  {
+   "id": "hover-cursor",
+   "title": "No house cursor: the hover rule, by-x read-out and scrub header can't be stated",
+   "status": "open",
+   "type": "vocabulary",
+   "severity": "medium",
+   "houses": [
+    "aws-cloudscape",
+    "dell",
+    "elastic",
+    "material",
+    "apple-hig",
+    "semrush",
+    "shopify-polaris",
+    "sprout-social",
+    "goldman-sachs",
+    "ibm-carbon",
+    "vtex",
+    "mailchimp"
+   ],
+   "problem": "Many guides read a time series through a vertical rule: Elastic's dashed [4,4] #0B64DD crosshair with a faint band, Shopify's 1px #CBCBCF, Material's dashed rule with a haloed point, Carbon's dashed ruler, Mailchimp's connector down to the point. Cloudscape and Dell list every series at the cursor in legend order, Apple's scrub writes the value into the header, and VTEX wants no cursor band. Flint's `inspect-index` preset has a per-chart `guide.style`, but ThemeSpec has no word for it, so each gap card shows the static line beside the hand-made cursor.",
+   "proposal": "Add `interaction.cursor: { rule: { color, width, dash }, band, point: { halo, fill }, rows: 'single' | 'allSeries', order: 'legend' | 'value', readout: 'tooltip' | 'header' }` as the defaults of `inspect-index`'s guide and `show` options.",
+   "examples": [
+    {
+     "house": "apple-hig",
+     "gap": "scrub-indicator",
+     "note": "A static line where the guide draws a vertical indicator, a ringed point and a header read-out."
+    },
+    {
+     "house": "dell",
+     "gap": "cursor-tooltip",
+     "note": "No grouped by-x tooltip listing every series in legend order and no cursor rule."
+    },
+    {
+     "house": "elastic",
+     "gap": "crosshair",
+     "note": "Static chart where the guide has a dashed blue crosshair, a 2.5px focused line and the others at 25%."
+    }
+   ]
+  },
+  {
+   "id": "smaller-issues",
+   "title": "Smaller issues: dark key drawn in light-surface ink; the width guard reads the plot",
+   "status": "open",
+   "type": "bug",
+   "severity": "medium",
+   "houses": [
+    "london-city-intelligence",
+    "cfpb"
+   ],
+   "problem": "London's inverse theme states `type.keyLabel.color` and `ink.text.*` as #ffffff, yet on #353d42 the key's 'Series' title and 'Observed'/'Projected' labels are near-black and barely legible while the headline, deck and ticks are white. CFPB's phone variant (`canvasWidth lte 540`) fires on a 600px chart because grounding fills `canvasWidth` from the plot width, so the flat 'Country' y title shows on every card and gallery tile.",
+   "proposal": "Resolve key title and label ink from the active theme's `type.keyTitle`/`type.keyLabel`/`ink.text`, not a light-surface default. Feed `ThemeGuard.canvasWidth` from the requested `baseSize.width` and add a separate `plotWidth` guard for houses that mean the plot.",
+   "examples": [
+    {
+     "house": "london-city-intelligence",
+     "gap": "dark-theme",
+     "note": "On the #353d42 copy the key's 'Series', 'Observed' and 'Projected' are near-black beside white ticks."
+    },
+    {
+     "house": "cfpb",
+     "gap": "responsive-title",
+     "note": "At 600px 'Country' lies flat above the rows, the 540px phone rule applied to a desktop chart."
+    }
+   ]
+  }
+ ],
+ "vocabulary": [
+  {
+   "term": "paired dark ink set",
+   "need": "A dark or inverse value for every surface, text, structure and series ink (often with lighter categorical tints and flipped ramps), chosen by the host's colour scheme.",
+   "proposal": "ink.modes.dark: Partial<ThemeInk> plus series.sequential.invertInDark; or let ThemeVariant.then vary ink",
+   "houses": [
+    "adobe-spectrum",
+    "airbnb-visx",
+    "aws-cloudscape",
+    "datadog",
+    "ebay",
+    "elastic",
+    "finastra",
+    "gitlab",
+    "ibm-carbon",
+    "kraft-heinz",
+    "london-city-intelligence",
+    "michelin",
+    "tractie",
+    "orange",
+    "pinterest-gestalt",
+    "shopify-polaris",
+    "sonos",
+    "sprout-social",
+    "twilio-paste",
+    "visma",
+    "clarity",
+    "who",
+    "microsoft",
+    "apple-hig"
+   ]
+  },
+  {
+   "term": "tooltip box paint",
+   "need": "Tooltip fill, text, border, radius, shadow, padding, pointer, placement and edge flip.",
+   "proposal": "interaction.tooltip: { fill, text, titleWeight, border, radius, shadow, padding, maxWidth, pointer, placement, flip }",
+   "houses": [
+    "visa",
+    "twilio-paste",
+    "gitlab",
+    "ibm-carbon",
+    "aws-cloudscape",
+    "sprout-social",
+    "redhat-patternfly",
+    "shopify-polaris",
+    "vtex",
+    "orange",
+    "semrush",
+    "gov-canada",
+    "michelin",
+    "goldman-sachs",
+    "microsoft",
+    "monash-climate",
+    "airbnb-visx",
+    "pinterest-gestalt",
+    "mailchimp",
+    "minnpost",
+    "clarity",
+    "material",
+    "ebay"
+   ]
+  },
+  {
+   "term": "chart container card",
+   "need": "A border, radius, shadow and px padding round title, chart and footer, on a page ground.",
+   "proposal": "layout.container: { fill, border, radius, shadow, padding, titleIn } with ink.surface.page",
+   "houses": [
+    "aws-cloudscape",
+    "dell",
+    "ebay",
+    "apple-hig",
+    "aviva",
+    "material",
+    "human-managed",
+    "ibm-carbon",
+    "goldman-sachs",
+    "mayo-clinic",
+    "michelin",
+    "pinterest-gestalt",
+    "redhat-patternfly",
+    "salesforce",
+    "semrush",
+    "uswds",
+    "who",
+    "dallas-morning-news",
+    "twilio-paste",
+    "shopify-polaris",
+    "datadog",
+    "airbnb-visx"
+   ]
+  },
+  {
+   "term": "focus and dim-others state",
+   "need": "Opacity (or darkening) of unfocused series on hover or key focus, focused stroke delta, hover fill and marker, key click toggle/isolate.",
+   "proposal": "interaction.focus: { othersOpacity, others, focusedStrokeDelta, hoverFillOpacity, hoverMarker, keyClick, hiddenOpacity }",
+   "houses": [
+    "adobe-spectrum",
+    "ebay",
+    "elastic",
+    "ibm-carbon",
+    "liferay",
+    "semrush",
+    "dell",
+    "redhat-patternfly",
+    "aws-cloudscape",
+    "visa",
+    "visma",
+    "orange",
+    "gitlab",
+    "michelin",
+    "minnpost",
+    "clarity",
+    "material",
+    "mayo-clinic"
+   ]
+  },
+  {
+   "term": "hover cursor and grouped read-out",
+   "need": "A vertical rule (colour, width, dash, band), a read-out listing every series by x in legend order, or a header read-out.",
+   "proposal": "interaction.cursor: { rule, band, point, rows, order, readout }",
+   "houses": [
+    "aws-cloudscape",
+    "dell",
+    "elastic",
+    "material",
+    "apple-hig",
+    "semrush",
+    "shopify-polaris",
+    "sprout-social",
+    "goldman-sachs",
+    "ibm-carbon",
+    "vtex",
+    "mailchimp"
+   ]
+  },
+  {
+   "term": "card header and controls slot",
+   "need": "Tabs, filters, toolbars, kebab or 'View Report' actions, KPI datapoints and header/footer bands inside the card.",
+   "proposal": "chart_spec.headerActions (host-filled) and layout.container.header / footer: { rule, holds }",
+   "houses": [
+    "ebay",
+    "semrush",
+    "goldman-sachs",
+    "mayo-clinic",
+    "ibm-carbon",
+    "salesforce",
+    "redhat-patternfly",
+    "aws-cloudscape",
+    "pinterest-gestalt",
+    "who"
+   ]
+  },
+  {
+   "term": "accessible alternatives",
+   "need": "Alt text and long description, a hidden or visible data table, a data download.",
+   "proposal": "chart_spec.description: { short, long } and accessibility: { dataTable, download, altTextMax }",
+   "houses": [
+    "uswds",
+    "pearson",
+    "cfpb",
+    "gov-canada",
+    "clarity",
+    "catalyst-california",
+    "visa"
+   ]
+  },
+  {
+   "term": "default interactions and focus ring",
+   "need": "Keyboard navigation on every chart without the author asking, with a visible focus ring colour.",
+   "proposal": "interaction.defaults: ['accessible-navigation'] and interaction.focusRing: { color, width, offset }",
+   "houses": [
+    "twilio-paste",
+    "pearson",
+    "visa",
+    "mayo-clinic"
+   ]
+  },
+  {
+   "term": "high-contrast mode",
+   "need": "Inks that follow the host's Increase Contrast / high-contrast theme, heavier gridlines included.",
+   "proposal": "ink.modes.highContrast: Partial<ThemeInk>",
+   "houses": [
+    "apple-hig",
+    "microsoft"
+   ]
+  },
+  {
+   "term": "entry motion",
+   "need": "Wedges sweep in or axes animate before data ink on first reveal.",
+   "proposal": "interaction.entry: { kind: 'sweep' | 'grow' | 'staged' | 'none', trigger: 'inViewport', durationMs }",
+   "houses": [
+    "aviva",
+    "microsoft"
+   ]
+  },
+  {
+   "term": "surface-conditional palette entry",
+   "need": "A palette colour used only on dark (or light) grounds and skipped on the other.",
+   "proposal": "ink.series.categorical entries as { color, on: 'light' | 'dark' }",
+   "houses": [
+    "metlife"
+   ]
+  },
+  {
+   "term": "width-scaled type and strokes",
+   "need": "Fonts, strokes and gaps ×0.75 under 400px and ×1.25 from 800px; variants may not vary type today.",
+   "proposal": "layout.scaleTiers: [{ maxWidth, scale }]",
+   "houses": [
+    "adobe-spectrum"
+   ]
+  }
+ ]
+}

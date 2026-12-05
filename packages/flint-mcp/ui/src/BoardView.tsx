@@ -882,8 +882,9 @@ export function BoardView({ app, initial, hostContext }: { app: App; initial: Bo
   }, [frameTheme, frameBox]);
   const header = frame?.header;
   const headerItems = header && frameBox ? headerFurnitureItems(header, frameBox) : [];
-  const topRules = frame?.rules.filter((rule) => rule.edge === 'top') ?? [];
-  const footRules = frame?.rules.filter((rule) => rule.edge === 'bottom') ?? [];
+  // A rule divides the board from what is above or below it: under a heading, over a source.
+  const topRules = board.title || board.subtitle ? frame?.rules.filter((rule) => rule.edge === 'top') ?? [] : [];
+  const footRules = board.source ? frame?.rules.filter((rule) => rule.edge === 'bottom') ?? [] : [];
   const exportBoard = useCallback(async () => {
     const root = boardElement.current;
     if (!root) return;

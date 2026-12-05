@@ -88,7 +88,7 @@ const theme: ThemeSpec = {
     arc: { gap: 2, gapStyle: 'rule' },
   },
   labels: { truncation: 'ellipsis' },
-  legend: { show: 'always', placement: ['right', 'top'], direction: 'vertical', title: 'whenAmbiguous', align: 'center' },
+  legend: { show: 'always', placement: ['right', 'top'], direction: 'vertical', title: 'whenAmbiguous', align: 'center', swatch: { bar: 'roundedSquare', arc: 'roundedSquare' } },
   dataLabels: { show: 'never' },
   annotation: { axisTitles: 'omit' },
   layout: { titleBlock: { anchor: 'start' } },
@@ -329,7 +329,7 @@ const liferay: StyleGuideTheme = {
     'Built from scratch from the Lexicon chart pages (read from the public liferay.design repo — the live site now 404s). Lexicon is a product system: its charts are untitled dashboard tiles, so nearly everything it states is about ink, marks and behaviour rather than a title block.',
     'Stated directly: the ten flat colours in their mandatory order (blue `#4B9FFF` first, also the single-series ink), the nine-step blue ramp for heat maps, 2px lines, 10% area fills, white cuts between donut slices, no value labels inside coloured areas (`dataLabels.show: never`), no axis titles, a light frame around the plot with no axis lines or ticks, a vertical key at the right, and — through a `variants` entry on `hasBandedAxis` — dashed horizontal rules for bars against solid rules both ways for lines. The redundant dash + marker per series is stated with `marks.redundantEncoding: always` over `dash` and `shape`.',
     'Approximated: the guide never names a typeface; the specimens look like Source Sans Pro, set here as Source Sans 3. The slate label grey (`#6B6C7E`) and frame grey (`#E7E7ED`) are Clay tokens matched to the specimens, not chart tokens the guide states. The “Other” slice’s near-white grey is put in `overflow`, which only reaches a series when the palette runs out.',
-    'Not stateable: the frame’s rounded corners, rounded-square key swatches, the key reading a stack top-down, the selection model (others to 40% opacity, lines to 1px, key entry semi-bold), the forecast background and the “Other”-is-grey rule — see the gaps.',
+    'Not stateable: the frame’s rounded corners, the key reading a stack top-down, the selection model (others to 40% opacity, lines to 1px, key entry semi-bold), the forecast background and the “Other”-is-grey rule — see the gaps.',
   ].join('\n\n'),
   gaps: [
     {
@@ -376,7 +376,7 @@ const liferay: StyleGuideTheme = {
       severity: 'low',
       probe: 'legend-swatch',
       rule: 'Stacked segments follow the colour order from the bottom up; the key lists the series top-down in the order they appear in the stack (charts-12 lists TVs, Tablet, Mobile, Desktop). Every key swatch is a rounded square.',
-      current: '`legend.swatch` only takes `"auto"`, so the swatch shape is the renderer’s. There is no field for stack order or key order: Flint stacks the first series at the top of each column and lists the key in palette order.',
+      current: 'Stated: `legend.swatch` names rounded squares for bars and pies (lines keep their stroke). There is no field for stack order or key order: Flint stacks the first series at the top of each column and lists the key in palette order.',
       expected: 'Blue Desktop at the bottom of each column; key at the right, vertically centred, TVs at the top, rounded swatches.',
       proposal: '`legend.swatch: "square" | "roundedSquare" | "circle" | "line" | "lineAndMarker"` and `legend.order: "palette" | "stack"` (stack order reverses the key so it reads like the marks).',
       flint: flintInput(theme, {

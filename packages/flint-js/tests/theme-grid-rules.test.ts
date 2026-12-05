@@ -68,6 +68,27 @@ describe('GR1: a grid the house omits stays omitted', () => {
         expect(Object.keys(gridAxes(spec))).toEqual(['left']);
         expect(spec._theme.report.map((r: any) => r.code)).toContain('grid-restored');
     });
+
+    it('draws vertical rules on a two-measure scatter when crossMeasure is set, without ruling categories', () => {
+        const theme = house({ measure: 'full', category: 'omit', crossMeasure: 'full' });
+        const scatterSpec = scatter(theme);
+        expect(Object.keys(gridAxes(scatterSpec)).sort()).toEqual(['bottom', 'left']);
+
+        const lineSpec = line(theme);
+        expect(lineSpec.config.axisX.grid).toBe(false);
+        expect(lineSpec.config.axisY.grid).toBe(true);
+
+        // Padded scatter axis with a drawn spine suppresses the sliver gridline right beside the spine.
+        const padded = assembleVegaLite({
+            data: { values: [{ a: 55, b: 100 }, { a: 75, b: 500 }, { a: 95, b: 1000 }] },
+            semantic_types: { a: 'Temperature', b: 'Temperature' },
+            chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'a', y: 'b' } },
+            theme_spec: 'datawrapper',
+        } as any) as any;
+        const xAxis = (padded.encoding ?? padded.layer.find((l: any) => l.encoding?.x?.field)?.encoding).x.axis;
+        expect(xAxis.gridColor?.condition?.value).toBe('transparent');
+        expect(xAxis.gridColor?.condition?.test).toMatch(/<\s*[56]/);
+    });
 });
 
 describe('GR2: each rule styled on its own', () => {
@@ -103,7 +124,13 @@ describe('GR2: each rule styled on its own', () => {
         expect(zero[0].width).toBe(1.5);
         const based = line(house({ measure: 'quiet' }, {}));
         based.layer; // unchanged without a baseline
-        const heavy = line({ ...house({ measure: 'quiet' }), structure: { grid: { measure: 'quiet' }, baseline: { presence: 'full', weight: 2, color: '#6e797a' } } });
+        // On bars, which stand on zero (a line's floor off zero takes no baseline).
+        const heavy = assembleVegaLite({
+            data: { values: [{ D: 'a', A: 2 }, { D: 'b', A: 3 }, { D: 'c', A: 1 }] },
+            semantic_types: { D: 'Category', A: 'Quantity' },
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: 'D', y: 'A' } },
+            theme_spec: { ...house({ measure: 'quiet' }), structure: { grid: { measure: 'quiet' }, baseline: { presence: 'full', weight: 2, color: '#6e797a' } } },
+        } as any) as any;
         const base = (await drawn(heavy)).rules;
         expect(base).toHaveLength(1);
         expect(base[0].width).toBe(2);

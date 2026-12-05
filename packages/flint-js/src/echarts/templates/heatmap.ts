@@ -84,12 +84,16 @@ export const ecHeatmapDef: ChartTemplateDef = {
         let minVal = Infinity;
         let maxVal = -Infinity;
 
-        // Aggregate if multiple rows per cell (sum)
+        // Aggregate if multiple rows per cell (sum). A missing value (null,
+        // empty, not a number) adds nothing: a cell with no value left gets no
+        // data item, so it draws like a cell with no row, not as a measured 0.
         const cellMap = new Map<string, number>();
         for (const row of table) {
             const xKey = String(row[xField]);
             const yKey = String(row[yField]);
-            const val = colorField ? (Number(row[colorField]) || 0) : 1;
+            const raw = colorField ? row[colorField] : 1;
+            if (raw == null || raw === '' || !Number.isFinite(Number(raw))) continue;
+            const val = Number(raw);
             const cellKey = `${xKey}|||${yKey}`;
             cellMap.set(cellKey, (cellMap.get(cellKey) ?? 0) + val);
         }

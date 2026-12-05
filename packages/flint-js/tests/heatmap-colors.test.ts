@@ -319,13 +319,14 @@ function tempHeatmapInput(annotation: Record<string, unknown>) {
 }
 
 describe('what a diverging colour scale pivots on', () => {
-  it('pivots on the value the author names, not on zero', () => {
+  it('pivots on the value the author names, clipping to nice outward ends with [lo, mid, hi] ticks', () => {
     const spec = assembleVegaLite(tempHeatmapInput({ divergingMidpoint: 18 })) as any;
 
-    expect(spec.encoding.color.scale.domainMid).toBe(18);
-    // Symmetric about the pivot, or a degree above reads differently from a
-    // degree below: 18 - (-9) = 27 is the longer reach, so both arms take it.
-    expect(spec.encoding.color.scale.domain).toEqual([-9, 45]);
+    // Observed [-9, 27] about 18 (step 10 → 3 steps below, 1 above → [-12, 28]):
+    // extent [0, 0.6667] keeps 18 at ramp midpoint 0.5 and labels [-12, 18, 28].
+    expect(spec.encoding.color.scale.domain).toEqual([-12, 28]);
+    expect(spec.encoding.color.scale.scheme).toEqual({ name: 'blueorange', extent: [0, 0.6667] });
+    expect(spec.encoding.color.legend.values).toEqual([-12, 18, 28]);
   });
 
   it('splits on the named value even when every reading is on one side of it', () => {
@@ -338,15 +339,18 @@ describe('what a diverging colour scale pivots on', () => {
     expect(spec.encoding.color.scale.domainMid).toBe(18);
   });
 
-  it('falls back to zero when the author names nothing', () => {
+  it('falls back to zero when the author names nothing and clips to nice outward ends with [lo, 0, hi] ticks', () => {
     const spec = assembleVegaLite(tempHeatmapInput({})) as any;
 
-    expect(spec.encoding.color.scale.domainMid).toBe(0);
+    // Observed [-9, 27] about 0 (step 10 → [-10, 30]): extent [0.3333, 1] keeps 0 at 0.5.
+    expect(spec.encoding.color.scale.domain).toEqual([-10, 30]);
+    expect(spec.encoding.color.scale.scheme).toEqual({ name: 'blueorange', extent: [0.3333, 1] });
+    expect(spec.encoding.color.legend.values).toEqual([-10, 0, 30]);
   });
 
   it('warms the high end of a measure whose sign carries no loss', () => {
     const spec = assembleVegaLite(tempHeatmapInput({})) as any;
-
-    expect(spec.encoding.color.scale.scheme).toBe('blueorange');
+    const scheme = spec.encoding.color.scale.scheme;
+    expect(typeof scheme === 'string' ? scheme : scheme?.name).toBe('blueorange');
   });
 });
