@@ -6,7 +6,7 @@ import { csvParseRows } from 'd3-dsv';
 import { PREVIEW_CASES } from '../../shared/preview-cases';
 import gapminderCsv from '../../assets/gapminder-five-year.csv?raw';
 import classic from '../../data/classic-datasets.json';
-import { CASE2_ANGLE_CONT, CASE3_FLINT_CONT } from '../ColorAuditLab';
+import { CASE2_ANGLE_CONT } from '../ColorAuditLab';
 import '../axis-label-lab.css';
 
 /**
@@ -43,6 +43,8 @@ const FEATURE_BOX: Size = { width: 400, height: 330 };
  * compiler's own, asked for by its try's name.
  */
 const ANOMALY = caseOf('temp-anomaly');
+/** Monthly mean temperatures in six cities, −9 to 34 °C: lopsided round freezing. */
+const TEMPS = caseOf('temp-heatmap');
 const step = (options: Record<string, unknown>) => {
   const input = chart(ANOMALY.data, ANOMALY.semantic_types, 'nature',
     { chartType: ANOMALY.chartType, title: ANOMALY.title, encodings: ANOMALY.encodings, ...(ANOMALY.chartProperties ? { chartProperties: ANOMALY.chartProperties } : {}) });
@@ -163,7 +165,11 @@ const FEATURES: Tile[] = [
       { chartType: 'Bar Chart', title: 'Market share by brand', encodings: { x: 'Brand', y: 'Share', color: { field: 'Brand', colors: { Acme: '#d62728', Globex: '#1f77b4' } } } }, {}, FEATURE_BOX),
   },
   { id: 'aspect', caption: 'A cyclic ramp: 360° meets 0°', input: audited(CASE2_ANGLE_CONT, 'Slope aspect (°)') },
-  { id: 'diverging', caption: 'A lopsided diverging scale keeps each side’s strength', input: audited(CASE3_FLINT_CONT, 'Change by region and quarter') },
+  {
+    id: 'diverging', caption: 'Diverging at 0 °C, each side at its true strength',
+    input: chart(TEMPS.data, { ...TEMPS.semantic_types, 'Temp (°C)': { semanticType: 'Temperature', unit: '°C', divergingMidpoint: 0 } as any }, undefined,
+      { chartType: TEMPS.chartType, title: 'Average temperature by month (°C)', encodings: TEMPS.encodings }, {}, FEATURE_BOX),
+  },
   {
     id: 'slope', caption: 'Slope charts as parallel axes',
     input: chart(LIFE, { Country: 'Country', Year: 'Year', 'Life expectancy': 'Quantity' }, undefined,
