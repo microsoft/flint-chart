@@ -6,7 +6,7 @@ import { csvParseRows } from 'd3-dsv';
 import { PREVIEW_CASES } from '../../shared/preview-cases';
 import gapminderCsv from '../../assets/gapminder-five-year.csv?raw';
 import classic from '../../data/classic-datasets.json';
-import { CASE2_ANGLE_CONT, CASE2_MONTH, CASE3_FLINT_CONT } from '../ColorAuditLab';
+import { CASE2_ANGLE_CONT, CASE3_FLINT_CONT } from '../ColorAuditLab';
 import '../axis-label-lab.css';
 
 /**
@@ -147,6 +147,9 @@ const LIFE = csvParseRows(gapminderCsv).slice(1)
 
 interface Tile { id: string; caption: string; input: ChartAssemblyInput }
 
+/** Brands, two given their own colours; the rest take the house's palette, past any entry too like those. */
+const BRANDS = [['Acme', 31], ['Globex', 24], ['Initech', 17], ['Umbrella', 15], ['Hooli', 13]].map(([Brand, Share]) => ({ Brand, Share }));
+
 /** A case from the colour audit page, laid out for the feature row's canvas under a new headline. */
 const audited = (input: ChartAssemblyInput, title: string): ChartAssemblyInput => ({
   ...input, options: { ...input.options, addTooltips: false },
@@ -154,7 +157,11 @@ const audited = (input: ChartAssemblyInput, title: string): ChartAssemblyInput =
 });
 
 const FEATURES: Tile[] = [
-  { id: 'months', caption: 'Cyclic colour: December stands beside January', input: audited(CASE2_MONTH, 'Temperature and rain through the year') },
+  {
+    id: 'designated', caption: 'Designated colours; the palette skips their near twins',
+    input: chart(BRANDS, { Brand: 'Category', Share: 'Percentage' }, 'economist',
+      { chartType: 'Bar Chart', title: 'Market share by brand', encodings: { x: 'Brand', y: 'Share', color: { field: 'Brand', colors: { Acme: '#d62728', Globex: '#1f77b4' } } } }, {}, FEATURE_BOX),
+  },
   { id: 'aspect', caption: 'A cyclic ramp: 360° meets 0°', input: audited(CASE2_ANGLE_CONT, 'Slope aspect (°)') },
   { id: 'diverging', caption: 'A lopsided diverging scale keeps each side’s strength', input: audited(CASE3_FLINT_CONT, 'Change by region and quarter') },
   {
