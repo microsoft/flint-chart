@@ -92,3 +92,35 @@ describe('Plotly Heatmap: a missing colour value', () => {
         expect(z('Wed', 'A')).toBe(6);
     });
 });
+
+describe('Heatmap: a cell whose several rows are all missing', () => {
+    // Mon/B has two rows, both missing; Wed/A has a value and a missing one. Several rows to a cell
+    // make the heatmap aggregate them first.
+    const rows = [
+        { day: 'Mon', team: 'A', calls: 5 },
+        { day: 'Mon', team: 'B', calls: null },
+        { day: 'Mon', team: 'B', calls: null },
+        { day: 'Wed', team: 'A', calls: 4 },
+        { day: 'Wed', team: 'A', calls: null },
+        { day: 'Wed', team: 'B', calls: 8 },
+    ];
+    const averaged = (rowsIn = rows) => input('Heatmap', rowsIn, { x: 'day', y: 'team', color: 'calls' },
+        { day: 'Category', team: 'Category', calls: 'Quantity' });
+    const meanInput = () => {
+        const base = averaged();
+        return { ...base, chart_spec: { ...base.chart_spec, encodings: { x: 'day', y: 'team', color: { field: 'calls', aggregate: 'average' } } } };
+    };
+
+    it('draws no cell in ECharts', () => {
+        expect(echartsCells(assembleECharts(averaged()))).not.toHaveProperty('Mon|B');
+    });
+
+    it('is a gap in Plotly', () => {
+        const trace = (assemblePlotly(averaged()) as any).data.find((t: any) => t.type === 'heatmap');
+        expect(trace.z[trace.y.indexOf('B')][trace.x.indexOf('Mon')]).toBeNull();
+    });
+
+    it('averages only the values it has: [4, null] is 4', () => {
+        expect(echartsCells(assembleECharts(meanInput()))['Wed|A']).toBe(4);
+    });
+});

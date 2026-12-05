@@ -302,6 +302,11 @@ const NOTES = `## Flint 1.2: Better layouts, color and more
 ### Excel
 - Excel charts follow Flint's shared layout: sizes follow bands and series, date axes follow the data, value axes stop on round numbers with the field's format; \`renderExcelChart\` takes \`worksheetName\`.
 
+### Missing values
+Thanks to @PhilflowIO for finding and fixing these (#187, #189, #190).
+- **Heatmaps** in ECharts and Plotly no longer draw a missing value as 0: the cell is left empty, and a measured 0 keeps its colour.
+- **Aggregates** skip missing values, as Vega does: \`[4, null]\` averages to 4, not 2, and a group with no value draws no mark.
+
 See the [changelog](https://github.com/microsoft/flint-chart/blob/main/CHANGELOG.md) for every change and fix.
 `;
 

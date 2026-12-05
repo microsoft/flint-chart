@@ -296,7 +296,11 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
 - A missing heatmap value is no longer drawn as 0. In ECharts (Heatmap, Calendar Heatmap) and
   Plotly (Heatmap), a colour value that is null, empty or not a number adds nothing to its cell, and a
   cell with no value left is not drawn, as a cell with no row already was; a measured 0 keeps its
-  cell, and the colour scale is no longer stretched down to 0.
+  cell, and the colour scale is no longer stretched down to 0. Contributed by @PhilflowIO (#189, #190).
+- An aggregate skips missing values, as Vega's does, instead of counting them as 0: `[4, null]`
+  averages to 4, not 2, and a group with no value left has none (no mark) rather than a 0. On every
+  backend; it also keeps a heatmap cell whose several rows are all missing from being drawn as 0.
+  Reported and analysed by @PhilflowIO (#187).
 - A small panel takes a finer measure step where the theme's few guides leave much of it empty: a
   finer step's guides may stand a quarter of the axis apart, not only half the theme's spacing, so an
   11-panel CPI grid under a sparse house reads −100 · 0 · 100 · 200, not −200 · 0 · 200 for a dip of 5.
