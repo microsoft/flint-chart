@@ -1344,7 +1344,7 @@ function vlDropSignsTheTitleSays(spec: any): void {
         if (typeof title !== 'string' || !title.trim()) continue;
         for (const sign of TITLE_SIGNS) {
             // The sign standing on its own (`($)`, `Share, %`), not inside a figure (`Top 1% share`).
-            const escaped = sign.replace(/[$]/g, '\\$&');
+            const escaped = sign.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             if (!new RegExp(`(^|[\\s(\\[,])${escaped}($|[\\s)\\],])`).test(title)) continue;
             for (const enc of encodings) {
                 const axis = enc.axis ?? {};
