@@ -71,5 +71,6 @@ describe('layouts as the browser measures their text', () => {
             const kept = spec._layoutSearch.tries.find((t: any) => t.name === spec._layoutSearch.chosen);
             expect(Math.min(kept.plot.width, kept.plot.height) * scale, header).toBeGreaterThanOrEqual(58);
         }
-    });
+    // Three six-panel layouts take about 5 s on a CI runner.
+    }, 30_000);
 });
