@@ -260,7 +260,7 @@ const MONTH_ROWS = MONTHS_12.map((month, i) => {
   };
 });
 
-const CASE2_MONTH: ChartAssemblyInput = {
+export const CASE2_MONTH: ChartAssemblyInput = {
   data: { values: MONTH_ROWS },
   semantic_types: { month: 'Month', temp: { semanticType: 'Temperature', unit: '°C' }, rain: 'Quantity' },
   chart_spec: {
@@ -281,7 +281,7 @@ const ASPECT_ROWS = Array.from({ length: 7 }, (_, r) =>
   }),
 ).flat();
 
-const CASE2_ANGLE_CONT: ChartAssemblyInput = {
+export const CASE2_ANGLE_CONT: ChartAssemblyInput = {
   data: { values: ASPECT_ROWS },
   semantic_types: { x: 'Category', y: 'Category', aspect: { semanticType: 'Quantity', unit: '°' } },
   chart_spec: {
@@ -366,7 +366,7 @@ const ASYM_ROWS = ASYM_REGIONS.flatMap((region, r) =>
   ASYM_QUARTERS.map((quarter, c) => ({ region, quarter, delta: ASYM_VALUES[r][c] })),
 );
 
-const CASE3_FLINT_CONT: ChartAssemblyInput = {
+export const CASE3_FLINT_CONT: ChartAssemblyInput = {
   data: { values: ASYM_ROWS },
   semantic_types: {
     region: 'Category',

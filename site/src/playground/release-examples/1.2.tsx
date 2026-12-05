@@ -6,6 +6,7 @@ import { csvParseRows } from 'd3-dsv';
 import { PREVIEW_CASES } from '../../shared/preview-cases';
 import gapminderCsv from '../../assets/gapminder-five-year.csv?raw';
 import classic from '../../data/classic-datasets.json';
+import { CASE2_ANGLE_CONT, CASE2_MONTH, CASE3_FLINT_CONT } from '../ColorAuditLab';
 import '../axis-label-lab.css';
 
 /**
@@ -131,9 +132,6 @@ function annotate(svg: SVGSVGElement, notes: Note[]) {
   }
 }
 
-const RAIN = caseOf('seattle-rose');
-const MARATHON = caseOf('marathon-wr');
-const STACKED = caseOf('electricity-stacked');
 
 /** Palmer Station penguins, every bird measured. */
 const PENGUINS = (() => {
@@ -149,11 +147,20 @@ const LIFE = csvParseRows(gapminderCsv).slice(1)
 
 interface Tile { id: string; caption: string; input: ChartAssemblyInput }
 
+/** A case from the colour audit page, laid out for the feature row's canvas under a new headline. */
+const audited = (input: ChartAssemblyInput, title: string): ChartAssemblyInput => ({
+  ...input, options: { ...input.options, addTooltips: false },
+  chart_spec: { ...input.chart_spec, title, baseSize: FEATURE_BOX, canvasSize: FEATURE_BOX },
+});
+
 const FEATURES: Tile[] = [
+  { id: 'months', caption: 'Cyclic colour: December stands beside January', input: audited(CASE2_MONTH, 'Temperature and rain through the year') },
+  { id: 'aspect', caption: 'A cyclic ramp: 360° meets 0°', input: audited(CASE2_ANGLE_CONT, 'Slope aspect (°)') },
+  { id: 'diverging', caption: 'A lopsided diverging scale keeps each side’s strength', input: audited(CASE3_FLINT_CONT, 'Change by region and quarter') },
   {
-    id: 'cyclic', caption: 'Cyclic colour: December stands beside January',
-    input: chart(RAIN.data, { ...RAIN.semantic_types, Month: 'Month' }, 'swiss',
-      { chartType: RAIN.chartType, title: 'Seattle rainfall by month (mm)', encodings: { ...RAIN.encodings, color: { field: 'Month', scheme: 'horizon' } } }, {}, FEATURE_BOX),
+    id: 'slope', caption: 'Slope charts as parallel axes',
+    input: chart(LIFE, { Country: 'Country', Year: 'Year', 'Life expectancy': 'Quantity' }, undefined,
+      { chartType: 'Slope Chart', title: 'Life expectancy, 1957–2007', encodings: { x: 'Year', y: 'Life expectancy', color: 'Country' } }, {}, FEATURE_BOX),
   },
   {
     id: 'dots', caption: 'Tinted dots and an enclosure',
@@ -162,23 +169,6 @@ const FEATURES: Tile[] = [
       { chartType: 'Scatter Plot', title: 'Palmer penguins', encodings: { x: 'Flipper length (mm)', y: 'Body mass (g)', color: 'Species' } }, {
         updates: [{ id: 'gentoo', ops: [{ op: 'annotate-enclosure', name: 'gentoo', value: { targets: [{ select: { where: { Species: { in: ['Gentoo'] } } } }], text: 'Gentoo, the heaviest' } }] }],
       } as Partial<ChartAssemblyInput>, FEATURE_BOX),
-  },
-  {
-    id: 'slope', caption: 'Slope charts as parallel axes',
-    input: chart(LIFE, { Country: 'Country', Year: 'Year', 'Life expectancy': 'Quantity' }, undefined,
-      { chartType: 'Slope Chart', title: 'Life expectancy, 1957–2007', encodings: { x: 'Year', y: 'Life expectancy', color: 'Country' } }, {}, FEATURE_BOX),
-  },
-  {
-    id: 'reference', caption: 'A reference line, labelled clear of the marks',
-    input: chart(MARATHON.data, MARATHON.semantic_types, 'datawrapper',
-      { chartType: MARATHON.chartType, title: 'Marathon world record', encodings: MARATHON.encodings, chartProperties: { includeZero_y: false } }, {
-        updates: [{ id: 'two-hours', ops: [{ op: 'annotate-reference', name: 'two-hours', value: { y: 120, text: 'Two hours' } }] }],
-      } as Partial<ChartAssemblyInput>, FEATURE_BOX),
-  },
-  {
-    id: 'stack', caption: 'First series on the baseline, rounded swatches',
-    input: chart(STACKED.data, STACKED.semantic_types, { extends: 'datawrapper', legend: { swatch: 'roundedSquare' } },
-      { chartType: STACKED.chartType, title: 'Electricity generation mix, 2023 (%)', encodings: STACKED.encodings }, {}, FEATURE_BOX),
   },
 ];
 
@@ -269,7 +259,7 @@ function FeatureTile({ tile }: { tile: Tile }) {
   );
 }
 
-const NOTES = `## Flint 1.2: Layouts that measure themselves
+const NOTES = `## Flint 1.2: Better layouts, color and more
 
 ### Layout
 - **First-layout search.** A chart's first layout used to set aside a fixed 50 × 40 px for its title, keys and axes and leave the canvas fit to repair the guess. Flint now measures that furniture and lays the chart out again with it, keeping whichever of a few tries reads best in the canvas (\`options.layoutSearch\`, on wherever a \`canvasSize\` is given). Single views compile slightly faster than in 1.1.
@@ -349,13 +339,13 @@ function FitWidth({ children }: { children: ReactNode }) {
 export function ReleaseExamples12() {
   return <section className="axis-label-lab release-examples" style={{ maxWidth: 'none' }}>
     <header className="axis-label-heading">
-      <h1>Flint 1.2: Layouts that measure themselves</h1>
+      <h1>Flint 1.2: Better layouts, color and more</h1>
     </header>
 
     <section id="board" aria-label="New in Flint 1.2" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10, marginTop: 8 }}>
       <FitWidth>
       <div id="release-board" style={board}>
-        <h2 style={{ gridColumn: '1 / -1', margin: 0, fontSize: 30 }}>New in Flint 1.2: layouts that measure themselves</h2>
+        <h2 style={{ gridColumn: '1 / -1', margin: 0, fontSize: 30 }}>New in Flint 1.2: Better layouts, color and more</h2>
         <Steps />
         <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 10, borderTop: `1px solid ${siteTheme.border}` }}>
           {FEATURES.map((tile) => <FeatureTile key={tile.id} tile={tile} />)}
