@@ -193,9 +193,8 @@ export function Landing() {
             {([
               { key: 'release120', version: 'v1.2', href: `${GITHUB_REPO}/releases/tag/1.2`, linkLabel: t('landing.news.releaseNotes') },
               { key: 'release110', version: 'v1.1', href: `${GITHUB_REPO}/releases/tag/1.1`, linkLabel: t('landing.news.releaseNotes') },
-              { key: 'release100', version: 'v1.0', to: '/interactions', linkLabel: 'Interactive', video: 'https://youtu.be/JAJy7ToczMs' },
-              { key: 'release051', version: 'v0.5.1', href: `${GITHUB_REPO}/blob/main/CHANGELOG.md`, linkLabel: t('landing.news.changelog') },
-              { key: 'release050', version: 'v0.5.0', href: `${GITHUB_REPO}/releases/tag/0.5`, linkLabel: t('landing.news.releaseNotes') },
+              { key: 'release100', version: 'v1.0', to: '/interactions', linkLabel: t('landing.news.demo'), video: 'https://youtu.be/JAJy7ToczMs' },
+              { key: 'release050', version: 'v0.5', href: `${GITHUB_REPO}/releases/tag/0.5`, linkLabel: t('landing.news.releaseNotes') },
             ] as { key: string; version: string; href?: string; to?: string; linkLabel: string; video?: string }[]).map((update) => (
               <article className="landing-news-item" style={newsItemStyle} key={update.key}>
                 <span style={newsDateStyle}>
@@ -207,13 +206,14 @@ export function Landing() {
                 {update.video && (
                   <a
                     className="site-text-link"
-                    style={{ ...newsLinkStyle, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    style={{ ...newsLinkStyle, display: 'inline-flex', alignItems: 'baseline', gap: 4 }}
                     href={update.video}
                     target="_blank"
                     rel="noreferrer"
                     aria-label={t('landing.news.watchVideo')}
                   >
-                    <YouTubeIcon />
+                    {/* The link takes its text's baseline, so it lines up with the links beside it; the icon centres on the text. */}
+                    <span style={{ display: 'inline-flex', alignSelf: 'center' }}><YouTubeIcon /></span>
                     {t('landing.news.video')}
                   </a>
                 )}
@@ -1806,8 +1806,8 @@ const tryItPromptColStyle: CSSProperties = {
 const newsSectionStyle: CSSProperties = {
   ...sectionStyle,
   display: 'grid',
-  gridTemplateColumns: '110px minmax(0, 1fr)',
-  gap: 24,
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gap: 10,
   paddingTop: 28,
   paddingBottom: 28,
   borderTop: `1px solid ${HAIRLINE}`,

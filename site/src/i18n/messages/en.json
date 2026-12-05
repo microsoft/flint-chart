@@ -411,21 +411,21 @@
       "video": "Video",
       "watchVideo": "Watch the Flint 1.0 demo video on YouTube",
       "releaseNotes": "Release notes",
-      "changelog": "Changelog",
+      "demo": "Demo",
       "release120": {
         "date": "12/03/2026",
         "dateTime": "2026-12-03",
-        "text": "A new layout algorithm, better colour (cyclic, designated and diverging scales), and slope charts."
+        "text": "New layout algorithm, better color (cyclic, designated, diverging), and slope charts."
       },
       "release110": {
         "date": "11/15/2026",
         "dateTime": "2026-11-15",
-        "text": "Maps (custom boundaries, globes, routes and labels) and sturdier layouts across every backend."
+        "text": "Maps (custom boundaries, globes, routes, labels) and sturdier layouts on every backend."
       },
       "release100": {
         "date": "10/19/2026",
         "dateTime": "2026-10-19",
-        "text": "Flint Interactive: interaction presets, semantic events, and an interaction API that connects charts to your app."
+        "text": "Flint Interactive: interaction presets, semantic events and an API for your app."
       },
       "release051": {
         "date": "08/12/2026",

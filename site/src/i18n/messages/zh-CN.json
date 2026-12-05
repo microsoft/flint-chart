@@ -411,21 +411,21 @@
       "video": "视频",
       "watchVideo": "在 YouTube 观看 Flint 1.0 演示视频",
       "releaseNotes": "发布说明",
-      "changelog": "更新日志",
+      "demo": "演示",
       "release120": {
         "date": "2026/12/03",
         "dateTime": "2026-12-03",
-        "text": "全新的布局算法，更好的配色（循环色、指定色与发散色），以及斜率图。"
+        "text": "全新布局算法，更好的配色（循环、指定、发散），以及斜率图。"
       },
       "release110": {
         "date": "2026/11/15",
         "dateTime": "2026-11-15",
-        "text": "地图（自定义边界、地球仪、路线与标签），以及各后端更稳健的布局。"
+        "text": "地图（自定义边界、地球仪、路线、标签），各后端布局更稳健。"
       },
       "release100": {
         "date": "2026/10/19",
         "dateTime": "2026-10-19",
-        "text": "Flint Interactive：交互预设、语义事件，以及将图表与应用连接起来的交互 API。"
+        "text": "Flint Interactive：交互预设、语义事件，以及面向应用的 API。"
       },
       "release051": {
         "date": "2026/08/12",
