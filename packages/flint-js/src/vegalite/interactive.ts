@@ -364,7 +364,7 @@ function applyViewportSorts(node: unknown, viewports: CategoryViewport[]): void 
  * A rail's axis thinned to round values (every fifth year) prints the round values of every
  * category it scrolls through, not only those of the first window it was laid out for.
  */
-function widenSkipLabels(spec: any, viewports: CategoryViewport[], semanticTypes: ChartAssemblyInput['semantic_types']): void {
+function widenSkipLabels(spec: any, viewports: CategoryViewport[], semanticTypes: ChartAssemblyInput['semantic_types'], locale?: string): void {
     for (const viewport of viewports) {
         const config = spec.config?.[viewport.channel === 'x' ? 'axisX' : 'axisY'];
         const shown = skipLabelsOf(config?.labelExpr);
@@ -372,7 +372,7 @@ function widenSkipLabels(spec: any, viewports: CategoryViewport[], semanticTypes
         const kind = sequenceKindOf(typeof declared === 'string' ? declared
             : (declared as { semanticType?: string } | undefined)?.semanticType);
         if (!shown || !kind) continue;
-        const all = onRoundInterval(kind, shown, viewport.orderedValues.map(String));
+        const all = onRoundInterval(kind, shown, viewport.orderedValues.map(String), locale);
         if (all?.length) config.labelExpr = skipLabelExpr(all);
     }
 }
@@ -454,7 +454,7 @@ export function createVegaInteractiveRenderer(
                 return windowed.shown;
             };
             applyViewportSorts(vlSpec, viewports);
-            widenSkipLabels(vlSpec, viewports, mountedInput.semantic_types);
+            widenSkipLabels(vlSpec, viewports, mountedInput.semantic_types, mountedInput.options?.locale);
             if (viewports.length > 0) carryColorDomains(assembled, vlSpec);
             // A rail across x belongs under its axis: above a source line at the foot, the chart keeps it room there.
             const railRoom = viewports.some((viewport) => viewport.channel === 'x')

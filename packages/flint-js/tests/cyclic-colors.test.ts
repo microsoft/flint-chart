@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { assembleVegaLite, type ChartAssemblyInput } from '../src';
 import { CYCLIC_SCHEME_STOPS, DEFAULT_CYCLIC_SCHEME, sampleCyclicDiscrete } from '../src/core/cyclic-schemes';
+import { inferCyclicPlacement } from '../src/core/semantic-types';
 
 const DEFAULT_STOPS = CYCLIC_SCHEME_STOPS[DEFAULT_CYCLIC_SCHEME];
 
@@ -22,12 +23,12 @@ describe('cyclic colour scales', () => {
         expect(scale?.range).toHaveLength(8);
         // Half-open [0, 1): N (0/8) and NW (7/8) are distinct adjacent colours, not duplicates.
         expect(scale.range[0]).not.toBe(scale.range[7]);
-        expect(scale.range).toEqual(sampleCyclicDiscrete(DEFAULT_STOPS, dirs, dirs));
+        expect(scale.range).toEqual(sampleCyclicDiscrete(DEFAULT_STOPS, dirs, inferCyclicPlacement('Direction', dirs)));
     });
 
     it('places wrapping partial cyclic subsets at their true canonical phase', () => {
         const full = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-        const fullRange = sampleCyclicDiscrete(DEFAULT_STOPS, full, full);
+        const fullRange = sampleCyclicDiscrete(DEFAULT_STOPS, full, inferCyclicPlacement('Direction', full));
         const subset = ['N', 'E', 'S', 'NW'];
         const spec = assembleVegaLite({
             data: { values: subset.map((dir, i) => ({ dir, speed: 10 + i, gusts: 15 + i })) },

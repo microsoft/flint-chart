@@ -33,7 +33,7 @@ import { isCycleCompleteEnough } from './cyclic-schemes';
 
 import {
     getZeroClass,
-    inferFullCyclicSequence,
+    inferCyclicPlacement,
     inferOrdinalSortOrder,
     inferVisCategory,
     isMeasureType,
@@ -1059,6 +1059,7 @@ export function resolveCanonicalOrder(
     semanticType: string,
     annotation: SemanticAnnotation,
     values: any[],
+    locale?: string,
 ): string[] | undefined {
     // 1. Explicit annotation sortOrder
     if (annotation.sortOrder && annotation.sortOrder.length > 0) {
@@ -1066,7 +1067,7 @@ export function resolveCanonicalOrder(
     }
 
     // 2. Delegate to existing well-known sequence detection
-    return inferOrdinalSortOrder(semanticType, values);
+    return inferOrdinalSortOrder(semanticType, values, locale);
 }
 
 /**
@@ -1202,6 +1203,7 @@ export function resolveColorSchemeHint(
     semanticType: string,
     annotation: SemanticAnnotation,
     values: any[],
+    locale?: string,
 ): ColorSchemeHint {
     const entry = getRegistryEntry(semanticType);
     const nums = values.filter((v: any) => typeof v === 'number' && !isNaN(v));
@@ -1227,15 +1229,13 @@ export function resolveColorSchemeHint(
     // circular gap < 50% of the period). Partial arcs like ['N', 'W'] or ['Jan', 'Feb', 'Mar']
     // fall back to categorical colours for clear contrast.
     if (resolveCyclic(semanticType)) {
-        const canonical = inferFullCyclicSequence(semanticType, values);
-        if (canonical && canonical.length > 0) {
-            const indexByKey = new Map<string, number>();
-            canonical.forEach((label, idx) => indexByKey.set(label.trim().toLowerCase(), idx));
+        const cycle = inferCyclicPlacement(semanticType, values, locale);
+        if (cycle && cycle.period > 0) {
             const phases: number[] = [];
             for (const v of values) {
                 if (v == null) continue;
-                const idx = indexByKey.get(String(v).trim().toLowerCase());
-                if (idx !== undefined) phases.push(idx / canonical.length);
+                const place = cycle.placeOf(v);
+                if (place !== undefined) phases.push(place / cycle.period);
             }
             return isCycleCompleteEnough(phases) ? { type: 'cyclic' } : { type: 'categorical' };
         }
@@ -1347,12 +1347,14 @@ export function resolveSortDirection(
  * @param input       The semantic type annotation (string or enriched object)
  * @param fieldName   Column name (used for unit detection heuristics)
  * @param values      Sampled data values from this field
+ * @param locale      `options.locale`, the language the values are written in (month and day names)
  * @returns           Resolved field semantics
  */
 export function resolveFieldSemantics(
     input: string | SemanticAnnotation | undefined,
     fieldName: string,
     values: any[],
+    locale?: string,
 ): FieldSemantics {
     // 1. Normalize annotation
     const annotation = normalizeAnnotation(input);
@@ -1369,7 +1371,7 @@ export function resolveFieldSemantics(
     let zeroClass = resolveZeroClassFromAnnotation(semanticType, annotation.intrinsicDomain);
     const scaleType = resolveScaleType(semanticType, numericValues);
     const domainConstraint = resolveDomainConstraint(semanticType, annotation, values);
-    const canonicalOrder = resolveCanonicalOrder(semanticType, annotation, values);
+    const canonicalOrder = resolveCanonicalOrder(semanticType, annotation, values, locale);
     const cyclic = resolveCyclic(semanticType);
     let binningSuggested = resolveBinningSuggested(semanticType, annotation.intrinsicDomain);
     const sortDirection = resolveSortDirection(semanticType);

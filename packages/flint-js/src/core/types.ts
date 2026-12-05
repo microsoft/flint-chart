@@ -1623,6 +1623,29 @@ export interface AssembleOptions {
     /** Whether to add tooltips to the chart (default: false) */
     addTooltips?: boolean;
     /**
+     * The language the chart's data is written in and its reader reads, as one BCP 47 tag
+     * (`'de-DE'`, `'ja'`). The host states it: it knows its user's language, a single spec does not.
+     *
+     * Today it covers recognising and ordering month and day names: the names of that language,
+     * read from `Intl` at run time (long and short, standing alone and in a date), are tried next to
+     * the English ones, so `Okt, Mär, Jan` sorts as `Jan, Mär, Okt`, a month axis thins to round
+     * months, and months take their place on a cyclic colour scheme. Where the data's names fit
+     * English as well as the locale, the locale's reading is used; English data reads as English.
+     * Days run Monday first, as the English ones do. Formatting numbers, dates and readouts in the
+     * locale is part of the same meaning and follows in a later release; until then they stay `en-US`.
+     *
+     * Names match in the language's own casing (Turkish `KASIM`, Greek capitals without accents),
+     * always in the Gregorian calendar; a name one character long (Japanese `金`) counts only in a
+     * field declared `Month` or `Day`.
+     *
+     * Unset, only English names are read, exactly as before; an English tag (`en`, `en-GB` …) is
+     * the same as unset. A tag that is not BCP 47, or names a language the runtime has no dates for,
+     * is read as unset and the chart carries an `unknown-locale` warning (`locale-names-unavailable`
+     * where the runtime knows the tag but gives no names); it never stops the chart. Not a theme
+     * setting: a theme's `compileDefaults` cannot set it.
+     */
+    locale?: string;
+    /**
      * Notes the chart is drawn with from the start: each names its mark by the fields of the row the
      * mark stands for (`key`) and gives the caption's text. A noted mark at the top of a vertical
      * measure axis — the tallest bar, the highest point — gets room over it for its caption: the

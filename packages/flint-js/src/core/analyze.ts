@@ -4,6 +4,7 @@ import { applyAggregation, resolveImplicitAggregation } from './aggregate';
 import { applyEncodingOverrides } from './encoding-overrides';
 import { applyTransform, TRANSFORM_ARRANGE_KEY, TRANSFORM_CHART_TYPE_KEY } from './pivot';
 import { convertTemporalData, repairEncodingSorts, resolveChannelSemantics, resolveChannelTypes } from './resolve-semantics';
+import { localeWarnings } from './calendar-names';
 import { computeZeroDecision, zeroMarkType, zeroSemanticType } from './semantic-types';
 import { normalizeStaticSeries } from './static-series';
 
@@ -61,7 +62,7 @@ export function analyzeChart(
     // Detect array-valued encodings (static series), validate, and fold data.
     const rawData = input.data.values ?? [];
     const sortRepair = repairEncodingSorts(input.chart_spec.encodings, rawData);
-    const warnings: ChartWarning[] = [...sortRepair.warnings];
+    const warnings: ChartWarning[] = [...localeWarnings(input.options?.locale), ...sortRepair.warnings];
     const normalized = normalizeStaticSeries(
         sortRepair.encodings, rawData, semanticTypes, chartType,
     );
@@ -152,7 +153,7 @@ export function analyzeChart(
     const convertedData = convertTemporalData(data, semanticTypes);
 
     const channelSemantics = resolveChannelSemantics(
-        encodings, data, semanticTypes, convertedData, { chartType: template.chart },
+        encodings, data, semanticTypes, convertedData, { chartType: template.chart, locale: input.options?.locale },
     );
 
     // Finalize zero-baseline (requires template mark knowledge)
