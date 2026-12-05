@@ -147,7 +147,7 @@ const LIFE = csvParseRows(gapminderCsv).slice(1)
 
 interface Tile { id: string; caption: string; input: ChartAssemblyInput }
 
-/** Brands, two given their own colours; the rest take the house's palette, past any entry too like those. */
+/** Brands, two given their own colours; the rest take the house's palette recalculated without any entry too like those. */
 const BRANDS = [['Acme', 31], ['Globex', 24], ['Initech', 17], ['Umbrella', 15], ['Hooli', 13]].map(([Brand, Share]) => ({ Brand, Share }));
 
 /** A case from the colour audit page, laid out for the feature row's canvas under a new headline. */
@@ -158,7 +158,7 @@ const audited = (input: ChartAssemblyInput, title: string): ChartAssemblyInput =
 
 const FEATURES: Tile[] = [
   {
-    id: 'designated', caption: 'Brand colours kept; the palette skips look-alikes',
+    id: 'designated', caption: 'Brand colours set; the rest recalculated around them',
     input: chart(BRANDS, { Brand: 'Category', Share: 'Percentage' }, 'economist',
       { chartType: 'Bar Chart', title: 'Market share by brand', encodings: { x: 'Brand', y: 'Share', color: { field: 'Brand', colors: { Acme: '#d62728', Globex: '#1f77b4' } } } }, {}, FEATURE_BOX),
   },
@@ -278,7 +278,7 @@ const NOTES = `## Flint 1.2: Better layouts, color and more
 
 ### Themes and marks
 - **Cyclic colour:** months, weekdays, hours and compass directions that wrap their cycle are coloured round a loop, so December stands beside January; \`scheme\` picks the loop (\`horizon\`, \`wheel\`, \`twilight\`, \`romao\`).
-- **Colour keys and size keys** read their values as a ruler does (magnitudes 4.5–7.7 key 4 · 6 · 8); a lopsided diverging ramp keeps each side's true strength; a locked colour never stands beside a near twin.
+- **Colour keys and size keys** read their values as a ruler does (magnitudes 4.5–7.7 key 4 · 6 · 8); a lopsided diverging ramp keeps each side's true strength; colours set for some values recalculate the palette for the rest, so none looks like them.
 - **Stack order:** stacks stand the first series on the baseline (\`marks.stackOrder\`: \`firstAtBase\`, \`firstOnTop\`, \`largestAtBase\`).
 - **Dots:** \`geometry.point.fill: "tint"\` draws a pale fill under a ring; \`vertexFill\` styles a line's vertex dots apart from a scatter's.
 - **Key swatches:** \`legend.swatch\` takes \`roundedSquare\` or one swatch per mark family; \`legend.swatchSize\` sets the chip.
