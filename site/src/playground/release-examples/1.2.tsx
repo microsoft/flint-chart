@@ -158,7 +158,7 @@ const audited = (input: ChartAssemblyInput, title: string): ChartAssemblyInput =
 
 const FEATURES: Tile[] = [
   {
-    id: 'designated', caption: 'Designated colours; the palette skips their near twins',
+    id: 'designated', caption: 'Brand colours kept; the palette skips look-alikes',
     input: chart(BRANDS, { Brand: 'Category', Share: 'Percentage' }, 'economist',
       { chartType: 'Bar Chart', title: 'Market share by brand', encodings: { x: 'Brand', y: 'Share', color: { field: 'Brand', colors: { Acme: '#d62728', Globex: '#1f77b4' } } } }, {}, FEATURE_BOX),
   },
