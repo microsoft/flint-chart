@@ -11,6 +11,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `options.locale`: one BCP 47 tag for the language the chart's data is written in and its reader
+  reads (#188). This release covers month and day names: those of that language, read from `Intl` at
+  run time (long and short, standing alone, in a date and next to a year, always in the Gregorian
+  calendar), are tried next to the English ones, so a `Month` or `Day` field in German, Spanish,
+  Dutch, Russian, Japanese or any language `Intl` knows sorts in calendar order, thins to round
+  months on an axis, takes its place on a cyclic colour scheme and reads as months under a key.
+  Names match in the language's own casing (Turkish `KASIM`, Greek capitals without accents). A name
+  one character long (Japanese `金`) counts only in a field declared `Month` or `Day`, never in an
+  untyped one. English data reads as before under any locale, and unset or any English tag (`en`,
+  `en-US`, `en-GB` …) changes nothing. Formatting numbers, dates and readouts in the locale follows
+  later; they stay `en-US`. A tag that cannot be read leaves the names in English with an
+  `unknown-locale` warning on every chart, on all six backends; a known tag without names carries
+  `locale-names-unavailable`. The Python port reads the names from `babel` (`flint-chart[locale]`)
+  and carries the same warnings in `_warnings`; without babel, a non-English tag keeps the English
+  order with `locale-names-unavailable`.
+
 ## [1.2.0] - 2026-12-03
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin.
