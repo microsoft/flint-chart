@@ -410,43 +410,50 @@
       "title": "Updates",
       "video": "Video",
       "watchVideo": "Watch the Flint 1.0 demo video on YouTube",
+      "releaseNotes": "Release notes",
+      "changelog": "Changelog",
+      "release120": {
+        "date": "12/03/2026",
+        "dateTime": "2026-12-03",
+        "text": "Layouts that measure themselves to fit their canvas; cyclic, set and lopsided diverging colours; slope charts."
+      },
       "release110": {
-        "date": "November 15, 2026",
+        "date": "11/15/2026",
         "dateTime": "2026-11-15",
-        "text": "Flint 1.1 brings maps (custom boundaries, globes, routes and labels) and sturdier layouts across every backend."
+        "text": "Maps (custom boundaries, globes, routes and labels) and sturdier layouts across every backend."
       },
       "release100": {
-        "date": "October 19, 2026",
+        "date": "10/19/2026",
         "dateTime": "2026-10-19",
-        "text": "Flint 1.0 introduces Flint Interactive: interaction presets, semantic events, and an interaction API that connects charts to your app."
+        "text": "Flint Interactive: interaction presets, semantic events, and an interaction API that connects charts to your app."
       },
       "release051": {
-        "date": "August 12, 2026",
+        "date": "08/12/2026",
         "dateTime": "2026-08-12",
-        "text": "Flint 0.5.1 extends visual themes to the Plotly backend and adds Vega-Lite Calendar Heatmap."
+        "text": "Visual themes on the Plotly backend, and the Vega-Lite Calendar Heatmap."
       },
       "release050": {
-        "date": "August 5, 2026",
+        "date": "08/05/2026",
         "dateTime": "2026-08-05",
-        "text": "Flint 0.5.0 introduces formal visual themes with ten presets, custom ThemeSpec authoring, and preset inheritance."
+        "text": "Formal visual themes with ten presets, custom ThemeSpec authoring, and preset inheritance."
       },
       "release040": {
-        "date": "July 24, 2026",
+        "date": "07/24/2026",
         "dateTime": "2026-07-24",
         "text": "Flint 0.4.0 adds 38 Plotly chart types and 18 native, editable Excel chart templates."
       },
       "dynamicWidgets": {
-        "date": "July 19, 2026",
+        "date": "07/19/2026",
         "dateTime": "2026-07-19",
         "text": "Flint 0.3.0 adds dynamic chart widgets that switch chart types and edit chart properties in place."
       },
       "release022": {
-        "date": "July 15, 2026",
+        "date": "07/15/2026",
         "dateTime": "2026-07-15",
         "text": "Flint 0.2.2 added compact dodge modes and grouped violin layouts."
       },
       "release021": {
-        "date": "July 13, 2026",
+        "date": "07/13/2026",
         "dateTime": "2026-07-13",
         "text": "Flint 0.2.1 improved chart-property validation and backend consistency."
       }
