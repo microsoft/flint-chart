@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ChartAssemblyInput } from 'flint-chart';
 import { FlintView } from '../../components/FlintView';
 import { siteTheme } from '../../shared/theme';
@@ -10,8 +10,8 @@ import '../axis-label-lab.css';
 
 /**
  * Flint 1.2 at a glance: one board, sized to be taken in a single screenshot for the release notes,
- * and the notes in Markdown, to paste. The first two charts are one chart in one canvas, laid out
- * without the first-layout search (as 1.1 did) and with it.
+ * and the notes in Markdown, to paste. The first row follows the compiler laying out one chart in one
+ * canvas, step by step; the second shows new features.
  */
 
 type Row = Record<string, unknown>;
@@ -25,21 +25,114 @@ const caseOf = (id: string) => {
   return c;
 };
 
-function chart(values: Row[], semantic_types: Record<string, string>, theme: unknown, chart_spec: Record<string, unknown>, more: Partial<ChartAssemblyInput> = {}) {
+function chart(values: Row[], semantic_types: Record<string, string>, theme: unknown, chart_spec: Record<string, unknown>, more: Partial<ChartAssemblyInput> = {}, box: Size = BOX) {
   return {
     data: { values }, semantic_types, theme_spec: theme, options: { addTooltips: false },
-    chart_spec: { ...chart_spec, baseSize: BOX, canvasSize: BOX }, ...more,
+    chart_spec: { ...chart_spec, baseSize: box, canvasSize: box }, ...more,
   } as ChartAssemblyInput;
 }
 
-const UNEMPLOYMENT = caseOf('oecd-unemployment-facet');
-const unemployment = (layoutSearch: 'off' | 'on') => {
-  const input = chart(UNEMPLOYMENT.data, UNEMPLOYMENT.semantic_types, 'swiss',
-    { chartType: UNEMPLOYMENT.chartType, title: 'Unemployment rate, 2000–2022 (%)', encodings: UNEMPLOYMENT.encodings });
-  return { ...input, options: { ...input.options, layoutSearch } } as ChartAssemblyInput;
+/** The canvas each new feature is drawn for, in the second row. */
+const FEATURE_BOX: Size = { width: 400, height: 330 };
+
+/**
+ * The chart the first row follows in its 400 × 300 canvas, at each step the compiler takes: the first
+ * layout, with a fixed allowance for what stands around the plot; that layout's furniture, which the
+ * compiler measures; the chart laid out again with it (P1); and the layout it keeps. Each is the
+ * compiler's own, asked for by its try's name.
+ */
+const ANOMALY = caseOf('temp-anomaly');
+const step = (options: Record<string, unknown>) => {
+  const input = chart(ANOMALY.data, ANOMALY.semantic_types, 'nature',
+    { chartType: ANOMALY.chartType, title: ANOMALY.title, encodings: ANOMALY.encodings, ...(ANOMALY.chartProperties ? { chartProperties: ANOMALY.chartProperties } : {}) });
+  return { ...input, options: { ...input.options, ...options } } as ChartAssemblyInput;
 };
+const GUESS = step({ layoutSearch: 'off', canvasFit: 'off' });
+
+type Note = 'overrun' | 'furniture' | 'plot';
+const STEPS: { label: string; text: string; input: ChartAssemblyInput; notes: Note[] }[] = [
+  {
+    label: 'Guess', input: GUESS, notes: ['overrun'],
+    text: 'The first layout sets aside a fixed 50 × 40 px for the title, key and axes. This chart needs more, and runs past its canvas.',
+  },
+  {
+    label: 'Measure', input: GUESS, notes: ['furniture'],
+    text: 'Flint measures what that layout drew round the plot: the key, the axes and the title, each in px.',
+  },
+  {
+    label: 'Lay out again', input: step({ layoutSearchTry: 'P1' }), notes: ['plot', 'overrun'],
+    text: 'Laid out again with the room it measured, the chart fits its canvas, but the key beside it leaves the plot narrow.',
+  },
+  {
+    label: 'Keep the best', input: step({}), notes: ['plot', 'overrun'],
+    text: 'It tries a few layouts, here the key above the plot, scores each as it would be shown, and keeps the best.',
+  },
+];
+
+const INK = { title: '#c26a12', legend: '#7b5ea7', axis: '#2f80c3', plot: '#57606a', over: '#cf222e' };
+
+/** Draws the step's notes on the drawing itself, in its own px: what runs past the canvas, the furniture measured, the plot. */
+function annotate(svg: SVGSVGElement, notes: Note[]) {
+  if (svg.querySelector('[data-note]')) return;
+  svg.style.overflow = 'visible';
+  const frame = svg.getBoundingClientRect();
+  const width = Number(svg.getAttribute('width'));
+  const height = Number(svg.getAttribute('height'));
+  const unit = width / frame.width;
+  const local = (element: Element) => {
+    const r = element.getBoundingClientRect();
+    return { x: (r.left - frame.left) * unit, y: (r.top - frame.top) * unit, width: r.width * unit, height: r.height * unit };
+  };
+  const add = (tag: string, attrs: Record<string, string | number>, text?: string) => {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+    node.setAttribute('data-note', '');
+    if (text) node.textContent = text;
+    svg.appendChild(node);
+    return node;
+  };
+  const label = (x: number, y: number, text: string, colour: string, anchor = 'start') => add('text', {
+    x, y, fill: colour, 'font-size': 14, 'font-weight': 600, 'font-family': 'system-ui, sans-serif', 'text-anchor': anchor,
+    stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke',
+  }, text);
+  const box = (b: { x: number; y: number; width: number; height: number }, colour: string, dash?: string) => add('rect', {
+    x: b.x - 2, y: b.y - 2, width: b.width + 4, height: b.height + 4, rx: 3, fill: colour, 'fill-opacity': dash ? 0 : 0.12,
+    stroke: colour, 'stroke-width': 1.5, ...(dash ? { 'stroke-dasharray': dash } : {}),
+  });
+  if (notes.includes('furniture')) {
+    for (const role of ['title', 'legend', 'axis'] as const) {
+      const parts = [...svg.querySelectorAll(`.role-${role}`)].filter((element) => !element.parentElement?.closest(`.role-${role}`));
+      for (const part of parts) {
+        const b = local(part);
+        if (b.width < 2 || b.height < 2) continue;
+        box(b, INK[role]);
+        const across = role === 'legend' || (role === 'axis' && b.height > b.width);
+        const px = Math.round(across ? b.width : b.height);
+        const name = role === 'legend' ? 'key' : role === 'title' ? 'title' : 'axis';
+        if (role === 'axis' && across) label(b.x, b.y - 8, `${name} ${px} px`, INK[role]);
+        else if (across) label(b.x + b.width / 2, b.y + b.height + 16, `${name} ${px} px`, INK[role], 'middle');
+        else label(b.x + b.width + 6, b.y + b.height / 2 + 4, `${name} ${px} px`, INK[role]);
+      }
+    }
+  }
+  if (notes.includes('plot')) {
+    const plot = svg.querySelector('.root > g > path.background, .root > g > rect.background');
+    if (plot) {
+      const b = local(plot);
+      box(b, INK.plot, '5 4');
+      label(b.x + b.width - 6, b.y + b.height - 8, `plot ${Math.round(b.width)} × ${Math.round(b.height)}`, INK.plot, 'end');
+    }
+  }
+  if (notes.includes('overrun')) {
+    // What runs past the canvas, said beside the part that does.
+    const over = { width: Math.round(width - BOX.width), height: Math.round(height - BOX.height) };
+    if (over.width > 0) label((BOX.width + width) / 2, BOX.height * 0.6, `+${over.width} px`, INK.over, 'middle');
+    if (over.height > 0) label(width - 4, (BOX.height + height) / 2 + 5, `+${over.height} px`, INK.over, 'end');
+  }
+}
 
 const RAIN = caseOf('seattle-rose');
+const MARATHON = caseOf('marathon-wr');
 const STACKED = caseOf('electricity-stacked');
 
 /** Palmer Station penguins, every bird measured. */
@@ -48,53 +141,126 @@ const PENGUINS = (() => {
   return rows.map((row) => Object.fromEntries(columns.map((column, i) => [column, row[i]])));
 })();
 
-/** Life expectancy in seven countries, 1957 and 2007, from Gapminder's five-year table. */
+/** Life expectancy in seven countries, 1957, 1982 and 2007, from Gapminder's five-year table. */
 const SLOPE_COUNTRIES = ['China', 'India', 'Japan', 'Nigeria', 'United States', 'Brazil', 'Germany'];
 const LIFE = csvParseRows(gapminderCsv).slice(1)
-  .filter(([country, year]) => SLOPE_COUNTRIES.includes(country) && (year === '1957' || year === '2007'))
+  .filter(([country, year]) => SLOPE_COUNTRIES.includes(country) && ['1957', '1982', '2007'].includes(year))
   .map(([Country, Year, , , lifeExp]) => ({ Country, Year: Number(Year), 'Life expectancy': Math.round(Number(lifeExp)) }));
 
-/** `canvas`: outline the canvas the chart was laid out for, dashed, so what runs past it shows. */
-interface Tile { id: string; caption: string; input: ChartAssemblyInput; canvas?: boolean }
+interface Tile { id: string; caption: string; input: ChartAssemblyInput }
 
-const TILES: Tile[] = [
-  { id: 'before', canvas: true, caption: 'Without the search: four slivers, running past the canvas', input: unemployment('off') },
-  { id: 'after', canvas: true, caption: '1.2 measures its furniture, then rewraps for the room', input: unemployment('on') },
+const FEATURES: Tile[] = [
   {
     id: 'cyclic', caption: 'Cyclic colour: December stands beside January',
     input: chart(RAIN.data, { ...RAIN.semantic_types, Month: 'Month' }, 'swiss',
-      { chartType: RAIN.chartType, title: 'Seattle rainfall by month (mm)', encodings: { ...RAIN.encodings, color: { field: 'Month', scheme: 'horizon' } } }),
+      { chartType: RAIN.chartType, title: 'Seattle rainfall by month (mm)', encodings: { ...RAIN.encodings, color: { field: 'Month', scheme: 'horizon' } } }, {}, FEATURE_BOX),
   },
   {
-    id: 'dots', caption: 'Tinted dots, and an enclosure · geometry.point.fill, annotate-enclosure',
+    id: 'dots', caption: 'Tinted dots and an enclosure',
     input: chart(PENGUINS, { Species: 'Category', Sex: 'Category', 'Flipper length (mm)': 'Quantity', 'Body mass (g)': 'Quantity' },
       { extends: 'nature', geometry: { point: { fill: 'tint' } } },
       { chartType: 'Scatter Plot', title: 'Palmer penguins', encodings: { x: 'Flipper length (mm)', y: 'Body mass (g)', color: 'Species' } }, {
         updates: [{ id: 'gentoo', ops: [{ op: 'annotate-enclosure', name: 'gentoo', value: { targets: [{ select: { where: { Species: { in: ['Gentoo'] } } } }], text: 'Gentoo, the heaviest' } }] }],
-      } as Partial<ChartAssemblyInput>),
+      } as Partial<ChartAssemblyInput>, FEATURE_BOX),
   },
   {
-    id: 'slope', caption: 'Slope charts as parallel axes, the biggest changes named',
-    input: chart(LIFE, { Country: 'Country', Year: 'Year', 'Life expectancy': 'Quantity' }, 'nyt',
-      { chartType: 'Slope Chart', title: 'Life expectancy, 1957 to 2007', encodings: { x: 'Year', y: 'Life expectancy', color: 'Country' } }),
+    id: 'slope', caption: 'Slope charts as parallel axes',
+    input: chart(LIFE, { Country: 'Country', Year: 'Year', 'Life expectancy': 'Quantity' }, undefined,
+      { chartType: 'Slope Chart', title: 'Life expectancy, 1957–2007', encodings: { x: 'Year', y: 'Life expectancy', color: 'Country' } }, {}, FEATURE_BOX),
   },
   {
-    id: 'stack', caption: 'First series on the baseline, rounded swatches · marks.stackOrder',
+    id: 'reference', caption: 'A reference line, labelled clear of the marks',
+    input: chart(MARATHON.data, MARATHON.semantic_types, 'datawrapper',
+      { chartType: MARATHON.chartType, title: 'Marathon world record', encodings: MARATHON.encodings, chartProperties: { includeZero_y: false } }, {
+        updates: [{ id: 'two-hours', ops: [{ op: 'annotate-reference', name: 'two-hours', value: { y: 120, text: 'Two hours' } }] }],
+      } as Partial<ChartAssemblyInput>, FEATURE_BOX),
+  },
+  {
+    id: 'stack', caption: 'First series on the baseline, rounded swatches',
     input: chart(STACKED.data, STACKED.semantic_types, { extends: 'datawrapper', legend: { swatch: 'roundedSquare' } },
-      { chartType: STACKED.chartType, title: 'Electricity generation mix, 2023 (%)', encodings: STACKED.encodings }),
+      { chartType: STACKED.chartType, title: 'Electricity generation mix, 2023 (%)', encodings: STACKED.encodings }, {}, FEATURE_BOX),
   },
 ];
 
-const dashed: CSSProperties = { position: 'absolute', inset: 0, border: `1.5px dashed ${siteTheme.textMuted}`, borderRadius: 2, pointerEvents: 'none' };
+/** Every chart is compiled for its 400 × 300 canvas and drawn at full size; the whole board is scaled to fit the page. */
+const SCALE = 1;
+const TILE = { width: BOX.width * SCALE, height: BOX.height * SCALE };
 
-function TileView({ tile }: { tile: Tile }) {
+/**
+ * A chart drawn at its own size and shown at {@link SCALE}, centred in its tile. `canvas` sets it at the
+ * top left of its canvas: the drawing, its chrome included, is outlined in grey dashes, and the canvas in green where
+ * the drawing fits it and red where it runs past. `notes` are drawn on it once drawn.
+ */
+function Scaled({ input, canvas, notes, size = TILE }: { input: ChartAssemblyInput; canvas?: boolean; notes?: Note[]; size?: Size }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [drawn, setDrawn] = useState<Size>();
+  useEffect(() => {
+    if (!canvas && !notes?.length) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const svg = ref.current?.querySelector<SVGSVGElement>('svg.marks');
+      if (svg?.querySelector('.role-axis') || ++tries > 60) {
+        window.clearInterval(timer);
+        if (!svg) return;
+        if (notes?.length) annotate(svg, notes);
+        setDrawn({ width: Number(svg.getAttribute('width')), height: Number(svg.getAttribute('height')) });
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [input, canvas, notes]);
+  const place: CSSProperties = canvas
+    ? { left: 0, top: 0, transform: `scale(${SCALE})`, transformOrigin: '0 0' }
+    : { left: '50%', top: '50%', transform: `translate(-50%, -50%) scale(${SCALE})`, transformOrigin: '50% 50%' };
+  const fits = drawn && drawn.width <= BOX.width + 0.5 && drawn.height <= BOX.height + 0.5;
   return (
-    <figure style={{ margin: 0, display: 'grid', gap: 4, justifyItems: tile.canvas ? 'start' : 'center' }}>
-      <div style={{ position: 'relative', width: BOX.width, height: BOX.height, overflow: tile.canvas ? 'visible' : 'hidden', display: 'grid', placeItems: tile.canvas ? 'start' : 'center' }}>
-        <FlintView spec={tile.input} renderer="svg" compact />
-        {tile.canvas ? <div style={dashed} /> : null}
+    <div style={{ width: size.width, height: size.height, position: 'relative', overflow: canvas ? 'visible' : 'hidden' }}>
+      <div ref={ref} style={{ position: 'absolute', ...place }}>
+        <FlintView spec={input} renderer="svg" compact />
       </div>
-      <figcaption style={{ fontSize: 11, color: siteTheme.textMuted, justifySelf: 'center' }}>{tile.caption}</figcaption>
+      {canvas && drawn ? (
+        <div aria-hidden style={{
+          position: 'absolute', left: 0, top: 0, width: drawn.width * SCALE, height: drawn.height * SCALE, boxSizing: 'border-box',
+          border: '1.5px dashed #9aa3ad', pointerEvents: 'none',
+        }} />
+      ) : null}
+      {canvas ? (
+        <div aria-hidden style={{
+          position: 'absolute', inset: 0, border: `2px solid ${drawn && !fits ? '#cf222e' : '#2da44e'}`, borderRadius: 2,
+          opacity: drawn ? 1 : 0, pointerEvents: 'none',
+        }} />
+      ) : null}
+    </div>
+  );
+}
+
+/** Room between the steps, enough for what a step's drawing runs past its canvas. */
+const GAP = 150;
+const ARROW = <svg width="36" height="18" viewBox="0 0 36 18" aria-hidden style={{ flex: 'none' }}><path d="M2 9h30M26 3l6 6-6 6" fill="none" stroke="#8c959f" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+
+function Steps() {
+  return (
+    <div style={{ gridColumn: '1 / -1', display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-start', gap: 0, padding: '28px 0 18px' }}>
+      {STEPS.map((stepAt, i) => (
+        <div key={i} style={{ display: 'contents' }}>
+          {i ? <div style={{ width: GAP, height: TILE.height, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', paddingRight: 8, boxSizing: 'border-box' }}>{ARROW}</div> : null}
+          <figure style={{ margin: 0, display: 'grid', alignSelf: 'start' }}>
+            <Scaled input={stepAt.input} canvas notes={stepAt.notes} />
+            <figcaption style={{ width: TILE.width, marginTop: 44, position: 'relative', zIndex: 1, display: 'grid', gap: 6 }}>
+              <strong style={{ fontSize: 19, color: '#1f2328' }}>{i + 1}&nbsp; {stepAt.label}</strong>
+              <span style={{ fontSize: 15.5, lineHeight: 1.45, color: siteTheme.textMuted }}>{stepAt.text}</span>
+            </figcaption>
+          </figure>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FeatureTile({ tile }: { tile: Tile }) {
+  return (
+    <figure style={{ margin: 0, display: 'grid', gap: 6, justifyItems: 'center', alignContent: 'start' }}>
+      <Scaled input={tile.input} size={FEATURE_BOX} />
+      <figcaption style={{ fontSize: 16, color: siteTheme.textMuted, textAlign: 'center' }}>{tile.caption}</figcaption>
     </figure>
   );
 }
@@ -148,21 +314,50 @@ function MarkdownBlock({ text }: { text: string }) {
 }
 
 const board: CSSProperties = {
-  display: 'grid', gridTemplateColumns: `repeat(3, ${BOX.width}px)`, gap: '16px 40px', alignItems: 'start',
-  width: 'max-content', padding: '16px 18px 14px', border: `1px solid ${siteTheme.border}`, borderRadius: 10, background: '#fff',
+  display: 'grid', gridTemplateColumns: `${STEPS.length * TILE.width + (STEPS.length - 1) * GAP}px`, rowGap: 14, alignItems: 'start',
+  width: 'max-content', padding: '24px 30px 22px', border: `1px solid ${siteTheme.border}`, borderRadius: 10, background: '#fff',
 };
 
+/** Scales its content down, as a whole, to the width it is given, and takes the height that leaves. */
+function FitWidth({ children }: { children: ReactNode }) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ scale: 1, height: 0 });
+  useEffect(() => {
+    const measure = () => {
+      if (!outer.current || !inner.current) return;
+      const scale = Math.min(1, outer.current.clientWidth / inner.current.offsetWidth);
+      setFit({ scale, height: inner.current.offsetHeight * scale });
+    };
+    const observer = new ResizeObserver(measure);
+    if (outer.current) observer.observe(outer.current);
+    if (inner.current) observer.observe(inner.current);
+    measure();
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={outer} style={{ width: '100%', minWidth: 0, overflow: 'hidden', height: fit.height || undefined }}>
+      <div ref={inner} style={{ width: 'max-content', transform: `scale(${fit.scale})`, transformOrigin: '0 0' }}>{children}</div>
+    </div>
+  );
+}
+
 export function ReleaseExamples12() {
-  return <section className="axis-label-lab release-examples" style={{ maxWidth: 1300 }}>
+  return <section className="axis-label-lab release-examples" style={{ maxWidth: 'none' }}>
     <header className="axis-label-heading">
       <h1>Flint 1.2: Layouts that measure themselves</h1>
     </header>
 
-    <section id="board" aria-label="New in Flint 1.2" style={{ display: 'grid', gap: 10, marginTop: 8 }}>
+    <section id="board" aria-label="New in Flint 1.2" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 10, marginTop: 8 }}>
+      <FitWidth>
       <div id="release-board" style={board}>
-        <h2 style={{ gridColumn: '1 / -1', margin: '0 0 4px', fontSize: 18 }}>New in Flint 1.2: layouts that measure themselves</h2>
-        {TILES.map((tile) => <TileView key={tile.id} tile={tile} />)}
+        <h2 style={{ gridColumn: '1 / -1', margin: 0, fontSize: 30 }}>New in Flint 1.2: layouts that measure themselves</h2>
+        <Steps />
+        <div style={{ display: 'flex', justifyContent: 'space-between', paddingTop: 10, borderTop: `1px solid ${siteTheme.border}` }}>
+          {FEATURES.map((tile) => <FeatureTile key={tile.id} tile={tile} />)}
+        </div>
       </div>
+      </FitWidth>
     </section>
 
     <section id="notes" aria-label="Release notes" style={{ display: 'grid', gap: 10, marginTop: 28 }}>

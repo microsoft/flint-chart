@@ -1034,7 +1034,10 @@ function searchLayout(probe: LayoutPlan, analysis: PlanAnalysis, context: PlanCo
         lastMark = layoutsPlanned;
         return entry;
     };
-    const keep = (chosen: Tried): LayoutPlan => {
+    const keep = (best: Tried): LayoutPlan => {
+        // A page showing the search's steps asks for one of its tries by name; the best is kept otherwise.
+        const asked = context.options.layoutSearchTry;
+        const chosen = (asked && tries.find((entry) => entry.name === asked)) || best;
         const placed = placeTitle(chosen.plan, analysis, chosen.under);
         const carried = carriedTreatment(chosen.treatment, false);
         const layoutSearch: LayoutSearch = {

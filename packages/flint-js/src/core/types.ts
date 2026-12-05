@@ -1843,6 +1843,11 @@ export interface AssembleOptions {
     canvasRefit?: boolean;
     /** Internal: the treatment a canvas-fit pass lays the chart out under. */
     canvasTreatment?: CanvasTreatment;
+    /**
+     * Internal: the layout the first-layout search keeps, by its try's name (`P1`, `F1`, `T`, `P2`, `F2`,
+     * `W`, `K`), where the search tried it; else the best, as usual. For pages that show the search's steps.
+     */
+    layoutSearchTry?: string;
     /** Attach the theme's resolved decisions to the spec as `_theme.decisions`, for tools that inspect them. Default: false. */
     themeDecisions?: boolean;
     /**
