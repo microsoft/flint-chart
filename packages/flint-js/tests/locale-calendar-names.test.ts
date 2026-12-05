@@ -2,6 +2,9 @@
 // Licensed under the MIT License.
 
 import { describe, it, expect, vi } from 'vitest';
+import { build } from 'esbuild';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assembleECharts } from '../src/echarts/assemble';
 import { assembleChartjs } from '../src/chartjs/assemble';
 import { assemblePlotly } from '../src/plotly/assemble';
@@ -249,6 +252,43 @@ describe('names are read in the Gregorian calendar', () => {
             .toEqual(['ژانویه', 'فوریه', 'مارس', 'دسامبر']);
         expect(inferOrdinalSortOrder('Month', ['مارچ', 'جنوري', 'دسمبر'], 'ps')).toEqual(['جنوري', 'مارچ', 'دسمبر']);
     });
+});
+
+/**
+ * `script` (ES module source importing from `src/`) run in a child Node process: an abort of V8
+ * there ends the child, not the test runner, and fails the test with the child's exit status.
+ */
+async function runInChild(script: string): Promise<{ status: number | null; signal: string | null; stdout: string }> {
+    const root = fileURLToPath(new URL('..', import.meta.url));
+    const bundle = await build({
+        stdin: { contents: script, resolveDir: root, loader: 'ts' },
+        bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent',
+    });
+    const child = spawnSync(process.execPath, ['--input-type=module', '-'], { input: bundle.outputFiles[0].text, encoding: 'utf8' });
+    return { status: child.status, signal: child.signal, stdout: child.stdout };
+}
+
+describe('a locale whose month-and-year pattern V8 cannot write as parts', () => {
+    // CLDR writes Scottish Gaelic's month and year as `LLL Y`, a week-based year. V8 before
+    // v8/v8@0426b0d104 aborts the process in `formatToParts` on that field, past any `catch`
+    // (Node has no fix yet: nodejs/node#67076). The reader runs in a child, so a regression
+    // fails here instead of ending the run.
+    const GAELIC_SHUFFLED = ['Dàmh', 'Màrt', 'Faoi', 'Dùbh', 'Cèit', 'Gearr', 'Samh', 'Gibl', 'Sult', 'Ògmh', 'Lùna', 'Iuch'];
+    const GAELIC_CALENDAR = ['Faoi', 'Gearr', 'Màrt', 'Gibl', 'Cèit', 'Ògmh', 'Iuch', 'Lùna', 'Sult', 'Dàmh', 'Samh', 'Dùbh'];
+
+    it.each(['gd', 'gd-GB'])('%s sorts Gaelic months and the process lives', async (locale) => {
+        const { status, signal, stdout } = await runInChild(`
+            import { inferOrdinalSortOrder } from './src/core/semantic-types';
+            import { localeWarnings } from './src/core/calendar-names';
+            const values = ${JSON.stringify(GAELIC_SHUFFLED)};
+            console.log(JSON.stringify({
+                order: inferOrdinalSortOrder('Month', values, ${JSON.stringify(locale)}),
+                warnings: localeWarnings(${JSON.stringify(locale)}),
+            }));
+        `);
+        expect({ status, signal }).toEqual({ status: 0, signal: null });
+        expect(JSON.parse(stdout)).toEqual({ order: GAELIC_CALENDAR, warnings: [] });
+    }, 60_000);
 });
 
 describe('a tag with extensions falls back by its parts, never silently', () => {

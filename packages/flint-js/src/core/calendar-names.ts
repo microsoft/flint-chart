@@ -213,6 +213,25 @@ function tagChain(tag: string): string[] {
     return [...chain].filter((candidate) => Intl.DateTimeFormat.supportedLocalesOf([candidate], { localeMatcher: 'lookup' }).length > 0);
 }
 
+/** The fields of a date a form asks for, which `resolvedOptions` names again where it can write them. */
+const DATE_FIELDS = ['weekday', 'year', 'month', 'day'] as const;
+
+/**
+ * A format for `options` whose parts can be read, or undefined where reading them would end the
+ * process. CLDR writes some patterns with a field V8 cannot map to a part: Scottish Gaelic's
+ * month and year is `LLL Y`, a week-based year. V8 before v8/v8@0426b0d104 ("[intl] Handle
+ * UDAT_YEAR_WOY_FIELD in IcuDateFieldIdToDateType") aborts in `formatToParts` on such a field,
+ * past any `catch`; Node ships no fix yet (nodejs/node#67076). The same field is missing from
+ * `resolvedOptions`, so a form whose asked-for field comes back unnamed is not read; the other
+ * forms still give the names. Where V8 has the fix, it names the field again, and the form is read.
+ * Every `formatToParts` of this file goes through here.
+ */
+function partsFormat(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat | undefined {
+    const format = new Intl.DateTimeFormat(locale, options);
+    const resolved = format.resolvedOptions();
+    return DATE_FIELDS.every((field) => options[field] === undefined || resolved[field] !== undefined) ? format : undefined;
+}
+
 /** `names` without the keys one character long: one letter with any marks on it (`月`, `월`). */
 function withoutOneCharacter(names: ReadonlyMap<string, number>): Map<string, number> {
     return new Map([...names].filter(([key]) => [...key.replace(/\p{M}/gu, '')].length > 1));
@@ -242,7 +261,7 @@ function readNames(tag: string): LocaleCalendarNames | null {
                 // part of those carries: Russian `января` in a date, Greek `Ιανουάριος` next to a year.
                 const monthAlone = new Intl.DateTimeFormat(source, { ...utc, month: width });
                 const monthForms = [{ day: 'numeric' }, { year: 'numeric' }]
-                    .map((extra) => new Intl.DateTimeFormat(source, { ...utc, month: width, ...extra } as Intl.DateTimeFormatOptions));
+                    .flatMap((extra) => partsFormat(source, { ...utc, month: width, ...extra } as Intl.DateTimeFormatOptions) ?? []);
                 for (let month = 0; month < 12; month++) {
                     const date = new Date(Date.UTC(2021, month, 15));
                     const name = aName(monthAlone.format(date));
@@ -253,7 +272,7 @@ function readNames(tag: string): LocaleCalendarNames | null {
                 // A day in a date may also take another form: Finnish `maanantaina` next to a day number.
                 const dayAlone = new Intl.DateTimeFormat(source, { ...utc, weekday: width });
                 const dayForms = [{ day: 'numeric' }, { day: 'numeric', month: 'long' }]
-                    .map((extra) => new Intl.DateTimeFormat(source, { ...utc, weekday: width, ...extra } as Intl.DateTimeFormatOptions));
+                    .flatMap((extra) => partsFormat(source, { ...utc, weekday: width, ...extra } as Intl.DateTimeFormatOptions) ?? []);
                 for (let day = 0; day < 7; day++) {
                     // 4 January 2021 was a Monday.
                     const date = new Date(Date.UTC(2021, 0, 4 + day));
