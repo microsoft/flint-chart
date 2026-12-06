@@ -179,9 +179,9 @@ function pinColorDomains(spec: any): void {
             if (color.sort === null) domain = seen;
             else if (Array.isArray(color.sort)) domain = [...color.sort, ...seen.filter((value) => !color.sort.includes(value))];
             else if (color.sort === undefined || color.sort === 'ascending') {
-                domain = [...seen].sort((left, right) => String(left).localeCompare(String(right), undefined, { numeric: true }));
+                domain = [...seen].sort((left, right) => String(left).localeCompare(String(right), 'en', { numeric: true }));
             } else if (color.sort === 'descending') {
-                domain = [...seen].sort((left, right) => String(right).localeCompare(String(left), undefined, { numeric: true }));
+                domain = [...seen].sort((left, right) => String(right).localeCompare(String(left), 'en', { numeric: true }));
             }
             if (domain) color.scale = { ...(color.scale ?? {}), domain };
         }

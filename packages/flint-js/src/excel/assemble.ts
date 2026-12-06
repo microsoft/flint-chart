@@ -66,7 +66,7 @@ function compareOrder(left: unknown, right: unknown): number {
     const leftTime = excelWallClock(left);
     const rightTime = excelWallClock(right);
     if (Number.isFinite(leftTime) && Number.isFinite(rightTime)) return leftTime - rightTime;
-    return String(left).localeCompare(String(right), undefined, { numeric: true });
+    return String(left).localeCompare(String(right), 'en', { numeric: true });
 }
 
 /** Categories in the order Flint's shared category-order decision gives them. */
@@ -441,7 +441,7 @@ export function assembleExcel(input: ChartAssemblyInput): ExcelChartSpec {
             seriesKeys = orderCategories(seriesKeys, { by: 'values', values: sem[seriesCh!]!.ordinalSortOrder! }, convertedData, seriesField, fieldOf);
         }
         if (seriesField && (flintType === 'Stacked Bar Chart' || flintType === 'Bar Chart') && !sem[seriesCh!]?.ordinalSortOrder) {
-            seriesKeys = [...seriesKeys].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+            seriesKeys = [...seriesKeys].sort((a, b) => String(a).localeCompare(String(b), 'en', { numeric: true }));
             if (orientation === 'vertical') seriesKeys.reverse();
         }
         const dashValues = dashField ? distinct(convertedData, dashField) : [];

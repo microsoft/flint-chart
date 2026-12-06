@@ -79,7 +79,7 @@ export const cjsBumpChartDef: ChartTemplateDef = {
                 const ax = mapContinuousX(a[xField]);
                 const bx = mapContinuousX(b[xField]);
                 if (typeof ax === 'number' && typeof bx === 'number') return ax - bx;
-                return String(ax).localeCompare(String(bx));
+                return String(ax).localeCompare(String(bx), 'en');
             });
 
         const rankValues = table

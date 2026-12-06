@@ -564,7 +564,7 @@ function niceBounds(min: number, max: number, targetTicks = 5): { min: number; m
 function estimateYAxisGutter(domain: { min: number; max: number }): number {
     const fmt = (v: number) => {
         const r = Math.round(v);
-        return Math.abs(r) >= 1000 ? r.toLocaleString() : String(r);
+        return Math.abs(r) >= 1000 ? r.toLocaleString('en-US') : String(r);
     };
     const chars = Math.max(fmt(domain.min).length, fmt(domain.max).length);
     // ~6.5px per label char + tick padding (~12) + rotated axis title (~18).

@@ -170,7 +170,8 @@ describe('canvas fit', () => {
                 expect(fit.after.scale).toBeGreaterThanOrEqual(fit.before.scale - 0.005);
             }
         }
-    });
+    // Three bubble charts laid out in canvases this small take about 2 s; more under a loaded runner.
+    }, 30_000);
 
     it('sets a headline smaller where its lines squeeze the plot, though the drawing fits its box', () => {
         // Six lines of a big headline over two bars in a 450 × 300 box: the drawing fits, because the

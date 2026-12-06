@@ -302,6 +302,9 @@ const NOTES = `## Flint 1.2: Better layouts, color and more
 ### Excel
 - Excel charts follow Flint's shared layout: sizes follow bands and series, date axes follow the data, value axes stop on round numbers with the field's format; \`renderExcelChart\` takes \`worksheetName\`.
 
+### Month and day names in other languages
+- **\`options.locale\`** (e.g. \`'de'\`, \`'ja'\`): month and day names in that language sort in calendar order, thin on an axis and take their place on a cyclic colour scale. For now it covers month and day names only; numbers, dates and readouts stay \`en-US\`. Contributed by @PhilflowIO (#188, #192).
+
 ### Missing values
 Thanks to @PhilflowIO for finding and fixing these (#187, #189, #190).
 - **Heatmaps** in ECharts and Plotly no longer draw a missing value as 0: the cell is left empty, and a measured 0 keeps its colour.

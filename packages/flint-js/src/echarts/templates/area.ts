@@ -130,7 +130,7 @@ export const ecAreaChartDef: ChartTemplateDef = {
                 const na = Number(ax);
                 const nb = Number(bx);
                 if (!isNaN(na) && !isNaN(nb)) return na - nb;
-                return String(ax).localeCompare(String(bx));
+                return String(ax).localeCompare(String(bx), 'en');
             });
 
             const pointData = sorted.map((r: any) => [r[xField], r[yField], r[colorField]]);

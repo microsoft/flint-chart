@@ -332,10 +332,10 @@ function defaultOverflowOrder(
 
     // Explicit field-order sort follows the displayed label order.
     if (sortOrder === 'descending') {
-        return [...uniqueValues].sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true }));
+        return [...uniqueValues].sort((a, b) => String(b).localeCompare(String(a), 'en', { numeric: true }));
     }
     if (sortOrder === 'ascending') {
-        return [...uniqueValues].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+        return [...uniqueValues].sort((a, b) => String(a).localeCompare(String(b), 'en', { numeric: true }));
     }
 
     // Default: first N values

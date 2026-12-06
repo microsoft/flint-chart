@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin.
+
 ### Added
 
 - `options.locale`: one BCP 47 tag for the language the chart's data is written in and its reader
@@ -27,14 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `unknown-locale` warning on every chart, on all six backends; a known tag without names carries
   `locale-names-unavailable`. The Python port reads the names from `babel` (`flint-chart[locale]`)
   and carries the same warnings in `_warnings`; without babel, a non-English tag keeps the English
-  order with `locale-names-unavailable`.
-
-## [1.2.0] - 2026-12-03
-
-Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin.
-
-### Added
-
+  order with `locale-names-unavailable`. Contributed by @PhilflowIO (#188, #192).
 - The first-layout search (`options.layoutSearch`, on by default wherever a `canvasSize` is given;
   Vega-Lite single views and small multiples). A chart's first layout set aside a fixed 50 × 40 px for
   its title, keys and axes, never measured, and the canvas fit repaired what that got wrong. The search
@@ -311,6 +308,9 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
   or the date stands on a second row.
 - Names set above their bars again remove the rule up the zero line where the house runs its gridlines
   into the label gutter.
+- Category, series and table orders no longer depend on the language of the machine that runs Flint:
+  names were compared in its default locale, so a Swedish one put `Århus` after `Zürich`. They are
+  compared in English, as everything Flint prints is `en-US`.
 - A missing heatmap value is no longer drawn as 0. In ECharts (Heatmap, Calendar Heatmap) and
   Plotly (Heatmap), a colour value that is null, empty or not a number adds nothing to its cell, and a
   cell with no value left is not drawn, as a cell with no row already was; a measured 0 keeps its
