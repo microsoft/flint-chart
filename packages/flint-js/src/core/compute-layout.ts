@@ -303,6 +303,7 @@ export function planBandLabels(
                 wrapAt: (fontSize: number, stretch: boolean) => fitAt(fontSize, stretch, false),
                 steps: sequence,
                 ...(options.sequence ? { sequence: options.sequence } : {}),
+                ...(assembleOptions.locale ? { locale: assembleOptions.locale } : {}),
                 noTrim: options.noLimit === true,
                 thresholds: labelFitThresholds(options.fit, layout.subplotHeight),
             };

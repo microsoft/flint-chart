@@ -7,6 +7,7 @@ import math
 import re
 from typing import Any, Optional
 
+from ..core.calendar_names import locale_warnings
 from ..core.semantic_types import infer_vis_category, compute_zero_decision
 from ..core.resolve_semantics import _resolve_channel_types, resolve_channel_semantics, convert_temporal_data
 from ..core.field_semantics import to_type_string
@@ -163,7 +164,8 @@ def assemble_vegalite(input_doc: dict) -> dict:
 
     encodings = apply_encoding_overrides(chart_template, typed_raw_encodings, chart_properties)
 
-    warnings: list = []
+    # A locale set but not read says so on every chart, as in the JS port.
+    warnings: list = locale_warnings(options.get("locale"))
 
     # ═══════════════════════════════════════════════════════════════════════
     # PHASE 0: Resolve Semantics (VL-free)
@@ -172,7 +174,7 @@ def assemble_vegalite(input_doc: dict) -> dict:
     template_mark_type = tpl_mark if isinstance(tpl_mark, str) else (tpl_mark.get("type") if isinstance(tpl_mark, dict) else None)
 
     channel_semantics = resolve_channel_semantics(
-        encodings, data, semantic_types, converted_data,
+        encodings, data, semantic_types, converted_data, locale=options.get("locale"),
     )
 
     effective_mark_type = template_mark_type or "point"

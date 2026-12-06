@@ -94,28 +94,33 @@ export function sampleCyclicBins(stops: readonly string[], count: number): strin
 }
 
 /**
+ * Where the values of a cyclic field sit on their cycle (12 months, 8 compass bearings, 24 hours):
+ * `period` places, and the place of a value, undefined where it has none. Every spelling of a
+ * place has that place (German `Jan` and `Januar` are both 0), so they share its phase.
+ */
+export interface CyclePlacement {
+    period: number;
+    placeOf: (value: unknown) => number | undefined;
+}
+
+/**
  * Sample a cyclic ramp for discrete `values` over a half-open period `[0, 1)`.
  *
- * When a `canonicalCycle` is known (e.g. 12 months, 8 compass bearings, 24 hours), each value
- * takes its true phase `canonicalIndex / canonicalCycle.length` so partial subsets keep their
- * angular relationship (e.g. Dec and Jan stay adjacent even when spring months are absent).
+ * When the `cycle` is known (e.g. 12 months, 8 compass bearings, 24 hours) and places every
+ * value, each value takes its true phase `place / period` so partial subsets keep their angular
+ * relationship (e.g. Dec and Jan stay adjacent even when spring months are absent).
  * Otherwise, values are spaced at `i / values.length` so the first and last value never repeat.
  */
 export function sampleCyclicDiscrete(
     stops: readonly string[],
     values: readonly unknown[],
-    canonicalCycle?: readonly string[],
+    cycle?: CyclePlacement,
 ): string[] {
     if (values.length === 0) return [];
-    if (canonicalCycle && canonicalCycle.length > 0) {
-        const indexByKey = new Map<string, number>();
-        canonicalCycle.forEach((label, idx) => indexByKey.set(label.trim().toLowerCase(), idx));
-        const allMatched = values.every((v) => indexByKey.has(String(v).trim().toLowerCase()));
-        if (allMatched) {
-            return values.map((v) => {
-                const idx = indexByKey.get(String(v).trim().toLowerCase())!;
-                return sampleCyclicColor(stops, idx / canonicalCycle.length);
-            });
+    if (cycle && cycle.period > 0) {
+        const places = values.map((v) => cycle.placeOf(v));
+        if (places.every((place) => place !== undefined)) {
+            return places.map((place) => sampleCyclicColor(stops, place! / cycle.period));
         }
     }
     return sampleCyclicBins(stops, values.length);

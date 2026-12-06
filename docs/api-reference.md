@@ -297,8 +297,40 @@ interface AssembleOptions {
   canvasFit?: 'off' | 'auto'; // what the layout does when the chart will not read well in its box (default 'auto')
   layoutSearch?: 'off' | 'auto'; // measure the furniture and lay the chart out again, trying more only where needed (default 'auto')
   canvasRefit?: boolean;       // once the fit settles the title and keys, lay the plot out once more in the room left (default true)
+  locale?: string;             // BCP 47 tag: the language the data is written in and its reader reads (default: unset, English names only)
 }
 ```
+
+`locale` is one BCP 47 tag (`'de-DE'`, `'ja'`) for the language the chart's data is written in and
+its reader reads. The host states it; it is not part of the spec or the theme. Its meaning covers
+recognising and ordering month and day names and formatting numbers, dates and readouts, as Vega's
+`locale` does. **This release implements only the first part:** the month and day names of that
+language, read from `Intl` at run time (long and short, standing alone, in a date and next to a
+year: Russian `январь` and `января`, Greek `Ιανουαρίου` and `Ιανουάριος`, Finnish `maanantai` and
+`maanantaina`, German `Sep` and `Sept.`, Japanese `1月`), are tried next to the English ones. That
+orders a `Month` or `Day` field in calendar order (`Okt, Mär, Jan` → `Jan, Mär, Okt` with
+`locale: 'de'`), thins a month axis to round months, places months on a cyclic colour scheme, and
+lets a key over month names go untitled as it does in English. Where the data's names fit English as
+well as the locale, the locale's reading is used; English data reads as English under any locale.
+Days run Monday first, as the English ones do. A regional tag also reads its language's names
+(`de-AT` knows `Jän` and `Jan`); a tag's extensions (`de-DE-u-ca-buddhist`) are ignored, and names
+are always those of the Gregorian calendar (`fa` reads `ژانویه`, not the Persian `دی`). Names match
+without regard to case, in the language's own casing (Turkish `KASIM` is `kasım`, `NİSAN` is
+`nisan`), and Greek capitals, which drop their accents, match the accented names. A name one
+character long (Japanese `金`, Korean `월`) counts only in a field declared `Month` or `Day`: in an
+untyped field it is an ordinary word (`金` is also gold), so it neither sorts nor titles the field
+as days. Numbers, dates and readouts stay `en-US` until formatting follows in a later release.
+
+Unset, only English names are read, exactly as before, and an English tag (`en`, `en-US`, `en-GB`,
+any `en-*`) is the same as unset: the chart is identical. A tag that is not BCP 47 (`de_DE`), names
+no language (`und`) or names a language the runtime has no dates for is read as unset, and the chart carries an `unknown-locale`
+warning in `_warnings` (`warnings` in the Excel spec); a tag the runtime knows but gives no names for
+carries `locale-names-unavailable`. Every chart carries its warning, and none stops the chart. The
+Python port reads the names from `babel` (`pip install 'flint-chart[locale]'`) and carries the same
+warnings in `_warnings`, each also issued as a `FlintLocaleWarning`; without babel, a tag other than
+English carries `locale-names-unavailable` and keeps the English order. `Intl` writes Lithuanian and
+Bulgarian short months as numbers, so the JS package does not know their abbreviations (`saus.`,
+`яну`), which the Python port reads from babel.
 
 A plot with one banded axis is as long as its categories make it: four rows leave a bar chart a
 strip, thirty columns a long low band. **Band balance** judges it as the reader sees it — the chart

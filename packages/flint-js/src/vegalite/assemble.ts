@@ -47,7 +47,7 @@
 import { noteSpecUpdates } from '../core/spec-updates';
 import { authoredColorScale, schemeName, withEncodingColorAnnotations, colorNeutralBand } from '../core/color-controls';
 import { cyclicSchemeStops, sampleCyclicDiscrete } from '../core/cyclic-schemes';
-import { inferFullCyclicSequence } from '../core/semantic-types';
+import { inferCyclicPlacement } from '../core/semantic-types';
 import { applyAuthoredColorScaleVL, restoreColorScales, snapshotColorScales } from './color-controls';
 import { classSkewedColorScales, clipDivergingColorScales, divergingColorPivots } from './color-classes';
 import {
@@ -399,6 +399,7 @@ function instantiateVegaLite(
         encodings, channelSemantics, declaration, data,
         canvasSize, semanticTypes, templateMarkType, chartTemplate,
         fieldDisplayNames, chartProperties, plan.orders, plan.sizes, prepared.themeSpec?.annotation?.unitPlacement, printsScaleAtRealSize(prepared.themeSpec),
+        input.options?.locale,
     );
 
     // --- Align sort/domain arrays to converted data types ---
@@ -1374,6 +1375,7 @@ function buildVLEncodings(
     sizes?: LayoutPlan['sizes'],
     unitPlacement?: UnitPlacement,
     scaleAtRealSize?: boolean,
+    locale?: string,
 ): Record<string, any> {
     const resolvedEncodings: Record<string, any> = {};
 
@@ -1463,9 +1465,9 @@ function buildVLEncodings(
                     const domain = discreteDomain(encodingObj, data);
                     if (domain && domain.length > 0) {
                         const semType = cs?.semanticAnnotation?.semanticType ?? '';
-                        const canonicalCycle = inferFullCyclicSequence(semType, data.map((r: any) => r?.[fieldName]));
+                        const cycle = inferCyclicPlacement(semType, data.map((r: any) => r?.[fieldName]), locale);
                         encodingObj.scale.domain = domain;
-                        encodingObj.scale.range = sampleCyclicDiscrete(cyclicStops, domain, canonicalCycle);
+                        encodingObj.scale.range = sampleCyclicDiscrete(cyclicStops, domain, cycle);
                     } else {
                         encodingObj.scale.range = cyclicStops;
                     }
