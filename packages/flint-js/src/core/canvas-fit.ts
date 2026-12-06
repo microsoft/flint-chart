@@ -9,9 +9,9 @@ import { LAYOUT_COSTS, NARROW_KEY_NAMES } from './layout-costs';
  * - the chart area — the plot with its own axes, or for panels the whole grid with its headers and
  *   axes, read as one area — against what is set around it: the title, deck, keys and chrome;
  * - each panel against its own labels: the y labels beside it, the x labels below it.
- * Then the shape: what is set around the chart area must not stretch the drawing out of its box's
- * shape, beyond the shape the chart area takes itself. And the fit: a drawing shrunk past
- * legibility to enter its box reads as badly as a squeezed one.
+ * Then the shape: the chart area keeps its own; what is set around it may bring the drawing nearer
+ * its box's shape, but must not push it further from that shape than the chart area stands. And
+ * the fit: a drawing shrunk past legibility to enter its box reads as badly as a squeezed one.
  */
 
 /** Past these a chart reads as squeezed. */
@@ -37,27 +37,36 @@ export interface CanvasParts {
     /** One panel's plot as designed, before a title or chrome takes height from it. */
     designed?: { width: number; height: number };
     /**
-     * One panel's plot as the chart sized it on its own, where a refit has since grown it into the
-     * room its box leaves: what is around the chart is measured against the chart's own shape, so
-     * a plot that grows to balance it reads as balancing it.
+     * Small multiples also take, as Vega-Lite lays them out: a header over every row of panels, what each
+     * column holds past its panel (its x labels' overhang), what each gap between rows holds past it, and
+     * the row headers beside the grid.
      */
-    ownPanel?: { width: number; height: number };
-    grid: { columns: number; rows: number; gapX: number; gapY: number };
+    grid: { columns: number; rows: number; gapX: number; gapY: number; everyRow?: number; everyColumn?: number; betweenRows?: number; rowHeaders?: number };
     /** The room each part takes, as the furniture reserve measures it with both dimensions asked. */
     reserve: FurnitureReserve;
     /** House chrome above and below the chart area: header bands and lines, source lines, closing rules. */
     chrome: { top: number; bottom: number };
     /** The widest row of keys above or below the chart area, which may run past it. */
     keyRowWidth?: number;
+    /** The headline and deck as fitted, from the drawing's edge: a title wider than the chart widens the drawing. */
+    titleWidth?: number;
     /** The padding the house sets around the drawing, each side, in px. */
     padding?: number;
     /** The box the chart must fit, and the base size it aims for. */
     box: { width: number; height: number };
     base: { width: number; height: number };
+    /**
+     * A drawing no containment lays out within its box: a backend's, whose canvas grows around the
+     * library's own furniture and whose fit weighs its host's shrink itself. Any shrink holds it in,
+     * and the overflow tiers, which price what the containment takes in, do not apply.
+     */
+    uncontained?: boolean;
 }
 
 export interface CanvasFitEstimate {
     drawing: { width: number; height: number };
+    /** What the drawing was estimated from, part by part, in px, for tools that check the estimate against what is drawn. */
+    parts?: { reserve: FurnitureReserve['parts']; chrome: { top: number; bottom: number }; padding: number; box: { width: number; height: number } };
     /** One panel's plot, as drawn. */
     panel: { width: number; height: number };
     /**
@@ -71,7 +80,10 @@ export interface CanvasFitEstimate {
     around: { height: number; width: number };
     /** The share of a panel's width its y labels take, and of its height its x labels take. */
     labels: { y: number; x: number };
-    /** What is around the chart area does to the drawing's shape: over 1 is wider than its box, under 1 taller. */
+    /**
+     * How far what is around the chart area pushes the drawing from its box's shape, past where the
+     * chart area itself stands: over 1 wider, under 1 taller; 1 where it holds or pulls toward the box.
+     */
     stretch: number;
     /** What the host shrinks the drawing by to show it in its box. */
     scale: number;
@@ -115,19 +127,19 @@ const over = (value: number, limit: number) => Math.max(0, value - limit) / limi
 export const ESTIMATE_MARGIN = 0.95;
 
 export function judgeCanvas(parts: CanvasParts): CanvasFitEstimate {
-    const { panel, grid, reserve, chrome, box, base } = parts;
+    const { panel, grid, reserve, chrome, box } = parts;
     const p = reserve.parts;
-    const gridWidth = panel.width * grid.columns + grid.gapX * Math.max(0, grid.columns - 1);
-    const gridHeight = panel.height * grid.rows + grid.gapY * Math.max(0, grid.rows - 1);
+    const gridWidth = (panel.width + (grid.everyColumn ?? 0)) * grid.columns + grid.gapX * Math.max(0, grid.columns - 1) + (grid.rowHeaders ?? 0);
+    const gridHeight = (panel.height + (grid.everyRow ?? 0)) * grid.rows + (grid.gapY + (grid.betweenRows ?? 0)) * Math.max(0, grid.rows - 1);
     const yOwn = (p.yLabels ?? 0) + (p.yTitle ?? 0);
     const xOwn = (p.xLabels ?? 0) + (p.xTitle ?? 0);
-    const area = { width: gridWidth + yOwn, height: gridHeight + xOwn + (p.facetHeaders ?? 0) };
+    const area = { width: gridWidth + yOwn, height: gridHeight + xOwn + (p.facetHeaders ?? 0) + (p.rulerTop ?? 0) };
     const aroundWidth = (p.sideKeys ?? 0) + (p.seriesEnd ?? 0);
     const aroundHeight = (p.title ?? 0) + (p.flatYTitle ?? 0) + (p.stackedKeys ?? 0) + chrome.top + chrome.bottom;
     // The house pads the drawing on every side.
     const pad = parts.padding ?? DRAWING_PADDING;
     const drawing = {
-        width: Math.max(area.width + aroundWidth, parts.keyRowWidth ?? 0) + 2 * pad,
+        width: Math.max(area.width + aroundWidth, parts.keyRowWidth ?? 0, parts.titleWidth ?? 0) + 2 * pad,
         height: area.height + aroundHeight + 2 * pad,
     };
     const around = { height: aroundHeight / (drawing.height || 1), width: aroundWidth / (drawing.width || 1) };
@@ -141,10 +153,12 @@ export function judgeCanvas(parts: CanvasParts): CanvasFitEstimate {
         width: area.width + Math.max(0, drawing.width - area.width - area.width * SIDE_ALLOWANCE),
         height: area.height + Math.max(0, drawing.height - area.height - area.height * HEADER_ALLOWANCE),
     };
-    const own = parts.ownPanel
-        ? { width: area.width - (parts.panel.width - parts.ownPanel.width), height: area.height - (parts.panel.height - parts.ownPanel.height) }
-        : area;
-    const stretch = (aspect(shaped) / aspect(box)) / (aspect(own) / aspect(base));
+    // What is around the chart area may pull the drawing toward its box's shape, and counts only where
+    // it pushes the drawing further from it than the chart area stands. The chart area's own shape is
+    // the plan's and the refit's to keep.
+    const fromBox = (size: { width: number; height: number }) => Math.log(aspect(size) / aspect(box));
+    const drawn = fromBox(shaped);
+    const stretch = Math.exp(Math.sign(drawn) * Math.max(0, Math.abs(drawn) - Math.abs(fromBox(area))));
     const scale = Math.min(1, box.width / (drawing.width || 1), box.height / (drawing.height || 1));
     const strict = (limit: number) => limit * ESTIMATE_MARGIN;
     const L = {
@@ -165,16 +179,46 @@ export function judgeCanvas(parts: CanvasParts): CanvasFitEstimate {
         excess += amount;
     };
     const pct = (value: number) => `${Math.round(value * 100)}%`;
-    // What is around the chart area squeezes it, or bends the drawing out of shape, only where the
-    // box holds it in: a drawing with room to spare in its box is shown as drawn.
-    const held = scale < 0.99;
+    // An overflow in three tiers. Within the estimate's own margin, and no more than a plot may give a
+    // breaking title, the containment takes it in, a few px off the plot: it costs a little, in
+    // proportion, and blames nothing. Past it the box holds the
+    // drawing in: the overflow costs steeply, up to legibility, and what is around the chart area is
+    // weighed on the side it overflows — the title, keys and chrome over the height, keys beside the
+    // plot over the width (in a strip held by its height, the width they take is width the plot could
+    // not use). Past legibility, the shrink itself weighs three times the rest (below).
+    const scaleBy = { width: box.width / (drawing.width || 1), height: box.height / (drawing.height || 1) };
+    // The share of the plot's side the containment would take to bring that side in.
+    const taken = {
+        width: Math.max(0, drawing.width - box.width) / (gridWidth || 1),
+        height: Math.max(0, drawing.height - box.height) / (gridHeight || 1),
+    };
+    const uncontained = parts.uncontained === true;
+    const heldBy = uncontained ? { width: scale < 0.99, height: scale < 0.99 } : {
+        width: scaleBy.width < OVERFLOW_ABSORBED || taken.width > TAKEN_FROM_PLOT,
+        height: scaleBy.height < OVERFLOW_ABSORBED || taken.height > TAKEN_FROM_PLOT,
+    };
+    const held = heldBy.width || heldBy.height;
+    if (scale < 1 && !uncontained) {
+        const absorbed = Math.min(1, (1 - scale) / (1 - OVERFLOW_ABSORBED));
+        // Past the tier: how far the shrink runs toward legibility, or the plot loses past its share toward half.
+        const past = held ? Math.min(1, Math.max(
+            (OVERFLOW_ABSORBED - scale) / (OVERFLOW_ABSORBED - L.scale),
+            (Math.max(taken.width, taken.height) - TAKEN_FROM_PLOT) / (0.5 - TAKEN_FROM_PLOT),
+        )) : 0;
+        // A cost, not a kind of problem: what kind it is, the flags below name.
+        excess += OVERFLOW_ABSORBED_COST * absorbed + OVERFLOW_HELD_COST * past;
+    }
     // A title that breaks takes its lines out of the plot: the box held it in through the plot,
     // not through the host's shrink, and the plot is squeezed all the same.
     const designedHeight = (parts.designed ?? panel).height;
     const takenFromPlot = (designedHeight - panel.height) / (designedHeight || 1) > TAKEN_FROM_PLOT;
-    flag(held || takenFromPlot ? over(around.height, L.around) : 0, `title, keys and chrome take ${pct(around.height)} of the height`, 'height');
-    flag(held ? over(around.width, L.around) : 0, `keys take ${pct(around.width)} of the width`, 'width');
-    flag(over(labels.y, L.labels), `y labels take ${pct(labels.y)} of the plot's width`, 'yLabels');
+    flag(heldBy.height || takenFromPlot ? over(around.height, L.around) : 0, `title, keys and chrome take ${pct(around.height)} of the height`, 'height');
+    flag(heldBy.width ? over(around.width, L.around) : 0, `keys take ${pct(around.width)} of the width`, 'width');
+    // A roomy plot can lend modest extra width to row names (up to half the chart) without reading as
+    // squeezed; narrow plots hold the strict 40% share limit.
+    const yLabelRelax = Math.min(1, Math.max(0, (panel.width - 240) / 100));
+    const yLabelLimit = L.labels + (strict(0.5) - L.labels) * yLabelRelax;
+    flag(over(labels.y, yLabelLimit), `y labels take ${pct(labels.y)} of the plot's width`, 'yLabels');
     flag(over(labels.x, L.labels), `x labels take ${pct(labels.x)} of the plot's height`, 'xLabels');
     const stretchExcess = held ? Math.max(0, Math.abs(Math.log(stretch)) - Math.log(L.stretch)) / Math.log(L.stretch) : 0;
     flag(stretchExcess, `what is around the chart stretches the drawing ${(stretch > 1 ? stretch : 1 / stretch).toFixed(1)}× ${stretch > 1 ? 'wider' : 'taller'} than its box`, stretch > 1 ? 'wider' : 'taller');
@@ -193,7 +237,10 @@ export function judgeCanvas(parts: CanvasParts): CanvasFitEstimate {
         const side = Math.min(panel.width, panel.height) * scale;
         plotFlag(side < L.minSide ? (L.minSide - side) / L.minSide : 0, `the plot's short side shows ${Math.round(side)}px`);
     }
-    return { drawing, panel, designed: parts.designed ?? panel, area, around, labels, stretch, scale, flags, kinds, plotFlags, plotExcess, excess: excess + plotExcess };
+    return {
+        drawing, panel, designed: parts.designed ?? panel, area, around, labels, stretch, scale, flags, kinds, plotFlags, plotExcess, excess: excess + plotExcess,
+        parts: { reserve: p, chrome, padding: pad, box },
+    };
 }
 
 /**
@@ -205,6 +252,15 @@ export function judgeCanvas(parts: CanvasParts): CanvasFitEstimate {
  */
 /** The share of its designed height a plot may give a breaking title before the title counts as squeezing it. */
 const TAKEN_FROM_PLOT = 0.1;
+/**
+ * An overflow the containment takes in: the drawing shown at no less than this share, the estimate's own
+ * margin. Within it the overflow costs up to {@link OVERFLOW_ABSORBED_COST}, in proportion, and blames
+ * no part; past it, up to legibility, a further {@link OVERFLOW_HELD_COST}, and the parts that overflow
+ * are weighed as squeezing the chart.
+ */
+const OVERFLOW_ABSORBED = ESTIMATE_MARGIN;
+const OVERFLOW_ABSORBED_COST = 0.05;
+const OVERFLOW_HELD_COST = 0.4;
 
 export function treatmentCost(treatment: CanvasTreatment, edge?: string): number {
     const C = LAYOUT_COSTS.edit;

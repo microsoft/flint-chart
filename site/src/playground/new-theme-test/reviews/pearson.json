@@ -1,0 +1,227 @@
+{
+  "id": "pearson",
+  "date": "2026-12-01",
+  "verdict": "Close to the guide's accessible look: both black axis lines with y ticks, light horizontal grid, wide bars 3px apart, 3px lines with a symbol per series and names at the line ends, Open Sans in regular title case. What gives it away is the palette in use: Fresh Green and Coral Pink sit together in every four-series chart, and the heatmap runs coral to olive, the pairing the guide forbids. The donut has lost its values and the pie tile is a full pie.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "'Summer' is no longer truncated, and the symbols are nearer the specimen's size, though still a little smaller. Still: the series names are printed in their series colour, touching the last symbol with no gap ('●science'; the specimen leaves ~12px and prints black). An x title 'Semester' is added, and the y title is the field name 'Students'. The plot stops ~200px short of the card's right edge, leaving that band empty."
+    },
+    {
+      "id": "bar-outline",
+      "status": "closed",
+      "note": "Card and gallery: grouped and stacked bars and scatter dots are solid fills with no stroke. medals-grouped, electricity-stacked and gapminder-bubble all draw clean."
+    },
+    {
+      "id": "donut-rules",
+      "status": "regressed",
+      "note": "Largest first from 12 o'clock with no separators still holds, but the card now prints no values at all; the earlier render had percentages outside the ring. It also has no names outside and keeps a round-dot key on the right. The gallery's browser-pie is a full pie: the guide prefers a donut, and `geometry.arc.hole` now exists but the theme leaves it unset. `dataLabels.show: 'whenTheyFit'` is documented to print on a pie of five slices or fewer, yet neither chart does."
+    },
+    {
+      "id": "big-key",
+      "status": "open",
+      "note": "The stray black outline is gone; swatches are ~13px squares beside 15px labels. `legend.swatch` now takes `square`/`circle`/`line`, but there is still no size field, so 44px cannot be stated."
+    },
+    {
+      "id": "no-red-green",
+      "status": "open",
+      "note": "Card: Germany Fresh Green, United States Coral Pink. The pair recurs in ev-share and electricity-mix-area (Hydro green over Nuclear coral). temp-heatmap's diverging ramp runs coral → olive in one chart, and the purple/turquoise/green stack in electricity-stacked uses the green/purple pair the guide also lists. Nothing in types.ts can name pairs to keep apart."
+    },
+    {
+      "id": "heatmap-row-labels",
+      "status": "closed",
+      "note": "No Flint panel on the card. Gallery temp-heatmap: city names flat and right-aligned beside their rows; Jan–Dec flat under the columns."
+    },
+    {
+      "id": "focus-every-point",
+      "status": "open",
+      "note": "No Flint panel. `ThemeInteraction` holds tooltipFormat, selectionBoundary and highlight paint only; a theme still cannot default `accessible-navigation` or state a focus ring."
+    },
+    {
+      "id": "alt-text",
+      "status": "open",
+      "note": "No Flint panel. The chart spec still has no description/alt slot."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "values-with-axis",
+      "title": "Values are never printed while the value axis stays, and the guide asks for both",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "labels-replace-axis",
+      "rule": "'Always include axis lines, and always include axis labels for numeric axes', and also 'label everything where possible … outside but close to the data element'.",
+      "current": "The theme states `dataLabels: { show: 'whenTheyFit', placement: 'outsideMark' }`. By design that habit applies only where the house drops the axis, so population, medals-grouped and temp-anomaly print no values beside their bars. The donut prints none either (see donut-rules).",
+      "expected": "Population bars with '1,429' … '128' just past their ends and the 0–1,500 axis kept; medal counts above the columns.",
+      "proposal": "`dataLabels.withAxis: 'allow'` (or `show: 'always'` taken literally) for houses that require both a ruler and printed values.",
+      "charts": [
+        "population",
+        "medals-grouped",
+        "temp-anomaly",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "end-label-gap-ink",
+      "title": "Line-end names touch their symbol and take the series colour",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "in-text-legend",
+      "rule": "Direct-labelling specimen: 'science', 'math', 'english' in black 13px, ~12px right of the final symbol.",
+      "current": "ev-share and the no-red-green card print 'Norway', 'China', 'Germany', 'United States' butted against the last marker with no gap, in the line's ink; the Coral Pink 'United States' reads at ~2.6:1 on white. electricity-mix-area sets its names bold and coloured, and the 'Other' yellow-green fails contrast.",
+      "expected": "Black regular names with a clear gap after the symbol (or series ink with a contrast floor).",
+      "proposal": "`legend.seriesEnd: { ink: 'text' | 'series', gap: px, weight }`; meanwhile `ink.series.categoricalText` can darken the light inks.",
+      "charts": [
+        "ev-share",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "dense-line-no-symbols",
+      "title": "A long line drops the symbol at every point",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-swatch",
+      "rule": "'Use a different color and symbol for each line', a filled symbol at every data point.",
+      "current": "us-unemployment: 24 yearly points drawn as a bare purple line, though the theme states `geometry.point.presence: 'full'` with `vertexSize: 110`. ev-share (4 points per line) does draw them.",
+      "expected": "Small filled circles at each year, or a reported reason (density) for dropping them.",
+      "proposal": "Honour `point.presence: 'full'` up to a stated density (`geometry.point.maxDensity`), shrinking the symbols before omitting them.",
+      "charts": [
+        "us-unemployment"
+      ]
+    },
+    {
+      "id": "diverging-ramp-on-temperature",
+      "title": "Heatmap takes the coral-to-green diverging ramp, a muddy single hue",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "count-palette",
+      "rule": "No red with green in one chart; data on graph paper needs ~70% contrast.",
+      "current": "temp-heatmap: cells run olive (−10) to coral (40) through ochre. Most cells are a similar dull orange (Singapore, Delhi, Cairo, Sydney barely differ), and the scale ends red/green.",
+      "expected": "A one-hue sequential ramp (the house's green or purple tints) with clear steps, or a diverging pair without red/green.",
+      "proposal": "House: a coral-free diverging ramp (purple ↔ turquoise), or `selection.signed: 'sequential'` for temperatures that do not cross a meaningful midpoint.",
+      "charts": [
+        "temp-heatmap"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "colour pairs to avoid",
+      "need": "Never red with green, red/blue, pink/green, black/red, green/purple in one chart.",
+      "proposal": "ink.series.avoidPairs: [[a, b], …], checked at grounding",
+      "probe": "count-palette"
+    },
+    {
+      "term": "key swatch size",
+      "need": "Key swatches at least 44px (10mm) square.",
+      "proposal": "legend.swatchSize: number (`legend.swatch` covers shape only)",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "two-part arc labels",
+      "need": "Donut names outside each wedge, value and percentage inside; at most 5 slices.",
+      "proposal": "dataLabels.partToWhole: { name: 'outside', value: 'inside' } and geometry.arc.maxSlices",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "values alongside the ruler",
+      "need": "Print values on marks while keeping both axis lines and numeric labels.",
+      "proposal": "dataLabels.withAxis: 'allow'",
+      "probe": "labels-replace-axis"
+    },
+    {
+      "term": "series-end label style",
+      "need": "End names in black with a set gap after the last symbol.",
+      "proposal": "legend.seriesEnd: { ink: 'text' | 'series', gap }",
+      "probe": "in-text-legend"
+    },
+    {
+      "term": "default accessibility interactions",
+      "need": "Every mark focusable in reading order with a visible focus ring.",
+      "proposal": "interaction.defaults: ['accessible-navigation'], interaction.focus: { color, width, offset }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "alt text",
+      "need": "Author's short alt text and long description on every chart.",
+      "proposal": "chart_spec.description: { short, long }",
+      "probe": "alt-text"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No point symbols on the 24-point line.",
+        "Line starts on the y axis line at 2000 and ends on the plot's right edge at 2023."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Tick and decade labels visibly smaller (~9px) than medals-grouped's (~11px) on the same tile size; the guide asks for one size per level.",
+        "Key entries wrap ('Below / average') beside a plot with room to spare.",
+        "No values on the bars."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline wraps after 'New', leaving half the line empty; 'Electric-vehicle' keeps a lower-case 'vehicle' under title case.",
+        "Names butt against the last symbol; 'United States' coral text is low-contrast."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "No values at the bar ends; the guide labels everything where possible.",
+        "Y title 'Country' restates what the names show."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold/Silver/Bronze as purple/turquoise/green: a green/purple pair the guide lists to avoid.",
+        "Y title 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Y title 'Share' with no unit, under a headline ending '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Y title 'Generation (TWh)' over a 0%–100% axis.",
+        "Series names bold and coloured; 'Other' in yellow-green is barely legible.",
+        "Hydro green directly above Nuclear coral."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa's leftmost cross sits on the y axis line, and the 100,000+ Asia triangle is cut at the right edge.",
+        "Log x carries only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "A full pie; the guide prefers a donut (`geometry.arc.hole` unset).",
+        "No names or values on the wedges; round-dot key instead."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Coral-to-olive diverging ramp; most cells read as one dull orange.",
+        "Axis titles 'City' and 'Month' restate self-evident names."
+      ]
+    }
+  ]
+}

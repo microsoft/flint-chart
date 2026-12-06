@@ -6,6 +6,7 @@ import { compile } from 'vega-lite';
 import { parse, View } from 'vega';
 import { assembleExcel, assembleImageCharts, assembleVegaLite, getChartOptions } from '../src';
 import { isMeasureType, resolveFieldSemantics, resolveStackable } from '../src/core';
+import { applyAggregation } from '../src/core/aggregate';
 import type { ChartEncoding } from '../src/core/types';
 
 // Two rows for A (10, 20), one for B (5).
@@ -106,5 +107,33 @@ describe('export pivots', () => {
     it('sum an additive default', () => {
         expect(excelValues('Quantity')).toEqual([30, 5]);
         expect(imageValues('Quantity')).toBe('30,5');
+    });
+});
+
+describe('aggregate: a missing value', () => {
+    // Mixed: a value and a null; none: only nulls; empty: an empty string.
+    const rows = [
+        { group: 'mixed', v: 4 }, { group: 'mixed', v: null },
+        { group: 'none', v: null }, { group: 'none', v: null },
+        { group: 'empty', v: '' },
+    ];
+    const by = (op: string) => Object.fromEntries(
+        applyAggregation({ x: { field: 'group' }, y: { field: 'v', aggregate: op as any } }, rows)
+            .map((r) => [r.group, r[op === 'count' ? '_count' : `v_${op}`]]),
+    );
+
+    it('is skipped, as Vega skips it: [4, null] sums and averages to 4', () => {
+        expect(by('sum').mixed).toBe(4);
+        expect(by('average').mixed).toBe(4);
+    });
+
+    it('leaves a group with no value without one, not 0', () => {
+        expect(by('sum').none).toBeNull();
+        expect(by('average').none).toBeNull();
+        expect(by('average').empty).toBeNull();
+    });
+
+    it('still counts its row', () => {
+        expect(by('count').none).toBe(2);
     });
 });

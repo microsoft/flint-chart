@@ -1,0 +1,209 @@
+{
+  "id": "baltimore-storymaps",
+  "date": "2026-12-01",
+  "verdict": "The gallery reads as the City's guide: a light Montserrat headline top-left, desaturated navy, red and teal, faint dotted value gridlines, no axis lines, flat labels and names at the line ends. What gives it away is the bar chart that defines the guide: it now prints no values at the bar ends, and the long neighbourhood name wraps where the specimen cuts it with '…'.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "Still right: the light title, navy bars at 2:1, dotted verticals, no axis lines, 'Number of Notices' and the rotated 'Neighborhood'. Lost since the last review: the value labels (779, 770 … and the white '993' inside the top bar) are gone, and 'COLDSTREAM HOMESTEAD MONTEBELLO' wraps onto two lines instead of 'COLDSTREAM HOMESTEAD MONTE…'. Still missing: the source line, which the probe does not give. Axis titles read bold rather than medium."
+    },
+    {
+      "id": "source-line",
+      "status": "closed",
+      "note": "'Source: www.openbaltimore.gov' flush right under the plot in grey, the lead-in heavier. (Harness: the source text belongs to another chart, and the ticks read 500M 1B 1.5B under a deck that says 'millions', because the probe's data are raw counts.)"
+    },
+    {
+      "id": "greyscale-highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme. The theme states no emphasis or context ink, and ThemeSpec still has neither. A chart could recolour Nigeria with a ChartUpdate `set-style` (`state: emphasized`), but the house cannot say 'Zest orange against #C0C0C0'. The population and signature bars are all navy."
+    },
+    {
+      "id": "line-range",
+      "status": "open",
+      "note": "Unchanged: 0–80 with the life-expectancy line pressed flat at the top. us-unemployment also runs from 0 rather than fitting the 3.6–9.6 range to two-thirds. No domain policy in ThemeSpec."
+    },
+    {
+      "id": "no-rotated-labels",
+      "status": "closed",
+      "note": "Decades flat under their columns on the card and in temp-anomaly; 'United States' wraps flat in medals-grouped and electricity-stacked; heatmap months flat."
+    },
+    {
+      "id": "projection-bars",
+      "status": "open",
+      "note": "Projected years still brick red #B0423C with a 'Series: Observed / Projected' key. The years now stand flat (2015 … 2030), not turned. No estimate marker and no 'lighter' style."
+    },
+    {
+      "id": "annotation-paragraph",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme. `type.annotation` (14px Roboto) and `marks.reference` are unset or unplaced. A ChartUpdate `set-overlay` could draw the dashed rule at 5, but nothing places a takeaway paragraph beside the plot. Min and Max would still take navy and red, not two teals (no ordinal ink for paired readings)."
+    },
+    {
+      "id": "light-title",
+      "status": "closed",
+      "note": "Every gallery headline is set in light (300) Montserrat, visibly thin against the medium axis titles."
+    },
+    {
+      "id": "treemap-over-pie",
+      "status": "open",
+      "note": "browser-pie is drawn as a pie with no report. ThemeSpec still has no chart-type policy."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "bar-values-dropped",
+      "title": "Sorted bars lose their value labels when the axis stays",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "labels-replace-axis",
+      "rule": "The 'good' bar chart prints each value just past its bar end in small grey ('779', '770' …), the longest reversed out in bold white inside ('993'), and keeps the 0–1,000 dotted axis (reference OMo3DXJQ).",
+      "current": "Signature card and population: no values at all. `dataLabels.show: 'whenTheyFit'` applies only where the house drops the value axis (`suppressWhenValuesPrinted`), so a house that wants labels and its ruler together cannot say so.",
+      "expected": "Values at every bar end in #3F3F3F, the top one inside in white, with the dotted axis kept.",
+      "proposal": "dataLabels.show: 'withAxis' (or `dataLabels.keepAxis: true`) for houses that print both; with `inkMode: 'contrastWithMark'`, `fallback: 'perMark'` then gives the white '993'.",
+      "charts": [
+        "population"
+      ]
+    },
+    {
+      "id": "ellipsis-ignored-for-rows",
+      "title": "Long row names wrap although the theme states `truncation: 'ellipsis'`",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "row-label-truncation",
+      "rule": "One line per bar; a long name is cut with '…' ('COLDSTREAM HOMESTEAD MONTE…', reference OMo3DXJQ).",
+      "current": "Signature card: 'COLDSTREAM / HOMESTEAD MONTEBELLO' on two lines, breaking the even row rhythm. The theme states `labels.truncation: 'ellipsis'`. The last review saw the ellipsis drawn.",
+      "expected": "'COLDSTREAM HOMESTEAD MONTE…' on one line, right-aligned to the bar.",
+      "proposal": "Under `truncation: 'ellipsis'`, take the cut before the wrap for names down y (`labels.fit.rowLimit`), or let `labels.overflow` order the steps for row names too."
+    },
+    {
+      "id": "normalised-area-unit",
+      "title": "100%-stacked area titled in TWh over a percent ruler",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the axis title ('Number of Notices'); axis titles name what the axis measures.",
+      "current": "electricity-mix-area: rotated 'Generation (TWh)' beside a 0%–100% ruler, and '%' on every tick although the theme says `unit: 'never'`.",
+      "expected": "'Share of generation (%)' with bare 0–100 ticks.",
+      "proposal": "When the stack is normalised, replace the field's unit with % in the axis title and keep the ticks bare under `unit: 'never'`.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "diverging-cold-half-faint",
+      "title": "Asymmetric diverging domain leaves the cold cells almost grey",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "Two-colour divergent scale Golden Grass #E3A520 ↔ East Bay #405681 (the guide's gka palette).",
+      "current": "temp-heatmap: the key runs −10…40 around 0. Moscow and Seattle winters (−9 to 5 °C) reach only a pale blue-grey near #d0d4dc; East Bay navy never appears, so the cold end reads as 'no data'.",
+      "expected": "The cold extreme in a clearly blue tone, e.g. a symmetric domain or each half stretched to its own extreme, so the sub-zero cells read as the opposite pole.",
+      "proposal": "Ramp.divergingDomain: 'symmetric' | 'stretchEachSide' on `ink.series.diverging`.",
+      "charts": [
+        "temp-heatmap"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "values with the axis",
+      "need": "Value labels at the bar ends while the dotted value axis stays.",
+      "proposal": "dataLabels.show: 'withAxis'",
+      "probe": "labels-replace-axis"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "Start in greyscale (#C0C0C0); one or two bars in a highlight such as Zest #E37820.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "line fill range",
+      "need": "A line's y range chosen so it fills about two-thirds of the plot; zero only when that lands near zero; bars always from zero.",
+      "proposal": "structure.axis.measure.domain: { lines: 'fitData', fill: 0.67, zeroWhenWithin: 0.15 }",
+      "probe": "zero-line"
+    },
+    {
+      "term": "estimate tint",
+      "need": "Projected or estimated bars in a lighter tint of the same ink, labelled 'Projected' rather than keyed.",
+      "proposal": "annotation.forecast: { style: 'lighter', tint } with an estimate status in semantic types",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "takeaway paragraph",
+      "need": "An 11pt explanatory paragraph to the right of the plot, plus a dashed grey threshold rule.",
+      "proposal": "chart_spec.notes[{ text, anchor: 'beside' }] set in `type.annotation`, and `ink.structure.reference` for the dashed rule",
+      "probe": "annotation"
+    },
+    {
+      "term": "chart-type preference",
+      "need": "Treemaps over pies; at most five lines; no multi-coloured single-series bars.",
+      "proposal": "chartPolicy: { discouraged: { 'Pie Chart': 'Treemap' }, maxSeries: { line: 5 } }",
+      "probe": "chart-type-policy"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "No value labels at the bar ends.",
+        "Rotated 'Country' title restates what the names show; the guide keeps one ('Neighborhood'), so this is house-consistent."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "One series split into navy and red by a 'Direction' key; the guide asks for one colour for all bars.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Headline wraps after 'by', orphaning 'decade (°C vs 1951–1980)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold, Silver, Bronze in navy, red, teal: an ordered series in unrelated hues (`ink.series.ordinal` is unset)."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by' with room to spare on line one."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Scale from 0; the guide wants the line to fill about two-thirds of the height."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler; '%' on every tick.",
+        "Nuclear band in pure black #000000, the text ink; the guide wants marks in 85% grey or colour."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "A pie, which the guide discourages.",
+        "Headline and key centred over the pie, not top-left.",
+        "Firefox wedge in black."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa in black; Europe navy dots of 1–2px at 80+ nearly vanish.",
+        "Log x axis carries only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Cold cells only pale grey-blue; the navy end of the diverging ramp is never reached.",
+        "Key placed between headline and plot, its '−10' and '0' labels crowded together."
+      ]
+    }
+  ]
+}

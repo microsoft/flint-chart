@@ -19,7 +19,7 @@
 import { mixHex, parseColor, luminance } from '../../core/theme/presence';
 import { INTERACTION_PROVENANCE } from '../interaction-provenance';
 import { stepColorScale } from '../color-classes';
-import { resampleStops } from '../../core/color-controls';
+import { resampleStops, SKEWED_CLASSES } from '../../core/color-controls';
 
 /** The key a template tags a structural map layer with; read and removed by {@link paintMapGround}. */
 export const MAP_ROLE = '__flintMapRole';
@@ -372,15 +372,17 @@ const RAMP_INSET = 3;
 
 /**
  * Class a choropleth's colour. `auto` (the default) puts the breaks at the quantiles, so each class
- * holds about as many regions — or, for a diverging field, at round steps about its midpoint;
- * `quantile`, `equal` (round steps) and `jenks` (natural breaks) choose; `continuous` keeps a
+ * holds about as many regions — or, for a diverging field, at round steps about its midpoint, or
+ * where a few far values skew it, at quantiles of the distance from the midpoint (7 classes unless
+ * asked); `quantile`, `equal` (round steps) and `jenks` (natural breaks) choose; `continuous` keeps a
  * smooth ramp. `count` classes, 5 unless asked. The ramp is the one the theme and semantics chose:
  * a scheme by name, or the theme's stops (or classes, resampled). An author's own `bins` or scheme
  * on the encoding are laid after this and win.
  */
 export function classChoropleth(spec: any, rows: readonly any[], method: unknown, count: unknown): void {
     const how: ClassMethod = typeof method === 'string' && (CLASS_METHODS as readonly string[]).includes(method) ? method as ClassMethod : 'auto';
-    const target = typeof count === 'number' && Number.isFinite(count) ? Math.max(2, Math.min(9, Math.round(count))) : 5;
+    const counted = typeof count === 'number' && Number.isFinite(count);
+    const target = counted ? Math.max(2, Math.min(9, Math.round(count))) : 5;
     walkUnits(spec, (unit) => {
         if (unit[INTERACTION_PROVENANCE]?.role === 'decorative') return;
         const enc = unit.encoding?.color;
@@ -412,7 +414,9 @@ export function classChoropleth(spec: any, rows: readonly any[], method: unknown
         // ramp, the darkest) shade sits beside the no-data land and the page, and would read as either.
         const sequential = pivot === undefined;
         const inset = sequential && Array.isArray(ramp) ? resampleStops(ramp, 21).slice(RAMP_INSET) : ramp;
-        if (!stepColorScale(enc, inset, target, rows, pivot, { method: methodFor, ...(how !== 'auto' ? { exact: methodFor === 'round' } : {}) })) return;
+        // `auto` classes a diverging field skewed by a few far values at quantiles of the distance from its pivot.
+        const skew = how === 'auto' && pivot !== undefined ? (counted ? target : SKEWED_CLASSES) : undefined;
+        if (!stepColorScale(enc, inset, target, rows, pivot, { method: methodFor, ...(how !== 'auto' ? { exact: methodFor === 'round' } : {}), ...(skew ? { skew } : {}) })) return;
         const scheme = enc.scale?.scheme;
         if (sequential && scheme && typeof scheme === 'object' && !scheme.extent) enc.scale.scheme = { ...scheme, extent: [RAMP_INSET / 20, 1] };
     });

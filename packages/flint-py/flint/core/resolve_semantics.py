@@ -360,7 +360,9 @@ def resolve_channel_semantics(
     data: list[dict[str, Any]],
     semantic_types: dict[str, Any],
     converted_data: Optional[list[dict[str, Any]]] = None,
+    locale: Any = None,
 ) -> dict[str, dict[str, Any]]:
+    """``locale`` is ``options.locale``: the language the data is written in (month and day names)."""
     result: dict[str, dict[str, Any]] = {}
     temporal_data = converted_data if converted_data is not None else data
 
@@ -386,7 +388,7 @@ def resolve_channel_semantics(
         semantic_type = _semantic_type(raw_annotation, field_name, field_values)
         resolved_type = _channel_type(encoding, channel, data, field_name, field_values, semantic_type)
 
-        fc = resolve_field_semantics(raw_annotation or semantic_type, field_name, field_values)
+        fc = resolve_field_semantics(raw_annotation or semantic_type, field_name, field_values, locale)
         annotation = fc["semanticAnnotation"]
 
         tick_constraint = resolve_tick_constraint(annotation["semanticType"], annotation.get("intrinsicDomain"))
@@ -466,7 +468,7 @@ def resolve_channel_semantics(
         # Ordinal sort
         if cs["type"] in ("ordinal", "nominal"):
             if not encoding.get("sortOrder") and not encoding.get("sortBy"):
-                ordinal_sort = infer_ordinal_sort_order(semantic_type, field_values)
+                ordinal_sort = infer_ordinal_sort_order(semantic_type, field_values, locale)
                 if ordinal_sort:
                     cs["ordinalSortOrder"] = ordinal_sort
 

@@ -22,6 +22,7 @@
  */
 
 import { schemeName } from './color-controls';
+import { cyclicSchemeStops } from './cyclic-schemes';
 import type {
     ChartEncoding,
     ChartWarning,
@@ -625,7 +626,7 @@ export function resolveChannelTypes(
  * @param semanticTypes   Field name -> semantic type string
  * @param convertedData   Pre-converted temporal data (from convertTemporalData).
  *                        If omitted, falls back to data for temporal format detection.
- * @param context         The chart around the channels (its type).
+ * @param context         The chart around the channels (its type, and the locale its data is written in).
  */
 export function resolveChannelSemantics(
     encodings: Record<string, ChartEncoding>,
@@ -663,7 +664,7 @@ export function resolveChannelSemantics(
 
         // Build ChannelSemantics entry
         // Stage 1: resolve field-level semantics (data identity)
-        const fc = resolveFieldSemantics(rawAnnotation || semanticType, fieldName, fieldValues);
+        const fc = resolveFieldSemantics(rawAnnotation || semanticType, fieldName, fieldValues, context.locale);
         const annotation = fc.semanticAnnotation;
 
         // Stage 2: layer on channel-specific visualization decisions
@@ -712,16 +713,16 @@ export function resolveChannelSemantics(
         // Color scheme (color and group channels)
         if ((channel === 'color' || channel === 'group') && fieldName) {
             const named = schemeName(encoding.scheme);
+            const colorHint = resolveColorSchemeHint(semanticType, annotation, fieldValues, context.locale);
             if (named && named !== 'default') {
+                const isCyclicScheme = Boolean(cyclicSchemeStops(named)) || colorHint.type === 'cyclic';
                 cs.colorScheme = {
                     scheme: named,
-                    type: 'categorical',
+                    type: isCyclicScheme ? 'cyclic' : 'categorical',
                     reason: 'explicit user scheme',
                 };
             } else {
                 const encodingVLType = cs.type as 'nominal' | 'ordinal' | 'quantitative' | 'temporal';
-                // Use design-aligned classification from field-semantics.ts
-                const colorHint = resolveColorSchemeHint(semanticType, annotation, fieldValues);
                 const uniqueValues = [...new Set(fieldValues)];
                 cs.colorScheme = getRecommendedColorScheme(
                     semanticType, encodingVLType, uniqueValues.length, fieldName,
@@ -760,7 +761,7 @@ export function resolveChannelSemantics(
         // Ordinal sort order (canonical ordering for months, days, quarters, etc.)
         if (cs.type === 'ordinal' || cs.type === 'nominal') {
             if (encoding.sortBy === undefined) {
-                const ordinalSort = inferOrdinalSortOrder(semanticType, fieldValues);
+                const ordinalSort = inferOrdinalSortOrder(semanticType, fieldValues, context.locale);
                 if (ordinalSort) {
                     cs.ordinalSortOrder = ordinalSort;
                 } else if (isDateField(semanticType, fieldValues)) {

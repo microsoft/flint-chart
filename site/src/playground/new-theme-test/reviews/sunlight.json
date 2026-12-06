@@ -1,0 +1,273 @@
+{
+  "id": "sunlight",
+  "date": "2026-12-01",
+  "verdict": "The warm two-tone panel, white grid both ways, Demi tick labels, Georgia italic deck, rotated axis titles and a logo slot beside the headline make it read as Sunlight at a glance. What gives it away is the plain key and the bare footer: the key floats unboxed (once over the Norway line), the source sits under a solid rule with no darker strip, and the ticks carry no units ('100', '10' rather than '30 units', '$3,000').",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Tick labels are now Demi and a logo slot stands level with the headline (the box is the harness placeholder). Still wrong: the two-entry key sits inside the top-right corner and the Norway line breaks off behind it between 2022 and 2023; ticks bare (0 20 … 100) under 'EV share (%)'; no bold word in the title; no dots or light value labels at key points; the darker tone covers only the plot, not the label gutter; ~45px of empty canvas between the white rule and the plot top; no source strip (the card gives no source)."
+    },
+    {
+      "id": "brand-mark",
+      "status": "closed",
+      "note": "brand-mark card: the logo box stands at the headline's end, top-aligned with it, about 22px from the right edge, and the headline is fitted to the width left. The box is the harness placeholder ('Sunlight logo'), not Flint. On two gallery charts the logo leaves this place (see new gap logo-jumps-above-title)."
+    },
+    {
+      "id": "source-line",
+      "status": "improved",
+      "note": "source-line card: 'Source:' in Georgia bold then 'U.S. Census Bureau' in Georgia, under a solid #CDCDC9 rule that spans the content width, not the panel. Still missing: the 4/4 dash (the house could state `source.rule: { dash: [4, 4] }` in place of the solid `footerRule`) and the darker #E5E2E0 strip behind the line, which no field can state."
+    },
+    {
+      "id": "legend-box",
+      "status": "open",
+      "note": "legend-box card: the medal key sits inside the plot's top-right corner, bare swatches and labels with no #E5E2E0 fill or #C0C0BB border, and the white 40 gridline runs straight through the 'Bronze' entry. Gallery keys (medals-grouped, ev-share, electricity-stacked, browser-pie) stand outside right, equally unboxed. types.ts still has no key-container field."
+    },
+    {
+      "id": "annotation",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so nothing can be judged from it. From the theme: ChartUpdate `annotate-text` and `set-overlay` now give a chart a slot for a note and a reference rule, and the house states `marks.reference` dashed 1px and a Georgia italic `type.annotation`; but there is still no way to state the callout's white box, #C0C0BB border and pointer."
+    },
+    {
+      "id": "axis-label-weight",
+      "status": "closed",
+      "note": "axis-label-weight card and all gallery charts: tick and category labels ('India', '1B', '2018', 'Monday'-style names) are semibold #635F5D. 'United States' still breaks onto two lines in the card where the hand-made one fits it on one."
+    },
+    {
+      "id": "legend-overlap",
+      "status": "improved",
+      "note": "legend-overlap card: the four-country key now sits in the free top-left corner, clear of the lines; ev-share, medals-grouped, electricity-stacked and the pie take `right` outside the plot. Still over the data in the signature card: the two-entry key takes the top-right corner and masks the Norway line from 2022 to 2023. gapminder-bubble keeps both keys inside the plot's right half, the Asia dot at ~80 pinned against the plot edge just past them."
+    },
+    {
+      "id": "title-emphasis",
+      "status": "open",
+      "note": "No panel; every gallery headline is one Franklin regular weight. Neither `chart_spec.title` nor `type.headline` can mark a Demi run."
+    },
+    {
+      "id": "subset-shades",
+      "status": "open",
+      "note": "No panel. electricity-stacked and medals-grouped draw flat hues from the main list (mustard, orange, teal); `categoricalByCount` and `byMark` exist but neither ties a light/dark shade to its parent hue."
+    },
+    {
+      "id": "axis-from-zero",
+      "status": "improved",
+      "note": "us-unemployment now runs 0–10 and the bars all start at 0, while gapminder-bubble floats at 50–85 as the guide allows for scatters. The card has no Flint panel and ThemeSpec still has no field for a zero floor, so this is Flint's default, not a house statement."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "units-not-on-ticks",
+      "title": "Units go to the axis title though the house says every tick",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Value labels carry their unit on every tick: '30 units / 20 units / 10 units / 0' (p2), '$3,000 / $2,000 / $1,000 / 0' (p7).",
+      "current": "us-unemployment ticks 0 2 4 … 10 under a rotated 'Unemployment (%)'; ev-share and the signature card 0 20 … 100 under 'EV share (%)'; temp-anomaly '-0.4 … 1.2' under 'Anomaly (°C)'. The theme states `annotation.unit: 'everyTick'`, but `unitPlacement` defaults to `title`, so the unit never reaches a tick. Only electricity-mix-area, whose unit is a normalised %, prints '0% … 100%'.",
+      "expected": "'0, 2%, 4% … 10%' (bare 0) with the title 'Unemployment rate'; '0, 20%, … 100%'.",
+      "proposal": "House: add `annotation.unitPlacement: 'ticks'`. Flint: report when `unit` names ticks but `unitPlacement` sends the unit to the title, and allow a bare zero (`unit: 'everyTickButZero'`).",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "millions-recompacted",
+      "title": "A value declared in millions is re-compacted to M/B",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "Thousands separator and the unit written out: '$3,000', '30 units'; the hand-made panel reads '500 m, 1,000 m, 1,500 m'.",
+      "current": "brand-mark, source-line and axis-label-weight cards (Population declared `unit: 'm'`): ticks 0, 500M, 1B, 1.5B under a deck that says 'in millions'. types.ts says a value already in millions 'is never compacted again'. Without the unit (population tile) the ticks read 0, 500, 1,000, 1,500.",
+      "expected": "0, 500 m, 1,000 m, 1,500 m (or bare numbers with the unit in the title).",
+      "proposal": "Honour the declared unit: do not scale a field whose unit is a multiplier word (m, bn, k) into a larger suffix; print it with `thousands: 'separator'` and the unit."
+    },
+    {
+      "id": "logo-jumps-above-title",
+      "title": "The logo leaves the headline's line on some charts",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "brand-mark",
+      "rule": "Logo top-right 'across from the title', level with the headline, 22px from the right edge (p2, p6, p7).",
+      "current": "electricity-stacked and browser-pie: the logo box stands on its own row above the headline, pushing it ~40px down and leaving an empty band at top left. us-unemployment, ev-share and gapminder-bubble keep it beside a headline that wraps to two lines instead.",
+      "expected": "Logo beside the headline on every chart; the headline wraps under it if it must.",
+      "proposal": "With `at: 'besideTitle'`, wrap the headline in the width left rather than moving the image to an `aboveTitle` row.",
+      "charts": [
+        "electricity-stacked",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "panel-tone-plot-only",
+      "title": "The darker panel tone stops at the plot edge",
+      "kind": "expressiveness",
+      "severity": "low",
+      "rule": "Below the white rule the whole body is one tone, axis labels and titles included, then a darker strip for the source (p2 'Background Light' band above, the body below, 'Background Dark' strip at the foot).",
+      "current": "Every gallery chart fills only the plot rectangle with #EFECEA; the y labels, axis titles and x labels sit on the lighter #F5F3F2 canvas, so the plot reads as a box inside the panel.",
+      "expected": "Title band #F5F3F2; everything from the white rule to the source rule in the body tone; source strip darker.",
+      "proposal": "`ink.surface.body` (the area between header furniture and footer) and `source.band: { fill }`.",
+      "charts": [
+        "us-unemployment",
+        "population",
+        "medals-grouped",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "scatter-groups-one-shape",
+      "title": "Scatter groups differ by colour only",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "per-mark-palette",
+      "rule": "Scatter plots: 'change both colour and shape for groups — helps with sight issues'.",
+      "current": "gapminder-bubble: all four continents are filled circles.",
+      "expected": "Europe, Americas, Asia, Africa each in its own colour and shape.",
+      "proposal": "House: a variant `{ when: { markChannel: 'position' }, then: { marks: { redundantEncoding: 'always', redundantChannels: ['shape'] } } }`; the fields exist.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "bars-nearly-touch",
+      "title": "Columns fill ~90% of their band",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "bar-shape",
+      "rule": "p6: columns about as wide as the gap between groups; p2 the categories stand well apart on a white gridline each.",
+      "current": "brand-mark, source-line and axis-label-weight cards: the five population columns are ~67px wide with ~8px between them; population tile: horizontal bars 2–3px apart. The house states no band fraction and takes the default.",
+      "expected": "Columns about half to two-thirds of their band, as in the hand-made panel.",
+      "proposal": "House: `geometry.band.fraction: 0.55` (the field exists).",
+      "charts": [
+        "population"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "key container",
+      "need": "The key in a #E5E2E0 box with a 1px #C0C0BB border and ~10px padding.",
+      "proposal": "legend.container: { fill, stroke, strokeWidth, padding }",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "untitled keys",
+      "need": "Keys never carry a field title (both specimens); today 'Direction', 'Source', 'Continent' print because `legend.title` has only `whenAmbiguous | always`.",
+      "proposal": "legend.title: 'never'"
+    },
+    {
+      "term": "source strip",
+      "need": "A darker #E5E2E0 band behind the source line, under a 4/4 dashed rule, the text vertically centred.",
+      "proposal": "source.band: { fill, padding } (the dash is already `source.rule.dash`)",
+      "probe": "source-line"
+    },
+    {
+      "term": "headline emphasis run",
+      "need": "One word of the headline in Demi: 'Title of the **chart**'.",
+      "proposal": "type.headlineEmphasis: TypeRole, read from `**…**` in chart_spec.title",
+      "probe": "type-weight-scale"
+    },
+    {
+      "term": "subset shades",
+      "need": "Sub-groups in the light/dark shade of their parent colour (Honey Crisp light mustard on Granny Smith mustard).",
+      "proposal": "ink.series.subsets: { [ink]: [light, dark] }",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "zero floor",
+      "need": "Bars and lines start at 0; only scatters may float.",
+      "proposal": "structure.axis.measure.floor: 'zero' | 'data' (variant-guarded for scatters)",
+      "probe": "zero-line"
+    },
+    {
+      "term": "callout box",
+      "need": "Notes in a white box with a #C0C0BB border and a pointer, Georgia italic 10px.",
+      "proposal": "annotation.callout: { fill, stroke, pointer }",
+      "probe": "annotation"
+    },
+    {
+      "term": "body surface",
+      "need": "One tone for the whole chart body (plot plus axis gutters) between the title band and the source strip.",
+      "proposal": "ink.surface.body"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Ticks bare (0 2 … 10) under a rotated 'Unemployment (%)'; the guide writes the unit on each tick.",
+        "Headline wraps after 'rate,' beside the logo box.",
+        "'Year' x title restates the years; no dots or value labels at key points."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Key titled 'Direction' inside the top-left corner, unboxed.",
+        "Below/above average in mustard/orange; the house's Con/Pro reds and greens (stated as `status`) are not used (`selection.signed` unset).",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Ticks 0 … 100 carry no '%'; 'EV share (%)' rotated beside them.",
+        "Key outside right, unboxed, ~10px from the plot."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Rotated 'Country' title beside names that need none (`axisTitles: 'always'`).",
+        "Headline wraps, orphaning '2023 (millions)' beside the logo box.",
+        "Bars 2–3px apart."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Y axis title 'Count' is the field name; the guide's 'Medals'.",
+        "Key outside right, unboxed."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Logo on its own row above the headline.",
+        "'United States' wraps to two lines while 'Germany' and 'China' leave room.",
+        "Key titled 'Source', which reads like a source line."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Other' takes the light-mustard subset shade #F2DA57 (sixth ink), so the bottom band reads as the same hue as Coal's mustard at the top.",
+        "Y title 'Generation (TWh)' over a 0%–100% share axis.",
+        "'Wind & solar' wraps in the key while other entries are one line."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Dots at the left (~66) and right (~80, past 100,000) edges are cut by the plot boundary.",
+        "Log x axis labels only 10,000 and 100,000.",
+        "Inside key with two titles ('Continent', 'Population (M)') squeezed between dots."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five slices with a key; the guide keeps pies to 2–3 parts labelled 'Pro (94%)' with Line Grey leaders.",
+        "Logo on its own row above the headline."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The Con→Pro diverging ramp (#BD2D28 … #0F8C79) is used for temperature: warm cells in the guide's 'Con' red, cold ones in its 'Pro' green-grey.",
+        "Ramp pivots at 0 on a −10…40 domain, so the cold half takes ~20px of the key and its '0' and '-10' labels crowd together.",
+        "Rotated 'City' and centred 'Month' titles restate what the labels already say."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,266 @@
+{
+  "id": "morningstar",
+  "date": "2026-12-01",
+  "verdict": "The palette, the dotted horizontal grid, the black baseline, the flat bars with white cuts, green/red performance colours and the right-hand key column read as Morningstar Chart Elements. What gives it away at once is the y axis: labels sit beside little tick dashes against the plot instead of hanging under short rules in their own column, and the black top rules that close the plot, label column and key are replaced by one rule under the headline.",
+  "likeness": 2,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Improved: the six sector names are flat, the bars stand on a black baseline with thin white cuts between them, and the grid is dotted grey. Still wrong: y labels '50- 40- …' sit beside tick dashes that touch the plot; rotated 'Percent of GDP (%)' and 'Sector' are both centred; no key for the single series; no black rule at the plot top (untitled, so no header rule either); no benchmark dashes (chart spec)."
+    },
+    {
+      "id": "label-column",
+      "status": "open",
+      "note": "Unchanged: the card draws '10- 9- … 3-' with each dash between label and plot, labels centred on their gridline, no gap before the plot. The scale floats from 3 on a dotted floor. No key carries 'US unemployment 3.6% (2023)'. types.ts still has no label-below-tick position, column offset or key-entry value (`legend.endValue` writes values at line ends only)."
+    },
+    {
+      "id": "donut-rules",
+      "status": "improved",
+      "note": "Wedges now run largest first from 12 o'clock and the key lists them in that order (Equities, Fixed Income … Private Equity); 3px white gaps right. Still: filled dots, not hollow rings; a bold grey 'Asset class' title over a key with no top or base rule; hole ≈35% of the radius, not ≈45% (`geometry.arc.hole` exists but the house leaves it unset). The slices also lose their semantic colours (new gap)."
+    },
+    {
+      "id": "semantic-colors",
+      "status": "improved",
+      "note": "Stacked bars are right: Fixed Income orange, Cash green, Equities blue, Real Estate crimson in both funds. The same `colors` annotation fails on the donut card, though (Equities yellow, Private Equity blue; new gap). The house still cannot state the asset-class palette once; each chart has to annotate it."
+    },
+    {
+      "id": "performance-colors",
+      "status": "closed",
+      "note": "Performance card and temp-anomaly: 1880s–1920s red #E42513, 1940s–2020s green #039649, decades flat. One problem remains: the 1960s (−0.03) bar is not drawn at all (new gap)."
+    },
+    {
+      "id": "top-rules",
+      "status": "open",
+      "note": "This card has no screenshot panel; judged from the gallery and theme. Every titled chart draws one 1px black rule under the headline, across the y title, plot and key (us-unemployment, ev-share, population, browser-pie), ~10px above the top gridline rather than at the highest value. The key column and label column get no rule of their own, and nothing closes their base. The untitled signature card has no top rule at all. `structure.frame` is still all-or-nothing."
+    },
+    {
+      "id": "labels-turned",
+      "status": "closed",
+      "note": "No turned labels anywhere: sector names flat in the signature card, nine decades flat in the performance card and temp-anomaly, 'United States' wrapped onto two lines in medals-grouped and electricity-stacked."
+    },
+    {
+      "id": "axis-title-anchor",
+      "status": "open",
+      "note": "No screenshot panel; judged from the signature card and gallery. Every rotated y title is centred on its axis ('Percent of GDP (%)', 'Unemployment (%)', 'Country', 'Anomaly (°C)'), and every x title is centred under the plot ('Sector', 'Year', 'Population'). None starts at the bottom-left or under the first category. There is still no anchor field."
+    },
+    {
+      "id": "light-weight",
+      "status": "improved",
+      "note": "No screenshot panel. The theme states `weight: 'light'` on every role and the compiled axes carry `labelFontWeight: 300`. In the gallery, the Helvetica fallback still reads wide and near-regular, nothing like the condensed MorningstarIntrinsic light of the anatomies. The face cannot be loaded from the theme (font-source)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "donut-ignores-semantic-colours",
+      "title": "Asset-class colours lost on the donut",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "semantic-category-color",
+      "rule": "Donut anatomy: Equities blue #2364B9, Fixed Income orange, Real Estate crimson, Cash green, Commodities yellow, Private Equity grey.",
+      "current": "Donut-rules card, with the same `semantic_types['Asset class'].colors` annotation the stacked bars obey: Equities yellow, Fixed Income forest green, Real Estate green, Cash crimson, Commodities orange, Private Equity blue. None of the six slices takes its annotated ink.",
+      "expected": "Each slice in the colour its class is annotated with, as on the stacked bars.",
+      "proposal": "Bind the field annotation's `colors` by value on arcs, as on bars; report any annotated value left without its ink."
+    },
+    {
+      "id": "single-series-no-key",
+      "title": "A single series gets no key entry",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Both anatomies key even one series in the right-hand column: a blue square with 'Percent of U.S. GDP'; a short blue line with 'S&P 500 Return $5,374.80'.",
+      "current": "us-unemployment, population and the signature and label-column cards draw no key; the plot takes the width. `legend.show: 'always'` is stated, but the plan reports 'nothing to key: no channel names a series'.",
+      "expected": "A key column with the series' swatch and name (and, for a line, its latest value) on every chart.",
+      "proposal": "legend.singleSeries: 'omit' | 'name' | 'nameAndLatest', the name taken from the measure field or the chart spec.",
+      "charts": [
+        "us-unemployment",
+        "population"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw unit and prints % on every tick",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the axis title ('Percent of GDP (%)'), bare tick numbers (0 20 40 … 100).",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' over a 0%–100% ruler, and every tick carries '%' although the theme says `unit: 'never'`.",
+      "expected": "Title 'Share of generation (%)', ticks 0 20 40 60 80 100.",
+      "proposal": "When a stack is normalised, swap the field's unit for % in the axis title, and apply `annotation.unit` to the percent format too.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "near-zero-bar-vanishes",
+      "title": "A near-zero bar disappears",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "bar-shape",
+      "rule": "Every value is drawn: the performance card's hand-made panel shows the 1960s (−0.03) as a thin red stub under the baseline.",
+      "current": "temp-anomaly and the performance card: no bar at the 1960s, only the label, so the decade reads as missing data.",
+      "expected": "A 1–2px red stub below the zero rule.",
+      "proposal": "House: `geometry.band.minLength: 2` (exists, unset). Flint could default a minimum when a signed bar would round to nothing.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "donut-hole-unstated",
+      "title": "Pies drawn full, donut hole too small",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "pie-rules",
+      "rule": "Part-to-whole charts are donuts: a thick ring with an inner radius ≈45% (donut anatomy).",
+      "current": "browser-pie is a full pie; the donut card's hole is ≈35% of the radius.",
+      "expected": "Every pie drawn as a ring with a 45% hole.",
+      "proposal": "House: `geometry.arc.hole: 0.45` (the field exists; the theme leaves it unset).",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "floating-scale-no-base-rule",
+      "title": "A floating scale loses the black base rule",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "Every plot closes on a solid black rule at its base (both anatomies), whatever the lowest value.",
+      "current": "gapminder-bubble (y 50–85) and the label-column card (y 3–10): the floor is a dotted grey gridline like the others, with no black base. The only black rule is the header rule under the headline.",
+      "expected": "A solid #1A1918 rule along the bottom of the plot at 50.",
+      "proposal": "House: `structure.axis.floating: 'keep'` (exists, unset) so the base survives a scale that does not start at zero.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "hanging y-label column",
+      "need": "Each value right-aligned just below a short rule spanning a separate label column, with a gap before the plot.",
+      "proposal": "structure.axis.measure.labelPosition: 'besideTick' | 'belowTick' | 'aboveGridline', plus structure.axis.measure.offset (px between label column and plot)",
+      "probe": "axis-label-on-gridline"
+    },
+    {
+      "term": "per-side frame rules across columns",
+      "need": "Solid black rules at the top and base of the plot, the label column and the key column, aligned to the highest and lowest values; no sides.",
+      "proposal": "structure.frame: { top, bottom, left, right } each a RuleSpec, with span: 'plot' | 'plotAndColumns'",
+      "probe": "brand-rule"
+    },
+    {
+      "term": "axis-title anchor",
+      "need": "Rotated y title at the bottom-left of the label column; x title left-aligned under the first category.",
+      "proposal": "annotation.axisTitleAnchor: 'start' | 'center' | 'end'",
+      "probe": "axis-title-relocation"
+    },
+    {
+      "term": "ring key marker",
+      "need": "Hollow ring swatches in donut keys (`legend.swatch` offers only auto, square, circle, line).",
+      "proposal": "legend.swatch: 'ring' (or swatch: { arc: 'ring' })",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "latest value in a key entry",
+      "need": "'S&P 500 Return' with '$5,374.80' beneath it in the key column; `legend.endValue` only writes values at line ends.",
+      "proposal": "legend.entryValue: 'none' | 'latest'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "house semantic palette",
+      "need": "Asset classes, super-sectors and valuation states keep fixed inks on every chart without each chart annotating them.",
+      "proposal": "ink.series.named: { 'Equities': '#2364B9', 'Fixed Income': '#F47206', … } matched by value, under the field annotation's `colors`",
+      "probe": "semantic-category-color"
+    },
+    {
+      "term": "time labels from their tick",
+      "need": "Year labels left-aligned to start at their tick (time-series anatomy: '2020 2021 …' each beginning at its year), rather than centred on it.",
+      "proposal": "structure.axis.categorical.labelAlign: 'center' | 'start'",
+      "probe": "axis-label-alignment"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Y labels '10- 8- 6-' beside tick dashes against the plot, not under rules in a column.",
+        "Rotated 'Unemployment (%)' restates the headline's '(%)'.",
+        "No key column for the single series, and no latest value.",
+        "Header rule runs from the headline's start to the plot's right edge, ~13px above the top gridline; the plot itself has no top rule."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "1960s bar (−0.03) not drawn.",
+        "Ruler 1.5 1 0.5 0 −0.5: mixed decimals, the top step 50% above the 1.02 maximum (hand-made: 1.0 … −0.2 in 0.2 steps).",
+        "Decade labels (~9px) smaller than the y labels beside them.",
+        "A bold 'Direction: Below average / Above average' key repeats what red/green and the zero rule already say."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Line swatches in the right-hand key are right, but the key hangs under the headline's rule rather than under its own rule level with the plot top.",
+        "Rotated 'EV share (%)' restates the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "No key for the single series.",
+        "Dark category-axis rule left of the bars; the guide draws no vertical axis line.",
+        "A tick stub stands at the ruler's right end above '1,500'; no other value has one.",
+        "Rotated 'Country' and centred 'Population' titles; the headline already says '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Bars inside a group stand ~2px apart; the guide asks for 3px white gaps between adjacent bars.",
+        "Y title 'Count' is the field name.",
+        "Square key swatches in a right-hand column with no rule above it.",
+        "Gold drawn blue and Bronze yellow (generic palette order), so the yellow reads as gold."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key heading 'Source' in bold grey; the key column has no rule of its own, only the shared header rule above.",
+        "Rotated 'Share' title; the headline carries the '(%)'.",
+        "Renewables in crimson and Fossil in yellow: generic order, no meaning carried."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler; '%' on every tick despite `unit: never`.",
+        "'Wind & solar' wraps to two lines in the key."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Dotted grey floor at 50; no black base.",
+        "Log x axis labels only 10,000 and 100,000.",
+        "Key headings 'Continent' and 'Population (M)' bold grey; the guide sets group headings at 500 (`type.keyTitle` could state it).",
+        "Bubbles fully opaque with no edge; Morningstar specifies none, but the large Asia bubbles hide the grid beneath."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline and its rule start ~35px further in than on every other tile.",
+        "Full pie, not the house donut.",
+        "Filled-dot key markers, not rings; no rule over the key column."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Gradient key's '0' label sits about two thirds down, crowding '−10' at the foot.",
+        "Rotated 'City' and 'Month' titles name what the labels already show."
+      ]
+    }
+  ]
+}

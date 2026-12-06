@@ -1,0 +1,219 @@
+{
+  "id": "aviva",
+  "date": "2026-12-01",
+  "verdict": "The pies and rings now read as ION's: the five house inks in their fixed order from 12 o'clock, 3px white dividers and no labels on the segments. What gives it away is the key (names beside small dots under a bold headline, where ION writes '£82,000 Investment costs' beside 20px circles) and the theme's px hole, which leaves the gallery's rings far thinner-holed than ION's ~70%.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Ring now in the five inks in data order, Aviva blue from 12, white dividers, ~300px across. Still off: the key is names only with ~8px dots (ION: '£82,000' semibold + label, 20px circles); 'Standard data group' is a bold headline over the whole chart instead of the key's regular-weight title; the key gains a semibold 'Cost' field heading; the hole is ~43% of the radius (inner ~65px of ~150px) against ION's ~70%."
+    },
+    {
+      "id": "key-values",
+      "status": "open",
+      "note": "Unchanged in signature, browser-pie and mobile-donut: names only. `legend.swatch: 'circle'` now exists, but the theme leaves it on `auto`, so bar keys (renewable-bullet, medals-grouped, electricity-stacked, value-bar panel) get squares while ION's key is always round. A swatch size, a value in the entry and a semibold/regular split inside one entry still cannot be stated."
+    },
+    {
+      "id": "max-five",
+      "status": "improved",
+      "note": "The house palette now holds: Chrome, Safari, Edge, Firefox, Opera in the five ION inks in order, the tail folded into an 'Others (2)' wedge in a derived mauve-grey. Still six wedges, not five; the guide folds everything past the fourth into the fifth ink ('All others'). No wedge ceiling in ThemeSpec. The pie also fills ~460px of the card against ION's 240–280px ring."
+    },
+    {
+      "id": "single-value",
+      "status": "open",
+      "note": "Unchanged: the remainder takes the second data ink #a9b2c6, not #ccc; the hole (~44% of the radius) is empty; a two-entry 'Answer' key names 'other' as a category. The KPI template (renewable-kpi) does draw `type.display` as ION's figure (large semibold #5c596d), but no ring template places it in the hole, and `ink.series.roles` has no part-to-whole remainder."
+    },
+    {
+      "id": "value-bar-card",
+      "status": "open",
+      "note": "Panel unchanged: an analytical bullet on a 0–80,000 axis with a 'Value (£)' title, a black target tick at 50,000, 'Pension pot' wrapped over two lines, square-swatch 'Below/Meets target' key, and range bands cut into stripes. No card, no full-width rounded track, no dotted half-way mark. The KPI template's strip (renewable-kpi: rounded blue fill on a pale track inside a bordered card) is already nearer ION's value bar than the bullet."
+    },
+    {
+      "id": "donut-hole-px",
+      "status": "closed",
+      "note": "Fixed in Flint: the panel's ring is a proper thick ring, hole ~71% of a ~150px radius, no slice-label margin, matching the hand-made one; `geometry.arc.hole` (share of radius) now exists. The house theme still states px (`innerRadius: 42`), so its own rings miss: hole ~43% on signature and single-value, ~28% on mobile-donut. The theme should move to `geometry.arc.hole: 0.7`."
+    },
+    {
+      "id": "wedge-order",
+      "status": "closed",
+      "note": "Shares in Aviva blue from 12 o'clock, then Bonds, Property, Cash, Other clockwise, matching the key; browser-pie, max-five and the signature card agree."
+    },
+    {
+      "id": "reveal",
+      "status": "open",
+      "note": "No entry transition in ThemeSpec or the compiled chart; the card is text only."
+    },
+    {
+      "id": "chart-types",
+      "status": "open",
+      "note": "Unchanged: the gallery still draws a bullet, grouped and stacked bars, a ranked bar and a line chart in ION inks. No theme field lists allowed chart types or reports one outside them."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "divider-cuts-bullet-bands",
+      "title": "The 3px segment divider chops the bullet's range bands into stripes",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "bar-shape",
+      "rule": "The 3px white divider is a pie and doughnut rule ('a 3px divider between each of the doughnut segments'). The value bar's track is one continuous 12px #ececec strip with 5px rounded ends.",
+      "current": "renewable-bullet and the value-bar-card panel: the theme's `marks.separator` (3px, surface) also strokes the qualitative range rects, so each band shows as thin grey slivers above and below the bar with white vertical cuts at every range boundary, and the bar gains a pale edge. The bands barely read as bands.",
+      "expected": "One continuous pale track behind each bar, with no white cuts, as in ION's value bar.",
+      "proposal": "Apply `marks.separator` only between parts of a whole (stack segments, wedges), not to a bullet's background ranges; or let a house scope it: `marks.separator.on: ['arc', 'stack']`.",
+      "charts": ["renewable-bullet"]
+    },
+    {
+      "id": "grid-omit-drawn",
+      "title": "Faint gridlines are drawn although the theme omits both grids",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "ION has no cartesian charts; the theme states `grid: { measure: 'omit', category: 'omit' }` with no axis lines.",
+      "current": "population: very pale vertical lines at 500, 1,000 and 1,500. medals-grouped and ev-share: pale horizontal lines at every tick. Nothing on the chart says why.",
+      "expected": "No gridlines, as stated; if Flint keeps a reading aid on purpose when a ruler has neither line nor grid, it should report it in `_theme.report`.",
+      "proposal": "Honour `omit`, or report the kept hairline grid under `structure.grid.measure`.",
+      "charts": ["population", "medals-grouped", "ev-share"]
+    },
+    {
+      "id": "headline-wraps-early",
+      "title": "Headline wraps narrower than the chart it heads",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Left-aligned, sentence-case headings that run the width of the component block.",
+      "current": "electricity-stacked wraps after 'by' at ~285px although the chart with its key runs ~440px wide, orphaning 'country, 2023 (%)'. renewable-kpi wraps after 'electricity' at the KPI's own ~290px width inside a ~490px tile, leaving 'share (2023)' on line two.",
+      "expected": "One line where the chart block has room; otherwise a balanced break.",
+      "proposal": "Fit the headline to the full content frame (plot plus key), not the plot alone.",
+      "charts": ["electricity-stacked", "renewable-kpi"]
+    },
+    {
+      "id": "stated-type-shrinks",
+      "title": "ION's 16px body and 24px headline are drawn at 11–22px, differently on every tile",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "type-size-scaling",
+      "rule": "ION sets key, label and value-bar text in 16px Source Sans (key 20px in the no-image variant); the theme states `keyLabel`, `axisLabel`, `deck` 16 and `headline` 24.",
+      "current": "Flint scales house sizes with the canvas (floor `type.minSize`, unset here, so 8). Key labels come out ~11–12px in electricity-stacked and mobile-donut, ~13–14px in browser-pie, ev-share and renewable-bullet; axis labels ~12px; headlines from ~15px (ev-share) to ~22px (electricity-stacked). Neighbouring tiles disagree.",
+      "expected": "Key and axis text at 16px and one headline size across the gallery, as the guide's fixed component type.",
+      "proposal": "Set `type.minSize: 16` in the house theme (the field exists); and let a house say its type is fixed rather than scaled, e.g. `type.scaling: 'fixed'`.",
+      "charts": ["browser-pie", "mobile-donut", "renewable-bullet", "medals-grouped", "electricity-stacked", "ev-share", "population"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "value in the key",
+      "need": "Each key row reads swatch, value in semibold, then label in regular ('£82,000 Investment costs'), with variants for a fixed label column, label first, or right-aligned values.",
+      "proposal": "legend.entry: { content: ['value', 'label'], valueRole: 'valueLabel', labelColumn: 'fixed' | 'afterValue' }",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "swatch size",
+      "need": "20px circular swatches; `legend.swatch` states the shape only, and Flint draws ~6–8px dots.",
+      "proposal": "legend.swatchSize: number (px)",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "remainder ink and centre figure",
+      "need": "A single-value doughnut's unfilled share always #ccc (not a data ink, no key entry), and the value set in `type.display` in the hole with a 16px label beneath.",
+      "proposal": "ink.series.roles.remainder plus geometry.arc.centre: { content: 'value' | 'total', label: 'category' }",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "wedge ceiling",
+      "need": "At most five segments; anything past the fourth folds into a fifth 'All others' segment in the fifth ink.",
+      "proposal": "geometry.arc.maxCount: 5 with fold: 'intoLast'",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "ring diameter",
+      "need": "ION's doughnut is 240px, 253px (≥45em) or 280px (≥67.5em) across; Flint grows the pie to the canvas (~300px on signature, ~460px on max-five).",
+      "proposal": "geometry.arc.diameter: number | { max: number }",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "component card",
+      "need": "The value bar sits in a white card with a #CCC outline, 5px radius and 20px padding.",
+      "proposal": "layout.container: { fill, outline, radius, padding }",
+      "probe": "card-container"
+    },
+    {
+      "term": "entry animation",
+      "need": "Wedges sweep clockwise from 12 o'clock on first reveal; the centre figure counts up.",
+      "proposal": "interaction.entry: { kind: 'sweep' | 'grow' | 'none', trigger: 'inViewport', durationMs }",
+      "probe": "entry-animation"
+    },
+    {
+      "term": "allowed chart types",
+      "need": "Only pie, doughnut, value bar and table exist in ION.",
+      "proposal": "chartPolicy: { allowed: [...], discouraged: [...] }, reported when violated",
+      "probe": "chart-type-policy"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key: ~7px dots and names only, ~14px type; no values.",
+        "Headline semibold; ION's key-lockup title is regular weight.",
+        "Pie ~230px across, about ION's size; wedges in order from 12 with 'Other' in the fifth ink."
+      ]
+    },
+    {
+      "chart": "mobile-donut",
+      "notes": [
+        "Hole only ~28% of the radius (theme's px `innerRadius: 42`); ION's ring hole is ~70%.",
+        "The 1% 'Other' wedge is a ~3px sliver beside the 12 o'clock divider and reads as a crack in the ring.",
+        "Key ~12px with ~6px dots, much smaller than browser-pie's key in the next tile."
+      ]
+    },
+    {
+      "chart": "renewable-bullet",
+      "notes": [
+        "Range bands cut into slivers by the 3px white divider.",
+        "Key lists 'Meets target' although every bar is 'Below target'; swatches square, not ION's circles.",
+        "Axis 0–100 and title 'Share' carry no '%'; Norway's target tick sits past the 100 label at the plot's right edge.",
+        "Plot ends ~130px above the tile's bottom, leaving the lower third empty."
+      ]
+    },
+    {
+      "chart": "renewable-kpi",
+      "notes": [
+        "Headline wraps after 'electricity' within the KPI's ~290px width.",
+        "'30.3' has no '%'; '67% of 45' does not say what 45 is.",
+        "The KPI's own bordered card sits inside the gallery card (a card in a card)."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Pale vertical gridlines at 500, 1,000, 1,500 despite `grid: omit`.",
+        "Axis title 'Population' is the field name; the unit 'millions' lives only in the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Pale horizontal gridlines despite `grid: omit`.",
+        "Rotated 'Count' axis title is the field name; key swatches square.",
+        "'United States' wraps under its group while the other names sit on one line."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by' and is drawn ~22px, larger than any other tile's.",
+        "Key type ~11px with a semibold 'Source' heading, the smallest in the gallery.",
+        "Brazil's nuclear share is a ~1px sliver under the 3px divider at the top of its column."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Rotated 'EV share (%)' repeats the headline's '(%)'.",
+        "United States line in #c2c8d5 (~1.7:1 on white) and China in #a9b2c6: ION's segment greys are too pale for lines (`ink.series.byMark.line` could give lines their own set).",
+        "Pale horizontal gridlines despite `grid: omit`."
+      ]
+    }
+  ]
+}

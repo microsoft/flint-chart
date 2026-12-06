@@ -129,6 +129,9 @@ const TYPE_REGISTRY: Record<string, TypeRegistryEntry> = {
     Count:         { t0: 'Measure', t1: 'GenericMeasure', visEncodings: ['quantitative'],  aggRole: 'additive',   domainShape: 'open',    diverging: 'none',        formatClass: 'integer',    zeroBaseline: 'meaningful', zeroPad: 0 },
     // A measure whose values should not be added up (or whose additivity is unknown); use Count, Amount, Quantity or Profit for totals.
     Number:        { t0: 'Measure', t1: 'GenericMeasure', visEncodings: ['quantitative'],  aggRole: 'measure',    domainShape: 'open',    diverging: 'none',        formatClass: 'decimal',    zeroBaseline: 'meaningful', zeroPad: 0 },
+    // An index number: a value against a base (100 on the first day, or 2015 = 100), read against that base, not
+    // against zero. Not a row index, which is an ID.
+    IndexNumber:   { t0: 'Measure', t1: 'GenericMeasure', visEncodings: ['quantitative'],  aggRole: 'intensive',  domainShape: 'open',    diverging: 'none',        formatClass: 'decimal',    zeroBaseline: 'arbitrary', zeroPad: 0.05 },
 
     // --- Discrete ---
     Rank:          { t0: 'Discrete', t1: 'Rank',  visEncodings: ['ordinal'],               aggRole: 'dimension',  domainShape: 'open',    diverging: 'none',        formatClass: 'integer',    zeroBaseline: 'arbitrary', zeroPad: 0.08 },

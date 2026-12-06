@@ -54,6 +54,8 @@ export interface XLabelChoiceInput {
     /** The steps the path takes, in order. */
     steps: readonly LabelFitStep[];
     sequence?: SequenceKind;
+    /** `options.locale`: a sequence of month or day names may be named in that language. */
+    locale?: string;
     /** No step may trim (`truncation: "never"`, or names that are codes). */
     noTrim: boolean;
     thresholds: LabelFitThresholds;
@@ -159,8 +161,8 @@ export function chooseXLabels(input: XLabelChoiceInput): XLabelChoice | undefine
         }
         // skip: a sequence prints only its round values, whole — or trimmed to the room between them.
         if (may('skip') && input.sequence) {
-            const whole = roundSkip(input.sequence, values, flatBand, needed);
-            const room = trim ? roundSkip(input.sequence, values, flatBand, (thresholds.minChars + 1) * size * 0.6 + gap) : undefined;
+            const whole = roundSkip(input.sequence, values, flatBand, needed, input.locale);
+            const room = trim ? roundSkip(input.sequence, values, flatBand, (thresholds.minChars + 1) * size * 0.6 + gap, input.locale) : undefined;
             for (const [found, trimmed] of [[whole, false], [whole ? undefined : room, true]] as const) {
                 if (!found) continue;
                 const limit = Math.floor(found.spacing * flatBand - gap);

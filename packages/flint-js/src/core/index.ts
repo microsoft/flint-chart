@@ -229,7 +229,7 @@ export {
 } from './interaction-spec';
 export {
     CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, EMPHASIS_OPACITY, canonicalUpdateOp, isDeprecatedUpdateOp, isTextAnnotationOp,
-    type ChartUpdate, type ChartUpdateOp, type EnclosureAnnotationSpec, type RegionAnnotationSpec,
+    type ChartUpdate, type ChartUpdateOp, type EnclosureAnnotationSpec, type ReferenceAnnotationSpec, type RegionAnnotationSpec,
 } from './interaction-contracts';
 export { comparableValue, selectorConditions, selectorPredicate, selectorRowTest, selectorText, type RowComparison } from './target-selector';
 export { chartTable, chartTableRowTest, chartTableStyle, type ChartTable, type ChartTableCell, type ChartTableHeading, type ChartTableFurniture, type ChartTableColumn, type ChartTableStyle, type ChartTableText } from './chart-table';

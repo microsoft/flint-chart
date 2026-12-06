@@ -180,7 +180,8 @@ export const roseChartDef: ChartTemplateDef = {
                 delete radiusEnc.sort;
             }
             radiusEnc.scale = { type: 'sqrt' };
-            if (color) {
+            // Colour on the slice's own field names each wedge whole; only another field stacks within it.
+            if (color && color.field !== x?.field) {
                 radiusEnc.stack = true;
             }
             radiusField = radiusEnc.field;

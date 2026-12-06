@@ -3,6 +3,7 @@
 // 但真正的颜色数组与选盘策略完全在 Chart.js backend 本地实现，并尽量贴近 Chart.js 默认配色。
 
 import type { ColorDecision, ColorMapType } from '../core/color-decisions';
+import { CYCLIC_SCHEME_STOPS, DEFAULT_CYCLIC_SCHEME, sampleCyclicBins } from '../core/cyclic-schemes';
 
 export type ChartJsPaletteId = 'cat10' | 'cat20' | 'viridis' | 'RdBu' | string;
 
@@ -166,6 +167,11 @@ export function pickChartJsPalette(decision: ColorDecision | undefined): string[
         if (divergingFirst && divergingFirst.colors.length) {
             return divergingFirst.colors;
         }
+    } else if (schemeType === 'cyclic') {
+        const stops = CYCLIC_SCHEME_STOPS[DEFAULT_CYCLIC_SCHEME];
+        return categoryCount && categoryCount > 1
+            ? sampleCyclicBins(stops, categoryCount)
+            : stops;
     }
 
     // 3. 兜底：Chart.js 默认 categorical palette（cat10）。

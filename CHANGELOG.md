@@ -11,6 +11,383 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin.
+
+### Added
+
+- `options.locale`: one BCP 47 tag for the language the chart's data is written in and its reader
+  reads (#188). This release covers month and day names: those of that language, read from `Intl` at
+  run time (long and short, standing alone, in a date and next to a year, always in the Gregorian
+  calendar), are tried next to the English ones, so a `Month` or `Day` field in German, Spanish,
+  Dutch, Russian, Japanese or any language `Intl` knows sorts in calendar order, thins to round
+  months on an axis, takes its place on a cyclic colour scheme and reads as months under a key.
+  Names match in the language's own casing (Turkish `KASIM`, Greek capitals without accents). A name
+  one character long (Japanese `金`) counts only in a field declared `Month` or `Day`, never in an
+  untyped one. English data reads as before under any locale, and unset or any English tag (`en`,
+  `en-US`, `en-GB` …) changes nothing. Formatting numbers, dates and readouts in the locale follows
+  later; they stay `en-US`. A tag that cannot be read leaves the names in English with an
+  `unknown-locale` warning on every chart, on all six backends; a known tag without names carries
+  `locale-names-unavailable`. The Python port reads the names from `babel` (`flint-chart[locale]`)
+  and carries the same warnings in `_warnings`; without babel, a non-English tag keeps the English
+  order with `locale-names-unavailable`. Contributed by @PhilflowIO (#188, #192).
+- The first-layout search (`options.layoutSearch`, on by default wherever a `canvasSize` is given;
+  Vega-Lite single views and small multiples). A chart's first layout set aside a fixed 50 × 40 px for
+  its title, keys and axes, never measured, and the canvas fit repaired what that got wrong. The search
+  measures that furniture and lays the chart out again with it, measuring once more where the furniture
+  changed with the plot; where that layout reads well, it is kept. A first layout already within its
+  canvas, with no side to gain, is kept as it is, and plots no allowance sizes (pies, calendars) are laid
+  out as before. Otherwise it also tries the fit on it, the chart as v1.1 laid it out, and a second round
+  after a fit that changed the layout outright (skipped where v1.1's layout already reads clearly better),
+  six tries at most, keeping the one that reads best as shown. It stops early only at a layout whose plot
+  stands within a fifth of the first layout's shape and whose keys beside the plot take less than a
+  quarter of the canvas's width (wrapping their names may give the plot room: a scatter with five long
+  names, 223 → 258 px of plot width). A planned layout gives back, once, room its own furniture leaves
+  unused. What the search tried is attached as `_layoutSearch`, and every Vega-Lite spec says how many
+  layouts planning it took (`_layoutsPlanned`).
+- Small multiples are laid out with their furniture measured too, at most four rows deep; where that does
+  not read well, also at the wrap whose grid best fills the room left (`W`), and with long keys moved
+  above the panels (`K`). Every panel drawn counts by its area and every panel left out costs (a grid
+  capped at the rows its room holds had dropped two of six cities); a panel under its 60 px floor costs
+  in proportion, and so do the grid's shape (1–2 wide to tall) and its empty cells. An author's
+  `facetColumns` stands, and a resize starts from the wrap on screen.
+- Every layout the search plans keeps the plot's shape, as the aspect guard keeps a refitted one: between
+  its first layout's, its base's and its banked ratio, within 1.15×, the room that frees left unused, so a
+  plot is never stretched to fill what its furniture leaves (gallery at base size, 1,466 charts: plots
+  more than 1.15× off v1.1's shape, 146 without the hold → 115).
+- `plotAspect: { min?, max? }`: the shapes the plot may take (width ÷ height, each panel's), held by its
+  free sides and ranked by in the search; a theme may state it in `compileDefaults`. Flint infers no
+  range of its own.
+- Cyclic colour. A cyclic field (`Direction`, `Month`, `Quarter`, `Week`, `Day`, `Hour`) whose values
+  wrap the cycle (four or more, no gap over half of it) is coloured round a loop at each value's place
+  on the wheel, so December stands beside January; an arc that does not wrap (Jan–Mar, only N and W)
+  keeps categorical colours. A cyclic ramp takes `scheme` (`horizon`, the default, `wheel`, `twilight`,
+  `twilightshifted`, `romao`) with `domain` and `bins`, and keeps it under a theme.
+- `marks.stackOrder`: the order stacked bars and areas stack their series in. `firstAtBase` (the default)
+  stands the first series on the baseline, or at the left of a horizontal stack; `firstOnTop` is
+  Vega-Lite's own order; `largestAtBase` ranks series by their value at the run's first point. Bars,
+  value labels and band labels share one order. Vega-Lite only.
+- Dot fills: `geometry.point.fill: 'tint'` draws a pale fill (`fillOpacity`, default 0.3) under a ring in
+  the series ink, its key swatches matching; `geometry.point.vertexFill` fills a line's vertex dots apart
+  from a scatter's dots (rings on lines, filled bubbles). Vega-Lite only.
+- `legend.swatch` takes `roundedSquare`, one swatch for every mark (a line series keeps its stroke) or one
+  per mark family (`{ line, area, bar, point, arc }`); `legend.swatchSize` sets the chip in px.
+- `chartProperties.zeroLine_x` / `zeroLine_y`: the reference line at an axis's zero. `true` rules it (at
+  the field's pivot: 0, 32 for °F, a stated `divergingMidpoint`) where the house would not; `false`
+  removes it. Unset, a zero that means something is ruled as the house rules it, an arbitrary one is not.
+- `legend.frame` (`content` | `plot`): where a row of keys above the plot starts. Unset, it follows
+  `titleBlock.frame`, so the keys start at the headline's edge.
+- `IndexNumber` semantic type: a value against a base (100 = the start, or 2015 = 100), whose zero is arbitrary, so a
+  line's value axis fits the data instead of reaching zero. Several series on a line that all start
+  at exactly 100, typed with a generic measure (`Quantity`, `Number`, `Amount`, `Price`), are read as
+  an index for the zero decision too; bars keep zero.
+- Themes shape a measure ruler beyond its spacing, on `structure.axis.measure` (or `.x` / `.y`):
+  `tickDensity` also takes a number of px; `guides: { min, max }` bounds the count of guides;
+  `steps: '1-2-2.5-5'` counts in 2.5s too, where they print whole; `ends: 'data'` (or per mark,
+  `{ bars, lines }`) ends the axis at the data, unlabelled; `restep: 'never'` keeps the step however
+  empty the plot.
+- An encoding turns its axis off: `axis: false` hides the axis (labels, ticks, line and title) and
+  `labels: false` its tick labels. A unit the hidden axis would have carried moves to the value labels,
+  else after the author's subtitle; where it can go nowhere, an info warning (`unit-not-drawn`) says so.
+- `annotate-reference` update op: a dashed (or solid) line at one value of x or y, an average or a target,
+  its label in a gutter the chart sets past the plot (right of it for y, above it for x) so it never
+  covers a mark. The plot gives the gutter's room, so the canvas holds.
+
+### Changed
+
+- Stacked bars and areas stand the first series on the baseline, as most style guides draw them, instead
+  of on top; a key listed down beside a vertical stack lists the series top-down, as the segments stand.
+  Put a series on the baseline by listing it first in the color order (`sortBy`); a theme states
+  `marks.stackOrder: 'firstOnTop'` for the old order.
+- A category's locked colour (`colors`) takes its palette entry's place among the others: entries within
+  OKLab ΔE 0.12 of it are skipped, so it never stands beside a near twin (`#1f77b4` beside `#4c78a8`).
+- A diverging ramp whose data run much further on one side of the pivot than the other (the shorter arm
+  under ¾ of the longer) is cut to the stops the data reach, anchored at the pivot, so each side keeps
+  its true strength; its key reads the ends and the pivot (−10 · 0 · 50 for −0.9 … 49).
+- Size and colour keys read their values as a ruler does. A size key ends at the round values at or just
+  past the data (magnitudes 4.5–7.7 key 4 · 6 · 8, not 1 · 2.5 · 5), each about the size of the mark it
+  stands for. A ramp labels round values inside its span, one per 40 px (stepping down on a short ramp,
+  so 1M–917M reads 200M · 400M · 600M · 800M); a ramp's and a stepped key's numbers compact as the axes
+  do, with exact decimals (0.2, not 0.20).
+- `legend.placement` lists the edges a house allows, best first. A key goes elsewhere only where none of
+  them holds it, or where staying would show the chart below the legibility floor, and the plan reports
+  it (`key-placement-departed`). Within a canvas, it leaves only for an edge that gives the plot at least
+  a fifth more room (five long names in a top-only house stand on the right instead of in five rows above
+  a squashed plot); where leaving gains the plot little, the key keeps the house's edge.
+- A row of keys above the plot starts at the headline's edge (`legend.frame: content`), past the y labels,
+  as the title block does; under `frame: plot` it starts at the plot. Above a wrapped facet it starts at
+  the drawing's edge too, above the first panel's header (Vega sets a facet's shared y axis past whatever
+  its panels draw left of the plot, so the keys may stand a few px inside the headline's edge).
+- Keys beside a single plot start at the plot's top; one too deep for the plot and the x axis under it
+  rises into the band over the plot that nothing spans beside it (a flat y title, the ruler's top label)
+  before it runs on below.
+- Keys in a row above or below the plot are placed first and wrapped after: names flow into rows before
+  one breaks onto lines, and one breaks only where its lines show it whole. A name cut short even so
+  stands on one line, cut once, not on two lines each cut ("Manage… / professi…"). A broken name is
+  balanced, as many lines as it needs at the narrowest width that holds it ("Natural resources, /
+  construction & maintenance"). Beside the plot, long names still run to three lines.
+- Under a title, the gaps from the title block to keys above the plot and from those keys to the plot
+  follow the size of the title block's last line, so the header keeps one rhythm at every canvas size.
+- An arbitrary zero the data crosses (°C, a year) gets no line by default, even where the house states
+  `grid.zero`; `structure.axis.floating` decides the floor. A chart that asks (`zeroLine_x` /
+  `zeroLine_y`, or a stated `divergingMidpoint`) gets it at the scale's pivot (0 °C, 32 °F) in the
+  house's zero style, light where that axis draws no grid. Bars and areas keep their baseline at zero.
+  Datawrapper states its dark zero line as `grid.zero`.
+- A structure ink a house declares already as light as its presence (a grey sampled from its charts) is
+  drawn as declared, not dimmed again; a darker ink is pulled back no further than the presence asks.
+- `geometry.line.wash` is drawn under at most two lines; past that the washes overlap, and the lines are
+  drawn plain (`wash-dropped`). A house that washes only a single series says so with a variant.
+- Time axes below the hour tell the time one way: `9:45 · 10:00 · 12:00 PM`, with the opening label naming
+  the half-day (`Mar 10, 2024 9:30 AM`), not `10 AM` beside `9:45` or a 24-hour context. Days step at the
+  cadence itself where no month start follows (1, 8, 15, 22, 29).
+- A stack's totals that print the same on every stack (shares that each make 100%) are not printed.
+- Where a few guides leave much of the plot empty, a finer step stays within the house's density
+  (sparse at most 5 intervals, normal 9) and may count in 2.5s where they print whole: an index at
+  76–175 under a sparse house reads 75 · 100 · … · 200, not 50 · 100 · 150 · 200. Where no finer step
+  fits and the data passes a guide by a third of a step or less, that end stops short on a finer
+  round value, labelled: a $6.23 peak reads $0 · $2 · $4 · $6 · $7, not $0 … $8. `restep: 'never'`
+  keeps the step and its ends.
+- `tickDensity` reads as how many guides an axis draws, not a px gap: `sparse` about 3 intervals,
+  `normal` about 6, `dense` about 12, on a chart of any ordinary size, the gap held between px bounds
+  (72–240, 40–140, 28–80) so a small chart is not crowded nor a large one stranded. A number is still a
+  fixed gap in px. Where the nearest round step would stand guides closer than four fifths of the gap,
+  the nearest sparser step is taken, unless it leaves a tenth more of the plot empty. Date axes count
+  their periods the same way (two decades: 2000 · 2010 · 2020 sparse, every five years normal) instead of the
+  densest step whose labels fit.
+- A declared unit is written once, in the axis title by default (`Age (years)`, `Load (%)`,
+  `Population (millions)`), whether the title is the field's or the author's. Where no axis title is
+  drawn (hidden, or blanked), the ticks carry it instead: every tick for a sign or a scale suffix, the
+  last for a word, unless the house's `annotation.unit` says which. A title that already says the unit
+  in any spelling (`Days`, `Percent`, `in millions`) is trusted and gets nothing appended, and a unit
+  the number format prints (`$` from a currency format) is not repeated. `unit: 'm'` on a count or
+  amount means millions, not metres: themed, the numbers print at their real size (`1.4B`, `340M`,
+  ruler `500M · 1B`) and no title repeats it; where the axis title already says the scale
+  (`Population (m)`), the numbers stay as stored. New `unitPlacement: 'title' | 'ticks' | 'none'`, on
+  a field's semantic annotation or the theme's `annotation`, moves it. Zero on a ruler carries no unit
+  (`0`, not `$0` or `0M`). A sign the axis title shows as such (`GDP per capita ($)`, `Weight (%)`)
+  is not printed again on the ticks (`20,000`, `40`); a worded title (`in dollars`) keeps `$` on the
+  ticks, and value labels keep their sign.
+- A legend beside a short plot may run down past the plot's foot, beside the x axis, before it is
+  held too tall: four entries beside a two-bar chart stand in one column in the stack's order rather
+  than folding into a 2×2 grid. Only where the legend stands from the plot's top; a colour ramp still
+  stays within the plot.
+- A legend beside the plot stands at least 0.75 em of its own type from it, however small the canvas
+  (it had been squeezed with the canvas to 8 px while its 16 px labels were not). Where it runs down
+  beside the x axis, it also clears the axis's last label, which runs past the plot's end and which
+  Vega does not count when it places a legend on the right (`100,000` under a size key's `1,000`).
+- A plain scatter (and a regression's dots) is read against both axes alike: where a house rules its
+  measure axes with a line but draws none under categories, the x axis now takes the measure line too,
+  rather than leaving the dots with one half of a frame. Lines and areas over numbers still read along x.
+- Compact rulers print each tick in its own unit, as value labels do (`0 · $500M · $1B`, not
+  `0 · $0.5B · $1.0B`); ticks too close for three figures share one unit. A house that states
+  `compact.per: 'scale'` keeps one unit per ruler, taken from its step (`500M · 1,000M`), never a
+  fraction of one.
+- Compact numbers: value labels compact each value on its own (`labelPer: 'value'`, the default), so
+  $1.6M beside $1.3B prints `$1.6M`, not `$0B`; a label set compacted to one unit (`per: 'scale'`) falls
+  back to per value wherever it would print a non-zero value as 0, or two values alike. Labels take one
+  decimal below 10 and none above where that still tells them apart ($826M, $4.2M).
+  `numberFormat.thousands: 'suffix'` now compacts the axis ticks as well as the labels, so one chart
+  writes its ruler and its values alike, and a compacted ruler is planned for the labels it prints: a
+  narrow one no longer keeps only its two ends because `$500,000,000` would not fit where `$0.5B` does.
+
+- Slope charts (Vega-Lite) are drawn as parallel axes: a guide down each period and no frame round the plot.
+  Where the values are not printed, the value ruler stands on the first period's axis and again, untitled,
+  on the last (one scale, read where each line starts and ends), with no gridlines across the plot; period
+  names head their axes flat, ISO dates printed as dates (`Jan 2020`); a slope may run over several periods
+  (2000 → 2010 → 2020), its values printed at the first and last. Where they are printed
+  (`showText`, on in editorial houses) there is no value ruler, gridlines or unit stub. The end labels stand
+  in a column beside each axis, in the order the lines meet it and never over one another; where a column
+  is too crowded to name every line, the biggest changes are named and the rest stay unnamed context.
+  `showPoints: false` now takes the dots off, a house's end dots included. Past the palette, the colours go to
+  the lines that changed most (with no house, nine inks and a grey): those lines are drawn in front of the grey
+  context and always named, at the last axis in place of a key where the values are not printed.
+- A theme prints value labels by habit only where it drops the value axis for them (labels or axis, not
+  both, as published style guides rule), and on charts with no value axis: a pie of five slices or fewer,
+  cells coloured by the measure. Economist, Swiss, Nature, Power BI and the other houses that keep their
+  axis print values only when `showValueLabels` asks; Datawrapper keeps its axis for bars along time,
+  grouped bars and stacks of more than three series. `validate_chart` and `show` now say when the theme
+  printed values, and when it dropped the axis for them; the interaction skill asks the agent to check
+  before annotating.
+- Where a house prints values instead of its value axis, a stacked bar either labels every segment and
+  prints each stack's total past its end (Vega-Lite and Plotly), or keeps the axis when a segment is too
+  thin for its number (a chart that asked for the values keeps them, with the axis). On a navigated time
+  chart the axis now comes back in the windows where the values do not print, instead of leaving neither.
+- A Gridline rounding lab compares line, bar, scatter and horizontal-bar charts across four themes
+  and an unthemed control, with sliders for the value range and canvas size.
+- Excel charts are laid out by Flint's shared layout: a chart's size follows its bands and series as the
+  other backends' do (a 60-column chart is wider than a 5-column one, three columns no longer stretch
+  into slabs), with room for Excel's own labels, title and legend, and smaller type on a small canvas.
+  Bar gaps keep one proportion across single, dense and grouped bars.
+- Excel date axes follow the data: yearly, monthly and daily rows set the axis unit, ticks fall on
+  calendar boundaries and read `2021`, `Jan 2021` or `Jan 8` instead of `yyyy-mm-dd`. Times of day draw
+  on a time axis (they failed to render before), and a scatter plot takes a date `x`.
+- Excel value axes stop on round numbers, keep zero where Flint does, print the field's currency,
+  percent or units with grouping (no `8.7E+09`), and honour `logScale_x`/`logScale_y` on scatter plots.
+  Months and weekdays are ordered as on the other backends, horizontal bars keep their values at the
+  bottom, and names stay clear of negative bars.
+- `renderExcelChart` takes `worksheetName` to draw on a named sheet, and places the chart beside its data.
+- Vega-Lite time axes in small multiples no longer run their labels into the next panel's: where the
+  opening date (`Nov 21, 2026`) would cross the gap, the axis sets its days on one row and the month and
+  year on a second (`21 22 23` over `November 2026`), the plot giving the row its height. Themes choose
+  with `labels.timeContext`: `auto` (the default), `inline` or `stacked`.
+- Under `axisTitles: "omit"` (Datawrapper, NYT, The Economist), axis titles leave the axes by a fixed
+  rule instead of always being appended to the subtitle. With a headline, only the measured axis is
+  named in the deck, in plain words; an authored subtitle stands as written, and an axis replaced by
+  printed values adds only its unit, where nothing else states it. Without a headline, the y title lies
+  flat above its ruler, for every chart and wherever the keys stand, never as a lone header line. The
+  other axis keeps its title where it is drawn, so a deck never names axes by letter ("X: …; Y: …"),
+  and a column-name or overlong title stays on its axis. `Share of three reported sources, 2000 and
+  2020; Share of reported generation (%)` is now the author's subtitle alone.
+- The canvas fit prices an overflow in tiers. One the containment takes in (within the estimate's 5%
+  margin and no more than a tenth of the plot's side) costs a little and blames no part; past it the
+  overflow costs steeply up to legibility, and the parts that overflow are weighed, each on the side it
+  overflows; past legibility the shrink weighs three times. A drawing a few px too tall no longer drives
+  its keys off the side, nor keeps a 67% shrink over a layout that fits. Backends, which have no
+  containment, keep their own judgment.
+- A chart's value labels share one precision: `16.0%` beside `18.3%`, `1.00M` beside `0.42M`, whole
+  where every label would end in zeros. A fraction printed as a percent no longer takes the axis's
+  digits (`61.69%` beside `65.7%`), but the ones its percent points need.
+
+### Performance
+
+- Fewer layouts. The containment stops at a round that stands within the canvas and fills it to within
+  6 px on the sides it searches, rather than halving the room to 2 px. Gallery at a 400 × 320 canvas:
+  2,839 → 1,978 layouts (−30%), plots changed by at most 3 px; v1.1's path alone −47%. With the
+  first-layout search, single views compile faster than in 1.1 (gallery at base size, mean 9.2 → 7.7 ms;
+  in a canvas 1.5× the base, 4.0 → 3.5 ms); small multiples, laid out a second time, take about twice as
+  long (10 → 24 ms).
+
+### Fixed
+
+- The canvas fit no longer rejects keys beside the plot for the width they take when the drawing is held in
+  by its height: in a strip, that width is width a square or banked plot could not use. A 720 × 180 strip
+  with `equalAxes` and seven long key names kept its keys above the plot in two rows, squeezed the plot
+  and was shrunk to 67%; its keys now stand beside the plot and it is drawn at full size.
+- A key pinned beside the plot (`legend: { orient: 'right' }`) in a house whose keys stand on top
+  (Datawrapper, NYT, The Economist) is drawn beside it. It was planned there but emitted without its
+  edge, so Vega-Lite drew it at the house's edge: a column of names above the plot that the layout
+  never measured, running the drawing 20–70 px past its canvas.
+- The canvas fit's estimate of small multiples, which ran 20–35 px short each way (only 9% of gallery
+  grids within 5 px), now comes within about 4 px down and 7 px across. It reads the row and column gaps
+  the plan gives Vega-Lite (rows were taken at the column gap), a header over every row of a wrapped
+  grid, a row facet's turned labels and title beside it (the title holding the y axis's), each column's
+  dots and line strokes past its panel, and each panel's height as a house's rules take it.
+- The canvas fit's estimate of what stands around the plot matches the drawing more closely (width
+  within ~3 px on average across 324 swept charts, from 8–31 px): an x title a house lays flat is counted,
+  a flat y title is not counted twice under keys above the plot, the top tick label's half line and a
+  headline wider than the chart are counted. A row of keys above the plot no longer starts past a
+  y-label gutter on the left when the house seats its ruler on the right.
+- A chart laid out to fit its canvas gives up the room from its base too: a base narrower than its
+  canvas, whose key beside the plot ran the drawing a little past it, kept its size until the room
+  passed the base, so the fit gave up and moved the key above a squashed plot instead.
+- A flat y title over small multiples no longer collides. Over a single row of panels the keys above
+  stand clear of it (it is lifted over the panel headers; they made room only on a single view).
+  Where Vega-Lite would repeat it at the head of every row (a wrapped facet of more than one row, or
+  a row facet) it is said once, in the header slot, instead of over each row into the row above.
+- Lines that name their series at their ends keep their y title (NYT, Economist and other houses that
+  lay it flat above the axis): the end-label layer's `title: null` dropped the whole merged axis title
+  in Vega-Lite, while the plan reserved its line.
+- A Regression's dense dots fade as a scatter's do; only a line that joins the dots stops the crowding
+  fade, not a fitted trend.
+- A rose coloured by its own category (`color` on the `x` field) draws its wedges whole. They were
+  stacked on the square-root radius, and Vega-Lite drew nothing.
+- A gridded scatter axis whose dots reach a round value ends on that gridline, a dot's radius past it
+  (data to 100 ends on 100), instead of rounding a whole step further (0–120).
+- A row of keys from the headline's edge may run as wide as the headline, so a squeezed plot no longer
+  pushes a short inline key title onto a line of its own (which shrank the plot again).
+- A ridgeline (or density) no longer draws a dark rule at 0 on its value axis: an area stands only on
+  the axis it fills toward, and a ridge fills up from its own floor.
+- A flat y-axis title no longer leaves its line's height blank above the headline: its room was taken
+  from the plot and added to the top padding too.
+- A key above the plot stands clear of stack totals the scale cannot give room (shares held to 100).
+- A key row placed from the drawing's edge stands where Vega would stand a top key, at the depth Vega
+  draws (swatch stroke, label baseline, wrapped rows): it no longer ran into the plot or past the canvas.
+- A hollow dot's ring keeps a line's contrast floor: a faint series ink is darkened in its hue, as on a line.
+- A time axis never loses its date: where the opening label cannot fit among the others, it comes first,
+  or the date stands on a second row.
+- Names set above their bars again remove the rule up the zero line where the house runs its gridlines
+  into the label gutter.
+- Category, series and table orders no longer depend on the language of the machine that runs Flint:
+  names were compared in its default locale, so a Swedish one put `Århus` after `Zürich`. They are
+  compared in English, as everything Flint prints is `en-US`.
+- A missing heatmap value is no longer drawn as 0. In ECharts (Heatmap, Calendar Heatmap) and
+  Plotly (Heatmap), a colour value that is null, empty or not a number adds nothing to its cell, and a
+  cell with no value left is not drawn, as a cell with no row already was; a measured 0 keeps its
+  cell, and the colour scale is no longer stretched down to 0. Contributed by @PhilflowIO (#189, #190).
+- An aggregate skips missing values, as Vega's does, instead of counting them as 0: `[4, null]`
+  averages to 4, not 2, and a group with no value left has none (no mark) rather than a 0. On every
+  backend; it also keeps a heatmap cell whose several rows are all missing from being drawn as 0.
+  Reported and analysed by @PhilflowIO (#187).
+- A small panel takes a finer measure step where the theme's few guides leave much of it empty: a
+  finer step's guides may stand a quarter of the axis apart, not only half the theme's spacing, so an
+  11-panel CPI grid under a sparse house reads −100 · 0 · 100 · 200, not −200 · 0 · 200 for a dip of 5.
+- A house's dark baseline (Datawrapper's, or any stated with its own ink or weight) no longer runs along the
+  floor of a value axis that does not start at zero, where it read as a zero line; only
+  `structure.axis.floating: 'keep'` draws it there.
+- A very short value axis (an 18 px spark) ends on the first round step past its data (0–20K for
+  19.4K), not on one that dwarfs it (0–100K). A year axis steps evenly, without an off-step first year
+  before its first tick (1960 · 1980 …, not 1950 · 1960 · 1980). A date axis whose density no step
+  meets takes the step nearest it, never the finest that fits, so a sparse house is never denser than
+  a normal one; a navigated bar chart whose window holds eight dates or fewer names every one, as the
+  chart compiled for the window does.
+- A wide, short single chart (a slide's strip, 806 × 176) keeps its theme's tick size. Type shrank by
+  the plot's shorter side, as small-multiple panels do, so the strip read as a small chart and its
+  ticks fell to 8 px; a single view now shrinks only where its area is small. Dates or numbers along x
+  drawn in bands (61 yearly columns) are sized as the ruler they are drawn as, thinned, not to one
+  band's width, so they no longer pull the value axis's ticks down with them.
+- A theme's rule below the title (`furniture: headerRule`, or a `belowTitle` rule) runs across the
+  drawn chart, from the left of its category labels to the right of its key, as the title and a
+  footer rule do. It used to start at the plot's origin and run the plan's estimate of the block,
+  so it overshot past the plot or fell short of the key, and could widen the canvas. It is drawn on
+  the canvas, level with the room the chart keeps for it between the title block and the plot.
+- A theme's rules divide the chart from what is above or below it, so they are drawn only where there
+  is something to divide: a rule below the title only under a headline, deck or figure label, and a
+  `footerRule` (the BBC's) only over a source line. A chart without one keeps the room for its plot.
+  Boards follow the same rule for their heading and source.
+- Linear measure axes end on a labelled guide: the theme's spacing sets the step, and each free end
+  is the first guide at or past the data (data may reach a guide, never pass it). Where those few
+  guides (five intervals or fewer) would leave more than a fifth of the plot empty, a finer 1, 2 or 5
+  step draws more guides, the one leaving least empty, where it gives back at least a third of it and
+  its guides stand no closer than half the theme's spacing. An end clears a dot's radius, and a value
+  label moved outside a bar too short to hold it, so a short negative bar's label no longer runs over the category names. Room
+  never crosses zero. Guide spacing still comes from the theme's `tickDensity`; charts without a theme
+  now get the same ruler at the default spacing, and navigated live windows draw the ruler their plan
+  sets.
+- A bar of zero prints its value label past its end, as a short bar does, instead of inside a bar
+  with no length.
+- Vega-Lite date-axis labels remain visible when tick dates reach the renderer as strings, and
+  wrapped small multiples no longer label the unused slots in their final row. Multi-year facet
+  axes prioritize the actual start and end dates, with their year labels kept inside each panel.
+- A stacked bar, area or streamgraph whose colour is an ordinal series (`type: 'ordinal'`, drawn as a graded ramp)
+  stacks in the series' own order, as its legend reads, instead of alphabetically (`1, 11+, 2–3, …`).
+  Its value labels, which already followed that order, sit on their own segments again.
+- Names set above their horizontal bars (Datawrapper's `labels.rowNames`) add their line to each band
+  instead of doubling it. A few bars stretched over a tall canvas no longer float under a bar's height
+  of air above each name, and keep the thickness they have with the names beside.
+- A key goes where its box has room. Beside a plot already as wide as its box, a key that would push
+  the drawing past the canvas (and get it shrunk) now stands in rows above or below, which may run past
+  two lines and take the height the box leaves; a plot with room at its side keeps its key there.
+- Each row of a key above or below the plot is as tall as its own longest name: one name wrapping onto
+  a second line no longer makes every row two lines tall.
+- The canvas fit's shape check counts only what is around the chart pushing the drawing further from
+  its box's shape than the chart area stands: a title or keys that bring a wide plot's drawing nearer a
+  4:3 box no longer count as stretching it, so a wide plot keeps its keys above it. The plot's own shape
+  stays the plan's and the refit's (which grows a side only within its base's range of shapes).
+- The canvas fit estimates a drawing nearer what is drawn, so its first layout holds: it counts the line
+  a house moves an axis title to above the plot (Datawrapper, NYT, The Economist, Apple, BBC: the
+  height was one line and its gap short), pads a chart with no house as the renderer does, and
+  measures the labels of counts, densities, fitted lines and named weekdays. Across the gallery at a
+  tight canvas the height estimate's mean miss falls from 21 px to 5 px, and charts the fit wrongly
+  judged to fit their box from 181 to 109.
+
+### Security
+
+- Dependency updates for Dependabot alerts: `react-router` / `react-router-dom` 7.18.7 (cross-scheme CSRF,
+  XSS in meta refresh), `minimatch` 11.0.9 (quadratic compile time), `glob` 14.0.6 via `rimraf` 6.1.4
+  (unbounded brace expansion in `ignore`), and `ws` 8.23.0 (pong DoS). All are build, test or site
+  dependencies; the published packages' runtime dependencies are unchanged.
+
 ## [1.1.1] - 2026-11-16
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin.
@@ -1075,8 +1452,9 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
 - Treated only lowercase `start` and `end` Waterfall Type values as total
   anchors in Vega-Lite; other values now remain floating deltas colored by sign.
 
-[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.1.1...HEAD
-[1.1.1]: https://github.com/microsoft/flint-chart/compare/1.1...1.1.1
+[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.2...HEAD
+[1.2.0]: https://github.com/microsoft/flint-chart/compare/cd3c6fb0...1.2
+[1.1.1]: https://github.com/microsoft/flint-chart/compare/1.1...cd3c6fb0
 [1.1.0]: https://github.com/microsoft/flint-chart/compare/f098e497...1.1
 [1.0.1]: https://github.com/microsoft/flint-chart/compare/1.0...f098e497
 [1.0.0]: https://github.com/microsoft/flint-chart/compare/0.5.1...1.0

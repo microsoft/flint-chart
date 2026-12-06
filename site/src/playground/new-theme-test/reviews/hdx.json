@@ -1,0 +1,194 @@
+{
+  "id": "hdx",
+  "date": "2026-12-01",
+  "verdict": "Close at a glance: bold #333 headline, grey strip under it, sapphire columns on #EEEEEE gridlines with no axis lines, the legacy mint/sapphire/tomato order, and K/M ticks. What gives it away is the strip and the axis. 'DATA' is not in HDX blue, the months read 'Feb 2020, Mar' rather than 'JAN FEB MAR', and the ticks print 2M/0 rather than 2.0M/0.0. A rotated axis title also creeps back whenever the deck is taken.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The strip now reads exactly 'DATA | 28 SEP 2020 | World Health Organization' (no '; Cases' appended), the month labels stand flat, and the ticks are K/M (500K 1M 1.5M 2M 2.5M). Still off: DATA is grey, not blue; the months are mixed case, the first labelled 'Feb 2020' with no JAN at the start; no fixed decimal (2M, 0 against 2.0M, 0.0); the ruler runs to 2.5M over a 2.01M peak, leaving an empty top band; and a rotated 'Cases' title sits on the left (see new gap)."
+    },
+    {
+      "id": "data-strip",
+      "status": "improved",
+      "note": "Nothing is appended to the strip any more. `chart_spec.source` and `ThemeSource` (leadIn, leadInWeight/Case) now exist, so 'DATA' could be a lead-in, but only on a footer line: there is no position under the headline, no lead-in ink (blue) and no date slot. The theme still types the strip into `subtitle`, so it is one grey string. The card also draws a 'Population' x title under the axis despite `axisTitles: 'omit'`, and the ticks read 1B (not 1.0B)."
+    },
+    {
+      "id": "tint-highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. ThemeSpec still has no emphasis/context pair, and the theme states nothing like it. A chart could tint bars through a ChartUpdate `set-style`, but the house cannot say 'context = the ultra-light tint of the emphasis hue' (#FCE0DE under #F2645A)."
+    },
+    {
+      "id": "upper-months",
+      "status": "open",
+      "note": "Card: 'Jan / 2020, Feb, Mar … Aug', mixed case with the year stacked under January (`timeContext`). The y ticks are now 0 2M … 10M (not 0.0 … 10.0M), and a rotated 'Cases' title is drawn. There is still no case rule on the date role."
+    },
+    {
+      "id": "count-palette",
+      "status": "closed",
+      "note": "Card and gallery ev-share: Norway sapphire, China mint, Germany tomato, United States mint-light, the four-series set from `categoricalByCount[4]`. Key centred under the plot. (Line-stroke swatches where the guide shows squares; see the chart notes.)"
+    },
+    {
+      "id": "number-words",
+      "status": "improved",
+      "note": "Upper-case suffixes now reach the measure ticks: signature 500K 1M 1.5M 2M, upper-months 2M … 10M, gapminder 2K 5K … 100K. Still off: the uniform one decimal (1.0M, 2.0M, 0.0) on tick sets is not drawn, and data-strip prints '1B 1.5B' where the guide writes 1.0B 1.5B."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "axis-title-returns-with-deck",
+      "title": "A rotated axis title is drawn whenever the deck is the author's",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "Axis titles omitted, the measure stated in the title (covid_blue/covid_red: x = '', y = ''; gghdx reference charts).",
+      "current": "The theme states `annotation.axisTitles: 'omit'`. In the gallery (no deck) the title moves into the deck, as it should. But where the chart has its own deck (the DATA strip, a measure line), Flint draws the title back on the axis: rotated 'Cases' (signature, upper-months), rotated 'EV share (%)' (count-palette card, under a deck that already says '%'), and 'Population' under the x axis (data-strip).",
+      "expected": "No axis title in any of them. A required unit appended to the deck at most, or dropped where the deck already names it.",
+      "proposal": "Under `omit`, never fall back to an on-axis title: append to the author's deck (or drop when `title.restated` finds it already there)."
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area: 'Generation (TWh)' deck and % on every tick",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the title, bare tick numbers (gghdx; the theme states `unit: 'never'`).",
+      "current": "electricity-mix-area: the relocated axis title reads 'Generation (TWh)' over a 0%–100% ruler, and every tick carries '%'.",
+      "expected": "No deck line (the headline already says '(share)'), ticks 0 20 40 60 80 100.",
+      "proposal": "When a stack is normalised, replace the unit with % in the relocated title and apply `annotation.unit` to percent formats.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "headline-size-wanders",
+      "title": "Headline size and alignment change from tile to tile",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "One headline style: bold #333 at a fixed size, left-aligned flush with the y labels (`plot.title.position = 'plot'`).",
+      "current": "browser-pie: the headline is ~12px and centred over the pie (cap-to-descender 10px against population's 14px). temp-heatmap: ~20px (17px measured). The rest sit at ~15px, left-aligned. temp-anomaly and electricity-stacked wrap at the plot's width ('…by / decade', '…by / country, 2023 (%)') while the tile is ~200px wider. The tiles may be scaled to fit the gallery, but the pie's centring is Flint's.",
+      "expected": "The same headline size on every chart, starting at the content's left edge and wrapping at the canvas width, not the plot's.",
+      "proposal": "Honour `titleBlock.anchor: 'start'` on arc charts, and measure title wrap against the canvas content width.",
+      "charts": [
+        "browser-pie",
+        "temp-heatmap",
+        "temp-anomaly",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "status-mint-on-cool-bars",
+      "title": "Below-average bars take mint, the house's 'positive' ink",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "highlight",
+      "rule": "One series in sapphire; emphasis comes from a tint and a full hue of one ramp (covid_red). Mint is the theme's `status.positive`.",
+      "current": "temp-anomaly: 'Below average' bars are mint #1EBFB3 and 'Above average' sapphire, the two-series categorical order under a 'Direction' key, so the cool decades read as the good ones.",
+      "expected": "All decades sapphire on the zero gridline, or the sign split as tomato tint against tomato.",
+      "proposal": "House theme: `selection.statusUse: 'thresholdOnly'`, or a derived sign field taking `single` ink with lightness for negatives.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "source strip under the headline",
+      "need": "'DATA | 28 SEP 2020 | Source' in the deck position, the lead-in in the accent blue, pipes between, the date upper-case DD MON YYYY.",
+      "proposal": "source.position: 'underTitle' | 'footer', source.leadInInk: 'accent', source.separator: ' | ', chart_spec.source.date + source.dateFormat",
+      "probe": "source-line"
+    },
+    {
+      "term": "tint-of-emphasis context",
+      "need": "Every mark in the ultra-light step of a ramp, the subject in that ramp's full hue.",
+      "proposal": "ink.series.emphasis: '#F2645A', ink.series.context: 'tintOfEmphasis' | colour, read by ChartUpdate set-style `emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "date label case",
+      "need": "Months as JAN FEB MAR without touching country or category names.",
+      "proposal": "annotation.dateLabels: { month: 'short', case: 'upper' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "uniform tick precision",
+      "need": "Every tick in a set with the same decimals once one needs it: 0.0, 500K, 1.0M, 1.5M, 2.0M.",
+      "proposal": "annotation.numberFormat.compact.tickPrecision: 'uniform'",
+      "probe": "number-format"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "The line runs into the plot's right edge at 2023."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below-average bars in mint (the status-positive ink).",
+        "Headline wraps after 'by' at the plot width.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Deck 'EV share (%)' restates the headline's '(%)'.",
+        "Key swatches are strokes; the guide shows square keys."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' adds nothing to the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is a field name.",
+        "Gold drawn in mint, Silver in sapphire, Bronze in tomato."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Plot ~210px wide in a 490px tile; headline wraps at the plot width.",
+        "Deck 'Share' adds nothing to '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler; '%' on every tick.",
+        "Key swatches are circles for areas."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Headline wraps at the plot width, leaving 'income per capita (2018)'.",
+        "Two key rows (Continent, Population) take ~35px under the axis."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline ~12px and centred, unlike every other tile.",
+        "Key wraps 3+2 below with circle swatches."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline ~20px, larger than the other tiles.",
+        "Singapore, Delhi and Cairo summer cells are near-identical dark blues; the four-step ramp saturates above ~25°C."
+      ]
+    }
+  ]
+}

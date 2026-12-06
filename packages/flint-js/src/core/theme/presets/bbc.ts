@@ -75,7 +75,7 @@ export const bbc: ThemePreset = {
         // bbplot draws at 640 × 450 with 28/22/18px type; this is that page at three quarters, the
         // size the other houses are drawn at, so the type keeps its weight against the plot.
         compileDefaults: { baseSize: { width: 480, height: 340 } },
-        // The footer rule closes every chart; the source line sits under it (S1), the chart giving the words.
+        // The footer rule sets off the source line under it (S1), the chart giving the words; with no source, neither is drawn.
         furniture: [{ kind: 'footerRule', anchor: 'bottomLeft', color: INK, height: 1 }],
         // The house's name at the line's other end, level with the source (S1); the block logo is the BBC's to supply.
         source: { credit: { text: 'BBC', placement: 'end', weight: 'bold' } },

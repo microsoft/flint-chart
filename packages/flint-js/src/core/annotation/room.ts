@@ -72,3 +72,17 @@ export function roomPast(
     if (share > maxShare) return undefined;
     return end === 'max' ? (value - share * lo) / (1 - share) : (value - share * hi) / (1 - share);
 }
+
+/** The gap between a reference line's label and the plot's edge, in px, as the overlay sets it. */
+export const REFERENCE_LABEL_GAP = 4;
+
+/**
+ * The px a reference line's label takes past the plot: its width (beside the plot, for a line
+ * across y) or height (over it, for a line across x) on one line, as the overlay draws it, and the
+ * gap from the plot's edge.
+ */
+export function referenceLabelRoom(text: string, axis: 'x' | 'y', chart: ChartTextStyle, measureAt: (fontSize: number) => (text: string) => number): number {
+    const style = noteStyle(chart);
+    const size = noteSize([text], style, measureAt(style.fontSize));
+    return REFERENCE_LABEL_GAP + (axis === 'y' ? size.width : size.height);
+}

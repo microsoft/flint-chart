@@ -148,13 +148,16 @@ export function applyAggregation(
         bucket.push(row);
     }
 
-    const toNum = (v: any): number => (typeof v === 'number' ? v : Number(v));
-    const reduceOp = (rows: any[], spec: AggSpec): number => {
+    // A missing value (null, empty, not a number) is skipped, as Vega's aggregate skips it, so
+    // [4, null] averages to 4; a group with no value left has none (null, no mark), not 0.
+    const toNum = (v: any): number =>
+        typeof v === 'number' ? v : v == null || (typeof v === 'string' && v.trim() === '') ? NaN : Number(v);
+    const reduceOp = (rows: any[], spec: AggSpec): number | null => {
         if (spec.op === 'count') return rows.length;
         const nums = rows
             .map(r => toNum(r[spec.field as string]))
             .filter(v => Number.isFinite(v));
-        if (nums.length === 0) return 0;
+        if (nums.length === 0) return null;
         const sum = nums.reduce((a, b) => a + b, 0);
         // 'average' and 'mean' are synonyms (arithmetic mean); 'sum' totals.
         return spec.op === 'sum' ? sum : sum / nums.length;

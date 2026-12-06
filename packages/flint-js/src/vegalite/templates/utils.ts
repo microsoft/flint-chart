@@ -177,6 +177,11 @@ function maxNonOverlapSize(
  * `_<field>_sort_index` and sort the stack by it, so legend and stack agree.
  * An explicit `sort` array does NOT achieve this — Vega-Lite applies it to
  * the legend only — which is why the domain is what gets set here.
+ *
+ * Vega-Lite does that only for a *nominal* colour. An ordinal one (an ordered
+ * series drawn as a graded ramp) keeps the alphabetical stack, so `1, 2–3,
+ * 4–6, 7–10, 11+` stacks `1, 11+, 2–3, …`. For it the same order is stated
+ * outright, in the form Vega-Lite would have used.
  */
 export function alignStackOrderToColorOrder(spec: any, ctx: InstantiateContext): void {
     const color = spec.encoding?.color;
@@ -212,6 +217,14 @@ export function alignStackOrderToColorOrder(spec: any, ctx: InstantiateContext):
     if (order.length < 2) return;
 
     color.scale = { ...(color.scale ?? {}), domain: order };
+    if (color.type !== 'ordinal' || spec.encoding.order !== undefined) return;
+    // A stack grows up the y axis but rightward along the x, so the direction flips with the orientation.
+    const horizontal = spec.encoding.x?.type === 'quantitative' && spec.encoding.y?.type !== 'quantitative';
+    spec.transform = [...(spec.transform ?? []), {
+        calculate: `indexof(${JSON.stringify(order)}, datum[${JSON.stringify(color.field)}])`,
+        as: '__flintStackOrder',
+    }];
+    spec.encoding.order = { field: '__flintStackOrder', type: 'quantitative', sort: horizontal ? 'ascending' : 'descending' };
 }
 
 /**

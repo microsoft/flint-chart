@@ -64,7 +64,7 @@ const theme: ThemeSpec = {
   structure: {
     axis: {
       categorical: { line: 'full', ticks: 'omit' },
-      measure: { line: 'omit', ticks: 'omit', tickDensity: 'sparse' },
+      measure: { line: 'omit', ticks: 'omit', tickDensity: 'sparse', guides: { min: 3, max: 6 } },
     },
     grid: { measure: 'quiet', category: 'omit', style: 'dotted', dash: [2, 2], weight: 1, zero: 'emphasised' },
     frame: 'omit',

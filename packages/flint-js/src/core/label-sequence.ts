@@ -5,6 +5,8 @@
  * as a time or linear scale places its ticks, not to every nth band.
  */
 
+import { localeCalendarNames } from './calendar-names';
+
 /** How a sequence's values step, which decides the round intervals its names may be thinned to. */
 export type SequenceKind = 'minute' | 'hour' | 'day' | 'month' | 'monthOfYear' | 'quarter' | 'year' | 'number' | 'cycle';
 
@@ -35,7 +37,16 @@ export function sequenceKindOf(semanticType: string | undefined): SequenceKind |
     return semanticType ? KIND_OF[semanticType] : undefined;
 }
 
-function valueOf(kind: SequenceKind, name: string): number {
+/**
+ * The place of a month (0 = January) or day (0 = Monday) named in the language of `locale`, or
+ * undefined where it is unset or the name is not one of its own.
+ */
+function localePlace(names: 'months' | 'weekdays', text: string, locale: string | undefined): number | undefined {
+    const own = localeCalendarNames(locale);
+    return own?.[names].get(own.key(text));
+}
+
+function valueOf(kind: SequenceKind, name: string, locale?: string): number {
     const text = name.trim();
     const digits = (): number => Number(text.match(/-?\d+(\.\d+)?/)?.[0] ?? NaN);
     switch (kind) {
@@ -60,6 +71,9 @@ function valueOf(kind: SequenceKind, name: string): number {
             return Number.isFinite(parsed.getTime()) ? parsed.getFullYear() * 12 + parsed.getMonth() : NaN;
         }
         case 'monthOfYear': {
+            // The locale's own name first, as in the sort order; then English, by its first three letters.
+            const own = localePlace('months', text, locale);
+            if (own !== undefined) return own;
             const index = MONTHS.indexOf(text.slice(0, 3).toLowerCase());
             return index >= 0 ? index : digits() - 1;
         }
@@ -70,6 +84,8 @@ function valueOf(kind: SequenceKind, name: string): number {
             return Number(year) * 4 + Number(quarter) - 1;
         }
         case 'cycle': {
+            const own = localePlace('weekdays', text, locale);
+            if (own !== undefined) return own;
             const day = WEEKDAYS.indexOf(text.slice(0, 3).toLowerCase());
             return day >= 0 ? day : digits();
         }
@@ -83,14 +99,14 @@ function valueOf(kind: SequenceKind, name: string): number {
  * of the names (a category rail's first window) carries to all of them; undefined where `shown`
  * holds fewer than two values to read the interval from.
  */
-export function onRoundInterval(kind: SequenceKind, shown: readonly string[], names: readonly string[]): string[] | undefined {
-    const marks = [...new Set(shown.map((name) => valueOf(kind, name)))].sort((a, b) => a - b);
+export function onRoundInterval(kind: SequenceKind, shown: readonly string[], names: readonly string[], locale?: string): string[] | undefined {
+    const marks = [...new Set(shown.map((name) => valueOf(kind, name, locale)))].sort((a, b) => a - b);
     if (marks.length < 2 || marks.some((value) => !Number.isFinite(value))) return undefined;
     let interval = Infinity;
     for (let i = 1; i < marks.length; i++) interval = Math.min(interval, marks[i] - marks[i - 1]);
     if (!(interval > 0)) return undefined;
     return names.filter((name) => {
-        const value = valueOf(kind, name);
+        const value = valueOf(kind, name, locale);
         return Number.isFinite(value) && (((value - marks[0]) % interval) + interval) % interval === 0;
     });
 }
@@ -99,10 +115,11 @@ export function onRoundInterval(kind: SequenceKind, shown: readonly string[], na
  * The names a sequence axis prints when every name cannot: those on the finest round interval
  * whose labels stand `needed` px apart across bands `band` px wide, where at least two land, and
  * how many bands apart they stand. The names are read as values in the axis's own units (minutes,
- * months, years …); undefined where any name does not read as one, or no round interval prints two.
+ * months, years …), month and day names also in the language of `locale`; undefined where any name
+ * does not read as one, or no round interval prints two.
  */
-export function roundSkip(kind: SequenceKind, names: readonly string[], band: number, needed: number): { shown: string[]; spacing: number } | undefined {
-    const values = names.map((name) => valueOf(kind, name));
+export function roundSkip(kind: SequenceKind, names: readonly string[], band: number, needed: number, locale?: string): { shown: string[]; spacing: number } | undefined {
+    const values = names.map((name) => valueOf(kind, name, locale));
     if (values.some((value) => !Number.isFinite(value))) return undefined;
     const sorted = [...new Set(values)].sort((a, b) => a - b);
     let unit = Infinity;

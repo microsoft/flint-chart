@@ -1,0 +1,209 @@
+{
+  "id": "visma",
+  "date": "2026-12-01",
+  "verdict": "As a static chart this reads as Visma: faint horizontal rules, no axis lines, white seams in stacks, a rotated unit title, a centred key below, the brand blue for one series and the pink/light-green pair for two. What gives it away is the key: titled ('Type', 'Source') with square swatches on bars, where every specimen shows untitled circles. The headline size also drifts from tile to tile, and the hover and dark-mode behaviour the guide leans on is absent.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Colours are now the specimen's pink and light green, with white seams, faint rules, rotated 'Rainfall (mm)' and no axis lines. Still off: the key is titled 'Type' with square swatches; Rain (pink) is stacked on top where the specimen has pink at the base; and the axis stops at 40, where the specimen runs to 50."
+    },
+    {
+      "id": "count-palette",
+      "status": "closed",
+      "note": "Card and temp-anomaly: two series take #de78ab and #a2d077 through `categoricalByCount[2]`, matching the hand-made panel."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme and types: `ink.series` still has no emphasis or context ink, and #dadada is reachable only as `overflow` (the 6th series, as 'Other' in electricity-mix-area). Nothing names a subject bar."
+    },
+    {
+      "id": "focus-hover-state",
+      "status": "open",
+      "note": "Flint's panel is the static stack. `ThemeInteraction` has no hover state, so it cannot darken the other columns, show a bold-value callout, or bold the other month labels."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint's panel is still the light set on white. `ThemeVariant.then` still excludes `ink`, and there are no paired tokens."
+    },
+    {
+      "id": "scatter-grid",
+      "status": "closed",
+      "note": "Card and gapminder-bubble: horizontal hairlines only; the vertical log-tick rules are gone."
+    },
+    {
+      "id": "grouped-slivers",
+      "status": "closed",
+      "note": "Card: each country's three bars (~17px) touch and the group fills about 45% of the step, matching the hand-made panel. On the smaller gallery tile (medals-grouped) the bars are ~7px with a ~2px seam between them, and the group fills ~35% of the step: thin, but not slivers."
+    },
+    {
+      "id": "legend-swatch",
+      "status": "improved",
+      "note": "The card has no Flint panel; this is judged from the gallery. ThemeSpec can now state it (`legend.swatch: 'circle'`), and pie and area keys already draw circles (line and scatter keys show the redundant marker shapes). The theme does not set the field, so bar keys (signature, medals-grouped, electricity-stacked, temp-anomaly) still show squares."
+    },
+    {
+      "id": "border-tokens",
+      "status": "open",
+      "note": "`marks.outline.source` is still 'ink' | 'surface' | 'series'; no per-scheme border token can be named. This theme draws no outlines (stacks use white seams), so no chart shows it."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "headline-size-drift",
+      "title": "Headline size drifts from ~14px to ~18px across tiles",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "One headline style across product charts. The theme states `type.headline.size: 16`, bold.",
+      "current": "us-unemployment's headline is ~16px. ev-share's 'Electric-vehicle share of new car sales (%)' drops to ~14px to stay on one line, as does browser-pie's; temp-heatmap's is ~18px. temp-anomaly and gapminder-bubble wrap at 16px instead.",
+      "expected": "16px bold everywhere, wrapping to a second line when it does not fit.",
+      "proposal": "Keep `type.headline.size` fixed and wrap; or add `type.headline.fit: 'wrap' | 'shrink'` with a floor, so the house picks.",
+      "charts": ["ev-share", "browser-pie", "temp-heatmap"]
+    },
+    {
+      "id": "horizontal-bars-thin",
+      "title": "Horizontal bars take the column width and gain a grid",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "bar-shape",
+      "rule": "'Limit colours' do (horizontal): thick bars filling ~75% of each step, no gridlines. Column specimens: bars a little under half the step, faint horizontal rules.",
+      "current": "population: ~8px bars in a ~21px step, with vertical gridlines at 500/1,000/1,500. `marks.bandFraction: 0.45` and `grid.measure` apply to both orientations, and `ThemeGuard` has no orientation to vary them by.",
+      "expected": "Horizontal bars ~75% of the step, no value gridlines; columns unchanged.",
+      "proposal": "`ThemeGuard.orientation: 'horizontal' | 'vertical'` so a variant can set `marks.bandFraction` and `structure.grid.measure` for bars.",
+      "charts": ["population"]
+    },
+    {
+      "id": "key-title-printed",
+      "title": "Keys print a field title the house never shows",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Every specimen key is a bare row of circles and names ('● Legend 1 ● Legend 2'), centred below.",
+      "current": "Signature card 'Type', temp-anomaly 'Direction', electricity-stacked 'Source', gapminder-bubble 'Continent' in bold before or above the entries. `legend.title` offers only 'whenAmbiguous' or 'always'.",
+      "expected": "No key title.",
+      "proposal": "`legend.title: 'never'`.",
+      "charts": ["temp-anomaly", "electricity-stacked", "gapminder-bubble"]
+    },
+    {
+      "id": "deck-wraps-early",
+      "title": "Deck wraps at about half the panel width",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Product charts set the deck on one line under the headline where it fits.",
+      "current": "scatter-grid card: 'Life expectancy, years, by GDP per / person, $ (log scale), 2018' breaks at ~310px, shorter than the headline above it, in a ~620px panel. The hand-made panel fits it on one line.",
+      "expected": "The deck on one line, or at least as wide as the plot.",
+      "proposal": "Measure the deck against the content width, not the headline's or the plot's."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "untitled keys",
+      "need": "Keys with no field title, ever.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "orientation guard",
+      "need": "Thick, gridless horizontal bars next to narrow columns with horizontal rules.",
+      "proposal": "ThemeGuard.orientation: 'horizontal' | 'vertical'",
+      "probe": "bar-shape"
+    },
+    {
+      "term": "dark-mode token pairs",
+      "need": "Every chart token with a dark value (#2b3033 surface, #c3d0d9 text, #9aa5ae grid, dark categorical tokens), sequential ramps reversed.",
+      "proposal": "ink.modes.dark: Partial<ThemeInk> plus sequential.invertInDark, chosen by a colorScheme option",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "hover darkening",
+      "need": "The hovered column keeps its colours, the others turn dark, and a borderless callout shows a bold value over a regular descriptor.",
+      "proposal": "interaction.states.hover: { others: 'darken' | 'fade' | string, callout: { valueWeight, border } }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "#116fae for the subject, #dadada 'for the less important data points'.",
+      "proposal": "ink.series.emphasis / ink.series.context",
+      "probe": "highlight"
+    },
+    {
+      "term": "per-scheme border token",
+      "need": "Each fill edged in its scheme's darker chart-border token (brown → #a36e29).",
+      "proposal": "ink.series.categoricalStroke: string[] with marks.outline.source: 'seriesStroke'",
+      "probe": "per-mark-palette"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Key titled 'Direction' with square swatches.",
+        "Y ticks mix decimals: '1' between '1.2' and '0.8'.",
+        "Headline wraps, leaving '(°C vs 1951–1980)' on line two."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline shrunk to ~14px to stay on one line, smaller than us-unemployment's.",
+        "'0' and '2018' crowd the bottom-left corner."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "~8px bars with wide gaps; the horizontal specimen's bars nearly touch.",
+        "Vertical gridlines the horizontal-bar specimen does not draw.",
+        "Ticks '1,000' and '1,500' for a field in millions."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Square key swatches.",
+        "'United States' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source', square swatches.",
+        "'United States' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Axis title 'Generation (TWh)' over a 0%–100% share ruler.",
+        "'%' on every tick, where the house writes the unit once, in the axis title."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Log x labels only '10,000' and '100,000'.",
+        "Leftmost Africa marker sits on the plot's left edge.",
+        "Continents drawn as circle/square/triangle/cross; the guide asks for shapes on line charts, and its scatter dots are round.",
+        "Two titled keys ('Continent', 'Population (M)') stacked under the plot."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key's second row ('Firefox', 'Other') is left-aligned under a centred first row.",
+        "Headline ~14px and centred, while every other tile's starts at the left (`titleBlock.anchor: 'start'`)."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline ~18px, larger than the other tiles.",
+        "Colour key ~60px long with '−10' and '0' crowded at its left end; title 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

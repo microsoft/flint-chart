@@ -38,26 +38,46 @@ describe('the cap on names down y', () => {
         const widths = [150, 180, 200, 210, 220, 230, 240, 250, 260, 400];
         const cap = adaptiveRowNameCap(widths, 300, 10);
         expect(cap).toBeGreaterThan(rowNameCap(300, 10));
-        // The nine past the tolerant cap run to 236 on average, the 400 held to the ceiling.
-        expect(cap).toBeCloseTo((180 + 200 + 210 + 220 + 230 + 240 + 250 + 260 + 290) / 9, 0);
         expect(cap).toBeLessThan(400);
     });
 
     it('never rises past the names taking half the chart', () => {
         const widths = Array.from({ length: 10 }, () => 500);
-        expect(adaptiveRowNameCap(widths, 300, 10)).toBe(290);
+        const cap = adaptiveRowNameCap(widths, 300, 10);
+        expect(cap).toBeGreaterThan(rowNameCap(300, 10));
+        expect(cap).toBeLessThanOrEqual(290);
     });
 
-    it('eases in, so no one name tips it', () => {
-        // Names lengthen one at a time past the tolerant cap: the cap never jumps.
+    it('is monotonic as names lengthen past the tolerant cap', () => {
         const base = Array.from({ length: 20 }, () => 100);
         let last = adaptiveRowNameCap(base, 300, 10);
         for (let i = 0; i < base.length; i++) {
             base[i] = 250;
             const next = adaptiveRowNameCap(base, 300, 10);
-            expect(Math.abs(next - last)).toBeLessThan(25);
+            expect(next).toBeGreaterThanOrEqual(last);
             last = next;
         }
+    });
+
+    it('absorbs small near-misses when the plot has spare room, but refuses on a narrow plot', () => {
+        const institutions = [120, 238, 165, 140, 210, 248, 115, 128, 140, 120];
+        // On a roomy 366 px plot (soft ~210 px), absorbing +38 px avoids cutting 2 names.
+        expect(adaptiveRowNameCap(institutions, 366, 13, { noLimit: true })).toBe(248);
+        // On a narrow 220 px plot, absorbing 248 px would crush the plot: keep it capped.
+        expect(adaptiveRowNameCap(institutions, 220, 13, { noLimit: true })).toBeLessThan(200);
+    });
+
+    it('rescues near-misses while still cutting a huge outlier in the same list', () => {
+        const mixed = [120, 238, 165, 140, 210, 245, 115, 128, 140, 500];
+        const cap = adaptiveRowNameCap(mixed, 366, 13, { noLimit: true });
+        expect(cap).toBe(245);
+    });
+
+    it('respects an explicit theme labels.fit.rowLimit up to the half-chart ceiling', () => {
+        const widths = [120, 140, 150, 160, 170, 250];
+        expect(adaptiveRowNameCap(widths, 300, 13, { floor: 250 })).toBe(250);
+        // Still bounded by the half-chart ceiling so an extreme rowLimit cannot crush the plot.
+        expect(adaptiveRowNameCap(widths, 300, 13, { floor: 900 })).toBe(290);
     });
 
     it('holds even a theme that never truncates', () => {

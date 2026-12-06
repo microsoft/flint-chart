@@ -1,6 +1,6 @@
 import type { ChartAssemblyInput } from '../core/types';
 import { isCanvasInteraction } from './interactions';
-import { enclosuresOfUpdates, notesOfUpdates, referencesOfUpdates, regionsOfUpdates } from './presentation/annotation';
+import { enclosuresOfUpdates, notesOfUpdates, referenceLabelsOfUpdates, referencesOfUpdates, regionsOfUpdates } from './presentation/annotation';
 import { composeInteractiveOptions } from './spec/compose';
 import { mountInteractiveChartSurface } from './surface';
 import type {
@@ -82,6 +82,7 @@ export function mountChartWith(
                             notes: notesOfUpdates(updates),
                             regions: regionsOfUpdates(updates),
                             references: referencesOfUpdates(updates),
+                            referenceLabels: referenceLabelsOfUpdates(updates),
                             defaults,
                             enclosures: enclosuresOfUpdates(updates),
                             assistDistance: assistedTargeting === false

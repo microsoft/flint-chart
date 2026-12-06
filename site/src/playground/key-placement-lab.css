@@ -1,0 +1,34 @@
+.kpl { padding: 4px 0 40px; }
+.kpl header h1 { margin: 0 0 6px; }
+.kpl header p { max-width: 860px; margin: 0 0 16px; font-size: 13px; line-height: 1.5; color: #3a3f45; }
+.kpl-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 20px; margin-bottom: 12px; }
+.kpl-control { display: grid; gap: 4px; min-width: 150px; font-size: 12px; color: #3a3f45; }
+.kpl-control select { font: inherit; padding: 3px 4px; }
+.kpl-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #3a3f45; padding-bottom: 2px; }
+.kpl-body { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; margin-top: 8px; }
+.kpl-stage { flex: 0 0 auto; padding: 18px 24px 24px 0; }
+.kpl-canvas { position: relative; outline: 1.5px dashed #2f6fdb; outline-offset: 0; background: rgba(47, 111, 219, 0.03); }
+.kpl-canvas.kpl-overflow { outline-color: #c4421a; background: rgba(196, 66, 26, 0.04); }
+.kpl-canvas-label { position: absolute; top: -18px; left: 0; font-size: 11px; color: #2f6fdb; white-space: nowrap; }
+.kpl-overflow .kpl-canvas-label { color: #c4421a; }
+/* The drawing stands at its own size: past the dashed box where it runs past the canvas. */
+.kpl-mount { position: absolute; top: 0; left: 0; }
+.kpl-mount svg { display: block; }
+.kpl-handle { position: absolute; z-index: 2; touch-action: none; }
+.kpl-handle-x { top: 0; right: -5px; width: 10px; height: 100%; cursor: ew-resize; }
+.kpl-handle-y { left: 0; bottom: -5px; width: 100%; height: 10px; cursor: ns-resize; }
+.kpl-handle-xy { right: -8px; bottom: -8px; width: 16px; height: 16px; cursor: nwse-resize; border-radius: 3px; background: #2f6fdb; }
+.kpl-overflow .kpl-handle-xy { background: #c4421a; }
+.kpl-readout { flex: 1 1 300px; max-width: 460px; font-size: 12px; color: #1f2328; }
+.kpl-readout h2 { margin: 0 0 8px; font-size: 15px; }
+.kpl-readout dl { display: grid; grid-template-columns: 72px 1fr; gap: 6px 10px; margin: 0; }
+.kpl-readout dt { font-weight: 600; color: #61676d; }
+.kpl-readout dd { margin: 0; }
+.kpl-readout ul { margin: 0; padding-left: 16px; }
+.kpl-readout li { margin-bottom: 4px; line-height: 1.45; }
+.kpl-readout code { font-size: 11px; background: #f2f4f7; padding: 0 3px; border-radius: 3px; }
+.kpl-names { list-style: none; padding-left: 0 !important; color: #3a3f45; }
+.kpl-names span { color: #8a9099; }
+.kpl-warn { color: #c4421a; font-weight: 600; }
+.kpl-error { color: #b3261e; white-space: pre-wrap; }
+

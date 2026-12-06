@@ -126,7 +126,16 @@ export function referencesOfUpdates(updates: readonly ChartUpdate[] | undefined)
             return numbers((op.value.data?.values ?? []).flatMap((row) => [row[y.field], ...(y2 ? [row[y2.field]] : [])]));
         }
         if (op.op === 'annotate-region' && op.value && op.value.y && !op.value.x) return numbers(op.value.y);
+        if (op.op === 'annotate-reference' && op.value && op.value.y !== undefined) return numbers([op.value.y]);
         return [];
+    }));
+}
+
+/** The labelled reference lines the updates draw, for a compile to set a gutter beside the plot for their labels. */
+export function referenceLabelsOfUpdates(updates: readonly ChartUpdate[] | undefined): { axis: 'x' | 'y'; text: string }[] {
+    return (updates ?? []).flatMap((update) => update.ops.flatMap((op) => {
+        if (op.op !== 'annotate-reference' || !op.value || !op.value.text) return [];
+        return [{ axis: op.value.y !== undefined ? 'y' as const : 'x' as const, text: op.value.text }];
     }));
 }
 

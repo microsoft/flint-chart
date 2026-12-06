@@ -57,7 +57,7 @@ export function emphasizedRows(table: ChartTable, updates: readonly ChartUpdate[
 
 function compare(a: number | string, b: number | string): number {
     if (typeof a === 'number' && typeof b === 'number') return a - b;
-    return String(a).localeCompare(String(b), undefined, { numeric: true });
+    return String(a).localeCompare(String(b), 'en', { numeric: true });
 }
 
 /** The table's row indices in the order a sort puts them; the drawn order without one. */

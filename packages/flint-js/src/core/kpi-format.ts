@@ -11,7 +11,7 @@
  */
 import { format as formatNumber } from 'd3-format';
 import type { ChannelSemantics } from './types';
-import { percentRepresentation, resolveDisplayUnit, type DisplayUnit } from './field-semantics';
+import { percentRepresentation, resolveDisplayUnit, unitSeparator, type DisplayUnit } from './field-semantics';
 import { COMPACT_SUFFIXES, DEFAULT_COMPACT_TYPES, compactApplies, compactPower } from './number-compact';
 import { getRegistryEntry, isRegistered } from './type-registry';
 
@@ -43,14 +43,14 @@ export function kpiNumberFormat(cs: ChannelSemantics | undefined, values: readon
     const entry = registered ? getRegistryEntry(semanticType!) : undefined;
     const nums = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
-    const unit = resolveDisplayUnit(annotation);
+    const unit = resolveDisplayUnit(annotation, cs?.field);
     const statedPercent = /%/.test(cs?.format?.pattern ?? '');
     const percent = statedPercent || entry?.formatClass === 'percent';
     const fractional = percent && (statedPercent || ((nums.length > 0 || !!annotation?.percentScale) && percentRepresentation(annotation, nums) === '0-1'));
 
     const prefix = unit?.placement === 'value' && unit.position === 'prefix' ? unit.text : '';
     const unitSuffix = unit?.placement === 'value' && unit.position === 'suffix'
-        ? (/^[A-Za-z]/.test(unit.text) ? ` ${unit.text}` : unit.text)
+        ? `${unitSeparator(unit.text)}${unit.text}`
         : '';
     const suffix = fractional ? '' : percent && !unitSuffix ? '%' : unitSuffix;
 

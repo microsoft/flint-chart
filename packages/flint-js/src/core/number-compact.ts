@@ -29,9 +29,15 @@ export type CompactTarget = 'axis' | 'labels';
 /** A theme's compaction, resolved. */
 export interface CompactRule {
     suffixes: readonly [string, string, string, string];
-    /** `scale`: one unit for the whole ruler or label set, from its largest value. `value`: each value its own. */
+    /**
+     * `value` (the default): each number in its own unit (`500M`, `1B`). `scale`: one unit for the
+     * whole set, from a label set's largest value or a ruler's step (`500M`, `1,000M`), never a
+     * fraction of a unit (`0.5B`).
+     */
     per: 'scale' | 'value';
-    /** The least largest value that is compacted. */
+    /** How value labels compact, where it differs from the ruler: unstated, each label its own unit. */
+    labelPer?: 'scale' | 'value';
+    /** The least largest value from which a set is compacted; once it is, every value from a thousand is. */
     threshold: number;
     on: CompactTarget[];
     /** The semantic types (or their families) it applies to. */
@@ -40,10 +46,21 @@ export interface CompactRule {
     decimals?: number;
     /** Leave a set alone where three significant figures would print two values the same (d3's suffix rule). */
     distinct?: boolean;
+    /** What a stored value counts: a field in millions (`unit: 'm'`) prints `value × 1e6`, so 1,429 reads 1.4B. */
+    multiplier?: number;
 }
 
 /** The semantic types compacted unless the theme names its own. */
 export const DEFAULT_COMPACT_TYPES = ['Amount', 'Price', 'Profit', 'Count', 'Number', 'Quantity'];
+
+/**
+ * Whether a field counted in thousands or millions (`unit: 'm'`) prints at its real size (1,429 →
+ * 1.4B): under a house that compacts at all. Without a house, or where it never compacts, the numbers
+ * stay as stored and carry their unit (1,429, titled "millions", or `1,429m` on the ticks).
+ */
+export function printsScaleAtRealSize(theme: { annotation?: { numberFormat?: { compact?: { show?: string } } } } | undefined | null): boolean {
+    return Boolean(theme) && theme!.annotation?.numberFormat?.compact?.show !== 'never';
+}
 
 /** Units that already state a scale: a value in them is not compacted again. */
 const SCALED_UNITS = /^(k|K|m|M|mn|mm|bn|b|B|tn|t|thousands?|millions?|billions?|trillions?|'?000s?|thousand\b.*|million\b.*|billion\b.*)$/;
@@ -128,41 +145,158 @@ export function compactDecimals(values: number[], divisor: number, mode: 'exact'
 }
 
 /** How a compacted set prints: one unit for all (`scale`), or each value its own (`value`). */
-export type CompactPrint =
+export type CompactPrint = (
     | { per: 'scale'; divisor: number; suffix: string; decimals: number; trim: boolean }
-    | { per: 'value'; suffixes: readonly string[]; threshold: number; below?: string; signed?: boolean; decimals?: number };
+    | {
+        per: 'value'; suffixes: readonly string[]; threshold: number; below?: string; signed?: boolean; decimals?: number;
+        /** One decimal below 10 of its unit, none above (`$6.6M`, `$15M`, `$826M`), where that tells every value apart. */
+        readable?: boolean;
+    }
+) & {
+    /** What a stored value counts (`CompactRule.multiplier`): the number printed is the value times it. */
+    multiplier?: number;
+};
+
+/** A compacted number as a reader says it: one decimal below 10 of its unit, none above. */
+const readableDigits = (scaled: number) => (Math.abs(scaled) < 10 ? 1 : 0);
+/** The readable rounding of a value in its own unit, as text, to tell values apart. */
+function readableText(value: number, decimals: number | undefined): string {
+    const power = Math.max(1, compactPower(Math.abs(value), decimals));
+    const scaled = value / 10 ** (3 * power);
+    return `${Number(scaled.toFixed(readableDigits(scaled)))}|${power}`;
+}
+
+/**
+ * A label set compacted in one unit prints every value: where a non-zero value would round to 0
+ * (`$1.6M` of a set reaching `$1B` as `$0B`) or two values would print alike, each label takes
+ * its own unit instead.
+ */
+function scaleHoldsEveryLabel(values: number[], divisor: number, decimals: number): boolean {
+    const printed = new Map<string, number>();
+    for (const value of values) {
+        if (!Number.isFinite(value) || value === 0) continue;
+        const text = (value / divisor).toFixed(decimals);
+        if (Number(text) === 0) return false;
+        const seen = printed.get(text);
+        if (seen !== undefined && seen !== value) return false;
+        printed.set(text, value);
+    }
+    return true;
+}
 
 /** How a set of values prints under a rule, or undefined where the rule leaves them as they are. */
 export function compactPrint(values: number[], rule: CompactRule, mode: 'exact' | 'significant', below?: string): CompactPrint | undefined {
+    const multiplier = rule.multiplier && rule.multiplier !== 1 ? rule.multiplier : undefined;
+    const print = compactPrintOf(multiplier ? values.map((v) => v * multiplier) : values, rule, mode, below);
+    return print && multiplier ? { ...print, multiplier } : print;
+}
+
+/**
+ * The compaction a log ruler takes: each tick in its own unit (`$1K`, `$1M`, `$1B`), since one unit
+ * from its step would print `$1,000,000K`; every tick from a thousand alike, where the largest
+ * reading reaches the house's threshold.
+ */
+export function logRulerCompact(rule: CompactRule, largest: number): CompactRule {
+    const reaches = Math.abs(largest) * (rule.multiplier ?? 1) >= rule.threshold;
+    return { ...rule, per: 'value', threshold: reaches ? 1000 : Infinity };
+}
+
+/** The decades a positive span is ruled at on a log scale, from the one at or below its least. */
+export function logDecades(lo: number, hi: number): number[] {
+    if (!(lo > 0) || !(hi >= lo)) return [];
+    const from = Math.floor(Math.log10(lo));
+    return Array.from({ length: Math.ceil(Math.log10(hi)) - from + 1 }, (_, i) => 10 ** (from + i));
+}
+
+/** Whether `figures` significant figures, each value in its own unit, print every distinct value its own way. */
+function threeFiguresApart(values: number[], threshold: number, figures = 3): boolean {
+    const printed = new Map<string, number>();
+    for (const value of values) {
+        if (!Number.isFinite(value) || value === 0) continue;
+        const power = Math.abs(value) < threshold ? 0 : compactPower(Math.abs(value));
+        const text = `${Number((value / 10 ** (3 * power)).toPrecision(figures))}|${power}`;
+        const seen = printed.get(text);
+        if (seen !== undefined && seen !== value) return false;
+        printed.set(text, value);
+    }
+    return true;
+}
+
+function compactPrintOf(values: number[], rule: CompactRule, mode: 'exact' | 'significant', below?: string): CompactPrint | undefined {
     const maxAbs = Math.max(0, ...values.filter(Number.isFinite).map(Math.abs));
     if (rule.per === 'value') {
         if (!(maxAbs >= Math.max(1000, rule.threshold))) return undefined;
+        // The threshold says whether a set compacts; once it does, every value from a thousand does,
+        // so one ruler never mixes `5,000` with `10K`.
+        const from = 1000;
         if (rule.distinct) {
             const distinct = new Set(values.filter(Number.isFinite));
             if (new Set([...distinct].map((v) => Number(v.toPrecision(3)))).size < distinct.size) return undefined;
         }
+        // Ticks too close for three figures (1.002B, 1.004B) print in one unit, with the digits they need.
+        if (mode === 'exact' && !threeFiguresApart(values, from)) {
+            return compactPrintOf(values, { ...rule, per: 'scale' }, mode, below);
+        }
         // A ruler's ticks keep the digits that tell them apart; labels take the house's stated precision.
         const decimals = mode === 'significant' ? rule.decimals : undefined;
-        return { per: 'value', suffixes: rule.suffixes, threshold: Math.max(1000, rule.threshold), ...(below ? { below } : {}), ...(decimals !== undefined ? { decimals } : {}) };
+        // Unstated, labels print as a reader says them, where that still tells every value apart.
+        const readable = mode === 'significant' && decimals === undefined && readableApart(values, from);
+        return {
+            per: 'value', suffixes: rule.suffixes, threshold: from,
+            ...(below ? { below } : {}), ...(decimals !== undefined ? { decimals } : {}), ...(readable ? { readable } : {}),
+        };
     }
-    const found = compactUnit(maxAbs, rule);
+    // A ruler in one unit takes its step's (500M, 1,000M), never a fraction of its top's (0.5B).
+    const sorted = [...new Set(values.filter(Number.isFinite))].sort((a, b) => a - b);
+    const gaps = sorted.slice(1).map((v, i) => v - sorted[i]).filter((gap) => gap > 0);
+    const step = mode === 'exact' && gaps.length ? Math.min(...gaps) : maxAbs;
+    const found = compactUnit(step, rule) ?? compactUnit(maxAbs, rule);
     if (!found) return undefined;
     // A stated precision is for labels; a ruler's ticks keep only the digits that tell them apart.
     const stated = rule.decimals !== undefined && mode === 'significant';
     const decimalsIn = (divisor: number) => stated ? rule.decimals! : compactDecimals(values, divisor, mode);
     let { power } = found;
     let decimals = decimalsIn(found.divisor);
-    // 999,600 rounds to 1000k; the set prints in M.
-    if (power < 4 && Number((maxAbs / found.divisor).toFixed(decimals)) >= 1000) {
+    // 999,600 rounds to 1000k; the set prints in M. A ruler in its step's unit may run past 1,000.
+    if (mode === 'significant' && power < 4 && Number((maxAbs / found.divisor).toFixed(decimals)) >= 1000) {
         power += 1;
         decimals = decimalsIn(10 ** (3 * power));
     }
-    return { per: 'scale', divisor: 10 ** (3 * power), suffix: rule.suffixes[power - 1], decimals, trim: !stated && mode === 'significant' };
+    const divisor = 10 ** (3 * power);
+    if (mode === 'significant' && !scaleHoldsEveryLabel(values, divisor, decimals)) {
+        return compactPrintOf(values, { ...rule, per: 'value' }, mode, below);
+    }
+    return { per: 'scale', divisor, suffix: rule.suffixes[power - 1], decimals, trim: !stated && mode === 'significant' };
+}
+
+/** Whether the readable rounding prints every distinct value of a set its own way. */
+function readableApart(values: number[], threshold: number): boolean {
+    const printed = new Map<string, number>();
+    for (const value of values) {
+        if (!Number.isFinite(value) || Math.abs(value) < threshold) continue;
+        const text = readableText(value, undefined);
+        const seen = printed.get(text);
+        if (seen !== undefined && seen !== value) return false;
+        printed.set(text, value);
+    }
+    return true;
+}
+
+/**
+ * A set of value labels in one unit prints at one precision: `1.5M` beside `2.0M`, never `2M`.
+ * Trailing zeros go only where every label would carry them, and then the set prints whole.
+ */
+export function evenLabelPrecision(print: CompactPrint | undefined, values: number[]): CompactPrint | undefined {
+    if (!print || print.per !== 'scale' || !print.trim) return print;
+    const m = print.multiplier ?? 1;
+    const whole = values.every((v) => !Number.isFinite(v) || Number.isInteger(Number(((v * m) / print.divisor).toFixed(print.decimals))));
+    return { ...print, trim: false, ...(whole ? { decimals: 0 } : {}) };
 }
 
 /** A value as it prints, compacted. */
 export function formatCompact(value: number, print: CompactPrint, format: (pattern: string) => (n: number) => string): string {
     if (value === 0) return '0';
+    if (print.multiplier) value *= print.multiplier;
     if (print.per === 'scale') {
         return format(`,.${print.decimals}${print.trim ? '~' : ''}f`)(value / print.divisor) + print.suffix;
     }
@@ -170,12 +304,16 @@ export function formatCompact(value: number, print: CompactPrint, format: (patte
     const sign = print.signed ? '+' : '';
     if (a < print.threshold) return format(print.below ?? `${sign},.3~r`)(value);
     const power = Math.max(1, compactPower(a, print.decimals));
-    return format(print.decimals !== undefined ? `${sign},.${print.decimals}f` : `${sign}.3~r`)(value / 10 ** (3 * power)) + print.suffixes[power - 1];
+    const scaled = value / 10 ** (3 * power);
+    const pattern = print.decimals !== undefined ? `${sign},.${print.decimals}f`
+        : print.readable ? `${sign},.${readableDigits(scaled)}~f` : `${sign}.3~r`;
+    return format(pattern)(scaled) + print.suffixes[power - 1];
 }
 
 /** The same, as a Vega expression over `value`. */
 export function compactExpr(value: string, print: CompactPrint): string {
     const q = JSON.stringify;
+    if (print.multiplier) value = `(${value} * ${print.multiplier})`;
     if (print.per === 'scale') {
         return `(${value} === 0 ? '0' : format(${value} / ${print.divisor}, ${q(`,.${print.decimals}${print.trim ? '~' : ''}f`)}) + ${q(print.suffix)})`;
     }
@@ -184,8 +322,11 @@ export function compactExpr(value: string, print: CompactPrint): string {
     for (let power = 1; power <= 4; power++) {
         const at = 10 ** (3 * power);
         const floor = Math.max(compactFloor(power, print.decimals), print.threshold);
-        const pattern = print.decimals !== undefined ? `${sign},.${print.decimals}f` : `${sign}.3~r`;
-        expr = `(abs(${value}) >= ${floor} ? format(${value} / ${at}, ${q(pattern)}) + ${q(print.suffixes[power - 1])} : ${expr})`;
+        const scaled = `${value} / ${at}`;
+        const number = print.decimals !== undefined ? `format(${scaled}, ${q(`${sign},.${print.decimals}f`)})`
+            : print.readable ? `(abs(${scaled}) < 10 ? format(${scaled}, ${q(`${sign},.1~f`)}) : format(${scaled}, ${q(`${sign},.0f`)}))`
+                : `format(${scaled}, ${q(`${sign}.3~r`)})`;
+        expr = `(abs(${value}) >= ${floor} ? ${number} + ${q(print.suffixes[power - 1])} : ${expr})`;
     }
     return `(${value} === 0 ? '0' : ${expr})`;
 }

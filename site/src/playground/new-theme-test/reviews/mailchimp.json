@@ -1,0 +1,278 @@
+{
+  "id": "mailchimp",
+  "date": "2026-12-01",
+  "verdict": "The resting line chart now reads as Mailchimp: a regular-weight title, warm greys, '0 / 20k / 40k' over two faint rules, a dark tick-hung baseline and one thin ochre line. What gives it away is everything Flint adds or cannot say: a grey deck lifted from the axis title ('Subscribers', 'Revenue ($)') under every headline, spelled-out months ('January July 2016'), and titled keys that drift off the top edge.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The ticks now read 0 / 20k / 40k over two light rules, as in the specimen. Still off: a 'Subscribers' deck the specimen doesn't have; x labels 'January July 2016', with months in full, no Apr/Oct, and no '2015' at the start; and no trend band or caption under the axis."
+    },
+    {
+      "id": "tooltip",
+      "status": "open",
+      "note": "Unchanged. The card shows the resting chart only. `interaction` still has just `tooltipFormat` and `selectionBoundary`, with no fill, text ink, connector rule or hover halo."
+    },
+    {
+      "id": "projection",
+      "status": "open",
+      "note": "Unchanged in substance. One ochre line dashed (not dotted light blue) after September, and no 'Today' rule. A bold-titled 'Series' key sits at the bottom right beside the plot, although the theme says `placement: ['top']`, and its swatches are too short to show the dash. Ticks now read 20k/40k but without '$', and 'Revenue ($)' is the deck."
+    },
+    {
+      "id": "pie-key",
+      "status": "improved",
+      "note": "Slice order is fixed: Signup form (largest) now starts at 12 o'clock and runs clockwise in data order, as Chrome does in browser-pie. The key wraps 2×2, but it sits above the pie, centred, with round chips. `legend.swatch: 'square'` now exists and the theme doesn't set it. There is still no column count or per-chart-type key placement."
+    },
+    {
+      "id": "number-format",
+      "status": "improved",
+      "note": "The 'k' suffix now reaches the ticks (0 / 10k / 20k). Still missing: the '$' prefix ('Revenue ($)' becomes the deck instead), and in us-unemployment the '%' goes to the deck 'Unemployment (%)' rather than onto the ticks ('0 5 10') under `unit: everyTick`. The first x label is a full date ('Jan 5, 2015') and the months are spelled out ('April July')."
+    },
+    {
+      "id": "palette-exhausted",
+      "status": "closed",
+      "note": "The six-source area stays in Combo One (coral, plum, light blue, pale yellow, magenta), with the sixth series 'Other' in a mid warm grey (darker than the hand-made light grey). Same in electricity-mix-area. Left over: Coal (colour 1) stacks on top where the hand-made panel puts it at the base, and the key uses circle chips rather than squares."
+    },
+    {
+      "id": "date-labels",
+      "status": "open",
+      "note": "Signature: 'January  July  2016'; number-format card: 'Jan 5, 2015  April  July'. Months spelled in full, an opening full date, and no '2015' year label. `labels.timeContext` covers the larger period only, not month style or the year replacing January."
+    },
+    {
+      "id": "trend-band",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme and the signature panel. Nothing is drawn under the axis, and there is still no chart-spec slot for period annotations or a caption with coloured keywords."
+    },
+    {
+      "id": "combos",
+      "status": "open",
+      "note": "`ink.series.categorical` is still one list. `categoricalByCount` keys sets by series count, not by name, so Combo Two to Six cannot ship with the house or be picked by a chart."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "deck-from-axis-title",
+      "title": "Every chart gains a grey deck the house never draws",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "Specimens have a short noun-phrase title and nothing under it ('Audience Growth', 'Revenue Projection'); there are no axis titles, and the unit is on the ticks.",
+      "current": "`axisTitles: omit` moves the measure title into a 13px warm-grey deck: 'Subscribers' (signature), 'Revenue ($)' (projection, number-format), 'Unemployment (%)', 'EV share (%)', 'Population', 'Count', 'Share', 'Generation (TWh)', 'Life expectancy'.",
+      "expected": "The title alone. The measure is implied by the title and the unit is carried on the ticks.",
+      "proposal": "`annotation.axisTitles: 'drop'` (no title and no relocation when the ticks carry the unit), or have `unit: everyTick` take the unit out of the relocated title so a bare field name isn't restated.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "key-leaves-top",
+      "title": "Keys leave the top edge despite `placement: ['top']`",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "rev-projections: the key sits top-right above the plot, with line samples ('— Revenue  ··· Projected').",
+      "current": "Projection card: a titled 'Series' key sits at the bottom right beside the plot, and its short swatches barely show which one is dashed. electricity-mix-area: a vertical colour key at the right, with 'Wind & solar' wrapped. ev-share, medals-grouped, gapminder-bubble and the palette card correctly put it at the top.",
+      "expected": "A one-row key, top-right above the plot, on every chart type.",
+      "proposal": "Honour a sole `top` placement for dash and area keys instead of falling back to `right`.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "category-labels-shrink",
+      "title": "Category and key labels drop well below the stated 11–12px",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "label-size-floor",
+      "rule": "Small but legible type throughout: the specimens' month labels and key text are the same size as the y labels (rev-projections: 'Apr Jul Oct' and 'Revenue  Projected' match '$20k').",
+      "current": "medals-grouped: 'United States … France' and the 'Gold Silver Bronze' key are visibly smaller than the y labels (~7–8px against ~9px), and smaller still against the 19px headline. temp-anomaly shows the same with '1880s … 2020s' and 'Below average / Above average', as does electricity-stacked with its key. The theme sets `axisLabel: 11` and `keyLabel: 12` but no `type.minSize`, so the fit shrinks them freely.",
+      "expected": "Band and key labels at the stated size, wrapping ('United States' on two lines) before shrinking.",
+      "proposal": "Default `type.minSize` to the theme's stated axisLabel size when none is given, or report the shrink. House: `type.minSize: 11`.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "key-titles",
+      "title": "Keys carry bold field titles the guide never prints",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Keys are untitled: 'Revenue / Projected' (rev-projections) and the pie key (pie-large).",
+      "current": "'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' and 'Population (M)' (gapminder-bubble), 'Series' (projection card). `legend.title: 'omit'` is now read as `whenAmbiguous`.",
+      "expected": "No key titles.",
+      "proposal": "A house-level `legend.title: 'never'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "pie-headline-centred",
+      "title": "Pie headlines are centred while every other chart's start left",
+      "kind": "realization",
+      "severity": "low",
+      "rule": "Titles sit top-left ('Audience Growth', 'Revenue Projection'); the theme states `titleBlock.anchor: start`.",
+      "current": "browser-pie: 'Desktop Browser Market Share, 2024' and its key are centred over the pie, ~120px in from the left edge where the other tiles start their headline. The Signup Sources card shows the same.",
+      "expected": "Headline flush with the content's left edge, as on the line charts.",
+      "proposal": "Anchor the title block to the canvas content edge for arc charts, not to the pie's bounding box.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "title-case-long-headlines",
+      "title": "Title case applied to long sentence headlines, and inconsistently",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "type-case",
+      "rule": "Title Case on short noun-phrase titles ('Audience Growth', 'Revenue Projection').",
+      "current": "`case: title` produces 'Electric-vehicle Share of New Car Sales (%)' (lower-case after the hyphen) and 'Gapminder — Life Expectancy vs Income per Capita (2018)' ('vs' and 'per' kept lower). Long headlines wrap to two lines in 19px regular.",
+      "expected": "Hyphenated compounds capitalised consistently ('Electric-Vehicle').",
+      "proposal": "Capitalise each part of a hyphenated compound under `case: title`.",
+      "charts": [
+        "ev-share",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "tooltip paint and connector",
+      "need": "#39332C square box above the plot, bold white first line, a thin dark rule down to the point, a translucent halo on the hovered point.",
+      "proposal": "interaction.tooltip: { fill, text, radius, titleWeight, anchor: 'abovePlot', connector: { color, width } } and interaction.hover.point.halo",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "projection with a 'now' rule",
+      "need": "From today the series turns dotted light blue #99C7EF; a dotted grey vertical rule labelled 'Today' at its foot.",
+      "proposal": "annotation.forecast: { style: 'dotted', ink, nowRule: { dash, label } } with a semantic status for projected rows",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "month labels with year at boundary",
+      "need": "'2015 Apr Jul Oct 2016 Apr': short months, the year replacing January, no opening full date.",
+      "proposal": "annotation.dateLabels: { monthStyle: 'short', yearAtBoundary: true }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "named palettes",
+      "need": "Five tested five-colour combos shipped with the house; a chart names the one it uses.",
+      "proposal": "ink.series.categoricalSets: { 'combo-one': [...], … } and chart_spec.palette",
+      "probe": "count-palette"
+    },
+    {
+      "term": "key columns",
+      "need": "Pie key below the pie in a two-column grid.",
+      "proposal": "legend.columns: number (allowed in a variant on isPartToWhole)",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "currency prefix on ticks",
+      "need": "'$0 / $20k / $40k': the unit before the number on every tick.",
+      "proposal": "annotation.unitPosition: 'prefix' | 'suffix', defaulting from the semantic type",
+      "probe": "number-format"
+    },
+    {
+      "term": "period band and keyword caption",
+      "need": "A thin segmented band under the time axis (ochre where increasing), and a caption whose keyword takes the band's colour.",
+      "proposal": "chart_spec.annotations: [{ kind: 'period', from, to, class }] and chart_spec.caption with class references; theme annotation.period ink",
+      "probe": "annotation"
+    },
+    {
+      "term": "never title a key",
+      "need": "Untitled keys as a house rule.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Ticks '0 5 10' without %; the unit sits in the deck 'Unemployment (%)', which repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', leaving 'Decade (°C vs 1951–1980)' on line two.",
+        "Signed bars in Combo One coral and plum, so categorical colour reads as a meaning the palette was not built for.",
+        "Key titled 'Direction'; key and decade labels ~7px against 9px y labels.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "'Electric-vehicle' half title-cased; the headline wraps after 'New'.",
+        "United States in pale yellow #FAD173 and Germany in light blue #99C7EF are faint lines on white."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' restates the headline.",
+        "Bars nearly touch (~2px gaps), so the ten countries read as one block."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name.",
+        "Country names and key labels ~7px, smaller than the y labels.",
+        "Gold drawn coral, Silver plum, Bronze light blue: Combo One order overrides the medal meaning."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps, orphaning 'Country, 2023 (%)'.",
+        "Key titled 'Source'.",
+        "Ticks '0 50 100' with no %."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Key in a vertical column at the right; 'Wind & solar' wraps.",
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "Coral Coal (colour 1) stacks on top; the hand-made palette card puts it at the base."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa's pale-yellow dots (2k/66, 5k/54, 12k/64) almost vanish on white.",
+        "Two titled keys ('Continent', 'Population (M)') stacked above the plot.",
+        "Edge dots sit on the plot border: Africa at 2k on the left, the small Asia dot at 100k on the right."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline and key centred, not top-left.",
+        "Key above the pie, wrapped 3+2 with circle chips; the guide puts a two-column, square-chip key below."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Single-hue cream-to-ochre ramp derived from the line ink; Moscow's Jan and Dec cells are near-white with almost no edge against the card.",
+        "The ramp runs below 0 but its key labels start at 0 (0 10 20 30).",
+        "Headline set visibly larger than the 19px headlines on the other tiles."
+      ]
+    }
+  ]
+}
