@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-06
+
+Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin. A security
+and maintenance release: nothing a chart draws or a tool returns changes.
+
+### Security
+
+- `cross-spawn`, which `flint-chart-mcp` reaches through `@modelcontextprotocol/sdk`, is locked at
+  7.1.2, fixing command and argument injection on Windows
+  ([GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m),
+  [GHSA-m6qr-m48x-3xhh](https://github.com/advisories/GHSA-m6qr-m48x-3xhh),
+  [GHSA-w3gc-668g-rf8f](https://github.com/advisories/GHSA-w3gc-668g-rf8f)). A fresh install of
+  1.2.0 already resolves the fixed version; this release moves the repository's lockfile with it.
+
+### Changed
+
+- CI, CodeQL, publishing and the site's deployment run on current GitHub Actions (`checkout` and
+  `setup-node` v7, `upload-pages-artifact` and `deploy-pages` v5, CodeQL 4.39.5).
+
 ## [1.2.0] - 2026-12-03
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin.
@@ -1452,7 +1471,8 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
 - Treated only lowercase `start` and `end` Waterfall Type values as total
   anchors in Vega-Lite; other values now remain floating deltas colored by sign.
 
-[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.2...HEAD
+[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.2.1...HEAD
+[1.2.1]: https://github.com/microsoft/flint-chart/compare/1.2...1.2.1
 [1.2.0]: https://github.com/microsoft/flint-chart/compare/cd3c6fb0...1.2
 [1.1.1]: https://github.com/microsoft/flint-chart/compare/1.1...cd3c6fb0
 [1.1.0]: https://github.com/microsoft/flint-chart/compare/f098e497...1.1
