@@ -29,6 +29,7 @@ import { ROUTE_PART } from '../../templates/map-routes';
 import {
     NOTE_LINE_COST,
     balanceNote,
+    noteBaseline,
     noteSize,
     noteStyle,
     noteWrapWidths,
@@ -1009,7 +1010,7 @@ export function createAnnotationOverlay({
             annotationText.style.strokeWidth = String(style.halo.width * scale);
         }
         const x = align === 'left' ? box.x + style.padding : align === 'right' ? box.x + box.width - style.padding : box.x + box.width / 2;
-        const baseline = box.y + style.padding + style.fontSize * 0.82;
+        const baseline = noteBaseline(box, lines.length, style.fontSize, style.lineHeight);
         annotationText.replaceChildren(...lines.map((line, index) => {
             const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
             tspan.setAttribute('x', String(x));
