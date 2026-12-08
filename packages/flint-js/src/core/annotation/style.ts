@@ -221,6 +221,20 @@ export function balanceNote(text: string, maxWidth: number, measure: (text: stri
     });
 }
 
+/**
+ * How far below a line's middle its baseline sits, in font sizes. Borrowed from Vega-Lite, which sets
+ * middle-aligned text this way, so captions centre like the chart's own labels.
+ */
+const MIDDLE_BASELINE = 0.3;
+
+/**
+ * The first line's baseline in a caption's box, with the lines centred in the box. Leaders and
+ * captions set on a mark aim at the box's middle, so the words sit where they point.
+ */
+export function noteBaseline(box: { y: number; height: number }, lines: number, fontSize: number, lineHeight: number): number {
+    return box.y + box.height / 2 - (lines - 1) * lineHeight / 2 + MIDDLE_BASELINE * fontSize;
+}
+
 /** The caption's box size for its lines, the halo's room included. */
 export function noteSize(lines: readonly string[], style: NoteStyle, measure: (text: string) => number): { width: number; height: number } {
     const width = Math.max(0, ...lines.map(measure));
