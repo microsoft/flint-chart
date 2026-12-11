@@ -17,7 +17,7 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
-import { encodingField, facetLayoutTopology } from './channel-kind';
+import { facetBinding, facetConfig } from './channel-kind';
 
 /**
  * Map a flint `regressionMethod` to the CanvasXpress `decorations` fit key (and,
@@ -50,17 +50,14 @@ export const cxRegressionDef: ChartTemplateDef = {
     declareLayoutMode: () => ({ axisFlags: {} }),
 
     instantiate: (spec: any, ctx) => {
-        const { channelSemantics, table, chartProperties, encodings } = ctx;
+        const { channelSemantics, table, chartProperties } = ctx;
         const xField = channelSemantics.x?.field;
         const yField = channelSemantics.y?.field;
         if (!xField || !yField) return;
 
         const colorField = channelSemantics.color?.field;
         const sizeField = channelSemantics.size?.field;
-        const encs = (encodings as any) || {};
-        const colFacet = channelSemantics.column?.field ?? encodingField(encs.column);
-        const rowFacet = channelSemantics.row?.field ?? encodingField(encs.row);
-        const facetField = colFacet || rowFacet;
+        const facet = facetBinding(ctx);
 
         // Points: [x, y] per observation, with colour/facet (string) and size (numeric)
         // carried as per-variable `z` annotations.
@@ -71,7 +68,7 @@ export const cxRegressionDef: ChartTemplateDef = {
         // separately below. Exclude size here (and dedupe) so a field shared between
         // size and colour/facet is populated exactly once — as a number — rather than
         // appended twice (which doubled the annotation length and broke alignment).
-        const strAnno = [colorField, facetField].filter(
+        const strAnno = [colorField, ...(facet?.fields ?? [])].filter(
             (f, i, a) => f && a.indexOf(f) === i && f !== sizeField,
         ) as string[];
         for (const f of strAnno) z[f] = [];
@@ -95,8 +92,9 @@ export const cxRegressionDef: ChartTemplateDef = {
             xAxisTitle: xField,
             yAxisTitle: yField,
             showLegend: !!colorField,
-            // Just the fit line(s) by default — not the shaded confidence band.
+            // The fit line alone: no confidence band, no equation text over the points.
             showConfidenceIntervals: false,
+            showRegressionFitEquation: false,
         };
         if (colorField) config.colorBy = colorField;
         if (sizeField) config.sizeBy = sizeField;
@@ -106,26 +104,17 @@ export const cxRegressionDef: ChartTemplateDef = {
             (chartProperties as any)?.polyOrder,
         );
         if (fit) {
-            // Non-linear fit: a decorations layer draws the curve (showRegressionFit is
-            // linear-only). A red curve reads clearly over any point palette.
+            // Non-linear fit: a decorations layer draws one curve over all points
+            // (the engine fits per colour group only for a straight line).
             config.decorations = { [fit.key]: [{ color: 'rgb(220,40,30)' }] };
             config.showDecorations = true;
             if (fit.order != null) config.regressionOrder = fit.order;
         } else {
-            // Linear: one line per colour group (annotation name) or one global line
-            // (true) — both carry the equation and confidence band.
+            // Linear: one line per colour group (annotation name) or one global line.
             config.showRegressionFit = colorField || true;
         }
 
-        // A column/row facet splits the fit into one panel per value.
-        if (facetField) {
-            const nGroups = new Set(table.map((row: any) => String(row[facetField]))).size;
-            config.segregateVariablesBy = [facetField];
-            config.layoutTopology = facetLayoutTopology(nGroups, !!colFacet, (chartProperties as any)?.facetColumns);
-            config.layoutAdjust = false;
-            config.stripTextColor = 'rgb(0,0,0)';
-            config.stripBackgroundColor = 'rgb(255,255,255)';
-        }
+        if (facet) Object.assign(config, facetConfig(facet, 'variables'));
 
         spec.config = config;
     },

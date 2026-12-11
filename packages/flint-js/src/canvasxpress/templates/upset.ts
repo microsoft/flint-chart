@@ -22,6 +22,7 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
+import { engineLayout } from './channel-kind';
 
 /** @private */
 function distinct(table: any[], field: string): string[] {
@@ -39,7 +40,7 @@ export const cxUpSetDef: ChartTemplateDef = {
     template: { graphType: 'Heatmap', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
     channels: ['x', 'y', 'value', 'color'],
     markCognitiveChannel: 'length',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table } = ctx;

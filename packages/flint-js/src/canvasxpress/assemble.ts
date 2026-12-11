@@ -7,37 +7,87 @@
  * CanvasXpress backend for flint-chart.
  *
  * Compiles the core semantic layer into a CanvasXpress render spec
- * ({ graphType, data, config }) — the object passed to `new CanvasXpress(...)`.
+ * ({ graphType, data, config }), the object passed to `new CanvasXpress(...)`.
  *
- * Architecture note (cf. echarts/index.ts):
  *   VL: encoding-channel-based — { encoding: { x: {...}, y: {...} } }
  *   EC: series-based           — { series: [{ type, data }], xAxis, yAxis }
  *   CX: matrix-based           — { data: { y: { vars, smps, data } }, config }
  *
- * Same core pipeline (Phase 0 semantic resolution + Phase 1 layout); the
- * CanvasXpress-specific work is confined to Phase 2 (template.instantiate),
- * which fills the y-matrix and config block.
- *
- * SCOPE: the shared pre-phase / Phase 0 / Phase 1 orchestration and template
- * instantiation. Faceting (column/row small multiples) is handled inside each
- * template through CanvasXpress's own panel layout, not by a multi-grid combiner
- * here. Deliberately DEFERRED to follow-up PRs, with markers below, are: the
- * canvas-fit refit loop, authored-color-scale application, overflow filtering,
- * and display-name framing. Each is isolated so this file stays reviewable.
+ * The shared pipeline (semantics, zero baseline, overflow, layout) runs as in the
+ * other backends; templates fill the y-matrix and config block. The engine lays
+ * out its own frame (axes, legend, facet panels) inside the canvas size the
+ * shared layout asks for.
  */
 
 import {
     ChartAssemblyInput,
     AssembleOptions,
     LayoutDeclaration,
+    LayoutResult,
     InstantiateContext,
+    ChartWarning,
 } from '../core/types';
 import { cxGetTemplateDef } from './templates';
+import { isEngineLayout } from './templates/channel-kind';
 import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate';
-import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
-import { computeLayout, resolveBaseSize } from '../core/compute-layout';
+import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
+import { computeZeroDecision, zeroMarkType } from '../core/semantic-types';
+import { filterOverflow } from '../core/filter-overflow';
+import {
+    computeLayout, computeChannelBudgets, deriveStretchCaps, planBandLabels, resolveBaseSize, resolveFacetColumnsOption,
+} from '../core/compute-layout';
 import { normalizeStaticSeries } from '../core/static-series';
+import { normalizeChartProperties } from '../core/normalize-properties';
+import { withEncodingColorAnnotations } from '../core/color-controls';
+import { decideColorMaps } from '../core/color-decisions';
+import { xLabelOverflow } from '../core/plan';
+import { tableTextMeasurer } from '../core/text-width';
+import { BACKEND_MIN_LABEL_SIZE } from '../core/backend-frame';
 import { CanvasXpressSpec } from './spec';
+import { CX_FONT, plannedBandLabels, plannedColors, plannedLegend, plannedValueAxes } from './planned';
+
+/** Config keys whose value is a field name shown as an axis title. */
+const AXIS_TITLE_KEYS = ['smpTitle', 'xAxisTitle', 'yAxisTitle', 'zAxisTitle'];
+
+/** The mark the zero-baseline decision reads, from what the template says its mark encodes. */
+const MARK_OF_COGNITIVE_CHANNEL: Record<string, string> = { length: 'bar', area: 'area', position: 'point' };
+
+/**
+ * The plot area the shared layout planned: a banded axis is its step times its
+ * items, a continuous one the subplot size. The engine lays out its own frame
+ * inside the canvas, so the canvas is never smaller than the designed size.
+ */
+function plannedPlot(layout: LayoutResult, fallback: { width: number; height: number }): { width: number; height: number } {
+    const xItems = layout.xStepUnit !== 'group' ? (layout.xNominalCount || layout.xContinuousAsDiscrete) : 0;
+    const yItems = layout.yStepUnit !== 'group' ? (layout.yNominalCount || layout.yContinuousAsDiscrete) : 0;
+    return {
+        width: xItems > 0 ? layout.xStep * xItems : (layout.subplotWidth || fallback.width),
+        height: yItems > 0 ? layout.yStep * yItems : (layout.subplotHeight || fallback.height),
+    };
+}
+
+/** The planned type sizes, in place of the engine's canvas-scaled ones. */
+function plannedFonts(layout: LayoutResult): Record<string, unknown> {
+    const label = Math.min(layout.xLabel.fontSize, layout.yLabel.fontSize);
+    const title = layout.titleFontSize;
+    const legend = layout.legendFontSize;
+    return {
+        autoScaleFont: false,
+        maxTextSize: title + 1,
+        smpTextFontSize: label, xAxisTextFontSize: label, yAxisTextFontSize: label,
+        smpTitleFontSize: title, xAxisTitleFontSize: title, yAxisTitleFontSize: title,
+        legendTextFontSize: legend, legendTitleFontSize: legend,
+    };
+}
+
+/** Print axis titles as the reader's display names. */
+function applyFieldDisplayNames(spec: CanvasXpressSpec, names: Record<string, string> | undefined): void {
+    if (!names) return;
+    for (const key of AXIS_TITLE_KEYS) {
+        const title = spec.config[key];
+        if (typeof title === 'string' && names[title]) spec.config[key] = names[title];
+    }
+}
 
 /**
  * Assemble a CanvasXpress render spec from the core semantic input.
@@ -56,90 +106,86 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         );
     }
 
-    const semanticTypes = input.semantic_types ?? {};
+    const semanticTypes = withEncodingColorAnnotations(
+        input.semantic_types ?? {}, input.chart_spec.encodings as Record<string, unknown>,
+    );
     const options = input.options ?? {};
-    const chartProperties = input.chart_spec.chartProperties ?? {};
+    const warnings: ChartWarning[] = [];
 
-    // Resolve the designed size the same way the other backends do.
+    const normalizedProps = normalizeChartProperties(template.properties, input.chart_spec.chartProperties);
+    const chartProperties = normalizedProps.chartProperties;
+    warnings.push(...normalizedProps.warnings);
+
     const sizeCeiling = input.chart_spec.canvasSize;
     const baseSize = resolveBaseSize(input.chart_spec.baseSize, sizeCeiling);
     const canvasSize = baseSize;
 
     const rawData = input.data.values ?? [];
 
-    // ── PRE-PHASE: Normalize encodings ────────────────────────────────────
-    // Expand bare-string channel shorthands ({ x: "weight" } → { x: { field } })
-    // and fold any array-valued (static-series) encodings into rows, so the rest
-    // of the pipeline only ever sees full ChartEncoding objects. Mirrors the
-    // ECharts assembler's normalizeStaticSeries step.
-    const normalized = normalizeStaticSeries(
-        input.chart_spec.encodings,
-        rawData,
-        semanticTypes,
-        template.chart,
-    );
+    // ── PRE-PHASE: normalize encodings ────────────────────────────────────
+    const sortRepair = repairEncodingSorts(input.chart_spec.encodings, rawData, { fieldSort: false });
+    warnings.push(...sortRepair.warnings);
+    const normalized = normalizeStaticSeries(sortRepair.encodings, rawData, semanticTypes, template.chart);
     const staticSeries = normalized.staticSeries;
 
-    // ── AGGREGATION: collapse rows before semantic resolution ─────────────
-    // Mirrors the ECharts assembler (core/aggregate), so aggregation behaves
-    // identically across backends. Two cases:
-    //   • implicit — a one-mark-per-key chart with several rows on a key gets a
-    //     semantic default aggregate (and a warning) rather than overplotting.
-    //   • explicit — an encoding's `aggregate` derives the `${field}_${op}`
-    //     columns the templates reference. Without this step that column never
-    //     exists, so the templates read `undefined` → NaN → all-null measures.
-    const implicit = resolveImplicitAggregation(
-        template.chart,
-        normalized.encodings,
-        normalized.data,
-        semanticTypes,
-    );
+    // Several rows on one mark's key: aggregate the measure (and say so) rather than overplot.
+    const implicit = resolveImplicitAggregation(template.chart, normalized.encodings, normalized.data, semanticTypes);
     const encodings = implicit.encodings;
-    const aggregationWarnings = implicit.warnings;
+    warnings.push(...implicit.warnings);
     const data = applyAggregation(encodings, normalized.data);
 
-    // ── PHASE 0: Resolve semantics (shared, target-agnostic) ──────────────
-    // Temporal fields are converted once and threaded through, exactly as the
-    // ECharts assembler does, so category detection and layout agree.
+    // ── PHASE 0: resolve semantics ────────────────────────────────────────
     const convertedData = convertTemporalData(data, semanticTypes);
     const channelSemantics = resolveChannelSemantics(
-        encodings,
-        data,
-        semanticTypes,
-        convertedData,
-        { chartType: template.chart },
+        encodings, data, semanticTypes, convertedData, { chartType: template.chart },
     );
 
-    // ── STEP 0a: declareLayoutMode (shared hook) ──────────────────────────
+    const effectiveMarkType = zeroMarkType(template.chart, MARK_OF_COGNITIVE_CHANNEL[template.markCognitiveChannel]);
+    for (const [channel, cs] of Object.entries(channelSemantics)) {
+        if ((channel === 'x' || channel === 'y') && cs.type === 'quantitative') {
+            const numericValues = data
+                .map((r) => r[cs.field])
+                .filter((v: any) => v != null && typeof v === 'number' && !isNaN(v));
+            cs.zero = computeZeroDecision(
+                cs.semanticAnnotation.semanticType, channel, effectiveMarkType, numericValues,
+            );
+        }
+    }
+
+    // ── STEP 0a: declareLayoutMode ────────────────────────────────────────
     const declaration: LayoutDeclaration = template.declareLayoutMode
         ? template.declareLayoutMode(channelSemantics, data, chartProperties)
         : {};
 
     const effectiveOptions: AssembleOptions = {
+        // The engine fills its canvas, as Chart.js does: bands follow the room they have.
+        defaultBandSize: 24,
+        bandStepFit: 1,
+        maxBandSize: 100,
+        baseLabelFontSize: 12,
+        baseTitleFontSize: 12,
         ...options,
         ...(declaration.paramOverrides || {}),
     };
+    Object.assign(effectiveOptions, deriveStretchCaps(baseSize, sizeCeiling, effectiveOptions));
+    effectiveOptions.bandStepFitCapacityX = sizeCeiling?.width ?? baseSize.width;
+    effectiveOptions.bandStepFitCapacityY = sizeCeiling?.height ?? baseSize.height;
+    effectiveOptions.facetColumns = resolveFacetColumnsOption(input.chart_spec.chartProperties);
 
-    // NOTE (deferred): the ECharts backend runs computeChannelBudgets +
-    // filterOverflow between Phase 0 and Phase 1 to cap discrete cardinality.
-    // CanvasXpress renders its own scrollable/zoomable axes, so overflow
-    // filtering is lower priority for the first PR; `convertedData` is used
-    // directly as the table. Revisit if gallery matrices overplot.
-    const table = convertedData;
+    // ── STEP 0b: filterOverflow ───────────────────────────────────────────
+    const budgets = computeChannelBudgets(channelSemantics, declaration, convertedData, canvasSize, effectiveOptions);
+    const engineLaidOut = isEngineLayout(declaration);
+    const overflow = engineLaidOut
+        ? undefined
+        : filterOverflow(channelSemantics, declaration, encodings, convertedData, budgets, new Set<string>());
+    const table = overflow?.filteredData ?? convertedData;
+    warnings.push(...(overflow?.warnings ?? []));
 
-    // ── PHASE 1: Compute layout (shared, target-agnostic) ─────────────────
-    const layout = computeLayout(
-        channelSemantics,
-        declaration,
-        table,
-        canvasSize,
-        effectiveOptions,
-        undefined, // facetGrid — unused: templates facet through the engine's panel layout
-    );
+    // ── PHASE 1: compute layout ───────────────────────────────────────────
+    const layout = computeLayout(channelSemantics, declaration, table, canvasSize, effectiveOptions, budgets.facetGrid);
+    if (overflow) layout.truncations = overflow.truncations;
 
-    // ── PHASE 2: Instantiate (CanvasXpress-specific) ──────────────────────
-    // The template seed clones into the working spec, then instantiate()
-    // mutates it in place — same contract as the ECharts backend.
+    // ── PHASE 2: instantiate ──────────────────────────────────────────────
     const spec: CanvasXpressSpec = structuredClone(template.template) as CanvasXpressSpec;
 
     const ctx: InstantiateContext = {
@@ -147,14 +193,26 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         layout,
         table,
         fullTable: convertedData,
-        resolvedEncodings: {}, // CX reads channelSemantics directly; no VL-style resolve needed yet
+        resolvedEncodings: {},
         encodings,
         chartProperties,
         staticSeries,
         canvasSize,
         semanticTypes,
         chartType,
+        assembleOptions: effectiveOptions,
+        colorDecisions: decideColorMaps({
+            chartType, encodings, channelSemantics, table, background: 'light',
+        }),
     };
+
+    if (!engineLaidOut) {
+        planBandLabels(ctx, {
+            measure: (fontSize) => tableTextMeasurer(fontSize, CX_FONT, 'normal', 'normal'),
+            minFontSize: BACKEND_MIN_LABEL_SIZE,
+            ...xLabelOverflow(undefined, chartProperties, channelSemantics),
+        });
+    }
 
     template.instantiate(spec, ctx);
 
@@ -162,33 +220,24 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         template.postProcess(spec, ctx);
     }
 
-    // DEFERRED to follow-up PRs (kept as explicit seams, not silent gaps):
-    //   • applyAuthoredColorScale — honor chart_spec.encodings.color.{colors,scheme,mid}
-    //   • ecFitFrame / refitCanvas analogue — CanvasXpress self-sizes to its
-    //     container, so a first pass can let the engine lay out the frame and
-    //     only pass the designed width/height through config.setMinX etc.
-    //   • applyFieldDisplayNames — remap field keys to input.field_display_names
+    plannedColors(spec, ctx);
+    if (!engineLaidOut) {
+        spec.config = { ...plannedFonts(layout), ...spec.config };
+        plannedValueAxes(spec, ctx, template.markCognitiveChannel === 'length' || template.markCognitiveChannel === 'area');
+        plannedBandLabels(spec, layout);
+    }
+    if (input.chart_spec.title) spec.config.title = input.chart_spec.title;
+    if (input.chart_spec.subtitle) spec.config.subtitle = input.chart_spec.subtitle;
 
-    spec.graphType = spec.graphType || defaultGraphType(chartType);
+    const plot = engineLaidOut ? baseSize : plannedPlot(layout, baseSize);
+    const panels = budgets.facetGrid ?? { columns: 1, rows: 1 };
+    const key = plannedLegend(spec, ctx, plot, engineLaidOut);
+    applyFieldDisplayNames(spec, input.field_display_names);
+    spec._width = Math.round(Math.max(baseSize.width, plot.width * panels.columns) + key.right);
+    spec._height = Math.round(Math.max(baseSize.height, plot.height * panels.rows) + key.bottom);
+
+    spec.graphType = spec.graphType || 'Bar';
     spec._dataLength = table.length;
-    if (aggregationWarnings.length) {
-        spec._warnings = [...(spec._warnings ?? []), ...aggregationWarnings];
-    }
+    if (warnings.length) spec._warnings = warnings;
     return spec;
-}
-
-/**
- * Fallback CanvasXpress graphType for a chart whose template did not set one.
- * Templates normally set graphType in their seed `template`; this guards the
- * four acceptance charts.
- * @private
- */
-function defaultGraphType(chartType: string): string {
-    switch (chartType) {
-        case 'Bar Chart': return 'Bar';
-        case 'Line Chart': return 'Line';
-        case 'Area Chart': return 'Area';
-        case 'Scatter Plot': return 'Scatter2D';
-        default: return 'Bar';
-    }
 }

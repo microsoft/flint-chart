@@ -12,15 +12,7 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** @private */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 const toNum = (raw: any): number | null => {
     const n = raw == null || raw === '' ? null : Number(raw);
@@ -32,7 +24,7 @@ export const cxScatter3DDef: ChartTemplateDef = {
     template: { graphType: 'Scatter3D', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
     channels: ['x', 'y', 'z', 'color'],
     markCognitiveChannel: 'position',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;

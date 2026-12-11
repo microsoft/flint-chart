@@ -19,15 +19,7 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** Resolve a channel's field name from the raw encoding (string or { field }). */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField } from './channel-kind';
 
 export const cxKaplanMeierDef: ChartTemplateDef = {
     chart: 'Kaplan-Meier',

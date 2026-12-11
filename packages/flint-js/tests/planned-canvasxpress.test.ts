@@ -1,0 +1,136 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT License.
+
+import { describe, it, expect } from 'vitest';
+import { assembleCanvasXpress } from '../src';
+
+const months = ['2024-01-01', '2024-02-01', '2024-03-01', '2024-04-01', '2024-05-01', '2024-06-01'];
+const rows = months.flatMap((d, i) => ['N', 'S'].map((r) => ({
+  d, r, rate: 0.1 + 0.07 * i + (r === 'S' ? 0.15 : 0), price: 1200 + i * 310 + (r === 'S' ? 400 : 0),
+})));
+const semantic_types = { d: 'Date', r: 'Category', rate: 'Percentage', price: 'Price' };
+
+function assemble(chartType: string, encodings: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+  return assembleCanvasXpress({
+    data: { values: rows }, semantic_types,
+    chart_spec: { chartType, encodings, baseSize: { width: 380, height: 260 }, ...extra },
+  } as any) as any;
+}
+
+const products = Array.from({ length: 14 }, (_, i) => ({
+  product: 'Product name number ' + i, revenue: 1200000 + i * 350000, region: ['N', 'S', 'E'][i % 3],
+}));
+
+function bar(color: unknown) {
+  return assembleCanvasXpress({
+    data: { values: products },
+    semantic_types: { product: 'Category', revenue: 'Revenue', region: 'Category' },
+    chart_spec: { chartType: 'Bar Chart', baseSize: { width: 380, height: 260 }, encodings: { x: 'product', y: 'revenue', color } },
+  } as any) as any;
+}
+
+describe('CanvasXpress: number format on value axes', () => {
+  it('prints a 0–1 share as a percent on the one value axis of a line', () => {
+    const spec = assemble('Line Chart', { x: 'd', y: 'rate', color: 'r' });
+    expect(spec.config.xAxisTickFormat).toEqual(['%.0f%%', ' * 100']);
+    expect(spec.config.yAxisTickFormat).toBeUndefined();
+  });
+
+  it('puts the format on the axis the field is drawn on in a scatter', () => {
+    const spec = assemble('Scatter Plot', { x: 'price', y: 'rate' });
+    expect(spec.config.yAxisTickFormat).toEqual(['%.0f%%', ' * 100']);
+    expect(spec.config.xAxisTickFormat).toBeUndefined();
+  });
+
+  it('keeps the semantic floor of a percentage', () => {
+    expect(assemble('Scatter Plot', { x: 'price', y: 'rate' }).config.setMinY).toBe(0);
+  });
+});
+
+describe('CanvasXpress: colour decision', () => {
+  it('leaves a category colour with no scheme to the engine palette', () => {
+    const spec = bar('region');
+    expect(spec.config.colors).toBeUndefined();
+    expect(spec.config.colorScheme).toBeUndefined();
+  });
+
+  it('draws colours bound to values, and the palette for the rest', () => {
+    const spec = bar({ field: 'region', colors: { N: '#d62728', S: '#2ca02c' } });
+    const inkOf = Object.fromEntries(spec.data.y.vars.map((v: string, i: number) => [v, spec.config.colors[i]]));
+    expect(inkOf.N).toBe('#d62728');
+    expect(inkOf.S).toBe('#2ca02c');
+    expect(inkOf.E).toMatch(/^#/);
+  });
+
+  it('draws a named categorical scheme', () => {
+    const spec = bar({ field: 'region', scheme: 'dark2' });
+    expect(spec.config.colors).toContain('#1b9e77');
+  });
+
+  it('keys a colour bound by colorBy', () => {
+    const spec = assemble('Scatter Plot', { x: 'price', y: 'rate', color: { field: 'r', colors: { N: '#d62728', S: '#2ca02c' } } });
+    expect(spec.config.colorKey).toEqual({ r: { N: '#d62728', S: '#2ca02c' } });
+  });
+
+  it('gives a continuous colour a ramp, and a named one its stops', () => {
+    const plain = assemble('Scatter Plot', { x: 'price', y: 'rate', color: 'price' });
+    expect(plain.config.colorSpectrum).toHaveLength(2);
+    const named = assemble('Scatter Plot', { x: 'price', y: 'rate', color: { field: 'price', scheme: 'viridis' } });
+    expect(named.config.colorSpectrum[0]).toBe('#440154');
+  });
+});
+
+describe('CanvasXpress: names along a band', () => {
+  it('turns and cuts long names as the layout planned them', () => {
+    const spec = bar('region');
+    expect(spec.config.smpTextRotateAuto).toBe(false);
+    expect(spec.config.smpTextRotate).toBe(0);
+    expect(spec.config.maxSmpStringLen).toBeLessThan('Product name number 0'.length);
+  });
+
+  it('keeps short names flat and whole', () => {
+    const spec = assembleCanvasXpress({
+      data: { values: [{ m: 'Jan', v: 10 }, { m: 'Feb', v: 20 }, { m: 'Mar', v: 14 }] },
+      semantic_types: { m: 'Category', v: 'Amount' },
+      chart_spec: { chartType: 'Bar Chart', baseSize: { width: 380, height: 260 }, encodings: { x: 'm', y: 'v' } },
+    } as any) as any;
+    expect(spec.config.smpTextRotate).toBe(90);
+    expect(spec.config.maxSmpStringLen).toBeUndefined();
+  });
+});
+
+describe('CanvasXpress: legend', () => {
+  it('stands beside the plot and widens the canvas by its room', () => {
+    const keyed = assemble('Line Chart', { x: 'd', y: 'rate', color: 'r' });
+    const plain = assemble('Line Chart', { x: 'd', y: 'rate' });
+    expect(keyed.config.legendPosition).toBe('right');
+    expect(keyed._width).toBeGreaterThan(plain._width);
+  });
+
+  it('places the key of a chart the engine lays out', () => {
+    const spec = assembleCanvasXpress({
+      data: { values: products },
+      chart_spec: { chartType: 'Packed Bubble Chart', baseSize: { width: 380, height: 260 }, encodings: { x: 'product', size: 'revenue', color: 'region' } },
+    } as any) as any;
+    expect(['right', 'bottom']).toContain(spec.config.legendPosition);
+  });
+});
+
+describe('CanvasXpress: chart properties', () => {
+  it('layers an area with the stated opacity', () => {
+    const spec = assemble('Area Chart', { x: 'd', y: 'rate', color: 'r' }, { chartProperties: { stackMode: 'layered', opacity: 0.4 } });
+    expect(spec.config.areaType).toBe('overlapping');
+    expect(spec.config.transparency).toBe(0.4);
+  });
+
+  it('smooths a line and shows its points', () => {
+    const spec = assemble('Line Chart', { x: 'd', y: 'rate' }, { chartProperties: { interpolate: 'monotone', showPoints: true } });
+    expect(spec.config.lineType).toBe('spline');
+    expect(spec.config.lineDecoration).toBe('dot');
+  });
+
+  it('draws a stack whose first segment is absent', () => {
+    const spec = bar('region');
+    expect(spec.data.y.data.flat()).not.toContain(null);
+  });
+});

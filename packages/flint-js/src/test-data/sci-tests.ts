@@ -18,7 +18,6 @@
 
 import { Type } from './df-types';
 import { TestCase, makeField, makeEncodingItem } from './types';
-import { GENOME5_TRACKS, GENOME5_CONFIG } from './genome-locuszoom-data';
 
 /** Tiny deterministic LCG so the synthetic datasets never drift between runs. */
 function makeRng(seed: number): () => number {
@@ -710,30 +709,37 @@ export function genNetworkTests(): TestCase[] {
         {id:'Id79',parent:'Id0',name:'monitor.js',color:'rgb(247,109,121)',size:7.0},
         {id:'Id80',parent:'Id0',name:'makefile',color:'rgb(247,109,109)',size:6.2},
     ];
+    // One edge per parent → child link, the nodes named by their path so each is unique.
+    const pathOf = new Map<string, string>();
+    for (const r of NETWORK_33_ROWS) {
+        const parentPath = pathOf.get(r.parent);
+        pathOf.set(r.id, parentPath && parentPath !== 'root' ? parentPath + '/' + r.name : r.name);
+    }
+    const edges = NETWORK_33_ROWS.filter((r) => r.parent).map((r) => ({
+        parent: pathOf.get(r.parent)!,
+        child: pathOf.get(r.id)!,
+        size: r.size,
+    }));
     const meta = {
-        id: { type: Type.String, semanticType: 'Category' as const, levels: [] },
         parent: { type: Type.String, semanticType: 'Category' as const, levels: [] },
-        name: { type: Type.String, semanticType: 'Category' as const, levels: [] },
-        color: { type: Type.String, semanticType: 'Category' as const, levels: [] },
+        child: { type: Type.String, semanticType: 'Category' as const, levels: [] },
         size: { type: Type.Number, semanticType: 'Quantity' as const, levels: [] },
     };
-    const fields = ['id', 'parent', 'name', 'color', 'size'].map((f) => makeField(f));
+    const fields = ['parent', 'child', 'size'].map((f) => makeField(f));
     const encodingMap = {
-        target: makeEncodingItem('id'),
-        source: makeEncodingItem('parent'),
-        color: makeEncodingItem('color'),
+        x: makeEncodingItem('parent'),
+        y: makeEncodingItem('child'),
         size: makeEncodingItem('size'),
     };
     return [
         {
             title: 'CodeFlower — source code graph',
             description:
-                'A CodeFlower: a software repository laid out as a force-directed tree, one '
-                + 'node per file/folder coloured by depth and sized by lines of code — the '
-                + 'hierarchical node-link view the generic grammar has no model for.',
+                'A CodeFlower: a software repository laid out as a force-directed graph, one '
+                + 'edge per folder → file link, weighted by the size of the file it leads to.',
             tags: ['network', 'codeflower', 'tree', 'node-link', 'scientific', 'gallery'],
             chartType: 'Network Graph',
-            data: NETWORK_33_ROWS,
+            data: edges,
             fields, metadata: meta, encodingMap,
         },
     ];
@@ -829,36 +835,40 @@ export function genSankeyTests(): TestCase[] {
     const classes = ['1st', '2nd', '3rd', 'Crew'];
     const sexes = ['Male', 'Female'];
     const survived = ['Survived', 'Died'];
-    const rows: Array<{ Class: string; Sex: string; Survived: string; Count: number }> = [];
+    // One row per link: Class → Sex, then Sex → Survived, each with its passenger count.
+    const flow = new Map<string, number>();
+    const add = (source: string, target: string, count: number) => {
+        const key = source + '\u0000' + target;
+        flow.set(key, (flow.get(key) ?? 0) + count);
+    };
     for (const c of classes) for (const s of sexes) for (const v of survived) {
-        rows.push({ Class: c, Sex: s, Survived: v, Count: Math.round(10 + rng() * 300) });
+        const count = Math.round(10 + rng() * 300);
+        add(c, s, count);
+        add(s, v, count);
     }
+    const rows = Array.from(flow, ([key, Count]) => {
+        const [From, To] = key.split('\u0000');
+        return { From, To, Count };
+    });
     const meta = {
-        Class: { type: Type.String, semanticType: 'Category' as const, levels: [] },
-        Sex: { type: Type.String, semanticType: 'Category' as const, levels: [] },
-        Survived: { type: Type.String, semanticType: 'Category' as const, levels: [] },
+        From: { type: Type.String, semanticType: 'Category' as const, levels: [] },
+        To: { type: Type.String, semanticType: 'Category' as const, levels: [] },
         Count: { type: Type.Number, semanticType: 'Count' as const, levels: [] },
     };
-    // Domain channels (stage0…) aren't in the generic Channel union; a const
-    // encodingMap keeps TS from excess-property-checking it (the pattern the other
-    // scientific generators use).
-    const encodingMap: Record<string, any> = {
-        stage0: makeEncodingItem('Class'),
-        stage1: makeEncodingItem('Sex'),
-        stage2: makeEncodingItem('Survived'),
+    const encodingMap = {
+        x: makeEncodingItem('From'),
+        y: makeEncodingItem('To'),
         size: makeEncodingItem('Count'),
-        color: makeEncodingItem('Survived'),
     };
     return [{
         title: 'Passenger flow (Class → Sex → Survived)',
         description:
-            'A Sankey / alluvial diagram: passengers flow left-to-right through ordered '
-            + 'categorical stages, each ribbon’s width proportional to the count, coloured '
-            + 'by the final outcome. The grammar has no multi-stage flow model.',
+            'A Sankey diagram: passengers flow left-to-right from class through sex to '
+            + 'outcome, one row per link, each ribbon’s width proportional to the count.',
         tags: ['sankey', 'alluvial', 'flow', 'scientific', 'gallery'],
         chartType: 'Sankey Diagram',
         data: rows,
-        fields: [makeField('Class'), makeField('Sex'), makeField('Survived'), makeField('Count')],
+        fields: [makeField('From'), makeField('To'), makeField('Count')],
         metadata: meta,
         encodingMap,
     }];
@@ -925,7 +935,7 @@ export function genCircosTests(): TestCase[] {
     // Explicit cross-segment relationships supplied as data — the backend draws
     // ribbons ONLY from these source/target bindings, never from row position.
     const relationships: Array<[string, string]> = [
-        ['A1', 'B5'], ['A8', 'C3'], ['B2', 'C11'], ['B14', 'A6'], ['C7', 'A12'],
+        ['A1', 'B5'], ['A8', 'G3'], ['B2', 'G11'], ['B14', 'A6'], ['G7', 'A12'],
     ];
     relationships.forEach(([src, tgt], i) => {
         rows[i].Source = src;
@@ -935,6 +945,9 @@ export function genCircosTests(): TestCase[] {
     // channels (the pattern the other relationship generators use — see genChord).
     const encodingMap: Record<string, any> = {
         x: makeEncodingItem('Sample'),
+        var0: makeEncodingItem('Expression'),
+        var1: makeEncodingItem('Methylation'),
+        var2: makeEncodingItem('CopyNumber'),
         color: makeEncodingItem('Group'),
         source: makeEncodingItem('Source'),
         target: makeEncodingItem('Target'),
@@ -1179,59 +1192,22 @@ export function genSplomTests(): TestCase[] {
 // ─── Genome browser (feature track) ───────────────────────────────────────────
 
 export function genGenomeTests(): TestCase[] {
-    return [genLocusZoomCase(), genGeneTrackCase()];
-}
-
-/**
- * Real LocusZoom regional-association plot — the CanvasXpress genome-5 dataset
- * (chr22, UBE2L3 locus). The full multi-track spec (SNP cloud coloured by r2 LD
- * bin, recombination-rate line, lead-SNP marker, gene-model track) is native
- * CanvasXpress and rides through the Genome template's native-tracks passthrough
- * via chartProperties; the flat table mirrors the GWAS SNPs so the case still
- * carries real rows.
- */
-function genLocusZoomCase(): TestCase {
-    const df = (GENOME5_TRACKS[0] as any).dataframe;
-    const rows = df.pos.map((pos: number, i: number) => ({
-        rsid: String(df.rsid[i]),
-        pos,
-        logp: df.logp[i],
-        r2bin: String(df.r2bin[i]),
-    }));
-    return {
-        title: 'Regional association (LocusZoom, chr22 UBE2L3)',
-        description:
-            'A LocusZoom-style regional association plot: 514 GWAS SNPs by genomic position '
-            + 'against −log10 p, coloured by LD (r²) to the lead SNP, over a recombination-rate '
-            + 'line and a gene-model track — the CanvasXpress genome-5 example dataset.',
-        tags: ['genome', 'browser', 'genomics', 'gwas', 'locuszoom', 'track', 'scientific', 'gallery'],
-        chartType: 'Genome Browser',
-        data: rows,
-        fields: [makeField('rsid'), makeField('pos'), makeField('logp'), makeField('r2bin')],
-        metadata: {
-            rsid: { type: Type.String, semanticType: 'Category', levels: [] },
-            pos: { type: Type.Number, semanticType: 'Quantity', levels: [] },
-            logp: { type: Type.Number, semanticType: 'Quantity', levels: [] },
-            r2bin: { type: Type.String, semanticType: 'Category', levels: [] },
-        },
-        encodingMap: locusZoomEncoding,
-        chartProperties: { genomeTracks: GENOME5_TRACKS, genomeConfig: GENOME5_CONFIG },
-    };
+    return [genGeneTrackCase()];
 }
 
 function genGeneTrackCase(): TestCase {
     const genes = [
-        { feature: 'BRCA1', start: 100, end: 420, color: 'rgb(31,119,180)' },
-        { feature: 'TP53', start: 560, end: 820, color: 'rgb(214,39,40)' },
-        { feature: 'EGFR', start: 980, end: 1380, color: 'rgb(44,160,44)' },
-        { feature: 'KRAS', start: 1520, end: 1720, color: 'rgb(255,127,14)' },
-        { feature: 'MYC', start: 1850, end: 2200, color: 'rgb(148,103,189)' },
+        { feature: 'BRCA1', start: 100, end: 420, role: 'Tumor suppressor' },
+        { feature: 'TP53', start: 560, end: 820, role: 'Tumor suppressor' },
+        { feature: 'EGFR', start: 980, end: 1380, role: 'Oncogene' },
+        { feature: 'KRAS', start: 1520, end: 1720, role: 'Oncogene' },
+        { feature: 'MYC', start: 1850, end: 2200, role: 'Oncogene' },
     ];
     const meta = {
         feature: { type: Type.String, semanticType: 'Category' as const, levels: [] },
         start: { type: Type.Number, semanticType: 'Quantity' as const, levels: [] },
         end: { type: Type.Number, semanticType: 'Quantity' as const, levels: [] },
-        color: { type: Type.String, semanticType: 'Category' as const, levels: [] },
+        role: { type: Type.String, semanticType: 'Category' as const, levels: [] },
     };
     return {
         title: 'Gene feature track',
@@ -1242,18 +1218,14 @@ function genGeneTrackCase(): TestCase {
         tags: ['genome', 'browser', 'genomics', 'track', 'scientific', 'gallery'],
         chartType: 'Genome Browser',
         data: genes,
-        fields: [makeField('feature'), makeField('start'), makeField('end'), makeField('color')],
+        fields: [makeField('feature'), makeField('start'), makeField('end'), makeField('role')],
         metadata: meta,
         encodingMap: genomeEncoding,
     };
 }
 
 const genomeEncoding: Record<string, any> = {
-    label: makeEncodingItem('feature'), x: makeEncodingItem('start'), x2: makeEncodingItem('end'), color: makeEncodingItem('color'),
-};
-
-const locusZoomEncoding: Record<string, any> = {
-    label: makeEncodingItem('rsid'), x: makeEncodingItem('pos'), x2: makeEncodingItem('pos'),
+    label: makeEncodingItem('feature'), x: makeEncodingItem('start'), x2: makeEncodingItem('end'), color: makeEncodingItem('role'),
 };
 
 // ─── UpSet ──────────────────────────────────────────────────────────────────

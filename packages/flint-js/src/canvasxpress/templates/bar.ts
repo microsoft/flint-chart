@@ -2,78 +2,18 @@
 // Licensed under the MIT License.
 
 /**
- * CanvasXpress Bar templates: Bar Chart, Grouped Bar Chart, Stacked Bar Chart.
+ * CanvasXpress Bar Chart template.
  *
- * All three emit a y-matrix. The grouped/stacked distinction is a CanvasXpress
- * graphType, verified empirically against the engine:
- *   • graphType 'Bar'     → multiple `vars` render GROUPED (side-by-side).
- *   • graphType 'Stacked' → multiple `vars` render STACKED.
- * (The `stacked` config key is a no-op for bars and is not used.)
- *
- * A bound `color`/`group` channel produces one `vars` row per group; a bare
- * measure produces a single row.
+ * Emits a y-matrix: categories are `smps`, a bound `color`/`group` channel makes
+ * one `vars` row per series, a bare measure makes a single row. The engine draws
+ * several `vars` side by side under graphType 'Bar' and stacked under 'Stacked'.
  */
 
-import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
-import { buildYMatrix, buildYMatrixFaceted, resolveMatrixReduce } from '../spec';
-import { encodingField, facetLayoutTopology, continuousColorSpectrum } from './channel-kind';
-
-/**
- * Build CanvasXpress faceted-bar data (small multiples): one panel per value of
- * the facet field. CanvasXpress bars are samples (smps), so the facet field
- * rides as a per-sample `x` annotation and `segregateSamplesBy` splits the bars
- * into panels — a different shape from the pivoted y-matrix (which would dedup
- * the categories and drop the facet). Verified against the engine.
- *
- * @param table         Data rows.
- * @param categoryField The bar category field → sample labels within each panel.
- * @param valueField    The measure field → bar height.
- * @param facetField    The column/row facet field → one panel per value.
- * @param isColumn      True for a column facet (grid), false for a row facet (stacked).
- * @param facetColumns  Optional explicit facet column count.
- * @param graphType     'Bar' or 'Stacked'.
- * @returns A spec patch: data (long-form y + x annotation) and the segregate config.
- * @private
- */
-function buildBarFacet(
-    table: any[],
-    categoryField: string,
-    valueField: string,
-    facetField: string,
-    isColumn: boolean,
-    facetColumns: number | undefined,
-    graphType: 'Bar' | 'Stacked',
-): { data: any; config: Record<string, any> } {
-    const toNum = (raw: any) => {
-        const n = raw == null || raw === '' ? null : Number(raw);
-        return Number.isNaN(n as number) ? null : n;
-    };
-    const smps = table.map((row) => String(row[categoryField]));
-    const values = table.map((row) => toNum(row[valueField]));
-    const facets = table.map((row) => String(row[facetField]));
-    const nGroups = new Set(facets).size;
-
-    return {
-        data: { y: { vars: [valueField], smps, data: [values] }, x: { [facetField]: facets } },
-        config: {
-            graphType,
-            segregateSamplesBy: [facetField],
-            layoutTopology: facetLayoutTopology(nGroups, isColumn, facetColumns),
-            // Shared axis scales across panels (ggplot facet default), not per-panel
-            // recalculated ranges.
-            layoutAdjust: false,
-            // Keep the facet strip, with a legible dark label on a white band —
-            // the engine's themed default is near-white text on mid-grey, which
-            // is almost invisible.
-            stripTextColor: 'rgb(0,0,0)',
-            stripBackgroundColor: 'rgb(255,255,255)',
-            smpTitle: categoryField,
-            xAxisTitle: valueField,
-            showLegend: false,
-            showVariableLegend: false,
-        },
-    };
-}
+import { ChartTemplateDef } from '../../core/types';
+import { buildYMatrix, buildPanelMatrix, resolveMatrixReduce } from '../spec';
+import {
+    encodingField, categoryOrder, extractCategories, facetBinding, facetConfig, zeroBaseline, CX_PALETTE,
+} from './channel-kind';
 
 /**
  * Build bars for a CONTINUOUS colour channel. A continuous colour has no
@@ -118,9 +58,6 @@ function buildBarContinuousColor(
             // The single measure is the only variable; its name needs no legend
             // (the colour gradient legend stays).
             showVariableLegend: false,
-            // Sequential spectrum for one-directional colour data, diverging when it
-            // spans zero (shared rule across continuous-colour charts).
-            ...continuousColorSpectrum(colors),
         },
     };
 }
@@ -156,25 +93,9 @@ function isDiscrete(type?: string): boolean {
     return type === 'nominal' || type === 'ordinal';
 }
 
-/** Distinct values of a field, in first-seen order. @private */
-function distinctValues(table: any[], field: string): string[] {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const row of table) {
-        const key = String(row[field]);
-        if (!seen.has(key)) { seen.add(key); out.push(key); }
-    }
-    return out;
-}
-
-// Blue→white→red diverging spectrum of the gallery heatmap examples (heatmap-22
-// discrete / heatmap-23 continuous), drawn as separated tiles.
-const HEATMAP_SPECTRUM = [
-    'rgb(33,102,172)', 'rgb(103,169,207)', 'rgb(247,247,247)', 'rgb(239,138,98)', 'rgb(178,24,43)',
-];
 // CanvasXpress's default first series colour (config `colors[0]`). A bare count
 // grid carries no colour scale, so every defined cell is painted this one colour.
-const FIRST_COLOR = '#0ab0db';
+const FIRST_COLOR = CX_PALETTE[0];
 
 /**
  * Index permutation that puts series `vars` in rank order, or undefined when the
@@ -206,12 +127,11 @@ function rankOrder(vars: any[], annotation: any, channelSemantic: any): number[]
 }
 
 /**
- * The series ("colour") column is a Rank: colour it with the sequential Viridis
- * scheme, assigned in rank order. Reorders the y-matrix vars (and their data
- * rows) in place so Viridis runs low→high across the series.
+ * Put the series of an ordered colour column in rank order: reorders the y-matrix
+ * vars (and their data rows) in place, so a sequential ramp runs low→high.
  * @private
  */
-function applyRankColorScheme(spec: any, annotation: any, channelSemantic: any): void {
+function orderSeriesByRank(spec: any, annotation: any, channelSemantic: any): void {
     const y = spec?.data?.y;
     const vars: any[] = y?.vars;
     if (Array.isArray(vars) && vars.length > 1) {
@@ -221,7 +141,6 @@ function applyRankColorScheme(spec: any, annotation: any, channelSemantic: any):
             y.data = order.map((i) => y.data[i]);
         }
     }
-    spec.config.colorScheme = 'Viridis';
 }
 
 /**
@@ -246,8 +165,8 @@ function buildCountHeatmap(
     xIsTemporal?: boolean,
     yIsTemporal?: boolean,
 ): { data: any; config: Record<string, any> } {
-    const xCats = distinctValues(table, xField);
-    const yCats = distinctValues(table, yField);
+    const xCats = extractCategories(table, xField);
+    const yCats = extractCategories(table, yField);
     const cellKey = (row: any) => String(row[xField]) + '\u0000' + String(row[yField]);
     const categorical = !!(colorField && colorIsCategorical);
     const cell = new Map<string, number | string>();
@@ -330,16 +249,8 @@ function buildCountHeatmap(
                     missingDataColor: 'rgb(255,255,255)',
                 }
                 : colorField
-                    // Continuous colour + indicator. Sequential spectrum for one-
-                    // directional data, the diverging HEATMAP_SPECTRUM when it spans
-                    // zero (shared rule across continuous-colour charts).
-                    ? {
-                        ...continuousColorSpectrum(
-                            ([] as any[]).concat(...data).map((v) => (typeof v === 'number' ? v : null)),
-                            HEATMAP_SPECTRUM,
-                        ),
-                        showHeatmapIndicator: true,
-                    }
+                    // Continuous colour: the cells carry the colour scale and its indicator.
+                    ? { showHeatmapIndicator: true }
                     // Bare count: no colour scale. Defined cells are the single first
                     // colour; undefined cells stay white (the graph background). No
                     // colour indicator, since there is nothing to key.
@@ -363,7 +274,7 @@ function buildCountHeatmap(
  */
 function buildBarInstantiate(mode: 'Bar' | 'Stacked' | 'auto') {
     return (spec: any, ctx: any) => {
-        const { channelSemantics, table, chartProperties, encodings } = ctx;
+        const { channelSemantics, table, encodings } = ctx;
 
         // No quantitative axis (both are band axes — categorical or temporal) →
         // there is no measure for bar height; render a per-cell count Heatmap
@@ -404,7 +315,8 @@ function buildBarInstantiate(mode: 'Bar' | 'Stacked' | 'auto') {
         // Vertical bars rotate the long date labels upright; a HORIZONTAL bar reads its
         // labels left-to-right down the axis, so it is NOT rotated.
         let scaleConfig: Record<string, unknown> = {};
-        if (channelSemantics[categoryAxis]?.type === 'temporal') {
+        // A date on the band axis, whether the core typed it temporal or banded it as ordinal.
+        if (channelSemantics[categoryAxis]?.type === 'temporal' || channelSemantics[categoryAxis]?.temporalFormat) {
             const nBars = new Set(table.map((row: any) => String(row[categoryField]))).size;
             const labelInterval = Math.max(1, Math.ceil(nBars / 12));
             // smpLabelDateAuto relabels each shown bar's date hierarchically (year at its
@@ -454,108 +366,53 @@ function buildBarInstantiate(mode: 'Bar' | 'Stacked' | 'auto') {
             return;
         }
 
-        // Faceting (small multiples): a column/row channel segregates the bars into
-        // one panel per value — a different data shape than the pivoted y-matrix.
-        const colFacet = channelSemantics.column?.field ?? encodingField(encs.column);
-        const rowFacet = channelSemantics.row?.field ?? encodingField(encs.row);
-        const facetField = colFacet || rowFacet;
-        if (facetField && !seriesField) {
-            const facet = buildBarFacet(
-                table, categoryField, valueField, facetField,
-                /* isColumn */ !!colFacet, chartProperties?.facetColumns, graphType,
-            );
-            spec.graphType = graphType;
-            spec.data = facet.data;
-            spec.config = { ...spec.config, ...facet.config, ...scaleConfig };
-            return;
-        }
-
         const isHorizontal = categoryAxis === 'y';
-
-        // A color/group series AND a facet: pivot the series into `vars` while keeping
-        // each (category, facet) a distinct sample, then segregate the samples into one
-        // panel per facet. The plain buildYMatrix keys only on (series, category), so
-        // rows from different facets overwrote each other into a single unfaceted chart.
-        if (facetField && seriesField) {
-            const nGroups = new Set(table.map((row: any) => String(row[facetField]))).size;
-            spec.graphType = graphType;
-            spec.data = buildYMatrixFaceted(table, categoryField, valueField, seriesField, facetField, valueReduce);
-            spec.config = {
-                ...spec.config,
-                graphType,
-                graphOrientation: isHorizontal ? 'horizontal' : 'vertical',
-                smpTitle: categoryField,
-                xAxisTitle: valueField,
-                showLegend: true,
-                segregateSamplesBy: [facetField],
-                layoutTopology: facetLayoutTopology(nGroups, !!colFacet, chartProperties?.facetColumns),
-                layoutAdjust: false,
-                stripTextColor: 'rgb(0,0,0)',
-                stripBackgroundColor: 'rgb(255,255,255)',
-                ...scaleConfig,
-            };
-            return;
-        }
+        const categories = categoryOrder(ctx, categoryAxis);
+        const facet = facetBinding(ctx);
 
         spec.graphType = graphType;
-        spec.data = buildYMatrix(table, categoryField, valueField, seriesField, valueReduce);
+        spec.data = facet
+            ? buildPanelMatrix(table, categoryField, valueField, seriesField, facet.fields, valueReduce, categories)
+            : buildYMatrix(table, categoryField, valueField, seriesField, valueReduce, categories);
+        // The engine drops a whole stack whose first segment is absent, so an absent segment is zero height.
+        if (graphType === 'Stacked') {
+            spec.data.y.data = spec.data.y.data.map((row: (number | null)[]) => row.map((cell) => cell ?? 0));
+        }
 
         spec.config = {
             ...spec.config,
             graphType,
             graphOrientation: isHorizontal ? 'horizontal' : 'vertical',
-            // CanvasXpress 1D-plot axis titling (verified empirically against the
-            // engine): `smpTitle` titles the CATEGORY (sample) axis and `xAxisTitle`
-            // titles the VALUE axis — both orientation-INDEPENDENT; graphOrientation
-            // moves which physical side each lands on. `yAxisTitle` is not a real
-            // CanvasXpress key (it is silently ignored).
+            // 1D-plot titling: `smpTitle` is the category axis, `xAxisTitle` the value axis.
             smpTitle: categoryField,
             xAxisTitle: valueField,
-            // The legend labels the series (vars) dimension; only shown when a
-            // color/group channel produced more than one series. A single
-            // variable (no series) needs no variable legend.
             showLegend: !!seriesField,
             ...(seriesField ? {} : { showVariableLegend: false }),
+            ...zeroBaseline(ctx, valueAxis, 'setMinX'),
             ...scaleConfig,
         };
 
-        // A Rank series column is ordinal: colour it with the sequential Viridis
-        // scheme, with colours assigned in rank order (numeric ascending, or the
-        // declared order for strings like Low < Medium < High < Critical).
+        if (facet) {
+            // One `vars` row per panel (and series): colour by the series, or one hue for all.
+            Object.assign(spec.config, facetConfig(facet, 'variables'), seriesField
+                ? { colorBy: seriesField }
+                : { colors: spec.data.y.vars.map(() => FIRST_COLOR) });
+            return;
+        }
+
+        // A Rank series, or a continuous colour pivoted into stacked series, is ordered.
         if (seriesField) {
             const ann = (ctx.semanticTypes as any)?.[seriesField];
             const semType = typeof ann === 'string' ? ann : ann?.semanticType;
-            // A continuous colour pivoted into STACKED series has numeric var names:
-            // sort them ascending and colour sequentially so the stack reads as the
-            // gradient Vega-Lite draws (same ordering as an explicit Rank column).
             if (semType === 'Rank' || (graphType === 'Stacked' && seriesIsContinuous)) {
                 const seriesChannel = channelSemantics.color?.field
                     ? channelSemantics.color
                     : channelSemantics.group;
-                applyRankColorScheme(spec, ann, seriesChannel);
+                orderSeriesByRank(spec, ann, seriesChannel);
             }
-        }
-
-        // Many series (vars) exhaust the default qualitative palette (~16 colours),
-        // which then repeats and makes series indistinguishable. With no explicit
-        // colour scheme, fall back to the continuous ColorSpectrum so every series
-        // still gets a distinct colour.
-        const varCount = (spec.data as any)?.y?.vars?.length ?? 0;
-        if (varCount > 16 && !spec.config.colorScheme) {
-            spec.config.colorScheme = 'ColorSpectrum';
-        }
-
-        // Carry a single discrete property through to the engine.
-        if (chartProperties?.cornerRadius != null) {
-            spec.config.barLineWidth = chartProperties.cornerRadius;
         }
     };
 }
-
-const barProperties: ChartPropertyDef[] = [
-    // Mirrors the ECharts bar 'Corners' property surface.
-    { key: 'cornerRadius', label: 'Corners', type: 'continuous', min: 0, max: 15, step: 1, defaultValue: 0 },
-];
 
 /** Bars want a banded category axis; default to x unless y is the band (categorical/temporal) one. */
 const barLayoutMode = (channelSemantics: Record<string, any>) => {
@@ -572,27 +429,4 @@ export const cxBarChartDef: ChartTemplateDef = {
     // Plain Bar Chart: stacks when a colour channel yields multiple series
     // (Vega-Lite's default), otherwise a single-series bar.
     instantiate: buildBarInstantiate('auto'),
-    properties: barProperties,
-};
-
-/** Grouped (dodged) multi-series bars — CanvasXpress graphType 'Bar'. */
-export const cxGroupedBarChartDef: ChartTemplateDef = {
-    chart: 'Grouped Bar Chart',
-    template: { graphType: 'Bar', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'y', 'color', 'group', 'column', 'row'],
-    markCognitiveChannel: 'length',
-    declareLayoutMode: barLayoutMode,
-    instantiate: buildBarInstantiate('Bar'),
-    properties: barProperties,
-};
-
-/** Stacked multi-series bars — CanvasXpress graphType 'Stacked'. */
-export const cxStackedBarChartDef: ChartTemplateDef = {
-    chart: 'Stacked Bar Chart',
-    template: { graphType: 'Stacked', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'y', 'color', 'group', 'column', 'row'],
-    markCognitiveChannel: 'length',
-    declareLayoutMode: barLayoutMode,
-    instantiate: buildBarInstantiate('Stacked'),
-    properties: barProperties,
 };

@@ -17,7 +17,7 @@ export type {
     CanvasXpressSpec, CanvasXpressData, CanvasXpressMatrixData,
     CanvasXpressVennData, CanvasXpressNetworkData, CanvasXpressGenomeData,
 } from './spec';
-export { buildYMatrix, buildYMatrixFaceted, distinctValues, resolveMatrixReduce } from './spec';
+export { buildYMatrix, buildPanelMatrix, distinctValues, resolveMatrixReduce } from './spec';
 
 // CX template registry
 export {

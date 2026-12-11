@@ -7,26 +7,18 @@
  * A scatter-plot matrix: every pair of numeric variables as a panel in a grid.
  * CanvasXpress plots the SAMPLES (columns), so — like Correlation — the variables
  * must be the COLUMNS: `vars`=observations (rows), `smps`=variables. The variables
- * come from the `var0…varN` domain channels (falling back to numeric columns).
+ * come from the `var0…varN` domain channels.
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** Resolve a channel's field name from the raw encoding (string or { field }). */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 export const cxSplomDef: ChartTemplateDef = {
     chart: 'SPLOM',
     template: { graphType: 'SPLOM', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
     channels: ['var0', 'var1', 'var2', 'var3', 'var4', 'var5', 'var6', 'var7', 'color'],
     markCognitiveChannel: 'position',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings, chartProperties } = ctx;
@@ -34,16 +26,11 @@ export const cxSplomDef: ChartTemplateDef = {
 
         const colorField = channelSemantics.color?.field ?? encodingField((encodings as any)?.color);
 
-        let variables = Object.keys(encodings || {})
+        const variables = Object.keys(encodings || {})
             .filter((k) => /^var\d+$/.test(k))
             .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)))
             .map((k) => encodingField((encodings as any)[k]))
             .filter((f): f is string => !!f);
-        if (variables.length === 0) {
-            variables = Object.keys(table[0]).filter(
-                (k) => k !== colorField && typeof table[0][k] === 'number',
-            );
-        }
         if (variables.length < 2) return;
 
         const observations = table.map((_: any, i: number) => 'obs' + (i + 1));
@@ -81,9 +68,6 @@ export const cxSplomDef: ChartTemplateDef = {
             showLegend: !!colorField,
             ...(colorField ? {
                 colorBy: colorField,
-                // Bottom legend keeps the square matrix horizontally centred (a
-                // right-side legend offsets it — see bubble.ts / tree.ts).
-                legendPosition: 'bottom',
                 showLegendTitle: false,
             } : {}),
         };

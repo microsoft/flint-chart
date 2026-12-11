@@ -52,11 +52,14 @@ export const cxVolcanoDef: ChartTemplateDef = {
         const data: (number | null)[][] = [];
         const category: string[] = [];
         const labels: string[] = [];
+        // p = 0 has no logarithm: such a row is drawn at the smallest positive p in the data.
+        const positive = table.map((row: any) => Number(row[pField])).filter((p: number) => p > 0);
+        const floorP = positive.length ? Math.min(...positive) : null;
         for (let i = 0; i < table.length; i++) {
             const row = table[i];
             const fc = Number(row[fcField]);
             const p = Number(row[pField]);
-            const y = p > 0 ? -Math.log10(p) : null;
+            const y = p > 0 ? -Math.log10(p) : p === 0 && floorP != null ? -Math.log10(floorP) : null;
             vars.push('g' + (i + 1));
             data.push([Number.isNaN(fc) ? null : fc, y]);
             // EnhancedVolcano's four-way classification.
@@ -87,7 +90,6 @@ export const cxVolcanoDef: ChartTemplateDef = {
             dataPointSize: 6,
             objectBorderColor: false,
             showLegend: true,
-            legendPosition: 'top',
             // Fold-change and significance cutoff guides. On a Scatter2D a threshold
             // line is a `line` decoration keyed by `x` (vertical) or `y` (horizontal);
             // `value` is the 1-D form and draws nothing here.

@@ -28,7 +28,7 @@ function toInput(tc: TestCase) {
 
 describe('CanvasXpress gallery — new chart types', () => {
   it('registers a template for each new chart type', () => {
-    for (const name of ['Scatter 3D', 'Bubble Chart', 'Tag Cloud', 'Tree']) {
+    for (const name of ['Scatter 3D', 'Packed Bubble Chart', 'Tag Cloud', 'Tree']) {
       expect(cxGetTemplateDef(name), name).toBeTruthy();
     }
   });
@@ -62,8 +62,8 @@ describe('CanvasXpress gallery — new chart types', () => {
     const c = assembleCanvasXpress(toInput(genTreeTests()[0])) as any;
     expect(c.config.graphType).toBe('Tree');
     expect(c.config.circularType).toBeUndefined();
-    // The leaf is the terminal node (smps), NOT a hierarchy level.
-    expect(c.config.hierarchy).toEqual(['Division', 'Department']);
+    expect(c.config.hierarchy).toEqual(['Division']);
+    expect(c.data.y.smps).toHaveLength(genTreeTests()[0].data.length);
     expect(c.config.xAxis).toEqual(['Order']);
     expect(c.config.colorBy).toBe('Division');
     expect(c.data.y.vars).toEqual(['Order']);

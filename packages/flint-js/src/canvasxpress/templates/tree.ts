@@ -2,67 +2,61 @@
 // Licensed under the MIT License.
 
 /**
- * CanvasXpress hierarchical Tree template (graphType 'Tree'). CanvasXpress-
- * exclusive: a collapsible node-link tree (dendrogram), modelled on the
- * CanvasXpress "Collapsible Tree" gallery example (tree-1/tree-3).
+ * CanvasXpress Tree template (graphType 'Tree'): a collapsible node-link tree.
  *
- * The leaves are the `smps`; the grouping columns become the `hierarchy`
- * (outermost → innermost), each riding as a per-leaf `x` annotation. `xAxis`
- * points at an `Order` row (the leaf sequence) that fixes the leaf order. This
- * draws a real branching tree — NOT a packed-circle layout (that is the Bubble
- * chart); the first `hierarchy` level drives the colour.
+ * The same channels as the ECharts Tree: `color` = the branch (first level) and
+ * `detail` = the leaf under it. The leaves are the `smps`; the branch rides as a
+ * per-leaf `x` annotation named by `hierarchy`. `xAxis` points at an `Order` row
+ * that fixes the leaf sequence.
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** @private */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { engineLayout } from './channel-kind';
 
 export const cxTreeDef: ChartTemplateDef = {
     chart: 'Tree',
     template: { graphType: 'Tree', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'color'],
+    channels: ['color', 'detail'],
     markCognitiveChannel: 'position',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
-        const { channelSemantics, table, encodings } = ctx;
-        if (!table.length) return;
-        const encs = (encodings as any) || {};
-        const leafField = channelSemantics.x?.field ?? encodingField(encs.x);
-        const colorField = channelSemantics.color?.field ?? encodingField(encs.color);
-        if (!leafField) return;
+        const { channelSemantics, table } = ctx;
+        const branchField = channelSemantics.color?.field;
+        const leafField = channelSemantics.detail?.field;
+        if (!branchField || !leafField) return;
 
-        // The grouping levels are the table's other string columns, outermost first;
-        // the leaf itself is NOT a hierarchy level — it is the terminal node (smps).
-        const groupLevels = Object.keys(table[0]).filter(
-            (k) => k !== leafField && typeof table[0][k] === 'string',
-        );
-        if (!groupLevels.length) return;
+        // One leaf per distinct (branch, leaf) pair; a leaf name repeated under two
+        // branches is qualified by its branch so the sample names stay unique.
+        const pairs: Array<{ branch: string; leaf: string }> = [];
+        const seen = new Set<string>();
+        const leafUses = new Map<string, number>();
+        for (const row of table) {
+            const branch = String(row[branchField]);
+            const leaf = String(row[leafField]);
+            const key = branch + '\u0000' + leaf;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            pairs.push({ branch, leaf });
+            leafUses.set(leaf, (leafUses.get(leaf) ?? 0) + 1);
+        }
+        if (!pairs.length) return;
 
-        const smps = table.map((r: any) => String(r[leafField]));
-        // Order fixes the leaf sequence down the tree (the gallery example's xAxis).
-        const order = table.map((_: any, i: number) => i + 1);
-        const x: Record<string, (string | number)[]> = {};
-        for (const level of groupLevels) x[level] = table.map((r: any) => String(r[level]));
+        const smps = pairs.map((p) => ((leafUses.get(p.leaf) ?? 0) > 1 ? p.branch + ' / ' + p.leaf : p.leaf));
 
         spec.graphType = 'Tree';
-        spec.data = { y: { vars: ['Order'], smps, data: [order] }, x };
+        spec.data = {
+            y: { vars: ['Order'], smps, data: [pairs.map((_, i) => i + 1)] },
+            x: { [branchField]: pairs.map((p) => p.branch) },
+        };
         spec.config = {
             ...spec.config,
             graphType: 'Tree',
             graphOrientation: 'horizontal',
-            hierarchy: groupLevels,
+            hierarchy: [branchField],
             xAxis: ['Order'],
             treeLabelAlign: 'left',
-            showTransition: true,
-            colorBy: colorField || groupLevels[0],
+            colorBy: branchField,
             showLegend: true,
         };
     },

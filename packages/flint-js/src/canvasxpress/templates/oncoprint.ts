@@ -11,27 +11,18 @@
  * matrices named by config:
  *   data.y.vars  = [gene…]                 rows
  *   data.y.smps  = [sample…]               columns
- *   data.y.data  = [[expr …] …]            optional continuous background
+ *   data.y.data  = [[null …] …]            empty base matrix
  *   data.y.data2 = [['Amplification'|'Deep deletion'|null …] …]   CNA
  *   data.y.data3 = [['Mutation'|'Fusion / SV'|'' …] …]            mutation
  *   config.oncoprintCNA = 'data2', oncoprintMUT = 'data3'
- *   config.oncoprintPresorted = true, showHeatmapOncoprint = true
+ *   config.oncoprintPresorted = true, showHeatmapOncoprint = false
  *
  * Encodings (tidy/long form, one row per gene×sample cell): `y` = gene,
- * `x` = sample, `cna` = copy-number class, `mut` = mutation class,
- * `value`/`color` = optional expression value for the background heatmap.
+ * `x` = sample, `cna` = copy-number class, `mut` = mutation class.
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** @private */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 /** @private */
 function distinct(table: any[], field: string): string[] {
@@ -47,9 +38,9 @@ function distinct(table: any[], field: string): string[] {
 export const cxOncoprintDef: ChartTemplateDef = {
     chart: 'Oncoprint',
     template: { graphType: 'Heatmap', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'y', 'cna', 'mut', 'value', 'color'],
+    channels: ['x', 'y', 'cna', 'mut'],
     markCognitiveChannel: 'color',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;
@@ -57,14 +48,12 @@ export const cxOncoprintDef: ChartTemplateDef = {
         const sampleField = channelSemantics.x?.field;
         const cnaField = channelSemantics.cna?.field ?? encodingField((encodings as any)?.cna);
         const mutField = channelSemantics.mut?.field ?? encodingField((encodings as any)?.mut);
-        const exprField = channelSemantics.value?.field ?? channelSemantics.color?.field;
         if (!geneField || !sampleField || (!cnaField && !mutField)) return;
 
         const genes = distinct(table, geneField);
         const samples = distinct(table, sampleField);
         const cnaCell = new Map<string, string | null>();
         const mutCell = new Map<string, string>();
-        const exprCell = new Map<string, number | null>();
         for (const r of table) {
             const key = String(r[geneField]) + '\u0000' + String(r[sampleField]);
             if (cnaField) {
@@ -75,23 +64,14 @@ export const cxOncoprintDef: ChartTemplateDef = {
                 const v = r[mutField];
                 mutCell.set(key, v == null ? '' : String(v));
             }
-            if (exprField) {
-                const raw = r[exprField];
-                const n = raw == null || raw === '' ? null : Number(raw);
-                exprCell.set(key, Number.isNaN(n as number) ? null : n);
-            }
         }
 
         const y: any = { vars: genes, smps: samples };
         const config: any = { ...spec.config, graphType: 'Heatmap', oncoprintPresorted: true };
 
-        // The oncoprint is the alteration glyphs only — never the continuous
-        // expression background heatmap (it reads as a second, confusing panel).
-        // Keep the base matrix empty and the heatmap overlay off regardless of
-        // whether an expression channel was supplied.
+        // The alteration glyphs only: an empty base matrix with the heatmap overlay off.
         y.data = genes.map(() => samples.map(() => null));
         config.showHeatmapOncoprint = false;
-        void exprCell;
 
         let next = 2;
         if (cnaField) {

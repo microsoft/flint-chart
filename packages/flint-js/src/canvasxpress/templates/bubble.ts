@@ -3,7 +3,7 @@
 
 /**
  * CanvasXpress Packed-Bubble template (graphType 'Circular', circularType 'bubble').
- * CanvasXpress-exclusive: a packed-circle chart where each item is a circle sized
+ * A packed-circle chart where each item is a circle sized
  * by its value and coloured by a category, laid out by the engine's circle packer.
  *
  * One `vars` row (the measured value) across one `smps` column per item; the
@@ -11,15 +11,7 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** @private */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 const toNum = (raw: any): number | null => {
     const n = raw == null || raw === '' ? null : Number(raw);
@@ -27,11 +19,11 @@ const toNum = (raw: any): number | null => {
 };
 
 export const cxBubbleDef: ChartTemplateDef = {
-    chart: 'Bubble Chart',
+    chart: 'Packed Bubble Chart',
     template: { graphType: 'Circular', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
     channels: ['x', 'size', 'color', 'group'],
     markCognitiveChannel: 'area',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;
@@ -63,9 +55,6 @@ export const cxBubbleDef: ChartTemplateDef = {
             showLegend: !!colorField,
             ...(colorField ? { colorBy: colorField } : {}),
             ...(groupField ? { hierarchy: [groupField] } : {}),
-            // Bottom legend keeps the packed circle horizontally centred (a right-side
-            // legend offsets it on a near-square panel — see tree.ts).
-            ...(colorField ? { legendPosition: 'bottom' } : {}),
         };
     },
 };

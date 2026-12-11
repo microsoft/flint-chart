@@ -39,6 +39,9 @@ export interface CanvasXpressSpec {
     _warnings?: unknown[];
     /** Row count after overflow filtering, for parity with ecOption._dataLength. */
     _dataLength?: number;
+    /** Canvas size from the shared layout, in CSS px. The renderer draws at this size. */
+    _width?: number;
+    _height?: number;
 }
 
 /**
@@ -124,20 +127,56 @@ export function resolveMatrixReduce(
     return resolveDisplayAggregate(measure, encoding?.aggregate) ?? 'sum';
 }
 
+/** Numeric cell value, or null when the raw value is missing or not a number. */
+function toCell(raw: unknown): number | null {
+    const num = raw == null || raw === '' ? null : Number(raw);
+    return num == null || Number.isNaN(num) ? null : num;
+}
+
+/** Fill a vars × smps matrix from rows, reducing rows that share a cell. */
+function fillMatrix(
+    table: any[],
+    rowOf: (row: any) => number | undefined,
+    colOf: (row: any) => number | undefined,
+    valueField: string,
+    nRows: number,
+    nCols: number,
+    reduce: 'sum' | 'average',
+): (number | null)[][] {
+    const matrix: (number | null)[][] = Array.from({ length: nRows }, () => new Array(nCols).fill(null));
+    const counts: number[][] = Array.from({ length: nRows }, () => new Array(nCols).fill(0));
+    for (const row of table) {
+        const ri = rowOf(row);
+        const ci = colOf(row);
+        const num = toCell(row[valueField]);
+        if (ri == null || ci == null || num == null) continue;
+        const prev = matrix[ri][ci];
+        matrix[ri][ci] = prev == null ? num : prev + num;
+        counts[ri][ci] += 1;
+    }
+    if (reduce === 'average') {
+        for (let ri = 0; ri < nRows; ri++) {
+            for (let ci = 0; ci < nCols; ci++) {
+                const n = counts[ri][ci];
+                if (n > 1 && matrix[ri][ci] != null) matrix[ri][ci] = (matrix[ri][ci] as number) / n;
+            }
+        }
+    }
+    return matrix;
+}
+
 /**
  * Build a y-matrix from tabular rows.
  *
- * @param table        Post-overflow data rows (ctx.table).
+ * @param table         Data rows (ctx.table).
  * @param categoryField Field whose values become `smps` (the banded axis).
  * @param valueField    Field whose values fill the matrix (the measure).
  * @param seriesField   Optional field whose values become `vars` (the color/group split);
  *                      when absent, a single row keyed by `valueField` is produced.
- * @param reduce        How several rows on one (series, category) cell are combined:
- *                      `'sum'` totals them (the additive default), `'average'` takes their
- *                      arithmetic mean (for intensive measures). Callers resolve this from the
- *                      measure channel's semantics via `resolveDisplayAggregate`. Either way a
- *                      single-row cell keeps its own value unchanged. Defaults to `'sum'`.
- * @returns A CanvasXpressData y-matrix, nulls where a (series, category) pair is absent.
+ * @param reduce        How several rows on one (series, category) cell combine:
+ *                      `'sum'` (additive measures) or `'average'` (intensive ones).
+ * @param categories    The `smps` in display order; defaults to data order.
+ * @returns A y-matrix, nulls where a (series, category) pair is absent.
  */
 export function buildYMatrix(
     table: any[],
@@ -145,117 +184,73 @@ export function buildYMatrix(
     valueField: string,
     seriesField?: string,
     reduce: 'sum' | 'average' = 'sum',
+    categories?: string[],
 ): CanvasXpressMatrixData {
-    const smps = distinctValues(table, categoryField);
+    const smps = categories ?? distinctValues(table, categoryField);
     const smpIndex = new Map(smps.map((s, i) => [s, i]));
     const vars = seriesField ? distinctValues(table, seriesField) : [valueField];
     const varIndex = new Map(vars.map((v, i) => [v, i]));
-
-    const matrix: (number | null)[][] = vars.map(() => smps.map(() => null));
-    // Count rows per cell so 'average' can divide; unused (stays 0) for 'sum'.
-    const counts: number[][] = vars.map(() => smps.map(() => 0));
-    for (const row of table) {
-        const ci = smpIndex.get(String(row[categoryField]));
-        if (ci == null) continue;
-        const ri = seriesField ? varIndex.get(String(row[seriesField])) : 0;
-        if (ri == null) continue;
-        const raw = row[valueField];
-        const num = raw == null || raw === '' ? null : Number(raw);
-        if (num == null || Number.isNaN(num)) continue;
-        // Several rows on one (series, category) cell are reduced rather than
-        // letting the last row silently overwrite the earlier ones. We accumulate
-        // the sum here and divide at the end for 'average'. Callers that need a
-        // declared operation set `aggregate` on the measure, which collapses each
-        // cell to one row upstream (assemble.ts / core/aggregate) — this then runs
-        // over exactly one value and the reduce op is a no-op.
-        const prev = matrix[ri][ci];
-        matrix[ri][ci] = prev == null ? num : prev + num;
-        counts[ri][ci] += 1;
-    }
-
-    if (reduce === 'average') {
-        for (let ri = 0; ri < vars.length; ri++) {
-            for (let ci = 0; ci < smps.length; ci++) {
-                const n = counts[ri][ci];
-                if (n > 1 && matrix[ri][ci] != null) matrix[ri][ci] = (matrix[ri][ci] as number) / n;
-            }
-        }
-    }
-
-    return { y: { vars, smps, data: matrix } };
+    const data = fillMatrix(
+        table,
+        (row) => (seriesField ? varIndex.get(String(row[seriesField])) : 0),
+        (row) => smpIndex.get(String(row[categoryField])),
+        valueField, vars.length, smps.length, reduce,
+    );
+    return { y: { vars, smps, data } };
 }
 
 /**
- * Build a y-matrix that preserves a facet dimension alongside a color/group series.
+ * Build a y-matrix for a faceted chart. The categories stay one shared `smps`
+ * axis; each (series, facet panel) pair is one `vars` row, and the panel and
+ * series values ride as per-variable `z` annotations, so the caller splits
+ * panels with `segregateVariablesBy` and colours with `colorBy`.
  *
- * Samples are the distinct (category, facet) pairs (so the same category in two
- * facets is two samples that keep the same `smps` label); `vars` are the series
- * (one row per color/group value); and `data.x[facetField]` carries each sample's
- * facet value so the caller can `segregateSamplesBy: [facetField]` into one panel
- * per facet. Colliding (series, category, facet) cells reduce by `reduce` exactly
- * as `buildYMatrix` does. This is the faceted counterpart used when BOTH a series
- * and a facet are bound — the plain builder keys only on (series, category), which
- * merged rows from different facets onto one another.
- *
- * @param table        Data rows.
+ * @param table         Data rows.
  * @param categoryField Field whose values label the banded axis (`smps`).
  * @param valueField    Measure field filling the matrix.
- * @param seriesField   Color/group field whose values become `vars` (the series).
- * @param facetField    Field whose values segregate the samples into panels.
- * @param reduce        How duplicate cells combine (`'sum'` | `'average'`). Defaults to `'sum'`.
- * @returns A CanvasXpressData y-matrix with an `x[facetField]` sample annotation.
+ * @param seriesField   Optional color/group field; one row per value in each panel.
+ * @param facetFields   Fields that split the rows into panels.
+ * @param reduce        How rows sharing a cell combine.
+ * @param categories    The `smps` in display order; defaults to data order.
+ * @returns A y-matrix with `z[facetField]` (and `z[seriesField]`) annotations.
  * @public
  */
-export function buildYMatrixFaceted(
+export function buildPanelMatrix(
     table: any[],
     categoryField: string,
     valueField: string,
     seriesField: string | undefined,
-    facetField: string,
+    facetFields: string[],
     reduce: 'sum' | 'average' = 'sum',
+    categories?: string[],
 ): CanvasXpressMatrixData {
-    // Samples = distinct (category, facet) pairs, in encounter order.
-    const sampleIndex = new Map<string, number>();
-    const smps: string[] = [];        // display label = the category
-    const facetAnno: string[] = [];   // the facet value per sample (x annotation)
+    const smps = categories ?? distinctValues(table, categoryField);
+    const smpIndex = new Map(smps.map((s, i) => [s, i]));
+
+    const keyOf = (row: any) => [
+        seriesField ? String(row[seriesField]) : '',
+        ...facetFields.map((f) => String(row[f])),
+    ].join('\u0001');
+    const varIndex = new Map<string, number>();
+    const vars: string[] = [];
+    const z: Record<string, string[]> = {};
+    for (const f of facetFields) z[f] = [];
+    if (seriesField && !z[seriesField]) z[seriesField] = [];
     for (const row of table) {
-        const cat = String(row[categoryField]);
-        const fac = String(row[facetField]);
-        const key = cat + '\u0000' + fac;
-        if (!sampleIndex.has(key)) {
-            sampleIndex.set(key, smps.length);
-            smps.push(cat);
-            facetAnno.push(fac);
-        }
+        const key = keyOf(row);
+        if (varIndex.has(key)) continue;
+        varIndex.set(key, vars.length);
+        const panel = facetFields.map((f) => String(row[f])).join(', ');
+        vars.push(seriesField ? String(row[seriesField]) + ' (' + panel + ')' : panel);
+        for (const f of facetFields) z[f].push(String(row[f]));
+        if (seriesField && !facetFields.includes(seriesField)) z[seriesField].push(String(row[seriesField]));
     }
 
-    const vars = seriesField ? distinctValues(table, seriesField) : [valueField];
-    const varIndex = new Map(vars.map((v, i) => [v, i]));
-
-    const matrix: (number | null)[][] = vars.map(() => smps.map(() => null));
-    const counts: number[][] = vars.map(() => smps.map(() => 0));
-    for (const row of table) {
-        const key = String(row[categoryField]) + '\u0000' + String(row[facetField]);
-        const ci = sampleIndex.get(key);
-        if (ci == null) continue;
-        const ri = seriesField ? varIndex.get(String(row[seriesField])) : 0;
-        if (ri == null) continue;
-        const raw = row[valueField];
-        const num = raw == null || raw === '' ? null : Number(raw);
-        if (num == null || Number.isNaN(num)) continue;
-        const prev = matrix[ri][ci];
-        matrix[ri][ci] = prev == null ? num : prev + num;
-        counts[ri][ci] += 1;
-    }
-
-    if (reduce === 'average') {
-        for (let ri = 0; ri < vars.length; ri++) {
-            for (let ci = 0; ci < smps.length; ci++) {
-                const n = counts[ri][ci];
-                if (n > 1 && matrix[ri][ci] != null) matrix[ri][ci] = (matrix[ri][ci] as number) / n;
-            }
-        }
-    }
-
-    return { y: { vars, smps, data: matrix }, x: { [facetField]: facetAnno } };
+    const data = fillMatrix(
+        table,
+        (row) => varIndex.get(keyOf(row)),
+        (row) => smpIndex.get(String(row[categoryField])),
+        valueField, vars.length, smps.length, reduce,
+    );
+    return { y: { vars, smps, data }, z };
 }

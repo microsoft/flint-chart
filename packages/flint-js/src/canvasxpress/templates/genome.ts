@@ -10,19 +10,12 @@
  * carry an id, a colour, and one or more `[start, end]` segments:
  *   data.tracks = [{ type: 'box', name, data: [{ id, fill, outline, data: [[start,end]] }] }]
  *
- * Encodings: `label` = feature id, `x` = start, `x2` = end, `color` = fill.
+ * Encodings: `label` = feature id, `x` = start, `x2` = end, `color` = the category
+ * that picks each feature's fill from the palette.
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** Resolve a channel's field name from the raw encoding (string or { field }). */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 const PALETTE = ['rgb(31,119,180)', 'rgb(214,39,40)', 'rgb(44,160,44)', 'rgb(255,127,14)', 'rgb(148,103,189)', 'rgb(23,190,207)'];
 
@@ -31,23 +24,10 @@ export const cxGenomeDef: ChartTemplateDef = {
     template: { graphType: 'Genome', data: { tracks: [] }, config: {} },
     channels: ['label', 'x', 'x2', 'color'],
     markCognitiveChannel: 'position',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;
-
-        // Native passthrough: a genomic layout (LocusZoom regional association,
-        // multi-track browsers) is CanvasXpress-native and cannot be synthesised
-        // from the generic label/x/x2/color box grammar. When the caller supplies
-        // pre-built tracks (+ optional config) via chartProperties, emit them
-        // verbatim — this is how the genome-5 gallery example is reproduced.
-        const cp = (ctx.chartProperties as any) || {};
-        if (Array.isArray(cp.genomeTracks) && cp.genomeTracks.length) {
-            spec.graphType = 'Genome';
-            spec.data = { tracks: cp.genomeTracks };
-            spec.config = { ...spec.config, graphType: 'Genome', ...(cp.genomeConfig || {}) };
-            return;
-        }
 
         const labelField = channelSemantics.label?.field ?? encodingField((encodings as any)?.label);
         const startField = channelSemantics.x?.field ?? encodingField((encodings as any)?.x);
@@ -57,14 +37,21 @@ export const cxGenomeDef: ChartTemplateDef = {
 
         let min = Infinity;
         let max = -Infinity;
-        const features = table.map((row: any, i: number) => {
+        const categories: string[] = [];
+        const fillOf = (row: any) => {
+            if (!colorField) return PALETTE[0];
+            const category = String(row[colorField]);
+            if (!categories.includes(category)) categories.push(category);
+            return PALETTE[categories.indexOf(category) % PALETTE.length];
+        };
+        const features = table.map((row: any) => {
             const start = Number(row[startField]);
             const end = Number(row[endField]);
             if (start < min) min = start;
             if (end > max) max = end;
             return {
                 id: String(row[labelField]),
-                fill: colorField && row[colorField] ? String(row[colorField]) : PALETTE[i % PALETTE.length],
+                fill: fillOf(row),
                 outline: 'rgb(0,0,0)',
                 data: [[start, end]],
             };

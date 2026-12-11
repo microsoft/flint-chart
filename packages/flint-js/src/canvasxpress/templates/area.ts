@@ -11,9 +11,9 @@
  * multi-series color channel).
  */
 
-import { ChartTemplateDef } from '../../core/types';
-import { buildYMatrix, buildYMatrixFaceted, distinctValues, resolveMatrixReduce } from '../spec';
-import { encodingField, facetLayoutTopology } from './channel-kind';
+import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
+import { buildYMatrix, buildPanelMatrix, distinctValues, resolveMatrixReduce } from '../spec';
+import { CX_PALETTE, categoryOrder, facetBinding, facetConfig, zeroBaseline } from './channel-kind';
 
 /** @private */
 function isDiscrete(type?: string): boolean {
@@ -168,54 +168,6 @@ function interpolateAt(pts: { x: number; y: number }[], x: number): number {
     return last.y;
 }
 
-/**
- * Build faceted-area data (small multiples): one panel per facet value. Like the
- * bar facet, the ordered x-axis becomes repeated sample labels and the facet
- * field rides as an `x` annotation that `segregateSamplesBy` splits into panels.
- * @private
- */
-function buildAreaFacet(
-    table: any[],
-    categoryField: string,
-    valueField: string,
-    facetField: string,
-    isColumn: boolean,
-    facetColumns: number | undefined,
-    graphType: 'Area' | 'Streamgraph',
-): { data: any; config: Record<string, any> } {
-    const toNum = (raw: any) => {
-        const n = raw == null || raw === '' ? null : Number(raw);
-        return Number.isNaN(n as number) ? null : n;
-    };
-    const smps = table.map((row) => String(row[categoryField]));
-    const values = table.map((row) => toNum(row[valueField]));
-    const facets = table.map((row) => String(row[facetField]));
-    const nGroups = new Set(facets).size;
-    return {
-        data: { y: { vars: [valueField], smps, data: [values] }, x: { [facetField]: facets } },
-        config: {
-            graphType,
-            graphOrientation: 'vertical',
-            segregateSamplesBy: [facetField],
-            layoutTopology: facetLayoutTopology(nGroups, isColumn, facetColumns),
-            // Shared axis scales across panels (ggplot facet default), not per-panel
-            // recalculated ranges.
-            layoutAdjust: false,
-            // Keep the facet strip, with a legible dark label on a white band —
-            // the engine's themed default is near-white text on mid-grey, which
-            // is almost invisible.
-            stripTextColor: 'rgb(0,0,0)',
-            stripBackgroundColor: 'rgb(255,255,255)',
-            smpTitle: categoryField,
-            xAxisTitle: valueField,
-            showLegend: false,
-            showVariableLegend: false,
-            connectNullData: true,
-            ...(graphType === 'Area' ? { areaType: 'normal' } : {}),
-        },
-    };
-}
-
 const areaLayoutMode = (channelSemantics: Record<string, any>) => {
     const bandOnX = isDiscrete(channelSemantics.x?.type);
     return { axisFlags: bandOnX ? { x: { banded: true } } : {} };
@@ -228,7 +180,7 @@ const areaLayoutMode = (channelSemantics: Record<string, any>) => {
  */
 function buildAreaInstantiate(graphType: 'Area' | 'Streamgraph') {
     return (spec: any, ctx: any) => {
-        const { channelSemantics, table, chartProperties, encodings } = ctx;
+        const { channelSemantics, table, encodings } = ctx;
 
         // Area/stream is x-ordered + y-measure; horizontal area is not supported.
         const categoryField = channelSemantics.x?.field;
@@ -261,70 +213,53 @@ function buildAreaInstantiate(graphType: 'Area' | 'Streamgraph') {
             return;
         }
 
-        // Faceting: a column/row channel splits the area into one panel per value.
-        const encs = (encodings as any) || {};
-        const colFacet = channelSemantics.column?.field ?? encodingField(encs.column);
-        const rowFacet = channelSemantics.row?.field ?? encodingField(encs.row);
-        const facetField = colFacet || rowFacet;
-        if (facetField && !colorField) {
-            const facet = buildAreaFacet(
-                table, categoryField, valueField, facetField,
-                !!colFacet, chartProperties?.facetColumns, graphType,
-            );
-            spec.graphType = graphType;
-            spec.data = facet.data;
-            spec.config = { ...spec.config, ...facet.config, ...temporalLabels };
-            return;
-        }
-
-        // A colour series AND a facet: pivot the series into `vars` while keeping each
-        // (category, facet) a distinct sample, then segregate the samples into one panel
-        // per facet. The plain buildYMatrix keys only on (series, category), so rows from
-        // different facets overwrote each other into one unfaceted chart.
-        if (facetField && colorField) {
-            const nGroups = new Set(table.map((row: any) => String(row[facetField]))).size;
-            spec.graphType = graphType;
-            spec.data = buildYMatrixFaceted(table, categoryField, valueField, colorField, facetField, valueReduce);
-            spec.config = {
-                ...spec.config,
-                graphType,
-                graphOrientation: 'vertical',
-                smpTitle: categoryField,
-                xAxisTitle: valueField,
-                showLegend: true,
-                ...(graphType === 'Area' ? { areaType: 'stacked' } : {}),
-                connectNullData: true,
-                segregateSamplesBy: [facetField],
-                layoutTopology: facetLayoutTopology(nGroups, !!colFacet, chartProperties?.facetColumns),
-                layoutAdjust: false,
-                stripTextColor: 'rgb(0,0,0)',
-                stripBackgroundColor: 'rgb(255,255,255)',
-                ...temporalLabels,
-            };
-            return;
-        }
+        const categories = categoryOrder(ctx, 'x');
+        const facet = facetBinding(ctx);
+        const layered = !!colorField && ctx.chartProperties?.stackMode === 'layered';
 
         spec.graphType = graphType;
-        spec.data = buildYMatrix(table, categoryField, valueField, colorField, valueReduce);
+        spec.data = facet
+            ? buildPanelMatrix(table, categoryField, valueField, colorField, facet.fields, valueReduce, categories)
+            : buildYMatrix(table, categoryField, valueField, colorField, valueReduce, categories);
 
         spec.config = {
             ...spec.config,
             graphType,
             graphOrientation: 'vertical',
-            // See bar.ts: CanvasXpress 1D titling — smpTitle = category axis,
-            // xAxisTitle = value axis; yAxisTitle is not a real key.
+            // 1D-plot titling: `smpTitle` is the category axis, `xAxisTitle` the value axis.
             smpTitle: categoryField,
             xAxisTitle: valueField,
             showLegend: !!colorField,
-            // A single band (no colour series) needs no variable legend.
             ...(colorField ? {} : { showVariableLegend: false }),
-            // Multiple bands stack by default (stacked area); one band fills to baseline.
-            ...(graphType === 'Area' ? { areaType: colorField ? 'stacked' : 'normal' } : {}),
-            // Connect across missing values (interpolate) like the SVG backends, so
-            // the area does not drop to the baseline at each gap (sawtooth).
+            // Several bands stack; one band fills to the baseline.
+            areaType: colorField ? (layered ? 'overlapping' : 'stacked') : 'normal',
+            ...(layered ? { transparency: Number(ctx.chartProperties?.opacity) || 0.4 } : {}),
+            ...(ctx.chartProperties?.interpolate === 'monotone' ? { lineType: 'spline' } : {}),
             connectNullData: true,
+            ...zeroBaseline(ctx, 'y', 'setMinX'),
             ...temporalLabels,
         };
+
+        if (facet) {
+            // The engine paints area bands by variable, and sizes a shared value axis
+            // before stacking: name each band's colour by its series, and give the
+            // axis the tallest stack.
+            const series: string[] = colorField ? spec.data.z[colorField] : [];
+            const seriesOrder = [...new Set(series)];
+            const panelOf = (vi: number) => facet.fields.map((f) => spec.data.z[f][vi]).join('\u0000');
+            const stackTop = new Map<string, number>();
+            spec.data.y.data.forEach((row: (number | null)[], vi: number) => {
+                row.forEach((v, si) => {
+                    const key = panelOf(vi) + '\u0000' + si;
+                    stackTop.set(key, (stackTop.get(key) ?? 0) + (v ?? 0));
+                });
+            });
+            Object.assign(spec.config, facetConfig(facet, 'variables'), {
+                colors: spec.data.y.vars.map((_: string, vi: number) =>
+                    CX_PALETTE[colorField ? seriesOrder.indexOf(series[vi]) % CX_PALETTE.length : 0]),
+                ...(colorField ? { setMaxX: Math.max(...stackTop.values()) } : {}),
+            });
+        }
     };
 }
 
@@ -335,6 +270,27 @@ export const cxAreaChartDef: ChartTemplateDef = {
     markCognitiveChannel: 'area',
     declareLayoutMode: areaLayoutMode,
     instantiate: buildAreaInstantiate('Area'),
+    properties: [
+        {
+            key: 'interpolate', label: 'Curve', type: 'discrete', options: [
+                { value: undefined, label: 'Default (linear)' },
+                { value: 'linear', label: 'Linear' },
+                { value: 'monotone', label: 'Monotone (smooth)' },
+            ],
+        } as ChartPropertyDef,
+        {
+            key: 'opacity', label: 'Opacity', type: 'continuous', min: 0.1, max: 1, step: 0.05, defaultValue: 0.4,
+            check: (ctx) => ({
+                applicable: !!ctx.encodings.color?.field && ctx.chartProperties?.stackMode === 'layered',
+            }),
+        } as ChartPropertyDef,
+        {
+            key: 'stackMode', label: 'Stack', type: 'discrete', options: [
+                { value: undefined, label: 'Stacked (default)' },
+                { value: 'layered', label: 'Layered (overlap)' },
+            ],
+        } as ChartPropertyDef,
+    ],
 };
 
 /** Wiggle-stacked area over an ordered axis — CanvasXpress graphType 'Streamgraph'. */

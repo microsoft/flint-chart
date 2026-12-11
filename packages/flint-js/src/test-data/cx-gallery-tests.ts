@@ -86,7 +86,7 @@ export function genBubbleTests(): TestCase[] {
             'A packed-circle chart: every product a circle sized by revenue and coloured by '
             + 'region, packed by the engine. Part-to-whole magnitude at a glance, no axes.',
         tags: ['bubble', 'packed-circle', 'part-to-whole', 'gallery'],
-        chartType: 'Bubble Chart',
+        chartType: 'Packed Bubble Chart',
         data: rows,
         fields: ['Item', 'Revenue', 'Region'].map((f) => makeField(f)),
         metadata: {
@@ -314,7 +314,7 @@ function genGroupedBubbleCase(): TestCase {
             + '`hierarchy`) and coloured by continent — within- and across-continent magnitude '
             + 'both read at a glance.',
         tags: ['bubble', 'packed-circle', 'grouped', 'hierarchy', 'co2', 'gallery'],
-        chartType: 'Bubble Chart',
+        chartType: 'Packed Bubble Chart',
         data: rows,
         fields: ['continent', 'country', 'code', 'co2'].map((f) => makeField(f)),
         metadata: {
@@ -387,9 +387,8 @@ export function genTreeTests(): TestCase[] {
     return [{
         title: 'Org hierarchy (collapsible tree)',
         description:
-            'A hierarchical node-link tree: divisions branch into departments branch into '
-            + 'teams (the leaves), coloured by division. A real collapsible dendrogram — '
-            + 'click a node to fold/unfold its subtree.',
+            'A hierarchical node-link tree: divisions branch into their teams (the leaves), '
+            + 'coloured by division — click a node to fold or unfold its subtree.',
         tags: ['tree', 'hierarchy', 'dendrogram', 'node-link', 'gallery'],
         chartType: 'Tree',
         data: rows,
@@ -401,8 +400,8 @@ export function genTreeTests(): TestCase[] {
             Headcount: { type: Type.Number, semanticType: 'Quantity', levels: [] },
         },
         encodingMap: {
-            x: makeEncodingItem('Team'),
             color: makeEncodingItem('Division'),
+            detail: makeEncodingItem('Team'),
         },
     }];
 }

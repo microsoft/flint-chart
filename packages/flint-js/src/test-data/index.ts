@@ -212,7 +212,7 @@ export const TEST_GENERATORS: Record<string, () => TestCase[]> = {
     'Loess Fit': genLoessTests,
     'SPLOM': genSplomTests,
     'Scatter 3D': genScatter3dTests,
-    'Bubble Chart': genBubbleTests,
+    'Packed Bubble Chart': genBubbleTests,
     'Tag Cloud': genTagCloudTests,
     'Tree': genTreeTests,
     'Genome Browser': genGenomeTests,

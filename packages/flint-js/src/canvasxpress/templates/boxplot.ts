@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 /**
- * CanvasXpress distribution-by-group templates: Boxplot, Violin, Strip (Dotplot).
+ * CanvasXpress distribution-by-group templates: Boxplot and Violin.
  *
  * These summarise the raw values of a measure within each category. CanvasXpress
  * keeps the raw observations and groups them itself, so — unlike the aggregating
@@ -16,9 +16,9 @@
  *   config.groupingFactors = [groupField]   (draw one box/violin/dot column per group)
  */
 
-import { ChartTemplateDef } from '../../core/types';
+import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
 import { planBandDodge } from '../../core/band-dodge';
-import { encodingField, facetLayoutTopology } from './channel-kind';
+import { facetBinding, facetConfig } from './channel-kind';
 
 /** @private */
 function isDiscrete(type?: string): boolean {
@@ -55,9 +55,9 @@ function buildGroupedRaw(
  * Shared distribution-by-group instantiate.
  * @private
  */
-function buildDistInstantiate(graphType: 'Boxplot' | 'Violin' | 'Dotplot') {
+function buildDistInstantiate(graphType: 'Boxplot' | 'Violin') {
     return (spec: any, ctx: any) => {
-        const { channelSemantics, table, chartProperties, encodings } = ctx;
+        const { channelSemantics, table, chartProperties } = ctx;
         // Category is the discrete channel; the measure is the quantitative one.
         const yDiscrete = isDiscrete(channelSemantics.y?.type);
         const groupField = yDiscrete ? channelSemantics.y?.field : channelSemantics.x?.field;
@@ -65,14 +65,11 @@ function buildDistInstantiate(graphType: 'Boxplot' | 'Violin' | 'Dotplot') {
         if (!groupField || !valueField) return;
 
         const colorField = channelSemantics.color?.field;
-        const encs = (encodings as any) || {};
-        const colFacet = channelSemantics.column?.field ?? encodingField(encs.column);
-        const rowFacet = channelSemantics.row?.field ?? encodingField(encs.row);
-        const facetField = colFacet || rowFacet;
+        const facet = facetBinding(ctx);
 
         const extra: string[] = [];
         if (colorField) extra.push(colorField);
-        if (facetField) extra.push(facetField);
+        for (const f of facet?.fields ?? []) extra.push(f);
 
         // Does the colour channel sub-divide each category band into side-by-side lanes
         // (dodge), or is it redundant/nested with the axis? An explicit
@@ -90,13 +87,13 @@ function buildDistInstantiate(graphType: 'Boxplot' | 'Violin' | 'Dotplot') {
         }
 
         // Grouping factors: the category, then a dodging colour (inner lanes), then the
-        // facet field. The facet MUST be a grouping factor too — the engine only computes
-        // the per-panel density (the violin/sina shape) when the segregated factor is one
-        // of the grouping factors; otherwise a faceted Violin/Dotplot degrades to plain
-        // boxplots in each panel.
+        // facet fields. The engine computes a per-panel violin only when the segregated
+        // factor is also a grouping factor.
         const groupingFactors = [groupField];
         if (dodgeColor && colorField) groupingFactors.push(colorField);
-        if (facetField) groupingFactors.push(facetField);
+        for (const f of facet?.fields ?? []) {
+            if (!groupingFactors.includes(f)) groupingFactors.push(f);
+        }
 
         spec.graphType = graphType;
         spec.data = buildGroupedRaw(table, valueField, groupField, extra);
@@ -105,35 +102,21 @@ function buildDistInstantiate(graphType: 'Boxplot' | 'Violin' | 'Dotplot') {
             ...spec.config,
             graphType,
             groupingFactors,
+            graphOrientation: yDiscrete ? 'horizontal' : 'vertical',
             xAxis: [valueField],
-            // The value axis carries the measure name; the group axis is implied by
-            // the grouping factor.
-            axisTitle: valueField,
+            // 1D-plot titling: `smpTitle` is the category axis, `xAxisTitle` the value axis.
+            smpTitle: groupField,
+            xAxisTitle: valueField,
             showLegend: !!colorField,
             // The measure is the only variable (one row); the group axis comes from
             // groupingFactors and any colour from colorBy — no variable legend.
             showVariableLegend: false,
             // Colour/split the distributions by a second category.
             ...(colorField ? { colorBy: colorField } : {}),
-            // Violins should show the full KDE tails, not a trimmed-to-data shape.
-            ...(graphType === 'Violin' ? { violinTrim: false } : {}),
-            // A strip plot is the raw jittered points only — CanvasXpress's Dotplot draws a
-            // mean ± CI error bar per group by default, which is not part of a strip plot.
-            ...(graphType === 'Dotplot' ? { jitter: true, showErrorBars: false } : {}),
+            ...(graphType === 'Boxplot' && ctx.chartProperties?.showPoints ? { showBoxplotOriginalData: true } : {}),
         };
 
-        // Faceting: segregate the observations into one panel per facet value.
-        if (facetField) {
-            const nGroups = new Set(table.map((row: any) => String(row[facetField]))).size;
-            spec.config.segregateSamplesBy = [facetField];
-            spec.config.layoutTopology = facetLayoutTopology(nGroups, !!colFacet, chartProperties?.facetColumns);
-            // Shared axis scales across panels (ggplot facet default).
-            spec.config.layoutAdjust = false;
-            // Keep the facet strip, with a legible dark label on a white band
-            // (the engine's themed default is near-white text on mid-grey).
-            spec.config.stripTextColor = 'rgb(0,0,0)';
-            spec.config.stripBackgroundColor = 'rgb(255,255,255)';
-        }
+        if (facet) Object.assign(spec.config, facetConfig(facet, 'samples'));
     };
 }
 
@@ -146,6 +129,9 @@ export const cxBoxplotDef: ChartTemplateDef = {
     markCognitiveChannel: 'position',
     declareLayoutMode: () => ({ axisFlags: {} }),
     instantiate: buildDistInstantiate('Boxplot'),
+    properties: [
+        { key: 'showPoints', label: 'Points', type: 'binary', defaultValue: false } as ChartPropertyDef,
+    ],
 };
 
 export const cxViolinDef: ChartTemplateDef = {
@@ -155,13 +141,4 @@ export const cxViolinDef: ChartTemplateDef = {
     markCognitiveChannel: 'position',
     declareLayoutMode: () => ({ axisFlags: {} }),
     instantiate: buildDistInstantiate('Violin'),
-};
-
-export const cxStripPlotDef: ChartTemplateDef = {
-    chart: 'Strip Plot',
-    template: { graphType: 'Dotplot', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: distChannels,
-    markCognitiveChannel: 'position',
-    declareLayoutMode: () => ({ axisFlags: {} }),
-    instantiate: buildDistInstantiate('Dotplot'),
 };

@@ -17,9 +17,12 @@
  * This is why scatter gets its own data builder rather than buildYMatrix.
  */
 
-import { ChartTemplateDef } from '../../core/types';
+import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
 import { CanvasXpressMatrixData } from '../spec';
-import { isCategorical, encodingField, facetLayoutTopology, continuousColorSpectrum } from './channel-kind';
+import {
+    isCategorical, channelKind, extractCategories, facetBinding, facetConfig, zeroBaseline,
+    type FacetBinding,
+} from './channel-kind';
 
 /**
  * Scatter data: the y-matrix of [x,y] points plus the `z` legend annotations and
@@ -27,17 +30,6 @@ import { isCategorical, encodingField, facetLayoutTopology, continuousColorSpect
  * already models all of these, so scatter builds that shape directly.
  */
 type ScatterData = CanvasXpressMatrixData;
-
-/** Distinct values of a field, in first-seen order. @private */
-function distinct(table: any[], field: string): string[] {
-    const seen = new Set<string>();
-    const out: string[] = [];
-    for (const row of table) {
-        const key = String(row[field]);
-        if (!seen.has(key)) { seen.add(key); out.push(key); }
-    }
-    return out;
-}
 
 /**
  * Build the native CanvasXpress grid (Heatmap) form for a categorical×categorical
@@ -68,48 +60,53 @@ function buildCategoricalGrid(
     colorField: string | undefined,
     sizeIsNumeric: boolean,
     colorIsNumeric: boolean,
-    facetField?: string,
-    facetIsColumn?: boolean,
-    facetColumns?: number,
+    facet?: FacetBinding,
 ): { data: ScatterData; config: Record<string, any> } {
-    const xCats = distinct(table, xField);
+    const xCats = extractCategories(table, xField);
     // Size wins the cell value (bubble grid); otherwise colour fills the cell.
     const valueField = sizeField || colorField;
     const sized = !!sizeField || !valueField; // bubbles for size or bare count
+    // A categorical colour with no size: each cell holds its category, which the
+    // engine draws as discrete colours with a named legend.
+    const categoryCells = !sized && !colorIsNumeric;
 
     // Samples are the y categories, or — when faceting — the distinct (yCat, facet)
     // pairs so each facet becomes its own panel of the grid (segregateSamplesBy).
     // Keying the grid only on (x, y) merged rows from different facets into one grid.
     const sampleKeys: string[] = [];        // the key used to look cells up
     const smps: string[] = [];              // display label = the y category
-    const facetAnno: string[] = [];         // facet value per sample
+    const facetFields = facet?.fields ?? [];
+    const facetAnno: Record<string, string[]> = {};
+    for (const f of facetFields) facetAnno[f] = [];
+    const panelOf = (row: any) => facetFields.map((f) => String(row[f])).join('\u0000');
     const seenSample = new Set<string>();
     for (const row of table) {
         const yv = String(row[yField]);
-        const fac = facetField ? String(row[facetField]) : '';
-        const key = yv + '\u0000' + fac;
+        const key = yv + '\u0000' + panelOf(row);
         if (!seenSample.has(key)) {
             seenSample.add(key);
             sampleKeys.push(key);
             smps.push(yv);
-            facetAnno.push(fac);
+            for (const f of facetFields) facetAnno[f].push(String(row[f]));
         }
     }
 
-    const agg = new Map<string, number>();
+    const cells = new Map<string, number | string>();
     for (const row of table) {
-        const fac = facetField ? String(row[facetField]) : '';
-        const key = String(row[xField]) + '\u0000' + String(row[yField]) + '\u0000' + fac;
+        const key = String(row[xField]) + '\u0000' + String(row[yField]) + '\u0000' + panelOf(row);
+        if (categoryCells) {
+            cells.set(key, String(row[valueField as string]));
+            continue;
+        }
         const raw = valueField ? Number(row[valueField]) : 1;
-        const add = Number.isNaN(raw) ? 0 : raw;
-        agg.set(key, (agg.get(key) || 0) + add);
+        if (Number.isNaN(raw)) continue;
+        cells.set(key, (Number(cells.get(key)) || 0) + raw);
     }
-    const empty = valueField && !sized ? null : 0;
-    // y.data is [var][smp] = [xCat][(yCat,facet)].
-    const matrix = xCats.map((xv) => sampleKeys.map((sk) => agg.get(xv + '\u0000' + sk) ?? empty));
+    // y.data is [var][smp] = [xCat][(yCat, panel)]; a cell with no rows stays empty.
+    const matrix = xCats.map((xv) => sampleKeys.map((sk) => cells.get(xv + '\u0000' + sk) ?? null));
 
     const data: any = { y: { vars: xCats, smps, data: matrix } };
-    if (facetField) data.x = { [facetField]: facetAnno };
+    if (facet) data.x = facetAnno;
     // This grid is a categorical×categorical SCATTER rendered through Heatmap, so
     // draw the cells as circles (a dot grid), not filled square tiles: oval cell
     // shape and no cell box. The size case is already circular (sizeBy bubbles);
@@ -120,19 +117,11 @@ function buildCategoricalGrid(
         shapeByShape: 'oval',
         heatmapCellBox: false,
     };
-    // Faceting: segregate the (yCat, facet) samples into one panel per facet value.
-    if (facetField) {
-        const nGroups = new Set(facetAnno).size;
-        config.segregateSamplesBy = [facetField];
-        config.layoutTopology = facetLayoutTopology(nGroups, !!facetIsColumn, facetColumns);
-        config.layoutAdjust = false;
-        config.stripTextColor = 'rgb(0,0,0)';
-        config.stripBackgroundColor = 'rgb(255,255,255)';
-    }
+    if (facet) Object.assign(config, facetConfig(facet, 'samples'));
+    if (categoryCells) config.missingDataColor = 'rgb(255,255,255)';
     if (sized) {
-        // `data2` is the parallel matrix `sizeByData` reads; it isn't part of
-        // Flint's structural y type, so the object is `any`.
-        data.y.data2 = matrix;
+        // `data2` is the parallel matrix `sizeByData` reads; an empty cell sizes to nothing.
+        data.y.data2 = matrix.map((row) => row.map((v) => v ?? 0));
         config.sizeBy = sizeField || 'Count';
         config.sizeByData = 'data2';
         // A numeric sizeBy legend reads best as nested concentric rings; a
@@ -143,19 +132,12 @@ function buildCategoricalGrid(
     // When size is the ONLY encoding (no colour channel), size alone should carry
     // the meaning: draw uniform-coloured circles and drop the colour indicator,
     // rather than double-encoding the same value as both size and fill.
-    if (sizeField && !colorField) {
+    if (sized) {
         config.colorSpectrum = ['rgb(49,130,189)', 'rgb(49,130,189)'];
         config.showHeatmapIndicator = false;
-    } else if (colorField && !sizeField && colorIsNumeric) {
-        // Continuous colour fills the cells: apply the sign-aware spectrum (light-grey
-        // → first colour for one-directional data, diverging when it spans zero), the
-        // same rule as the other continuous-colour charts, over the cell values.
-        Object.assign(
-            config,
-            continuousColorSpectrum(
-                ([] as any[]).concat(...matrix).map((v) => (typeof v === 'number' ? v : null)),
-            ),
-        );
+        config.missingDataColor = 'rgb(255,255,255)';
+    } else if (colorField && colorIsNumeric) {
+        config.showHeatmapIndicator = true;
     }
     return { data: data as ScatterData, config };
 }
@@ -191,9 +173,7 @@ function buildDotplotStrip(
     idField: string | undefined,
     sizeIsNumeric: boolean,
     colorIsNumeric: boolean,
-    facetField?: string,
-    facetIsColumn?: boolean,
-    facetColumns?: number,
+    facet?: FacetBinding,
 ): { data: ScatterData; config: Record<string, any> } {
     const toNum = (raw: any) => {
         const n = raw == null || raw === '' ? null : Number(raw);
@@ -206,9 +186,9 @@ function buildDotplotStrip(
     const x: Record<string, any[]> = { [catField]: table.map((row) => String(row[catField])) };
     if (colorField && colorField !== catField) x[colorField] = table.map((row) => row[colorField]);
     if (sizeField && sizeField !== catField) x[sizeField] = table.map((row) => toNum(row[sizeField]));
-    // Faceting: carry the facet field as a sample annotation so panels can segregate
-    // by it (otherwise row/column facets were merged into a single strip).
-    if (facetField && facetField !== catField) x[facetField] = table.map((row) => String(row[facetField]));
+    for (const f of facet?.fields ?? []) {
+        if (!x[f]) x[f] = table.map((row) => String(row[f]));
+    }
 
     const config: Record<string, any> = {
         graphType: 'Dotplot',
@@ -221,23 +201,9 @@ function buildDotplotStrip(
     // Default Dotplot puts the grouping on the X-axis (value on Y); when the
     // category was the y channel, flip to a horizontal strip.
     if (catOnY) config.graphOrientation = 'horizontal';
-    // A column/row facet splits the strip into one panel per value.
-    if (facetField) {
-        const nGroups = new Set(table.map((row) => String(row[facetField]))).size;
-        config.segregateSamplesBy = [facetField];
-        config.layoutTopology = facetLayoutTopology(nGroups, !!facetIsColumn, facetColumns);
-        config.layoutAdjust = false;
-        config.stripTextColor = 'rgb(0,0,0)';
-        config.stripBackgroundColor = 'rgb(255,255,255)';
-    }
+    if (facet) Object.assign(config, facetConfig(facet, 'samples'));
     if (colorField) {
         config.colorBy = colorField;
-        // A continuous colour channel gets the sign-aware spectrum (light-grey →
-        // first colour for one-directional data, diverging when it spans zero),
-        // the same rule as Scatter2D; categorical colour keeps the qualitative palette.
-        if (colorIsNumeric) {
-            Object.assign(config, continuousColorSpectrum(table.map((row) => Number(row[colorField]))));
-        }
     }
     if (sizeField) {
         config.sizeBy = sizeField;
@@ -319,7 +285,7 @@ export const cxScatterPlotDef: ChartTemplateDef = {
     declareLayoutMode: () => ({ axisFlags: {} }),
 
     instantiate: (spec: any, ctx) => {
-        const { channelSemantics, table, encodings, chartProperties } = ctx;
+        const { channelSemantics, table, chartProperties } = ctx;
 
         const xField = channelSemantics.x?.field;
         const yField = channelSemantics.y?.field;
@@ -331,25 +297,19 @@ export const cxScatterPlotDef: ChartTemplateDef = {
         const sizeIsNumeric = channelSemantics.size?.type === 'quantitative';
         const colorFieldEarly = channelSemantics.color?.field;
 
+        const facet = facetBinding(ctx);
+        const colorIsNumeric = channelSemantics.color?.type === 'quantitative';
+
+        // A category axis has no place on a numeric Scatter2D. Two categories make a
+        // grid; so do a category and a date, whose dates band like categories. A
+        // category against a number is a strip of points.
         const xCat = isCategorical(ctx, 'x');
         const yCat = isCategorical(ctx, 'y');
-
-        // Faceting: a column/row channel segregates the points into one panel per
-        // value. Resolved up front so the native-grid and Dotplot branches below can
-        // preserve the facet dimension too, not just the Scatter2D path.
-        const encsEarly = (encodings as any) || {};
-        const colFacetEarly = channelSemantics.column?.field ?? encodingField(encsEarly.column);
-        const rowFacetEarly = channelSemantics.row?.field ?? encodingField(encsEarly.row);
-        const facetFieldEarly = colFacetEarly || rowFacetEarly;
-
-        // Both axes categorical → a numeric Scatter2D can't render it (CanvasXpress
-        // date-parses the category strings → blank). Emit the native Heatmap grid
-        // (sized bubbles for size, colour-filled cells for colour, count otherwise).
-        if (xCat && yCat) {
+        const xBand = xCat || (yCat && channelKind(ctx, 'x') === 'temporal');
+        const yBand = yCat || (xCat && channelKind(ctx, 'y') === 'temporal');
+        if (xBand && yBand) {
             const grid = buildCategoricalGrid(
-                table, xField, yField, sizeFieldEarly, colorFieldEarly, sizeIsNumeric,
-                channelSemantics.color?.type === 'quantitative',
-                facetFieldEarly, !!colFacetEarly, (chartProperties as any)?.facetColumns,
+                table, xField, yField, sizeFieldEarly, colorFieldEarly, sizeIsNumeric, colorIsNumeric, facet,
             );
             spec.graphType = 'Heatmap';
             spec.data = grid.data;
@@ -357,21 +317,16 @@ export const cxScatterPlotDef: ChartTemplateDef = {
             return;
         }
 
-        // Exactly one axis categorical → a Dotplot strip, not a Scatter2D (whose
-        // categorical axis would be date-parsed to blank). Rule: no two continuous
-        // values ⇒ Dotplot.
         if (xCat !== yCat) {
             const catField = xCat ? xField : yField;
             const valField = xCat ? yField : xField;
             const strip = buildDotplotStrip(
                 table, catField, valField, /* catOnY */ yCat,
-                colorFieldEarly, sizeFieldEarly, channelSemantics.id?.field, sizeIsNumeric,
-                channelSemantics.color?.type === 'quantitative',
-                facetFieldEarly, !!colFacetEarly, (chartProperties as any)?.facetColumns,
+                colorFieldEarly, sizeFieldEarly, channelSemantics.id?.field, sizeIsNumeric, colorIsNumeric, facet,
             );
             spec.graphType = 'Dotplot';
             spec.data = strip.data;
-            spec.config = { ...spec.config, ...strip.config };
+            spec.config = { ...spec.config, ...strip.config, ...zeroBaseline(ctx, xCat ? 'y' : 'x', 'setMinX') };
             return;
         }
 
@@ -386,14 +341,10 @@ export const cxScatterPlotDef: ChartTemplateDef = {
             annotations[shapeField] = shapeField;
         }
 
-        // Faceting (small multiples): a column/row channel segregates the points
-        // into one panel per value. CanvasXpress keys points on y.vars, so the
-        // facet field must ride along as a per-point z annotation.
-        const encs = (encodings as any) || {};
-        const colFacet = channelSemantics.column?.field ?? encodingField(encs.column);
-        const rowFacet = channelSemantics.row?.field ?? encodingField(encs.row);
-        const facetField = colFacet || rowFacet;
-        if (facetField && !annotations[facetField]) annotations[facetField] = facetField;
+        // Points are `vars`, so each facet field rides as a per-point z annotation.
+        for (const f of facet?.fields ?? []) {
+            if (!annotations[f]) annotations[f] = f;
+        }
 
         // Use an explicit id channel as point ids when present (CanvasXpress keys
         // tooltips/selection off vars); otherwise fall back to a positional id.
@@ -414,20 +365,15 @@ export const cxScatterPlotDef: ChartTemplateDef = {
             yAxis: [yField],
             xAxisTitle: xField,
             yAxisTitle: yField,
+            ...(Number(ctx.chartProperties?.opacity) < 1 ? { transparency: Number(ctx.chartProperties?.opacity) } : {}),
             showLegend: !!(colorField || sizeField || shapeField),
+            ...zeroBaseline(ctx, 'x', 'setMinX'),
+            ...zeroBaseline(ctx, 'y', 'setMinY'),
         };
         if (xIsTemporal) spec.config.xAxisTime = true;
         if (yIsTemporal) spec.config.yAxisTime = true;
         if (colorField) {
             spec.config.colorBy = colorField;
-            // Continuous colour: sequential spectrum for one-directional data,
-            // diverging when it spans zero (shared rule across continuous-colour charts).
-            if (channelSemantics.color?.type === 'quantitative') {
-                Object.assign(
-                    spec.config,
-                    continuousColorSpectrum(table.map((row: any) => Number(row[colorField]))),
-                );
-            }
         }
         if (sizeField) {
             spec.config.sizeBy = sizeField;
@@ -442,19 +388,9 @@ export const cxScatterPlotDef: ChartTemplateDef = {
         if (props.logScale_x) { spec.config.xAxisTransform = 'log10'; spec.config.xAxisTransformTicks = true; }
         if (props.logScale_y) { spec.config.yAxisTransform = 'log10'; spec.config.yAxisTransformTicks = true; }
 
-        // Faceting layout: segregate the points into panels. A column facet lays
-        // the panels out side-by-side (1 × N); a row facet stacks them (N × 1);
-        // an explicit facetColumns sets the grid width.
-        if (facetField) {
-            spec.config.segregateVariablesBy = [facetField];
-            const nGroups = new Set(table.map((row) => String(row[facetField]))).size;
-            spec.config.layoutTopology = facetLayoutTopology(nGroups, !!colFacet, props.facetColumns);
-            // Shared axis scales across panels (ggplot facet default).
-            spec.config.layoutAdjust = false;
-            // Keep the facet strip, with a legible dark label on a white band
-            // (the engine's themed default is near-white text on mid-grey).
-            spec.config.stripTextColor = 'rgb(0,0,0)';
-            spec.config.stripBackgroundColor = 'rgb(255,255,255)';
-        }
+        if (facet) Object.assign(spec.config, facetConfig(facet, 'variables'));
     },
+    properties: [
+        { key: 'opacity', label: 'Opacity', type: 'continuous', min: 0.1, max: 1, step: 0.05, defaultValue: 1 } as ChartPropertyDef,
+    ],
 };

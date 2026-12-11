@@ -14,8 +14,8 @@
  * Histogram is a Scatter2D with `showHistogram`; Density is graphType 'Density'.
  */
 
-import { ChartTemplateDef } from '../../core/types';
-import { encodingField, facetLayoutTopology } from './channel-kind';
+import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
+import { facetBinding, facetConfig } from './channel-kind';
 
 /**
  * Build the transposed single-column data CanvasXpress histograms/density-plots.
@@ -43,19 +43,21 @@ function buildTransposedSingle(table: any[], valueField: string, annotationField
 export const cxHistogramDef: ChartTemplateDef = {
     chart: 'Histogram',
     template: { graphType: 'Scatter2D', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'color'],
+    channels: ['x', 'color', 'column', 'row'],
     markCognitiveChannel: 'length',
     declareLayoutMode: () => ({ axisFlags: {} }),
 
     instantiate: (spec: any, ctx) => {
-        const { channelSemantics, table } = ctx;
+        const { channelSemantics, table, chartProperties } = ctx;
         const valueField = channelSemantics.x?.field;
         if (!valueField) return;
 
         const colorField = channelSemantics.color?.field;
 
         spec.graphType = 'Scatter2D';
-        spec.data = buildTransposedSingle(table, valueField, colorField ? [colorField] : []);
+        const facet = facetBinding(ctx);
+        const annotated = [...(colorField ? [colorField] : []), ...(facet?.fields ?? [])].filter((f, i, a) => a.indexOf(f) === i);
+        spec.data = buildTransposedSingle(table, valueField, annotated);
         spec.config = {
             ...spec.config,
             graphType: 'Scatter2D',
@@ -64,13 +66,17 @@ export const cxHistogramDef: ChartTemplateDef = {
             // split by; the bars STACK per bin (Vega-Lite's binned-+-colour default).
             showHistogram: colorField || true,
             ...(colorField ? { histogramType: 'stacked', colorBy: colorField } : {}),
-            histogramBins: 12,
+            histogramBins: Number((chartProperties as any)?.binCount) || 10,
             xAxis: [valueField],
             xAxisTitle: valueField,
             yAxisTitle: 'Count',
             showLegend: !!colorField,
+            ...(facet ? facetConfig(facet, 'variables') : {}),
         };
     },
+    properties: [
+        { key: 'binCount', label: 'Max Bins', type: 'continuous', min: 5, max: 50, step: 1, defaultValue: 10 } as ChartPropertyDef,
+    ],
 };
 
 export const cxDensityDef: ChartTemplateDef = {
@@ -81,21 +87,20 @@ export const cxDensityDef: ChartTemplateDef = {
     declareLayoutMode: () => ({ axisFlags: {} }),
 
     instantiate: (spec: any, ctx) => {
-        const { channelSemantics, table, chartProperties, encodings } = ctx;
+        const { channelSemantics, table, chartProperties } = ctx;
         const valueField = channelSemantics.x?.field;
         if (!valueField) return;
 
         // CanvasXpress's Density (Scatter2D + filled KDE) splits by `colorBy` — one
         // filled, layered curve per colour value (Vega-Lite's density-+-colour default).
         const colorField = channelSemantics.color?.field;
-        const encs = (encodings as any) || {};
-        const colFacet = channelSemantics.column?.field ?? encodingField(encs.column);
-        const rowFacet = channelSemantics.row?.field ?? encodingField(encs.row);
-        const facetField = colFacet || rowFacet;
+        const facet = facetBinding(ctx);
 
         const annotations: string[] = [];
         if (colorField) annotations.push(colorField);
-        if (facetField && facetField !== colorField) annotations.push(facetField);
+        for (const f of facet?.fields ?? []) {
+            if (!annotations.includes(f)) annotations.push(f);
+        }
 
         spec.graphType = 'Density';
         spec.data = buildTransposedSingle(table, valueField, annotations);
@@ -104,6 +109,8 @@ export const cxDensityDef: ChartTemplateDef = {
             graphType: 'Density',
             xAxis: [valueField],
             xAxisTitle: valueField,
+            yAxisTitle: 'Density',
+            histogramStat: 'density',
             showLegend: !!colorField,
             ...(colorField ? { colorBy: colorField } : {}),
         };
@@ -119,14 +126,6 @@ export const cxDensityDef: ChartTemplateDef = {
             if (layered) spec.config.transparency = 0.4;
         }
 
-        // A column/row facet splits the curves into one panel per value.
-        if (facetField) {
-            const nGroups = new Set(table.map((row: any) => String(row[facetField]))).size;
-            spec.config.segregateVariablesBy = [facetField];
-            spec.config.layoutTopology = facetLayoutTopology(nGroups, !!colFacet, (chartProperties as any)?.facetColumns);
-            spec.config.layoutAdjust = false;
-            spec.config.stripTextColor = 'rgb(0,0,0)';
-            spec.config.stripBackgroundColor = 'rgb(255,255,255)';
-        }
+        if (facet) Object.assign(spec.config, facetConfig(facet, 'variables'));
     },
 };

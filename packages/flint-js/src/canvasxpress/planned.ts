@@ -1,0 +1,206 @@
+// Copyright (c) Microsoft Corporation.
+// Licensed under the MIT License.
+
+/**
+ * What the core decided, written as engine config: colours, number formats,
+ * axis bounds and band-label fit. Templates shape the data; these apply to
+ * every axis chart after the template ran.
+ */
+
+import { InstantiateContext, LayoutResult } from '../core/types';
+import type { FormatSpec } from '../core/field-semantics';
+import { authoredColorScale, resampleStops } from '../core/color-controls';
+import { CATEGORICAL_SCHEMES, chartValueColors, valueKey } from '../core/value-colors';
+import { measureDomain } from '../core/measure-domain';
+import { planKeyLayout, type KeyToLayout } from '../core/legend-layout';
+import { tableTextMeasurer } from '../core/text-width';
+import { CanvasXpressSpec } from './spec';
+import { CX_PALETTE, extractCategories } from './templates/channel-kind';
+
+const SEQUENTIAL_STOPS = ['#d3d3d3', CX_PALETTE[0]];
+const DIVERGING_STOPS = ['#2166ac', '#67a9cf', '#f7f7f7', '#ef8a62', '#b2182b'];
+const NAMED_STOPS: Record<string, string[]> = {
+    viridis: ['#440154', '#46327e', '#365c8d', '#277f8e', '#1fa187', '#4ac16d', '#a0da39', '#fde725'],
+    rdbu: ['#b2182b', '#d6604d', '#f4a582', '#fddbc7', '#f7f7f7', '#d1e5f0', '#92c5de', '#4393c3', '#2166ac'],
+    blues: ['#deebf7', '#9ecae1', '#4292c6', '#08519c'],
+    greens: ['#e5f5e0', '#a1d99b', '#41ab5d', '#006d2c'],
+    reds: ['#fee0d2', '#fc9272', '#ef3b2c', '#a50f15'],
+};
+
+/**
+ * The colour decision: a categorical channel takes the named scheme and the
+ * colours the chart binds to values; a continuous one takes a sequential or a
+ * diverging ramp as the core classed it. With neither named, a categorical
+ * channel keeps the engine palette.
+ */
+export function plannedColors(spec: CanvasXpressSpec, ctx: InstantiateContext): void {
+    const decision = ctx.colorDecisions?.color ?? ctx.colorDecisions?.group;
+    if (!decision) return;
+    const cs = ctx.channelSemantics[decision.channel];
+    const field = cs?.field;
+    if (!field) return;
+    const config = spec.config;
+    const authored = authoredColorScale(ctx.encodings as Record<string, unknown>);
+    const schemeId = decision.schemeId?.toLowerCase();
+
+    // The core classes any named scheme as categorical, so the field's own type says which it is.
+    const continuous = cs.type === 'quantitative';
+    const values = extractCategories(ctx.table, field, cs.ordinalSortOrder);
+    const vars: unknown[] = (spec.data as any)?.y?.vars ?? [];
+    const seriesAreVars = !config.colorBy && vars.length > 0 && vars.every((v) => values.includes(String(v)));
+
+    if (decision.schemeType === 'categorical' && !continuous) {
+        const scheme = schemeId
+            ? Object.entries(CATEGORICAL_SCHEMES).find(([name]) => name.toLowerCase() === schemeId)?.[1]
+            : undefined;
+        const bound = chartValueColors(cs);
+        if (!scheme && !authored?.stops && !bound) return;
+        const palette = authored?.stops ?? scheme ?? CX_PALETTE;
+        const inkOf = (value: string) => bound?.[valueKey(value)] ?? palette[Math.max(0, values.indexOf(value)) % palette.length];
+        if (config.colorBy === field) {
+            config.colorKey = { ...(config.colorKey as object), [field]: Object.fromEntries(values.map((v) => [v, inkOf(v)])) };
+        } else if (seriesAreVars) {
+            config.colors = vars.map((v) => inkOf(String(v)));
+        }
+        return;
+    }
+
+    const ramp = authored?.stops
+        ?? (schemeId ? NAMED_STOPS[schemeId] : undefined)
+        ?? (decision.schemeType === 'diverging' ? DIVERGING_STOPS : SEQUENTIAL_STOPS);
+    const stops = authored?.reverse ? [...ramp].reverse() : ramp;
+    if (seriesAreVars) {
+        // An ordered field pivoted into series: one step of the ramp per series, in their order.
+        config.colors = resampleStops(stops, vars.length);
+    } else if (continuous && (config.colorBy === field || config.showHeatmapIndicator === true)) {
+        config.colorSpectrum = stops;
+    }
+}
+
+/** A core number format as the engine's tick template: `"$%s"`, or `["%.0f%%", " * 100"]` for a 0–1 share. */
+function tickFormat(format: FormatSpec | undefined): string | string[] | undefined {
+    if (!format) return undefined;
+    const literal = (text: string | undefined) => (text ?? '').replace(/%/g, '%%');
+    const percent = /^[^.]*(?:\.(\d+))?~?%$/.exec(format.pattern ?? '');
+    if (percent) return [`${literal(format.prefix)}%.${percent[1] ?? '0'}f%%${literal(format.suffix)}`, ' * 100'];
+    if (!format.prefix && !format.suffix) return undefined;
+    return `${literal(format.prefix)}%s${literal(format.suffix)}`;
+}
+
+/** The engine axis the template drew a field on, read from the config it wrote. */
+function engineAxisOf(config: Record<string, unknown>, field: string): 'X' | 'Y' | undefined {
+    const listed = (key: string) => ([] as unknown[]).concat(config[key] ?? []).includes(field);
+    if (listed('yAxis') || config.yAxisTitle === field) return 'Y';
+    if (listed('xAxis') || config.xAxisTitle === field) return 'X';
+    return undefined;
+}
+
+/**
+ * Number format and semantic bounds on each value axis. A bound is written
+ * only when the template left that end to the engine.
+ */
+export function plannedValueAxes(spec: CanvasXpressSpec, ctx: InstantiateContext, lengthMark: boolean): void {
+    const config = spec.config;
+    const summed = (config.graphType === 'Stacked' || config.areaType === 'stacked') && !!ctx.channelSemantics.color?.field;
+    for (const channel of ['x', 'y'] as const) {
+        const cs = ctx.channelSemantics[channel];
+        const axis = cs?.type === 'quantitative' ? engineAxisOf(config, cs.field) : undefined;
+        if (!axis) continue;
+        const format = tickFormat(cs.format);
+        const formatKey = axis === 'X' ? 'xAxisTickFormat' : 'yAxisTickFormat';
+        if (format && config[formatKey] === undefined) config[formatKey] = format;
+
+        const { bounds } = measureDomain({
+            channel, field: cs.field, summed, lengthMark, channelSemantics: ctx.channelSemantics, rows: ctx.table,
+        });
+        if (bounds?.min !== undefined && config['setMin' + axis] === undefined) config['setMin' + axis] = bounds.min;
+        if (bounds?.max !== undefined && config['setMax' + axis] === undefined) config['setMax' + axis] = bounds.max;
+    }
+}
+
+/**
+ * The fit the layout chose for names along a band: their angle and the length
+ * they are cut to. The engine measures sample-label angles from upright on a
+ * vertical chart and from flat on a horizontal one.
+ */
+export function plannedBandLabels(spec: CanvasXpressSpec, layout: LayoutResult): void {
+    const config = spec.config;
+    if (config.smpTitle === undefined) return;
+    if (config.smpTextRotate !== undefined || config.segregateSamplesBy || config.segregateVariablesBy) return;
+    const horizontal = config.graphOrientation === 'horizontal';
+    if (horizontal ? layout.yNominalCount === 0 : layout.xNominalCount === 0) return;
+    const sizing = horizontal ? layout.yLabel : layout.xLabel;
+    const angle = Math.abs(sizing.labelAngle ?? 0);
+    config.smpTextFontSize = sizing.fontSize;
+    config.smpTextRotate = horizontal ? angle : 90 - angle;
+    config.smpTextRotateAuto = false;
+    if (sizing.labelLimit > 0 && !config.groupingFactors) {
+        const widthOf = tableTextMeasurer(sizing.fontSize, CX_FONT, 'normal', 'normal');
+        const names = (((spec.data as any)?.y?.smps ?? []) as unknown[]).map(String);
+        const fits = (name: string) => {
+            let n = name.length;
+            while (n > 1 && widthOf(name.slice(0, n) + '…') > sizing.labelLimit) n--;
+            return n;
+        };
+        const cut = names.filter((name) => widthOf(name) > sizing.labelLimit).map(fits);
+        if (cut.length) config.maxSmpStringLen = Math.min(...cut);
+    }
+}
+
+/** The engine's default type. */
+export const CX_FONT = 'Roboto, sans-serif';
+
+/**
+ * The key, placed as the layout places every backend's: a column beside the
+ * plot, or rows at its foot when the side has no room. Returns the room the
+ * canvas adds for it, so the plot keeps its planned size.
+ */
+export function plannedLegend(
+    spec: CanvasXpressSpec, ctx: InstantiateContext, plot: { width: number; height: number }, engineLaidOut = false,
+): { right: number; bottom: number } {
+    const config = spec.config;
+    const none = { right: 0, bottom: 0 };
+    if (!config.showLegend || config.segregateSamplesBy || config.segregateVariablesBy) return none;
+    const colorBy = typeof config.colorBy === 'string' ? config.colorBy : undefined;
+    const colorSemantics = Object.values(ctx.channelSemantics).find((cs) => cs.field === colorBy);
+    // A chart the engine lays out keys only a bound colour field; its variables are not series.
+    if (engineLaidOut && !colorSemantics) return none;
+    const ramp = !!colorBy && colorSemantics?.type === 'quantitative';
+    const names = ramp ? [] : colorBy
+        ? extractCategories(ctx.table, colorBy, colorSemantics?.ordinalSortOrder)
+        : config.showVariableLegend === false ? [] : (((spec.data as any)?.y?.vars ?? []) as unknown[]).map(String);
+    if (!ramp && names.length === 0) return none;
+    const fontSize = ctx.layout.legendFontSize;
+    const preferred = config.legendPosition === 'bottom' ? 'bottom' : 'right';
+    const key: KeyToLayout = {
+        gradient: ramp,
+        ...(ramp ? { valueLabels: rampValues(ctx.table, colorBy as string) } : { labels: names }),
+        count: ramp ? 3 : names.length,
+        title: colorBy ?? null,
+        style: {
+            labelFont: CX_FONT, labelFontSize: fontSize, labelFontWeight: 'normal', labelFontStyle: 'normal',
+            titleFont: CX_FONT, titleFontSize: fontSize, titleFontWeight: 'normal', titleFontStyle: 'normal',
+            symbolSize: fontSize * fontSize, padding: 4,
+        },
+        orient: preferred,
+        edges: preferred === 'bottom' ? ['bottom', 'right'] : ['right', 'bottom'],
+        fixed: false,
+        fixedTitle: true,
+    };
+    const plan = planKeyLayout([key], plot, tableTextMeasurer);
+    const laid = plan.keys[0];
+    if (!laid) return none;
+    const bottom = laid.orient === 'bottom' || laid.orient === 'top';
+    config.legendPosition = bottom ? 'bottom' : 'right';
+    if (laid.columns && !ramp) config.legendColumns = laid.columns;
+    return bottom ? { right: 0, bottom: Math.ceil(laid.height) } : { right: Math.ceil(laid.width), bottom: 0 };
+}
+
+/** The values a ramp prints: its ends and its middle. */
+function rampValues(rows: any[], field: string): string[] {
+    const nums = rows.map((row) => Number(row[field])).filter(Number.isFinite);
+    if (!nums.length) return [];
+    const lo = Math.min(...nums);
+    const hi = Math.max(...nums);
+    return [lo, (lo + hi) / 2, hi].map((v) => String(Number(v.toPrecision(3))));
+}

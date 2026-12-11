@@ -7,8 +7,8 @@
  * connection ribbons — modelled on the CanvasXpress "Circle Plot" gallery example.
  *
  * Each row is a sample placed around the ring; a `color`/group channel splits the
- * ring into segments (`segregateSamplesBy`), and every NUMERIC column becomes a
- * concentric data track (`data.y.vars`, one ring each). Connection ribbons
+ * ring into segments (`segregateSamplesBy`), and the `var0…varN` channels name the
+ * concentric data tracks (`data.y.vars`, one ring each). Connection ribbons
  * (`circularConnections` = `[color, sampleA, sampleB]`) are drawn ONLY from
  * explicit relationship data supplied via the `source`/`target` channels — each
  * row binding both names a ribbon between those two samples. Without that data no
@@ -17,15 +17,7 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** @private */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 const toNum = (raw: any): number | null => {
     const n = raw == null || raw === '' ? null : Number(raw);
@@ -40,9 +32,9 @@ const RIBBON_COLORS = [
 export const cxCircosDef: ChartTemplateDef = {
     chart: 'Circos Plot',
     template: { graphType: 'Circular', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'color', 'source', 'target'],
+    channels: ['x', 'var0', 'var1', 'var2', 'var3', 'var4', 'var5', 'var6', 'var7', 'color', 'source', 'target'],
     markCognitiveChannel: 'length',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;
@@ -54,12 +46,11 @@ export const cxCircosDef: ChartTemplateDef = {
         const targetField = channelSemantics.target?.field ?? encodingField(encs.target);
         if (!sampleField) return;
 
-        // Every numeric column is a concentric data track; the group is a per-sample
-        // segment annotation.
-        const trackFields = Object.keys(table[0]).filter(
-            (k) => k !== sampleField && k !== groupField && k !== sourceField
-                && k !== targetField && typeof table[0][k] === 'number',
-        );
+        const trackFields = Object.keys(encs)
+            .filter((k) => /^var\d+$/.test(k))
+            .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)))
+            .map((k) => encodingField(encs[k]))
+            .filter((f): f is string => !!f);
         if (!trackFields.length) return;
 
         const smps = table.map((r: any) => String(r[sampleField]));

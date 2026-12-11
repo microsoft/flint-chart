@@ -11,41 +11,29 @@
  *   data.y.smps = [variable…]       (what gets correlated → an N×N matrix)
  *   data.y.data[obs][var] = value
  *
- * The variables come from the `var0…varN` domain channels (falling back to every
- * numeric column), since a correlation matrix has no single x/y.
+ * The variables come from the `var0…varN` domain channels, since a correlation
+ * matrix has no single x/y.
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** Resolve a channel's field name from the raw encoding (string or { field }). */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 export const cxCorrelationDef: ChartTemplateDef = {
     chart: 'Correlation Matrix',
     template: { graphType: 'Correlation', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
     channels: ['var0', 'var1', 'var2', 'var3', 'var4', 'var5', 'var6', 'var7'],
     markCognitiveChannel: 'color',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { table, encodings } = ctx;
         if (!table.length) return;
 
-        // Variables = the var0…varN channels in order, else every numeric column.
-        let variables = Object.keys(encodings || {})
+        const variables = Object.keys(encodings || {})
             .filter((k) => /^var\d+$/.test(k))
             .sort((a, b) => Number(a.slice(3)) - Number(b.slice(3)))
             .map((k) => encodingField((encodings as any)[k]))
             .filter((f): f is string => !!f);
-        if (variables.length === 0) {
-            variables = Object.keys(table[0]).filter((k) => typeof table[0][k] === 'number');
-        }
         if (variables.length < 2) return;
 
         const observations = table.map((_: any, i: number) => 'obs' + (i + 1));

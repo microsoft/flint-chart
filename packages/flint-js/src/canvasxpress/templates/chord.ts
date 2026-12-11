@@ -12,22 +12,14 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
-
-/** Resolve a channel's field name from the raw encoding (string or { field }). */
-function encodingField(encoding: unknown): string | undefined {
-    if (typeof encoding === 'string') return encoding;
-    if (encoding && typeof encoding === 'object' && 'field' in (encoding as any)) {
-        return (encoding as any).field;
-    }
-    return undefined;
-}
+import { encodingField, engineLayout } from './channel-kind';
 
 export const cxChordDef: ChartTemplateDef = {
     chart: 'Chord Diagram',
     template: { graphType: 'Chord', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
     channels: ['source', 'target', 'size'],
     markCognitiveChannel: 'length',
-    declareLayoutMode: () => ({ axisFlags: {} }),
+    declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;
