@@ -30,7 +30,8 @@ export interface FilterFieldOptions {
     /** The chip's name for the field. Defaults to the field name. */
     label?: string;
     /**
-     * Whether a single-choice dropdown offers All. Defaults to true, except in `filter` mode for a
+     * Whether a single-choice dropdown offers All; `false` also makes an `auto` field that dropdown,
+     * since it says the field holds one value. Defaults to true, except in `filter` mode for a
      * field the chart needs to tell its rows apart (each value is another version of the same marks,
      * such as a year or a population group): there All would draw every version at once, so the
      * field gets a dropdown that always holds one value, the first in the data unless `initial` sets it.
@@ -250,6 +251,18 @@ export function filterControls(options: FilterControlsOptions = {}): FilterContr
     };
 }
 
+/**
+ * The fields a filter control shows one value of at a time: each value is another version of the
+ * same marks. The chart compiles knowing them, so it never aggregates two versions together.
+ */
+export function versionFieldsOf(input: ChartAssemblyInput, interactions: readonly InteractionDef[]): string[] {
+    return [...new Set(interactions.filter(isFilterControls)
+        .filter((definition) => (definition.filterControls.options.mode ?? 'filter') === 'filter')
+        .flatMap((definition) => describeFilterFields(input, definition.filterControls.options, interactions.filter((other) => other !== definition))
+            .filter((descriptor) => descriptor.required)
+            .map((descriptor) => descriptor.field)))];
+}
+
 /** The filters of every filter-controls definition, merged; undefined when none has one. */
 export function currentFilters(interactions: readonly InteractionDef[]): Record<string, FilterValue> | undefined {
     const controls = interactions.filter(isFilterControls);
@@ -284,7 +297,6 @@ function splitsMarks(
     const chartType = input.chart_spec.chartType ?? '';
     const connected = /line|area/i.test(chartType);
     const keys = [...channels].filter(([name, channel]) => {
-        if (channel !== 'x' && channel !== 'y') return true;
         if (semanticCategory(input, name, rows.map((row) => row[name])) !== 'quantitative') return true;
         return connected && channel === 'x';
     }).map(([name]) => name);
@@ -394,7 +406,7 @@ export function describeFilterFields(
         const resolved: Exclude<FilterWidget, 'auto'> = widget !== 'auto'
             ? widget
             : isBoolean ? 'toggle'
-            : versions ? 'select'
+            : versions || all === false ? 'select'
             : category === 'quantitative' || category === 'temporal' ? 'range'
             : 'checkboxes';
         if (resolved === 'select' && (all === false || versions)) {

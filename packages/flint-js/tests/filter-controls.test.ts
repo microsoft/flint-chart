@@ -268,6 +268,8 @@ describe('single-choice fields that split the marks', () => {
         expect(region).not.toHaveProperty('required');
         expect(describeFilterFields(input, { fields: [{ field: 'region', widget: 'select', all: false }] })[0])
             .toMatchObject({ required: true });
+        expect(describeFilterFields(input, { fields: [{ field: 'region', all: false }] })[0])
+            .toMatchObject({ widget: 'select', required: true });
     });
 
     it('returns a required field to its default on reset or clear', () => {
