@@ -1397,8 +1397,16 @@ export function mountVegaInteractions(
                 if (domain) view.signal(pin.signal!, domain);
             }
         }
+        const rowsDrawn = rowsChange && (plan.mutableDataSource || plan.reshapeRows);
+        const rowsLayout = rowsDrawn ? plan.layoutFor?.(hostRows) : undefined;
+        if (rowsLayout) {
+            for (const [name, value] of Object.entries(rowsLayout.signals)) view.signal(name, value);
+            if (rowsLayout.width !== undefined) view.width(rowsLayout.width);
+            if (rowsLayout.height !== undefined) view.height(rowsLayout.height);
+            if (rowsLayout.padding !== undefined) view.padding(rowsLayout.padding as any);
+            if (rowsLayout.width !== undefined || rowsLayout.height !== undefined || rowsLayout.padding !== undefined) view.resize();
+        }
         if (plan.mutableDataSource && rowsChange) {
-            for (const [name, value] of Object.entries(plan.dataSignals?.(hostRows) ?? {})) view.signal(name, value);
             view.change(
                 plan.mutableDataSource,
                 changeset().remove(() => true).insert([...dataRows]),
@@ -1409,13 +1417,12 @@ export function mountVegaInteractions(
                 view.change(name, changeset().remove(() => true).insert([...values]));
             }
         }
-        const rowsDrawn = rowsChange && (plan.mutableDataSource || plan.reshapeRows);
         if (rowsDrawn) {
-            for (const [name, value] of Object.entries(plan.plannedEnds?.(hostRows) ?? {})) view.signal(name, value);
             renderedDataRows = dataRows;
             layoutMayMove = true;
             // Held targets name elements, not marks: they find their elements among the new rows.
-            await view.runAsync();
+            // Vega encodes some guide parts on enter only; the enter set lets them read the values set.
+            await (rowsLayout?.enter ? (view as unknown as { runAsync(encode: string): Promise<unknown> }).runAsync('enter') : view.runAsync());
             drawnKeyCache = undefined;
             identityCache = undefined;
             refreshHeldTargets();

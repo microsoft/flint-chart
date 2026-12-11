@@ -466,20 +466,25 @@ export function injectSceneMotion(vegaSpec: Record<string, any>, identityFields:
             }];
             continue;
         }
-        vegaSpec.marks = [...(vegaSpec.marks ?? []), {
-            type,
-            name: `${exitData(type)}_marks`,
-            role: 'scene-exit',
-            from: { data: exitData(type) },
-            interactive: false,
-            encode: {
-                update: {
-                    ...Object.fromEntries(GHOST_CHANNELS[type]!.map((channel) => [channel, { field: channel }])),
-                    opacity: { signal: `(isNumber(datum.opacity) ? datum.opacity : 1) * (1 - ${SCENE_EXIT_SIGNAL})` },
-                },
-            },
-        }];
+        vegaSpec.marks = [...(vegaSpec.marks ?? []), exitMark(type)];
     }
+}
+
+/** The mark that draws the leaving items of one type from their copies, fading with the leave stage. */
+function exitMark(type: string): Record<string, any> {
+    return {
+        type,
+        name: `${exitData(type)}_marks`,
+        role: 'scene-exit',
+        from: { data: exitData(type) },
+        interactive: false,
+        encode: {
+            update: {
+                ...Object.fromEntries((AXIS_GHOST_CHANNELS[type] ?? GHOST_CHANNELS[type]!).map((channel) => [channel, { field: channel }])),
+                opacity: { signal: `(isNumber(datum.opacity) ? datum.opacity : 1) * (1 - ${SCENE_EXIT_SIGNAL})` },
+            },
+        },
+    };
 }
 
 /** What a leaving item draws, so a copy of it can fade out where it stood. */
@@ -487,7 +492,12 @@ const GHOST_CHANNELS: Record<string, readonly string[]> = {
     rect: ['x', 'y', 'width', 'height', 'fill', 'stroke', 'strokeWidth', 'fillOpacity', 'strokeOpacity', 'cornerRadius'],
     symbol: ['x', 'y', 'size', 'shape', 'angle', 'fill', 'stroke', 'strokeWidth', 'fillOpacity', 'strokeOpacity'],
     arc: ['x', 'y', 'startAngle', 'endAngle', 'innerRadius', 'outerRadius', 'padAngle', 'cornerRadius', 'fill', 'stroke', 'strokeWidth', 'fillOpacity'],
-    text: ['x', 'y', 'text', 'font', 'fontSize', 'fontWeight', 'align', 'baseline', 'angle', 'dx', 'dy', 'fill', 'fillOpacity'],
+    text: ['x', 'y', 'text', 'font', 'fontSize', 'fontWeight', 'fontStyle', 'align', 'baseline', 'angle', 'dx', 'dy', 'limit', 'lineHeight', 'fill', 'fillOpacity'],
+};
+/** What a leaving axis label or tick draws; a tick is a rule, which as a data mark keeps no copy. */
+const AXIS_GHOST_CHANNELS: Record<string, readonly string[]> = {
+    text: GHOST_CHANNELS.text!,
+    rule: ['x', 'y', 'x2', 'y2', 'stroke', 'strokeWidth', 'strokeOpacity', 'strokeDash'],
 };
 /** What a leaving series' path draws, vertex by vertex. */
 const PATH_CHANNELS: Record<string, readonly string[]> = {
@@ -572,17 +582,33 @@ export interface SceneGhosts {
     readonly paths: readonly { name: string; type: string; keys: readonly string[]; vertices: readonly Record<string, unknown>[] }[];
 }
 
-/** Every keyed item the chart draws now, placed in the root group's coordinates. */
+const DISCRETE_SCALES: ReadonlySet<unknown> = new Set(['band', 'point']);
+const AXIS_GHOST = '__axis\u0000';
+
+/** Every keyed item the chart draws now, and each label and tick of its discrete axes, placed in the root group's coordinates. */
 export function captureGhosts(view: any, identityFields: readonly string[] = []): SceneGhosts {
     const byMark = new Map<string, { marktype: string; items: KeyedItem[] }>();
     const offsets = new Map<any, [number, number]>();
     const pathOf = new Map<any, { name: string; type: string; keys: string[]; vertices: Record<string, unknown>[] }>();
     // `top` is whether the mark sits in the chart's top scope, whose scales a change moves.
-    const visit = (node: any, offsetX: number, offsetY: number, top: boolean): void => {
+    const axisItems = new Map<string, { type: string; values: Record<string, unknown> }>();
+    let axes = 0;
+    const visit = (node: any, offsetX: number, offsetY: number, top: boolean, axis?: string): void => {
         for (const item of node?.items ?? []) {
             const mark = item.mark;
             if (mark?.marktype === 'group') {
-                for (const child of item.items ?? []) visit(child, offsetX + (item.x ?? 0), offsetY + (item.y ?? 0), false);
+                const scale = mark.role === 'axis' && typeof item.datum?.scale === 'string' ? item.datum.scale : undefined;
+                const discrete = scale !== undefined && DISCRETE_SCALES.has(view.scale?.(scale)?.type);
+                const within = discrete ? `${AXIS_GHOST}${scale}\u0000${item.datum.orient}\u0000${axes++}` : axis;
+                for (const child of item.items ?? []) visit(child, offsetX + (item.x ?? 0), offsetY + (item.y ?? 0), false, within);
+                continue;
+            }
+            if (axis && AXIS_ROLES.includes(mark?.role) && item.datum && item.datum.value !== undefined && AXIS_GHOST_CHANNELS[mark.marktype]) {
+                const values: Record<string, unknown> = { opacity: item.opacity };
+                for (const channel of AXIS_GHOST_CHANNELS[mark.marktype]!) if (item[channel] !== undefined) values[channel] = item[channel];
+                for (const channel of ['x', 'x2'] as const) if (typeof values[channel] === 'number') values[channel] = (values[channel] as number) + offsetX;
+                for (const channel of ['y', 'y2'] as const) if (typeof values[channel] === 'number') values[channel] = (values[channel] as number) + offsetY;
+                axisItems.set(`${axis}\u0000${mark.role}\u0000${String(item.datum.value)}`, { type: mark.marktype, values });
                 continue;
             }
             const pathChannels = PATH_CHANNELS[mark?.marktype];
@@ -628,6 +654,7 @@ export function captureGhosts(view: any, identityFields: readonly string[] = [])
             items.set(`${name}\u0000${key}`, { type: marktype, values });
         }
     }
+    for (const [id, item] of axisItems) items.set(id, item);
     return { items, paths: [...pathOf.values()] };
 }
 
@@ -671,7 +698,7 @@ export function setSceneExits(view: any, before: SceneGhosts | null, after?: Sce
             // This chart draws no mark of this type.
         }
     }
-    for (const type of Object.keys(GHOST_CHANNELS)) {
+    for (const type of Object.keys({ ...GHOST_CHANNELS, ...AXIS_GHOST_CHANNELS })) {
         let rows: Record<string, unknown>[] = [];
         if (before && after) {
             rows = [...before.items].filter(([id, item]) => item.type === type && !after.items.has(id)).map(([, item]) => item.values);
@@ -763,16 +790,19 @@ function axisBand(vegaSpec: Record<string, any>, axis: Record<string, any>): { b
  * Lets the labels and ticks of every discrete axis glide with their marks when the order or the
  * categories change. Each keeps Vega's own placement and only offsets it: by where the captured
  * frame drew it, less its new place, shrinking to nothing as the change runs, so at rest the axis
- * draws as Vega does. An axis whose placement is stated by a signal keeps Vega's and does not glide.
+ * draws as Vega does. One the captured frame did not draw fades in with the arriving marks, and a
+ * copy of one the new frame no longer draws fades out with the leaving ones. An axis whose placement is stated by a signal keeps Vega's and does not glide.
  */
 export function injectAxisMotion(vegaSpec: Record<string, any>): void {
     if (!compiledWithMotion(vegaSpec)) return;
     const discrete = new Set<string>((vegaSpec.scales ?? [])
         .filter((scale: Record<string, any>) => scale.type === 'band' || scale.type === 'point')
         .map((scale: Record<string, any>) => scale.name));
+    let hasDiscreteAxis = false;
     walkVegaScopes(vegaSpec, (scope) => {
         for (const axis of scope.axes ?? []) {
             if (!discrete.has(axis.scale)) continue;
+            hasDiscreteAxis = true;
             const ticks = axisBand(vegaSpec, axis);
             const labelOffset = axisConfigValue(vegaSpec, axis, 'labelOffset', 0);
             const round = axisConfigValue(vegaSpec, axis, 'tickRound', undefined);
@@ -789,10 +819,15 @@ export function injectAxisMotion(vegaSpec: Record<string, any>): void {
                 const from = `(${SCENE_FROM_SIGNAL} && ${entry} && ${entry}[datum.value] ? ${entry}[datum.value].${channel} : null)`;
                 const restAt = `scale(${scale}, datum.value) + bandwidth(${scale}) * ${place.band} + ${place.offset}`;
                 const { offset, ...rest } = place;
+                const fade = role === 'axis-label' ? 'fillOpacity' : 'strokeOpacity';
+                const stated = encode[part]?.update?.[fade];
+                const base = stated === undefined ? '1' : ruleExpression(stated);
+                const arrived = `(${SCENE_FROM_SIGNAL} && ${entry} && !${entry}[datum.value] ? ${SCENE_ENTER_SIGNAL} : 1)`;
                 encode[part] = {
                     ...(encode[part] ?? {}),
                     update: {
                         ...(encode[part]?.update ?? {}),
+                        ...(base !== undefined ? { [fade]: { signal: `(${base}) * ${arrived}` } } : {}),
                         [channel]: {
                             scale: axis.scale,
                             field: 'value',
@@ -802,9 +837,71 @@ export function injectAxisMotion(vegaSpec: Record<string, any>): void {
                     },
                 };
             }
+            turnLabels(vegaSpec, axis, encode);
             axis.encode = encode;
         }
     });
+    if (!hasDiscreteAxis) return;
+    for (const type of ['text', 'rule']) {
+        if ((vegaSpec.data ?? []).some((entry: Record<string, any>) => entry.name === exitData(type))) continue;
+        vegaSpec.data = [...(Array.isArray(vegaSpec.data) ? vegaSpec.data : []), { name: exitData(type), values: [] }];
+        vegaSpec.marks = [...(vegaSpec.marks ?? []), exitMark(type)];
+    }
+}
+
+/** The signal that holds how an axis's labels are set at rest: their angle, or the side or line they hang from. */
+const labelRestSignal = (axis: Record<string, any>, property: string): string =>
+    `__flint_label_${property}_${String(axis.scale).replace(/\W/g, '_')}_${axis.orient}`;
+
+/** A drawn label's angle, the side and line it hangs from, and its text's length and height. */
+function labelTurn(item: any): Record<string, unknown> {
+    const angle = typeof item.angle === 'number' ? item.angle : 0;
+    const height = typeof item.fontSize === 'number' ? item.fontSize : 0;
+    const bounds = item.bounds;
+    if (!bounds || !Number.isFinite(bounds.x1)) return { angle };
+    const cos = Math.abs(Math.cos(angle * Math.PI / 180));
+    const sin = Math.abs(Math.sin(angle * Math.PI / 180));
+    const length = cos >= sin ? (bounds.x2 - bounds.x1 - height * sin) / cos : (bounds.y2 - bounds.y1 - height * cos) / sin;
+    return { angle, align: item.align ?? 'left', baseline: item.baseline ?? 'alphabetic', length: Math.max(0, length), height };
+}
+
+/**
+ * Lets the labels of an axis turn with a change: a label drawn on both sides goes from the angle
+ * it stood at to the one it rests at. The side and the line it hangs from have no in-between, so
+ * it takes the new ones at once and is set back by what they moved it, less as the change runs.
+ */
+function turnLabels(vegaSpec: Record<string, any>, axis: Record<string, any>, encode: Record<string, any>): void {
+    const rest = {
+        angle: axisConfigValue(vegaSpec, axis, 'labelAngle', 0),
+        align: axisConfigValue(vegaSpec, axis, 'labelAlign', undefined),
+        baseline: axisConfigValue(vegaSpec, axis, 'labelBaseline', undefined),
+    };
+    if (typeof rest.angle !== 'number' || typeof rest.align !== 'string' || typeof rest.baseline !== 'string') return;
+    const update = encode.labels?.update ?? {};
+    if (update.angle !== undefined || update.dx !== undefined || update.dy !== undefined) return;
+    const signals: Record<string, any>[] = vegaSpec.signals ?? (vegaSpec.signals = []);
+    const name = Object.fromEntries((['angle', 'align', 'baseline'] as const).map((property) => {
+        const signal = labelRestSignal(axis, property);
+        if (!signals.some((entry) => entry.name === signal)) signals.push({ name: signal, value: rest[property] });
+        return [property, signal];
+    }));
+    const entry = `${SCENE_FROM_SIGNAL}[${JSON.stringify(axisEntry(axis.scale, 'axis-label'))}]`;
+    const from = `(${SCENE_FROM_SIGNAL} && ${entry} && ${entry}[datum.value] && isNumber(${entry}[datum.value].length) ? ${entry}[datum.value] : null)`;
+    const angle = `(${from} ? ${from}.angle + (${name.angle} - ${from}.angle) * ${SCENE_T_SIGNAL} : ${name.angle})`;
+    const across = (word: string): string => `(${word} === 'left' ? 0.5 : ${word} === 'right' ? -0.5 : 0)`;
+    const down = (word: string): string => `(${word} === 'top' ? 0.5 : ${word} === 'middle' ? 0 : -0.5)`;
+    const shiftX = `(${across(`${from}.align`)} - ${across(name.align)}) * ${from}.length`;
+    const shiftY = `(${down(`${from}.baseline`)} - ${down(name.baseline)}) * ${from}.height`;
+    const turned = `((${from}.angle - ${angle}) * PI / 180)`;
+    encode.labels = {
+        ...(encode.labels ?? {}),
+        update: {
+            ...update,
+            angle: { signal: angle },
+            dx: { signal: `${from} ? (1 - ${SCENE_T_SIGNAL}) * (cos(${turned}) * ${shiftX} - sin(${turned}) * ${shiftY}) : 0` },
+            dy: { signal: `${from} ? (1 - ${SCENE_T_SIGNAL}) * (sin(${turned}) * ${shiftX} + cos(${turned}) * ${shiftY}) : 0` },
+        },
+    };
 }
 
 /** The tick values a motion holds a continuous axis at: both sides' values, each label's text, and which side each is on. */
@@ -1175,7 +1272,7 @@ export function captureScene(view: any, identityFields: readonly string[] = []):
         }
         if (axisScale && AXIS_ROLES.includes(mark?.role) && node.datum && node.datum.value !== undefined) {
             const byValue = snapshot[axisEntry(axisScale, mark.role)] ?? (snapshot[axisEntry(axisScale, mark.role)] = {});
-            byValue[String(node.datum.value)] = { x: node.x, y: node.y };
+            byValue[String(node.datum.value)] = mark.role === 'axis-label' ? { x: node.x, y: node.y, ...labelTurn(node) } : { x: node.x, y: node.y };
         }
         const stack = mark?.marktype === 'group' && mark.name ? stackGroupMotion(view, mark.name) : undefined;
         const key = stack ? stackKey(node, stack) : undefined;

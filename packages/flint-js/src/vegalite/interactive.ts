@@ -38,7 +38,7 @@ import {
 import { mountVegaInteractions } from './interactions/runtime';
 import { bindLegendDomains, captureMorphScene, scaleFields, hasSceneMotion, seedReveal, morphValueChannels, injectAxisExtentMotion, injectAxisMotion, injectAxisTickMotion, injectTitleMotion, injectScaleMotion, injectSizeMotion } from './interactions/scene-motion';
 import { captureFrameScene } from './interactions/frame-scene';
-import { advanceLiveValues, bindLiveValues, LIVE_VALUES_SIGNAL, liveValuesChange } from './live-values';
+import { advanceLiveValues, bindExpressionLists, bindLiveValues, LIVE_VALUES_SIGNAL, liveValuesChange } from './live-values';
 import { readDrawnLayout } from './drawn-layout';
 import { vegaRendererOrigin } from './interactions/hit-adapter';
 
@@ -119,8 +119,6 @@ export interface VegaInteractiveRendererOptions {
     targetFeedback?: { assisted: TargetFeedbackOptions | false; keyboard: TargetFeedbackOptions | false };
     /** How committed changes animate unless an interaction or a call names its own, and whether the first paint does. */
     transition?: ChartTransition | false;
-    /** Bind the chart's layout values to a signal, so `relayout` can lay it out again in place. */
-    liveValues?: boolean;
 }
 
 /**
@@ -404,7 +402,7 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
     }
     const vegaSpec = enableGuideLabelTooltips(compile(shapedSpec).spec as any);
     bindPlannedEnds(vegaSpec);
-    const relaidSignals = setup.filtersRows ? layoutSignals(vegaSpec) : [];
+    const relaidSignals = layoutSignals(vegaSpec);
     let livePlanner: LiveLayoutPlanner | undefined;
     if (interactionPlan) {
         interactionPlan.axisTargets = collectVegaAxisTargets(
@@ -466,6 +464,7 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
         interactionPlan.movingScales = injectScaleMotion(vegaSpec);
         interactionPlan.movingSizes = injectSizeMotion(vegaSpec);
     }
+    bindExpressionLists(vegaSpec);
     return { interactionPlan, vegaSpec, relaidSignals, livePlanner, morphIdentity, valueChannels, polarOrigin };
 }
 
@@ -578,10 +577,8 @@ export function createVegaInteractiveRenderer(
             let livePlanner = shaped.livePlanner;
             const drawnShape = builtOf(vegaSpec);
             const drawnStructure = structureOf(vegaSpec);
-            // A chart laid out for its room binds its layout values, so a new room is pushed in place.
-            let liveValues = options.liveValues && viewports.length === 0 && !interactionPlan?.geoNavigation
-                ? bindLiveValues(vegaSpec)
-                : undefined;
+            // The chart binds its layout values, so the plan for other rows or another room is set in place.
+            let liveValues = viewports.length === 0 && !interactionPlan?.geoNavigation ? bindLiveValues(vegaSpec) : undefined;
             const inlineData = ((vegaSpec.data ?? []) as any[])
                 .filter((entry) => Array.isArray(entry.values) && !INTERACTION_STORES.includes(entry.name));
             // The dataset the input's own rows land in; a template that shapes its rows at assembly has none.
@@ -624,6 +621,7 @@ export function createVegaInteractiveRenderer(
                     const rebuilt = new WeakMap<readonly Record<string, unknown>[], boolean>();
                     interactionPlan.rebuildsFor = (given) => {
                         const rows = given ?? inputRows;
+                        if (liveValues) return liveValuesChange(liveValues, replanFor(rows).vegaSpec) === null;
                         let differs = rebuilt.get(rows);
                         if (differs === undefined && sameRecords(rows, firstRows ?? inputRows)) rebuilt.set(rows, differs = false);
                         if (differs === undefined) rebuilt.set(rows, differs = structureOf(replanFor(rows).vegaSpec) !== drawnStructure);
@@ -634,59 +632,73 @@ export function createVegaInteractiveRenderer(
                 interactionPlan.prepareDataRows = (rows) => shapeRows(rows);
                 // Axis ends planned from the rows are planned again for rows the chart is sent.
                 const mountedEnds = plannedEnds(vegaSpec);
-                if (Object.keys(mountedEnds).length > 0) {
-                    interactionPlan.plannedEnds = (rows) => {
-                        endsRows = rows ?? inputRows;
-                        // An end the new rows plan no value for is cleared, so the backend reads it from the rows.
-                        const next = plannedEnds(replanFor(endsRows).vegaSpec);
-                        return Object.fromEntries(Object.keys(mountedEnds).map((name) => [name, next[name] ?? null]));
-                    };
-                }
+                const endsFor = (rows: readonly Record<string, unknown>[]): Record<string, unknown> => {
+                    if (Object.keys(mountedEnds).length === 0) return {};
+                    endsRows = rows;
+                    // An end the new rows plan no value for is cleared, so the backend reads it from the rows.
+                    const next = plannedEnds(replanFor(endsRows).vegaSpec);
+                    return Object.fromEntries(Object.keys(mountedEnds).map((name) => [name, next[name] ?? null]));
+                };
                 interactionPlan.initialDataRows = interactionPlan.prepareDataRows(firstInput.data.values ?? []);
                 if (firstRows) interactionPlan.drawnDataRows = interactionPlan.prepareDataRows(firstRows);
                 interactionPlan.temporalValue = (field, value) => temporalFieldValue(field, value, firstInput.semantic_types ?? {});
                 if (viewports.length > 0) interactionPlan.windowDataRows = (rows) => windowRows(rows ?? inputRows);
-                if (filtersRows) {
-                    const mountedSignals = plainSignals(vegaSpec);
-                    // Flint lays the chart out again for the rows a filter leaves: fewer bars get thicker steps and a shorter chart.
-                    interactionPlan.dataSignals = (rows) => {
-                        const current = rows ?? inputRows;
-                        filteredRows = current;
-                        let signals = stepsFor.get(current);
-                        if (!signals) {
-                            const { replanned } = replanFor(current);
-                            const relaid = replanned.spec;
-                            // A step comes from the spec; a plain size is the planned plot's, which the
-                            // spec states in its view config rather than as a top-level size.
-                            signals = Object.fromEntries(relaidSignals.flatMap((entry) => {
-                                const size = relaid[entry.dimension];
-                                const value = entry.kind === 'step' ? size?.step : replanned.plot?.[entry.dimension] ?? size;
-                                return typeof value === 'number' ? [[entry.signal, value]] : [];
-                            }));
-                            // A mounted facet keeps its wrap count: panels sized for another count would overrun the chart.
-                            const panels = facetPanels(replanned.plan.views);
-                            const mountedColumns = facetColumns(drawn.plan.views);
-                            const sameGrid = panels === undefined || mountedColumns === undefined
-                                || Math.min(panels, mountedColumns) === Math.min(panels, facetColumns(replanned.plan.views) ?? mountedColumns);
-                            if (sameGrid) for (const [name, value] of plainSignals(replanFor(current).vegaSpec)) {
-                                if (!mountedSignals.has(name) || relaidSignals.some((entry) => entry.signal === name)) continue;
-                                if (mountedSignals.get(name) !== value) relaidNames.add(name);
-                                signals[name] = value;
-                            }
-                            stepsFor.set(current, signals);
-                            // The chart now draws the re-planned size on each dimension a signal sets, and
-                            // keeps the mounted size on the others.
-                            const applied = new Set(relaidSignals.filter((entry) => entry.signal in signals!).map((entry) => entry.dimension));
-                            plotFor.set(current, replanned.plot && framePlot ? {
-                                width: applied.has('width') ? replanned.plot.width : framePlot.width,
-                                height: applied.has('height') ? replanned.plot.height : framePlot.height,
-                            } : undefined);
+                const mountedSignals = plainSignals(vegaSpec);
+                // A chart that binds no layout values takes the steps and sizes its rows are planned.
+                const stepsOf = (current: readonly Record<string, unknown>[]): Record<string, number> => {
+                    filteredRows = current;
+                    let signals = stepsFor.get(current);
+                    if (!signals) {
+                        const { replanned } = replanFor(current);
+                        const relaid = replanned.spec;
+                        // A step comes from the spec; a plain size is the planned plot's, which the
+                        // spec states in its view config rather than as a top-level size.
+                        signals = Object.fromEntries(relaidSignals.flatMap((entry) => {
+                            const size = relaid[entry.dimension];
+                            const value = entry.kind === 'step' ? size?.step : replanned.plot?.[entry.dimension] ?? size;
+                            return typeof value === 'number' ? [[entry.signal, value]] : [];
+                        }));
+                        // A mounted facet keeps its wrap count: panels sized for another count would overrun the chart.
+                        const panels = facetPanels(replanned.plan.views);
+                        const mountedColumns = facetColumns(drawn.plan.views);
+                        const sameGrid = panels === undefined || mountedColumns === undefined
+                            || Math.min(panels, mountedColumns) === Math.min(panels, facetColumns(replanned.plan.views) ?? mountedColumns);
+                        if (sameGrid) for (const [name, value] of plainSignals(replanFor(current).vegaSpec)) {
+                            if (!mountedSignals.has(name) || relaidSignals.some((entry) => entry.signal === name)) continue;
+                            if (mountedSignals.get(name) !== value) relaidNames.add(name);
+                            signals[name] = value;
                         }
-                        if (viewports.length === 0) currentPlot = plotFor.get(current);
-                        const relaidEntries = new Set(relaidSignals.map((entry) => entry.signal));
-                        return Object.fromEntries(Object.entries(signals).filter(([name]) => relaidEntries.has(name) || relaidNames.has(name)));
+                        stepsFor.set(current, signals);
+                        // The chart now draws the re-planned size on each dimension a signal sets, and
+                        // keeps the mounted size on the others.
+                        const applied = new Set(relaidSignals.filter((entry) => entry.signal in signals!).map((entry) => entry.dimension));
+                        plotFor.set(current, replanned.plot && framePlot ? {
+                            width: applied.has('width') ? replanned.plot.width : framePlot.width,
+                            height: applied.has('height') ? replanned.plot.height : framePlot.height,
+                        } : undefined);
+                    }
+                    if (viewports.length === 0) currentPlot = plotFor.get(current);
+                    const relaidEntries = new Set(relaidSignals.map((entry) => entry.signal));
+                    return Object.fromEntries(Object.entries(signals).filter(([name]) => relaidEntries.has(name) || relaidNames.has(name)));
+                };
+                interactionPlan.layoutFor = (rows) => {
+                    const current = rows ?? inputRows;
+                    if (!liveValues) return { signals: { ...stepsOf(current), ...endsFor(current) } };
+                    const next = replanFor(current);
+                    const change = liveValuesChange(liveValues, next.vegaSpec);
+                    if (!change) return { signals: {} };
+                    liveValues = advanceLiveValues(liveValues, next.vegaSpec, change);
+                    filteredRows = current;
+                    currentPlot = next.replanned.plot;
+                    const bound = Object.keys(change.values).length > 0;
+                    return {
+                        signals: {
+                            ...Object.fromEntries(Object.entries(change.signals).map(([name, value]) => [name, value ?? null])),
+                            ...(bound ? { [LIVE_VALUES_SIGNAL]: liveValues.values } : {}),
+                        },
+                        width: change.width, height: change.height, padding: change.padding, enter: bound,
                     };
-                }
+                };
             }
             const view = new View(
                 parse(vegaSpec, { background: options.background } as any, { ast: true } as any),
@@ -907,7 +919,8 @@ export function createVegaInteractiveRenderer(
                     const replanned = session.replan({ size });
                     // The rows on screen (a filter's or a host's), planned for the new room.
                     const shown = filteredRows ?? endsRows;
-                    const next = shape(shown ? session.replan({ rows: shown }) : replanned);
+                    const shownPlan = shown ? session.replan({ rows: shown }) : replanned;
+                    const next = shape(shownPlan);
                     const change = liveValuesChange(liveValues, next.vegaSpec);
                     if (!change || !next.livePlanner !== !livePlanner) return false;
                     liveValues = advanceLiveValues(liveValues, next.vegaSpec, change);
@@ -923,16 +936,8 @@ export function createVegaInteractiveRenderer(
                     if (change.height !== undefined) view.height(change.height);
                     if (change.padding !== undefined) view.padding(change.padding as any);
                     framePlot = replanned.plot;
-                    currentPlot = framePlot;
-                    stepsFor = new WeakMap();
-                    plotFor = new WeakMap();
+                    currentPlot = shownPlan.plot;
                     replans = new WeakMap();
-                    if (filteredRows && interactionPlan?.dataSignals) {
-                        for (const [name, value] of Object.entries(interactionPlan.dataSignals(filteredRows))) view.signal(name, value);
-                    }
-                    if (endsRows && interactionPlan?.plannedEnds) {
-                        for (const [name, value] of Object.entries(interactionPlan.plannedEnds(endsRows))) view.signal(name, value);
-                    }
                     if (next.livePlanner) {
                         livePlanner = next.livePlanner;
                         shownLayout = livePlanner.layoutFor(view.signal(navigationDomainSignal('x'))) ?? livePlanner.initial;

@@ -76,8 +76,6 @@ export interface VegaInteractionPlan {
      * rows change which datasets the chart draws, so they cannot be swapped into the mounted chart.
      */
     reshapeRows?: (rows: readonly Record<string, unknown>[] | undefined) => Readonly<Record<string, readonly Record<string, unknown>[]>> | null;
-    /** For rows the chart is sent: the axis ends and ticks planned again for them, by signal name. */
-    plannedEnds?: (rows: readonly Record<string, unknown>[] | undefined) => Readonly<Record<string, unknown>>;
     /** Whether the chart's title is held in place while a change moves. */
     titleMotion?: boolean;
     /** The continuous scales whose axes carry their ticks across a change. */
@@ -148,8 +146,8 @@ export interface VegaInteractionPlan {
      * Returns the same array while neither the rows nor the window change.
      */
     windowDataRows?: (rows: readonly Record<string, unknown>[] | undefined) => readonly Record<string, unknown>[];
-    /** Signal values the current rows call for, such as the band step the layout picks for them. */
-    dataSignals?: (rows: readonly Record<string, unknown>[] | undefined) => Record<string, number>;
+    /** What the plan for the current rows sets on the mounted chart; the chart then counts as drawing that plan. */
+    layoutFor?: (rows: readonly Record<string, unknown>[] | undefined) => RowsLayout;
     reorderAxis?: VegaReorderAxis;
     reorderAxes?: readonly VegaReorderAxis[];
     resolve?: ChartInteractionResolver;
@@ -171,4 +169,14 @@ export interface LegendDomain {
     readonly descending: boolean;
     /** The signal that holds the domain, once the chart is compiled. */
     readonly signal?: string;
+}
+
+/** The values a plan sets on a mounted chart built the same way. */
+export interface RowsLayout {
+    readonly signals: Readonly<Record<string, unknown>>;
+    readonly width?: number;
+    readonly height?: number;
+    readonly padding?: unknown;
+    /** Whether a value changed that Vega reads on enter only. */
+    readonly enter?: boolean;
 }

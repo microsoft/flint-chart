@@ -4,7 +4,7 @@ import { compile } from 'vega-lite';
 import { TEST_GENERATORS } from '../src/test-data';
 import { openVegaLiteSession } from '../src/vegalite/assemble';
 import { withCanvasSize } from '../src/core/compute-layout';
-import { advanceLiveValues, bindLiveValues, LIVE_VALUES_SIGNAL, liveValuesChange } from '../src/vegalite/live-values';
+import { advanceLiveValues, bindExpressionLists, bindLiveValues, LIVE_VALUES_SIGNAL, liveValuesChange } from '../src/vegalite/live-values';
 import type { ChartAssemblyInput } from '../src/core/types';
 
 function caseInput(testCase: any, theme?: string): ChartAssemblyInput {
@@ -150,5 +150,30 @@ describe('session replans', () => {
         const live = bindLiveValues(spec(93));
         expect(liveValuesChange(live, spec(83))?.datasets).toEqual({ rows: [{ k: 'a', __limit: 83 }] });
         expect(liveValuesChange(live, spec(83, [{ type: 'filter', expr: 'datum.k' }]))).toBeNull();
+    });
+});
+
+describe('lists an expression writes out', () => {
+    const lifted = (expr: string) => {
+        const spec: any = { data: [{ name: 'rows', values: [{ signal: '["kept"]' }], transform: [{ type: 'formula', expr }] }] };
+        bindExpressionLists(spec);
+        return { expr: spec.data[0].transform[0].expr as string, signals: spec.signals ?? [], rows: spec.data[0].values };
+    };
+
+    it('are held in signals, lists of lists whole, and a member read is left alone', () => {
+        const { expr, signals, rows } = lifted('indexof(["a","b]"], datum["k"]) < 0 ? [["x","y"],["z"]][0] : range("y")[1]');
+        expect(expr).toBe('indexof(__flint_list_0, datum["k"]) < 0 ? __flint_list_1[0] : range("y")[1]');
+        expect(signals).toEqual([{ name: '__flint_list_0', value: ['a', 'b]'] }, { name: '__flint_list_1', value: [['x', 'y'], ['z']] }]);
+        expect(rows).toEqual([{ signal: '["kept"]' }]);
+    });
+
+    it('include the order a chain of comparisons numbers a field by', () => {
+        const { expr, signals } = lifted('datum["k"]==="a" ? 0 : datum["k"]==="b" ? 1 : 2');
+        expect(expr).toBe('(indexof(__flint_list_0, datum["k"]) < 0 ? length(__flint_list_0) : indexof(__flint_list_0, datum["k"]))');
+        expect(signals).toEqual([{ name: '__flint_list_0', value: ['a', 'b'] }]);
+    });
+
+    it('leave a chain that numbers out of turn as written', () => {
+        expect(lifted('datum["k"]==="a" ? 1 : 0').expr).toBe('datum["k"]==="a" ? 1 : 0');
     });
 });

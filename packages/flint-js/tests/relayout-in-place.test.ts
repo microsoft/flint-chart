@@ -11,6 +11,8 @@ import type { ChartAssemblyInput } from '../src/core/types';
 
 /** The charts that still mount again for a new room; the list may only shrink. */
 const KNOWN = new URL('./fixtures/relayout-remounts.json', import.meta.url);
+/** The charts that are built again when sent half their rows; the list may only shrink. */
+const KNOWN_ROWS = new URL('./fixtures/rows-rebuilds.json', import.meta.url);
 const CASES_PER_TYPE = 3;
 const ROOM = { width: 560, height: 380 };
 const SMALLER = { width: 460, height: 320 };
@@ -32,8 +34,10 @@ function input(testCase: any, theme: string | undefined): ChartAssemblyInput {
     } as ChartAssemblyInput;
 }
 
-/** Every chart drawn with every theme that mounts again, rather than laying out in place, for a smaller room. */
-function remounts(): string[] {
+type Session = ReturnType<typeof openVegaLiteSession>;
+
+/** Every chart drawn with every theme that is built again, rather than laid out in place, for `change`. */
+function rebuilds(change: (session: Session, input: ChartAssemblyInput) => Pick<Session, 'spec' | 'axisLabels' | 'dataLabels'>): string[] {
     const found: string[] = [];
     const taken = new Map<string, number>();
     const themes = [undefined, ...Object.keys(THEME_PRESETS)];
@@ -53,7 +57,7 @@ function remounts(): string[] {
                 if ((session.spec._viewports ?? []).length > 0) continue;
                 const setup = { input: sized, interactions: [], enableSemanticUpdates: true, viewports: [], filtersRows: false, replan: session.replan };
                 const live = bindLiveValues(shapeInteractiveVega(session, setup).vegaSpec);
-                const next = shapeInteractiveVega(session.replan({ size: SMALLER }), setup).vegaSpec;
+                const next = shapeInteractiveVega(change(session, sized), setup).vegaSpec;
                 if (!liveValuesChange(live, next)) found.push(`${section} | ${testCase.title} | ${theme ?? 'none'}`);
             }
         }
@@ -66,10 +70,21 @@ describe('a chart laid out for its room', () => {
     // again in place. Charts known to mount again instead are listed; set UPDATE_RELAYOUT_REMOUNTS=1
     // to write the list again once a fix shortens it.
     it('lays out again in place for a new room, apart from the charts known not to yet', () => {
-        const found = remounts();
+        const found = rebuilds((session) => session.replan({ size: SMALLER }));
         if (process.env.UPDATE_RELAYOUT_REMOUNTS) writeFileSync(KNOWN, `${JSON.stringify(found, null, 2)}\n`);
         const known: string[] = existsSync(KNOWN) ? JSON.parse(readFileSync(KNOWN, 'utf8')) : [];
         expect({ newRemounts: found.filter((entry) => !known.includes(entry)), nowInPlace: known.filter((entry) => !found.includes(entry)) })
             .toEqual({ newRemounts: [], nowInPlace: [] });
+    }, 300_000);
+
+    it('lays out again in place for half its rows, apart from the charts known not to yet', () => {
+        const found = rebuilds((session, sized) => {
+            const rows = sized.data.values ?? [];
+            return session.replan({ rows: rows.slice(0, Math.ceil(rows.length / 2)) });
+        });
+        if (process.env.UPDATE_RELAYOUT_REMOUNTS) writeFileSync(KNOWN_ROWS, `${JSON.stringify(found, null, 2)}\n`);
+        const known: string[] = existsSync(KNOWN_ROWS) ? JSON.parse(readFileSync(KNOWN_ROWS, 'utf8')) : [];
+        expect({ newRebuilds: found.filter((entry) => !known.includes(entry)), nowInPlace: known.filter((entry) => !found.includes(entry)) })
+            .toEqual({ newRebuilds: [], nowInPlace: [] });
     }, 300_000);
 });

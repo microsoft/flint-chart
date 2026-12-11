@@ -89,7 +89,6 @@ export function mountChartWith(
                             },
                             keyboardTargeting,
                             transition,
-                            liveValues: availableSize !== undefined,
                         }).mount(chartContainer, await sized(chartInput), mountOptions);
                     },
                 },

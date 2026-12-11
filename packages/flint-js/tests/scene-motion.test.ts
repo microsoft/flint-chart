@@ -122,7 +122,7 @@ describe('scene motion', () => {
         const axisSpec = (order: string[]): Record<string, any> => ({
             width: 300,
             height: 100,
-            signals: [{ name: 'order', value: order }, { name: SCENE_T_SIGNAL, value: 1 }, { name: SCENE_FROM_SIGNAL, value: null }],
+            signals: [{ name: 'order', value: order }, { name: SCENE_T_SIGNAL, value: 1 }, { name: SCENE_FROM_SIGNAL, value: null }, { name: SCENE_ENTER_SIGNAL, value: 1 }, { name: SCENE_EXIT_SIGNAL, value: 1 }],
             scales: [{ name: 'x', type: 'band', domain: { signal: 'order' }, range: 'width' }],
             axes: [{ scale: 'x', orient: 'bottom', tickBand: 'extent', labelOffset: 3 }],
         });
@@ -141,6 +141,63 @@ describe('scene motion', () => {
         const from = { '__axis:x:axis-label': { a: { x: 250 } } };
         const midway = await placed(moving, (view) => view.signal(SCENE_FROM_SIGNAL, from).signal(SCENE_T_SIGNAL, 0.5));
         expect(midway.labels[0]).toBeCloseTo((250 + 50 + 3) / 2, 6);
+    });
+
+    it('holds a band axis label the captured frame did not draw until the arriving stage', async () => {
+        const spec: Record<string, any> = {
+            width: 300,
+            height: 100,
+            signals: [{ name: SCENE_T_SIGNAL, value: 1 }, { name: SCENE_FROM_SIGNAL, value: null }, { name: SCENE_ENTER_SIGNAL, value: 1 }, { name: SCENE_EXIT_SIGNAL, value: 1 }],
+            scales: [{ name: 'x', type: 'band', domain: ['a', 'b', 'c'], range: 'width' }],
+            axes: [{ scale: 'x', orient: 'bottom' }],
+        };
+        injectAxisMotion(spec);
+        const view = new View(parse(spec), { renderer: 'none' });
+        const shown = async (role: string, channel: string): Promise<number[]> => {
+            await view.runAsync();
+            const axis = (view.scenegraph() as any).root.items[0].items[0].items[0];
+            return axis.items.find((mark: any) => mark.role === role).items.map((item: any) => item[channel]);
+        };
+        expect(await shown('axis-label', 'fillOpacity')).toEqual([1, 1, 1]);
+
+        const from = { '__axis:x:axis-label': { a: { x: 50 } }, '__axis:x:axis-tick': { a: { x: 50 } } };
+        view.signal(SCENE_FROM_SIGNAL, from).signal(SCENE_T_SIGNAL, 0.5).signal(SCENE_ENTER_SIGNAL, 0);
+        expect(await shown('axis-label', 'fillOpacity')).toEqual([1, 0, 0]);
+        expect(await shown('axis-tick', 'strokeOpacity')).toEqual([1, 0, 0]);
+
+        view.signal(SCENE_T_SIGNAL, 1).signal(SCENE_ENTER_SIGNAL, 0.5);
+        expect(await shown('axis-label', 'fillOpacity')).toEqual([1, 0.5, 0.5]);
+    });
+
+    it('keeps a copy of a band axis label and tick the new frame no longer draws, to fade with the leaving stage', async () => {
+        const spec: Record<string, any> = {
+            width: 300,
+            height: 100,
+            signals: [{ name: 'order', value: ['a', 'b', 'c'] }],
+            data: [{ name: 'rows', values: [{ k: 'a' }], transform: [{ type: 'formula', as: INTERACTION_KEY, expr: 'datum.k' }] }],
+            scales: [{ name: 'x', type: 'band', domain: { signal: 'order' }, range: 'width' }],
+            axes: [{ scale: 'x', orient: 'bottom' }],
+            marks: [{ type: 'symbol', name: 'dots', from: { data: 'rows' }, encode: { update: { x: { scale: 'x', field: 'k' } } } }],
+        };
+        injectSceneMotion(spec, ['k']);
+        injectAxisMotion(spec);
+        const view = new View(parse(spec), { renderer: 'none' });
+        await view.runAsync();
+        const before = captureGhosts(view, ['k']);
+
+        view.signal('order', ['a', 'b']);
+        await view.runAsync();
+        expect(setSceneExits(view, before, captureGhosts(view, ['k']))).toBe(2);
+        view.signal(SCENE_EXIT_SIGNAL, 0.25);
+        await view.runAsync();
+        expect(view.data('__flint_scene_exit_text')).toMatchObject([{ text: 'c', x: 250.5, y: 107.5 }]);
+        expect(view.data('__flint_scene_exit_rule')).toMatchObject([{ x: 250.5, y: 100.5, y2: 105.5 }]);
+        const copies = (view.scenegraph() as any).root.items[0].items.find((mark: any) => mark.name === '__flint_scene_exit_text_marks');
+        expect(copies.items.map((item: any) => [item.text, item.opacity])).toEqual([['c', 0.75]]);
+
+        expect(setSceneExits(view, null)).toBe(0);
+        await view.runAsync();
+        expect(view.data('__flint_scene_exit_text')).toEqual([]);
     });
 
     it('matches a mark keyed by one field whole when a new series repeats that field, so the new series arrives', async () => {
