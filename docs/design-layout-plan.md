@@ -337,8 +337,7 @@ treatment.
 A rebuild is cheap for the reader, since their state is handed over and marks that name the same
 elements morph, so a second layer kept only to avoid one is not worth its weight.
 
-**Resize in place.** A chart mounted for a room (`availableSize`; React `fit="relayout"`) binds its
-layout values to one signal (`bindLiveValues`): each axis, title, key, header, scale and mark property
+**Resize in place.** A mounted chart binds its layout values to one signal (`bindLiveValues`): each axis, title, key, header, scale and mark property
 that holds a layout value becomes a read of that signal, and value signals carry what an expression
 would otherwise embed (temporal tick planner inputs, the zoom margin). `surface.relayout(size)`
 replans at the new size, shapes the next Vega spec as the mount did, and compares it with the mounted
@@ -354,10 +353,12 @@ interactions that can hand over their own gesture state.
 
 **Rows in place.** The same rule holds when the rows change. A chart whose filter starts narrowed is
 built for the rows it first shows (`mount` takes them as `rows`), not for every row. On each later
-change of rows, a filter's or a host's, the chart replans for them and compares what the plan builds
-with what is mounted, apart from layout values (`structureOf`): where the two are the same chart, it
-swaps the rows and pushes the plan's signals; otherwise the surface builds the same input again for
-those rows and the two charts trade places, as a new input does. The chart makes that comparison
+change of rows, a filter's or a host's, the chart replans for them and makes the comparison a resize
+makes (`liveValuesChange`), against the plan it last drew: where the two differ only in what a resize
+may push, it swaps the rows and pushes those values, so a label that turns for more bars turns;
+otherwise the surface builds the same input again for those rows and the two charts trade places, as
+a new input does. Rows and room are compared the same way, so a value the plan decides is either set
+or built, whichever change moved it. The chart makes that comparison
 for the rows it is left holding, however they changed: rows an update names, a cleared filter, an
 update a host removes or replaces (back to every row where no update names any). The chart built in its place holds what the one it replaces held, in the same order, so the rows
 shown are the same on either path: the host's updates, the filters, and the reader's committed
@@ -374,8 +375,26 @@ zoomed into a stream of rows keeps the window as rows arrive, and rows with a sm
 the window are never left half off the plot.
 The playground's Updates and rebuilds page (`animation/updates`) shows each case on a live chart.
 `tests/filter-rebuilds.test.ts` lists the sampled filter steps that rebuild (a label layer that fits
-only some rows, a card per row); the list may only shrink. A layout value written into the spec as a
-number, not a signal, keeps its mounted value across a step that stays in place.
+only some rows, a card per row); the list may only shrink. `tests/fixtures/rows-rebuilds.json` lists
+the sampled charts built again when sent half their rows, and may only shrink too. A list of values
+an expression writes out (a stack's order, the wrapped text of a label) is held in a signal of its
+own (`bindExpressionLists`), and a palette as long as its series is a bound list, so rows that change
+one change a value. What still rebuilds holds a single value from the rows in an expression (the
+count in an "Others" slice, a date at an axis end, a density's extent) or a property only some rows
+call for (a key title's side, a label offset). A chart with a category rail and
+a map bind no layout values: for those the marks are compared (`structureOf`) and the steps, sizes
+and axis ends are pushed, so another layout value keeps its mounted one.
+
+**Direction: the plan names what is live.** The comparison reads the compiled spec, so it compiles the
+next plan on every change, knows a layout value by the name of the Vega property that holds it, and
+serves one backend. The plan is the source of those values. Where each decision the plan makes has a
+name and each backend states how it sets that decision on a mounted chart, a change compares two
+plans: it pushes the decisions that moved, and builds again where one moved that the backend cannot
+set. That needs the plan to cover every decision that takes room (§4) and each backend to realize
+them, so it is reached a decision at a time, starting with the ones that rebuild today. Planned axis
+ends, calendar ticks and the label thresholds are already held this way. Until a decision is named,
+the spec comparison decides it, and afterwards it stays as the check that a push and a first paint
+draw the same chart.
 
 # §9 Checks
 

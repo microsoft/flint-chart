@@ -160,10 +160,38 @@ What moves follows from why it moves: so the reader can follow what changed. Thr
 A mark and the axis it is read against move through the same scale; what is animated is the
 mapping.
 
-By default a move says a value changed and a fade says a thing came or went. So only what exists
-on both sides of a change moves. What has no counterpart fades in or out where it stands: its
+A change is read in two steps. Flint first says what kind of change each item went through, and
+that is not a choice: an item arrived, an item left, a quantity changed (a position, a length, an
+angle, a size, a colour), or a word changed (the side a label hangs from, its text). Each kind is
+then drawn by an effect, and the effect is a choice with a default.
+
+| Kind of change | Default effect |
+|---|---|
+| Arrive, leave | fades in or out where it stands |
+| A quantity changes | moves from the old value to the new one |
+| A word changes | switches once, set back by what the switch moved it, less as the change runs |
+
+The defaults follow one reading: a move says a value changed and a fade says a thing came or went.
+So only what exists on both sides of a change moves, and what has no counterpart fades: its
 presence changed, not its value, and a bar that shrank to its baseline would say its value fell
-to zero. Text with no meaningful in-between (a title) does not move.
+to zero. Flint never picks an effect that reads as another kind of change; an author may.
+An axis label is one case of each: it glides with its band and turns to its new angle, both
+quantities, and takes its new anchor at once. A title has no meaningful in-between and does not move.
+
+*Proposed.* An effect is a name in the plan, and a drawer draws the names it knows. A further effect
+(a drop, a dissolve, a curved move, a number that counts) is a further name, stated against what
+every item has (opacity, an offset, a size about an anchor, a clip, the path of a position) and not
+against a mark type, so one definition serves every chart type. `transition` names the effect of a
+kind (`{ arrive: 'drop' }`) where it names the duration and the easing today.
+
+A change runs in stages, leave, move, arrive, and every item plays in the stage of its kind: an
+axis label that arrives waits for the arriving marks. The steps inside one effect, a drop that
+overshoots and settles, are that effect's own curve over its stage.
+
+*Direction.* Some changes read better through a state in between: bars that stack before they
+merge into one. Such a keyframe is a chart of its own, so it is a planned layout like the two
+ends, and the change runs as two changes in a row. It is needed for merges, splits and some
+changes of shape, and waits for them.
 
 A first paint builds each mark from its own zero. It has nothing earlier to contradict, so a bar
 may grow and a line may draw.
@@ -207,7 +235,10 @@ explain moves in screen units: a new order (the labels and ticks of a discrete a
 it, landing where the backend places them), a stack re-forming, sizes, angles, colours. A chart
 whose size follows its data (a bar per category) moves to its new size with the change, and while
 it moves a line clips to its plot: a stretch it lost slides out through the edge with the scale,
-and a stretch it gained slides in. Legend entries fade between shown, dimmed and hidden. A text
+and a stretch it gained slides in. After a change of rows the chart at rest is the chart a
+first paint of those rows would draw: the plan is made again for them, and what it decides from
+the rows (a band's step, the plot's size, the ends of an axis, a colour key's entries) is set in
+place. Under a filter a colour keeps its place among every row of the chart instead. Legend entries fade between shown, dimmed and hidden. A text
 that says the same but for its numbers counts from one to the other ("72" to "88", "90% of 80" to
 "104% of 85"), in place or across a handover. A binned colour key (a quantize or threshold scale)
 moves its bins the same way, so its labels count. A mark drawn from aggregated rows is matched by
