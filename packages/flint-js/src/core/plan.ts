@@ -559,7 +559,7 @@ function dotMarkOverhang(
 }
 
 /**
- * Where a theme's dots open their scales: by the drawn dot's outer radius, on each continuous axis
+ * Where dots open their scales: by the drawn dot's outer radius, on each continuous axis
  * of dots nothing anchors, unless the axis holds zero or a domain set at both ends.
  */
 function pointPadding(
@@ -3017,7 +3017,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     }));
     const crowding = fadedByHouse ? undefined : planCrowding(structure, values, plot, pointSize ?? VEGA_DOT_SIZE, channelSemantics, typeOf, chartProperties, placedDots);
     const lineWidth = planLineWidth(theme ? design : undefined, structure, values, plot, channelSemantics, report);
-    const points = theme ? pointPadding(structure, design, values, pointSize, domains, bandSpans, typeOf, channelSemantics, plot) : undefined;
+    const points = pointPadding(structure, design, values, pointSize, domains, bandSpans, typeOf, channelSemantics, plot);
     const furniture = planFurniture({
         structure, design: theme ? design : undefined, channelSemantics, declaration, layout: layoutResult,
         options: effectiveOptions, rows: values, data, canvas: size.baseSize, chartProperties,
@@ -3027,7 +3027,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // a template's own composite, and a y each wrapped panel scales for itself, keep theirs.
     const measured = !template.composite ? measureRulers({
         structure, design, domains, channelSemantics, encodings, axisLabels, valueLabels,
-        length: drawnLengths(plot, titlePlan, valueLabels), measure: measureText, points, labelRows: barRows,
+        length: drawnLengths(plot, titlePlan, valueLabels), measure: measureText, points: theme ? points : undefined, labelRows: barRows,
     }) : {};
     const rulers: typeof measured = furniture.facets.independentY ? { ...(measured.x ? { x: measured.x } : {}) } : measured;
     // Inside labels are checked one by one against the axis as it will be drawn.

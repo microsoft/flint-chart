@@ -3853,7 +3853,7 @@ function domainClearsDots(domain: [number, number] | undefined, data: [number, n
  * colour, so the encoding to pad is found by walking down to each dot remembering where each
  * channel was last declared.
  */
-function padScaleForDots(spec: any, points: LayoutPlan['points'], table: any[]): void {
+export function padScaleForDots(spec: any, points: LayoutPlan['points'], table: any[]): void {
     if (!points) return;
     const { radius } = points;
     const dots: Record<string, any>[] = [];

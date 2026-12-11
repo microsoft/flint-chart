@@ -82,7 +82,7 @@ import { normalizeChartProperties } from '../core/normalize-properties';
 import { resolveChartDefaults, resolveCompileDefaults, resolveGeometry, resolveValueLabelChoice } from '../core/theme/ground';
 import { resolveThemeSpec } from '../core/theme/presets';
 import { chartChrome, withChrome } from '../core/theme/chrome';
-import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, placeRulesBelowTitle, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, realizeZeroLineVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
+import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, padScaleForDots, placeRulesBelowTitle, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, realizeZeroLineVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
 import { applyChartValueColors, discreteDomain } from './value-colors';
 import { vlCaseKeyLabels, vlWriteKeyLayout } from './key-layout';
 import { applyStackOrder } from './stack-order';
@@ -712,6 +712,8 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
         clipDivergingColorScales(vgObj, values, colorPivots, keepDomain);
     }
     vlFinalizeTemporalAxes(vgObj, instantiateContext);
+    // A dot has a radius whatever the house; a themed chart padded its dot scales as it realized.
+    if (!themeSpec) padScaleForDots(vgObj, plan.points, values);
     vlHideEmptyFacetLabels(vgObj, values);
     // A stacked time axis's second row, which the plan gave room for, comes out of the plot.
     if (plan.axisLabels.x.timeRowRoom) takeFromPlotHeight(vgObj, plan.axisLabels.x.timeRowRoom);
