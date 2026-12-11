@@ -375,7 +375,7 @@ const spec = assembleCanvasXpress(input);`,
     charts: [
       createChart('canvasxpress', 'cx-scatter', 'Scatter Plot', 'Scatter Plot', scatterIcon),
       createChart('canvasxpress', 'cx-scatter3d', 'Scatter 3D', 'Scatter 3D', scatterIcon),
-      createChart('canvasxpress', 'cx-bubble', 'Bubble Chart', 'Bubble Chart', bubbleIcon),
+      createChart('canvasxpress', 'cx-bubble', 'Packed Bubble Chart', 'Packed Bubble Chart', bubbleIcon),
       createChart('canvasxpress', 'cx-tagcloud', 'Tag Cloud', 'Tag Cloud', bubbleIcon),
       createChart('canvasxpress', 'cx-tree', 'Tree', 'Tree', networkIcon),
       createChart('canvasxpress', 'cx-bar', 'Bar Chart', 'Bar Chart', barIcon),
