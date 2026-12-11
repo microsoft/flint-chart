@@ -10,6 +10,7 @@
  */
 
 import { ChartTemplateDef } from '../../core/types';
+import { crowdedCalendarLabels } from '../../core/calendar-labels';
 import { buildYMatrix, buildPanelMatrix, resolveMatrixReduce } from '../spec';
 import {
     encodingField, categoryOrder, extractCategories, facetBinding, facetConfig, zeroBaseline, CX_PALETTE,
@@ -308,29 +309,15 @@ function buildBarInstantiate(mode: 'Bar' | 'Stacked' | 'auto') {
         // intensive ones (rates/ratios) average. See resolveMatrixReduce.
         const valueReduce = resolveMatrixReduce(channelSemantics[valueAxis], (encodings as any)?.[valueAxis]);
 
-        // A TEMPORAL (Date) band axis: thin the date labels so they never collide.
-        // UNLIKE Line/Area (which snap labels to nice calendar boundaries via
-        // smpLabelTimeAuto), bars keep each shown label on its own bar and simply draw
-        // one every N bars (smpLabelInterval) — about a dozen labels across the axis.
-        // Vertical bars rotate the long date labels upright; a HORIZONTAL bar reads its
-        // labels left-to-right down the axis, so it is NOT rotated.
+        // Dates along x: the calendar's names where the dates as written would not stand flat in
+        // their bands and the calendar's do; otherwise the layout's band-label fit applies.
         let scaleConfig: Record<string, unknown> = {};
-        // A date on the band axis, whether the core typed it temporal or banded it as ordinal.
-        if (channelSemantics[categoryAxis]?.type === 'temporal' || channelSemantics[categoryAxis]?.temporalFormat) {
-            const nBars = new Set(table.map((row: any) => String(row[categoryField]))).size;
-            const labelInterval = Math.max(1, Math.ceil(nBars / 12));
-            // smpLabelDateAuto relabels each shown bar's date hierarchically (year at its
-            // first appearance, else short month) — Vega-Lite's reading — while keeping
-            // the every-n-th placement. The short year/month labels read FLAT in both
-            // orientations (as Vega-Lite draws them). smpTextRotateAuto off pins the
-            // angle; the engine's per-orientation convention is inverted, so flat text is
-            // smpTextRotate 90 on a VERTICAL bar and smpTextRotate 0 on a HORIZONTAL one.
-            scaleConfig = {
-                smpLabelInterval: labelInterval,
-                smpLabelDateAuto: true,
-                smpTextRotate: categoryAxis === 'y' ? 0 : 90,
-                smpTextRotateAuto: false,
-            };
+        const categorySemantics = channelSemantics[categoryAxis];
+        if (categoryAxis === 'x' && (categorySemantics?.type === 'temporal' || categorySemantics?.temporalFormat)) {
+            const names = [...new Set<string>(table.map((row: any) => String(row[categoryField])))];
+            if (crowdedCalendarLabels(names, ctx.layout.xStep, ctx.layout.xLabel.fontSize ?? 12)) {
+                scaleConfig = { smpLabelDateAuto: true, smpTextRotate: 90, smpTextRotateAuto: false };
+            }
         }
 
         // The multi-series split. Bar/Stacked bind it to the `color` channel;

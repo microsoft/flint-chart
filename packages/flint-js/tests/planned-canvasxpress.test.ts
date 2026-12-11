@@ -32,14 +32,19 @@ function bar(color: unknown) {
 describe('CanvasXpress: number format on value axes', () => {
   it('prints a 0–1 share as a percent on the one value axis of a line', () => {
     const spec = assemble('Line Chart', { x: 'd', y: 'rate', color: 'r' });
-    expect(spec.config.xAxisTickFormat).toEqual(['%.0f%%', ' * 100']);
-    expect(spec.config.yAxisTickFormat).toBeUndefined();
+    expect(spec.config.xAxisNumberFormat).toMatchObject({ style: 'percent', decimals: 0 });
+    expect(spec.config.yAxisNumberFormat).toBeUndefined();
   });
 
   it('puts the format on the axis the field is drawn on in a scatter', () => {
     const spec = assemble('Scatter Plot', { x: 'price', y: 'rate' });
-    expect(spec.config.yAxisTickFormat).toEqual(['%.0f%%', ' * 100']);
-    expect(spec.config.xAxisTickFormat).toBeUndefined();
+    expect(spec.config.yAxisNumberFormat).toMatchObject({ style: 'percent', decimals: 0 });
+    expect(spec.config.xAxisNumberFormat).toBeUndefined();
+  });
+
+  it('prints a tooltip value with the field\'s tooltip format', () => {
+    const spec = assemble('Line Chart', { x: 'd', y: 'rate' });
+    expect(spec.config.tooltipNumberFormat).toMatchObject({ style: 'percent' });
   });
 
   it('keeps the semantic floor of a percentage', () => {

@@ -77,14 +77,21 @@ export function plannedColors(spec: CanvasXpressSpec, ctx: InstantiateContext): 
     }
 }
 
-/** A core number format as the engine's tick template: `"$%s"`, or `["%.0f%%", " * 100"]` for a 0–1 share. */
-function tickFormat(format: FormatSpec | undefined): string | string[] | undefined {
+/** A core number format (a d3 pattern with a prefix and suffix) as the engine's number-format object. */
+function numberFormat(format: FormatSpec | undefined): Record<string, unknown> | undefined {
     if (!format) return undefined;
-    const literal = (text: string | undefined) => (text ?? '').replace(/%/g, '%%');
-    const percent = /^[^.]*(?:\.(\d+))?~?%$/.exec(format.pattern ?? '');
-    if (percent) return [`${literal(format.prefix)}%.${percent[1] ?? '0'}f%%${literal(format.suffix)}`, ' * 100'];
-    if (!format.prefix && !format.suffix) return undefined;
-    return `${literal(format.prefix)}%s${literal(format.suffix)}`;
+    const parts = /^[+]?(,?)(?:\.(\d+))?(~?)([a-z%]?)$/.exec(format.pattern ?? '');
+    if (!parts && !format.prefix && !format.suffix && !format.abbreviate) return undefined;
+    const [, grouping, precision, trim, type] = parts ?? [];
+    const style = type === '%' ? 'percent' : type === 's' || format.abbreviate ? 'compact' : 'decimal';
+    const decimals = type === 'd' ? 0 : precision !== undefined && !trim ? Number(precision) : type === '%' ? 0 : undefined;
+    return {
+        style,
+        ...(decimals !== undefined ? { decimals } : {}),
+        grouping: grouping === ',',
+        ...(format.prefix ? { prefix: format.prefix } : {}),
+        ...(format.suffix ? { suffix: format.suffix } : {}),
+    };
 }
 
 /** The engine axis the template drew a field on, read from the config it wrote. */
@@ -102,13 +109,17 @@ function engineAxisOf(config: Record<string, unknown>, field: string): 'X' | 'Y'
 export function plannedValueAxes(spec: CanvasXpressSpec, ctx: InstantiateContext, lengthMark: boolean): void {
     const config = spec.config;
     const summed = (config.graphType === 'Stacked' || config.areaType === 'stacked') && !!ctx.channelSemantics.color?.field;
+    const tooltips: Record<string, unknown>[] = [];
     for (const channel of ['x', 'y'] as const) {
         const cs = ctx.channelSemantics[channel];
         const axis = cs?.type === 'quantitative' ? engineAxisOf(config, cs.field) : undefined;
         if (!axis) continue;
-        const format = tickFormat(cs.format);
-        const formatKey = axis === 'X' ? 'xAxisTickFormat' : 'yAxisTickFormat';
-        if (format && config[formatKey] === undefined) config[formatKey] = format;
+        const format = numberFormat(cs.format);
+        const formatKey = axis === 'X' ? 'xAxisNumberFormat' : 'yAxisNumberFormat';
+        const tickKey = axis === 'X' ? 'xAxisTickFormat' : 'yAxisTickFormat';
+        if (format && config[formatKey] === undefined && config[tickKey] === undefined) config[formatKey] = format;
+        const tooltip = numberFormat(cs.tooltipFormat ?? cs.format);
+        if (tooltip) tooltips.push(tooltip);
 
         const { bounds } = measureDomain({
             channel, field: cs.field, summed, lengthMark, channelSemantics: ctx.channelSemantics, rows: ctx.table,
@@ -116,6 +127,8 @@ export function plannedValueAxes(spec: CanvasXpressSpec, ctx: InstantiateContext
         if (bounds?.min !== undefined && config['setMin' + axis] === undefined) config['setMin' + axis] = bounds.min;
         if (bounds?.max !== undefined && config['setMax' + axis] === undefined) config['setMax' + axis] = bounds.max;
     }
+    // The engine has one tooltip format, so it is written where one value axis has one.
+    if (tooltips.length === 1 && config.tooltipNumberFormat === undefined) config.tooltipNumberFormat = tooltips[0];
 }
 
 /**
