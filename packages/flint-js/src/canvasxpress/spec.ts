@@ -22,6 +22,8 @@ import { ChannelSemantics, ChartEncoding } from '../core/types';
 import { resolveDisplayAggregate } from '../core/field-semantics';
 
 /** The object handed to `new CanvasXpress(target, spec)`, minus the DOM target. */
+import type { BackendCanvasFit } from '../core/backend-frame';
+
 export interface CanvasXpressSpec {
     /** CanvasXpress graph type, e.g. 'Bar', 'Line', 'Area', 'Scatter2D'. */
     graphType: string;
@@ -44,6 +46,7 @@ export interface CanvasXpressSpec {
     _height?: number;
     /** The chart-type and arrange choices this input offers. */
     _transform?: unknown;
+    _canvasFit?: BackendCanvasFit;
 }
 
 /**

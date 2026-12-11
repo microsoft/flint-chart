@@ -14,7 +14,7 @@ import { CATEGORICAL_SCHEMES, chartValueColors, valueKey } from '../core/value-c
 import { measureDomain } from '../core/measure-domain';
 import { planKeyLayout, type KeyToLayout } from '../core/legend-layout';
 import { tableTextMeasurer } from '../core/text-width';
-import { planTitleBlock, type BackendTextStyle } from '../core/backend-frame';
+import { planTitleBlock, treatedKeyEdge, treatedKeyFontSize, type BackendTextStyle } from '../core/backend-frame';
 import { CanvasXpressSpec } from './spec';
 import { CX_PALETTE, extractCategories } from './templates/channel-kind';
 
@@ -220,8 +220,9 @@ export function plannedLegend(
         ? extractCategories(ctx.table, colorBy, colorSemantics?.ordinalSortOrder)
         : config.showVariableLegend === false ? [] : (((spec.data as any)?.y?.vars ?? []) as unknown[]).map(String);
     if (!ramp && names.length === 0) return none;
-    const fontSize = ctx.layout.legendFontSize;
-    const preferred = config.legendPosition === 'bottom' ? 'bottom' : 'right';
+    const fontSize = treatedKeyFontSize(ctx.layout.legendFontSize, ctx.assembleOptions);
+    if (fontSize !== ctx.layout.legendFontSize) config.legendTextFontSize = config.legendTitleFontSize = fontSize;
+    const preferred = treatedKeyEdge(ctx.assembleOptions) === 'bottom' || config.legendPosition === 'bottom' ? 'bottom' : 'right';
     const key: KeyToLayout = {
         gradient: ramp,
         ...(ramp ? { valueLabels: rampValues(ctx.table, colorBy as string) } : { labels: names }),

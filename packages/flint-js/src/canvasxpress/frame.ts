@@ -8,6 +8,7 @@
 
 import type { ChannelSemantics, InstantiateContext } from '../core/types';
 import { cutToWidth, valueTickLabels } from '../core/backend-frame';
+import type { ReservePart } from '../core/furniture-reserve';
 import { printFormatted } from '../core/sample-format';
 import { tableTextMeasurer } from '../core/text-width';
 import type { CanvasXpressSpec } from './spec';
@@ -16,8 +17,20 @@ import { CX_FONT } from './planned';
 /** The gaps the engine draws around text, in px. */
 const CX_GAPS = { edge: 8, valueAxis: 8, bandAxis: 14, title: 6, plotEnd: 4 };
 
-const ONE_D = new Set(['Bar', 'Stacked', 'Line', 'Area']);
-const FRAMED = new Set([...ONE_D, 'Scatter2D']);
+const ONE_D = new Set(['Bar', 'Stacked', 'Line', 'Area', 'Boxplot', 'Violin']);
+const TWO_D = new Set(['Scatter2D', 'Streamgraph', 'Density', 'Contour']);
+
+/** Tick labels of an axis whose values the engine computes or prints as dates. */
+const COMPUTED_TICKS = ['0.000'];
+const DATE_TICKS = ['Sep 2024'];
+
+export interface Frame {
+    width: number;
+    height: number;
+    plot: { width: number; height: number };
+    /** The room each part takes, as the canvas fit reads it. */
+    parts: Partial<Record<ReservePart, number>>;
+}
 
 export interface FrameRoom {
     title: number;
@@ -39,12 +52,18 @@ const widest = (texts: string[], widthOf: (text: string) => number) => texts.red
 const sizeOf = (config: Record<string, unknown>, key: string) => (typeof config[key] === 'number' ? (config[key] as number) : 12);
 
 function valueSide(
-    config: Record<string, unknown>, axis: 'x' | 'y', domain: [number, number], cs: ChannelSemantics | undefined, upright: boolean,
+    config: Record<string, unknown>, axis: 'x' | 'y', rows: any[], cs: ChannelSemantics | undefined, upright: boolean, domain?: [number, number],
 ): Side {
     const fontSize = sizeOf(config, `${axis}AxisTextFontSize`);
-    const lo = typeof config[`setMin${axis.toUpperCase()}`] === 'number' ? (config[`setMin${axis.toUpperCase()}`] as number) : domain[0];
-    const hi = typeof config[`setMax${axis.toUpperCase()}`] === 'number' ? (config[`setMax${axis.toUpperCase()}`] as number) : domain[1];
-    const width = widest(valueTickLabels([lo, hi], 5, (value) => printFormatted(value, cs?.format)), widthAt(fontSize));
+    const bound = (end: 'Min' | 'Max', value: number) => {
+        const set = config[`set${end}${axis.toUpperCase()}`];
+        return typeof set === 'number' ? set : value;
+    };
+    const extent = domain ?? (cs?.type === 'quantitative' ? extentOf(rows.map((row) => row[cs.field])) : undefined);
+    const labels = config[`${axis}AxisTime`] || cs?.type === 'temporal' ? DATE_TICKS
+        : extent ? valueTickLabels([bound('Min', extent[0]), bound('Max', extent[1])], 5, (value) => printFormatted(value, cs?.format))
+        : COMPUTED_TICKS;
+    const width = widest(labels, widthAt(fontSize));
     return {
         labels: upright ? width : fontSize,
         overhang: upright ? fontSize / 2 : width / 2,
@@ -92,34 +111,36 @@ function stackedExtent(spec: CanvasXpressSpec): [number, number] {
  */
 export function plannedFrame(
     spec: CanvasXpressSpec, ctx: InstantiateContext, plot: { width: number; height: number }, room: FrameRoom,
-): { width: number; height: number } | undefined {
+): Frame | undefined {
     const config = spec.config;
     const graphType = String(config.graphType ?? spec.graphType ?? '');
-    if (!FRAMED.has(graphType) || config.segregateSamplesBy || config.segregateVariablesBy) return undefined;
+    const oneD = ONE_D.has(graphType);
+    if (!(oneD || TWO_D.has(graphType)) || config.segregateSamplesBy || config.segregateVariablesBy || config.decorations) return undefined;
+    if (!oneD && ([] as unknown[]).concat(config.xAxis ?? []).length > 1 && graphType === 'Scatter2D') return undefined;
 
     let left: Side;
     let foot: Side | undefined;
     let head: Side | undefined;
-    if (ONE_D.has(graphType)) {
+    if (oneD) {
         const horizontal = config.graphOrientation === 'horizontal';
         const valueChannel = Object.values(ctx.channelSemantics).find((cs) => cs.field === config.xAxisTitle);
-        const value = valueSide(config, 'x', stackedExtent(spec), valueChannel, !horizontal);
+        const stacked = graphType === 'Bar' || graphType === 'Stacked' || graphType === 'Line' || graphType === 'Area';
+        const value = valueSide(config, 'x', ctx.table, valueChannel, !horizontal, stacked ? stackedExtent(spec) : undefined);
         const band = bandSide(spec, !horizontal);
         left = horizontal ? band : value;
         if (horizontal) head = value;
         else foot = band;
     } else {
         const { x, y } = ctx.channelSemantics;
-        if (x?.type !== 'quantitative' || y?.type !== 'quantitative') return undefined;
-        left = valueSide(config, 'y', extentOf(ctx.table.map((row) => row[y.field])), y, true);
-        foot = valueSide(config, 'x', extentOf(ctx.table.map((row) => row[x.field])), x, false);
+        const named = (axis: 'x' | 'y', cs: ChannelSemantics | undefined) =>
+            (cs && ([] as unknown[]).concat(config[`${axis}Axis`] ?? []).includes(cs.field) ? cs : undefined);
+        left = valueSide(config, 'y', ctx.table, named('y', y), true);
+        foot = valueSide(config, 'x', ctx.table, named('x', x), false);
     }
 
-    const depth = (side: Side | undefined) => {
-        if (!side) return 0;
-        const title = side.titleKey && typeof config[side.titleKey] === 'string' && config[side.titleKey] ? side.titleSize + CX_GAPS.title : 0;
-        return Math.ceil(side.labels + side.gap + title);
-    };
+    const titleOf = (side: Side | undefined) =>
+        (side?.titleKey && typeof config[side.titleKey] === 'string' && config[side.titleKey] ? side.titleSize + CX_GAPS.title : 0);
+    const labelsOf = (side: Side | undefined) => (side ? Math.ceil(side.labels + side.gap) : 0);
     const fit = (side: Side | undefined, length: number) => {
         const key = side?.titleKey;
         if (!key || typeof config[key] !== 'string') return;
@@ -129,18 +150,31 @@ export function plannedFrame(
     fit(foot, plot.width);
     fit(head, plot.width);
 
-    const plotLeft = CX_GAPS.edge + depth(left);
-    const plotTop = Math.max(room.title, CX_GAPS.edge) + depth(head) + (head ? 0 : left.overhang);
-    const overhang = Math.max(foot?.overhang ?? 0, head?.overhang ?? 0);
-    const right = (overhang ? overhang + CX_GAPS.edge : CX_GAPS.plotEnd) + room.key.right;
-    const bottom = (foot ? depth(foot) : CX_GAPS.plotEnd) + CX_GAPS.edge + room.key.bottom;
+    const across = foot ?? head;
+    const overhang = across?.overhang ?? 0;
+    const end = 2 * overhang + CX_GAPS.edge;
+    const plotLeft = CX_GAPS.edge + labelsOf(left) + titleOf(left);
+    const top = Math.max(room.title, CX_GAPS.edge) + (head ? 0 : left.overhang);
+    const plotTop = top + labelsOf(head) + titleOf(head);
+    const bottom = (foot ? labelsOf(foot) + titleOf(foot) : CX_GAPS.plotEnd) + CX_GAPS.edge;
 
     config.setPlotLeft = Math.round(plotLeft);
     config.setPlotTop = Math.round(plotTop);
     config.setPlotX = Math.round(plot.width);
     config.setPlotY = Math.round(plot.height);
+    const parts: Partial<Record<ReservePart, number>> = {
+        yLabels: CX_GAPS.edge + labelsOf(left) + end,
+        xLabels: labelsOf(across) + CX_GAPS.edge + (foot ? 0 : CX_GAPS.plotEnd),
+        title: top,
+    };
+    if (titleOf(left)) parts.yTitle = titleOf(left);
+    if (titleOf(across)) parts.xTitle = titleOf(across);
+    if (room.key.right) parts.sideKeys = room.key.right;
+    if (room.key.bottom) parts.stackedKeys = room.key.bottom;
     return {
-        width: Math.round(plotLeft + plot.width + right),
-        height: Math.round(plotTop + plot.height + bottom),
+        width: Math.round(plotLeft + plot.width + end + room.key.right),
+        height: Math.round(plotTop + plot.height + bottom + room.key.bottom),
+        plot,
+        parts,
     };
 }

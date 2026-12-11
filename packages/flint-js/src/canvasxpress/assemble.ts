@@ -46,7 +46,7 @@ import { withEncodingColorAnnotations } from '../core/color-controls';
 import { decideColorMaps } from '../core/color-decisions';
 import { xLabelOverflow } from '../core/plan';
 import { tableTextMeasurer } from '../core/text-width';
-import { BACKEND_MIN_LABEL_SIZE } from '../core/backend-frame';
+import { BACKEND_MIN_LABEL_SIZE, canvasFitSummary, fitBox, judgeBackendCanvas, refitCanvas, withTreatment } from '../core/backend-frame';
 import { CanvasXpressSpec } from './spec';
 import { plannedFrame } from './frame';
 import {
@@ -262,6 +262,11 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
     if (framed) {
         spec._width = framed.width;
         spec._height = framed.height;
+        const box = fitBox(baseSize, sizeCeiling, options.maxStretch);
+        const judged = judgeBackendCanvas({ plot: framed.plot, parts: framed.parts, padding: 0, box, base: baseSize });
+        const refit = refitCanvas(judged, options, (treatment) => assembleCanvasXpress(withTreatment(input, treatment, box)));
+        if (refit) return refit;
+        spec._canvasFit = canvasFitSummary(judged.estimate, box, options.canvasTreatment);
     } else {
         spec._width = Math.round(Math.max(baseSize.width, plot.width * panels.columns) + key.right);
         spec._height = Math.round(Math.max(baseSize.height, plot.height * panels.rows) + key.bottom);

@@ -231,4 +231,28 @@ describe('CanvasXpress frame and bar actions', () => {
         expect(bar({})._transform.arrange.ids).toContain('flip:x-y');
         expect(bar({ chartProperties: { arrange: 'flip:x-y' } }).config.graphOrientation).toBe('horizontal');
     });
+
+    it('frames the other axis charts and leaves engine extras alone', () => {
+        const values = Array.from({ length: 40 }, (_, i) => ({ g: 'G' + (i % 3), v: (i * 37) % 90, t: i, e: i % 2 }));
+        const of = (chartType: string, encodings: Record<string, unknown>) => (assembleCanvasXpress({
+            data: { values }, semantic_types: {}, chart_spec: { chartType, encodings },
+        } as any) as any).config;
+        expect(of('Boxplot', { x: { field: 'g' }, y: { field: 'v' } }).setPlotX).toBeGreaterThan(0);
+        expect(of('Histogram', { x: { field: 'v' } }).setPlotX).toBeGreaterThan(0);
+        expect(of('Density Plot', { x: { field: 'v' } }).setPlotX).toBeGreaterThan(0);
+    });
+
+    it('lays the plot out smaller where the drawing would be shrunk past legibility', () => {
+        const names = Array.from({ length: 9 }, (_, i) => 'A rather long series name number ' + (i + 1));
+        const values = ['A', 'B', 'C', 'D', 'E'].flatMap((c, i) => names.map((g, j) => ({ c, g, n: 100 + i * 40 + j * 25 })));
+        const input = (options?: Record<string, unknown>) => ({
+            data: { values }, semantic_types: {}, options,
+            chart_spec: { chartType: 'Line Chart', encodings: { x: { field: 'c' }, y: { field: 'n' }, color: { field: 'g' } }, canvasSize: { width: 400, height: 300 } },
+        } as any);
+        const planned = assembleCanvasXpress(input({ canvasFit: 'off' })) as any;
+        const fitted = assembleCanvasXpress(input()) as any;
+        expect(fitted._canvasFit.box).toEqual({ width: 400, height: 300 });
+        expect(fitted._canvasFit.treatment.plotScale).toBeLessThan(1);
+        expect(fitted._width).toBeLessThan(planned._width);
+    });
 });
