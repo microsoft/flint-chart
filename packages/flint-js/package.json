@@ -105,6 +105,11 @@
       "import": "./dist/interactive/plotly.js",
       "require": "./dist/interactive/plotly.cjs"
     },
+    "./interactive/canvasxpress": {
+      "types": "./dist/interactive/canvasxpress.d.ts",
+      "import": "./dist/interactive/canvasxpress.js",
+      "require": "./dist/interactive/canvasxpress.cjs"
+    },
     "./render": {
       "types": "./dist/render/index.d.ts",
       "import": "./dist/render/index.js",
@@ -143,6 +148,11 @@
       "types": "./dist/react/plotly.d.ts",
       "import": "./dist/react/plotly.js",
       "require": "./dist/react/plotly.cjs"
+    },
+    "./react/canvasxpress": {
+      "types": "./dist/react/canvasxpress.d.ts",
+      "import": "./dist/react/canvasxpress.js",
+      "require": "./dist/react/canvasxpress.cjs"
     },
     "./vegalite/interactive": {
       "types": "./dist/vegalite/interactive.d.ts",

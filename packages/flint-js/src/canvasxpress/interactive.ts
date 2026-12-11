@@ -19,7 +19,7 @@
 import type { ChartAssemblyInput } from '../core/types';
 import type { InteractiveRendererAdapter } from '../interactive/types';
 import { assembleCanvasXpress } from './assemble';
-import { resolveBaseSize } from '../core/compute-layout';
+import type { CanvasXpressSpec } from './spec';
 
 /** The CanvasXpress engine constructor (the package's default export). */
 type CanvasXpressConstructor = typeof import('canvasxpress').default;
@@ -51,27 +51,19 @@ async function loadCanvasXpress(): Promise<CanvasXpressConstructor> {
 }
 
 /**
- * Resolve the pixel size to render a CanvasXpress chart at.
- *
- * The assembler deliberately leaves width/height off the spec's config (the
- * engine self-sizes), so the renderer supplies them. We prefer the spec's
- * designed base size, then the live container box, then a sensible default —
- * CanvasXpress needs concrete numbers on the <canvas> element and in config or
- * it draws nothing.
- *
- * @param input The chart assembly input (carries chart_spec.baseSize/canvasSize).
- * @param container The element the chart mounts into.
- * @returns A concrete { width, height } in CSS pixels.
+ * Resolve the pixel size to render a CanvasXpress chart at: the size the shared
+ * layout planned, then the live container box, then a default. The engine needs
+ * concrete numbers on the <canvas> element and in config or it draws nothing.
  * @private
  */
 function resolveRenderSize(
-    input: ChartAssemblyInput,
+    spec: CanvasXpressSpec,
     container: HTMLElement,
 ): { width: number; height: number } {
-    const designed = resolveBaseSize(input.chart_spec.baseSize, input.chart_spec.canvasSize);
-    const width = designed.width || container.clientWidth || 400;
-    const height = designed.height || container.clientHeight || 300;
-    return { width, height };
+    return {
+        width: spec._width || container.clientWidth || 400,
+        height: spec._height || container.clientHeight || 300,
+    };
 }
 
 export interface CanvasXpressInteractiveRendererOptions {
@@ -95,7 +87,7 @@ export function createCanvasXpressInteractiveRenderer(
             // Resolve the engine before touching the DOM, so a missing optional
             // peer dependency fails cleanly and leaves the container untouched.
             const CanvasXpress = await loadCanvasXpress();
-            const size = resolveRenderSize(input, container);
+            const size = resolveRenderSize(spec, container);
 
             // CanvasXpress renders into a <canvas> that must (a) carry explicit
             // width/height ATTRIBUTES and (b) be attached to the document before
@@ -163,17 +155,10 @@ export function createCanvasXpressInteractiveRenderer(
                     chart?.destroy?.();
                     chart = undefined;
                     container.replaceChildren();
-                    // CanvasXpress REPARENTS its whole DOM to a body-level
-                    // `CanvasXpress-ParentNode-<id>` node that neither destroy() nor
-                    // clearing the container removes. Left behind, these accumulate —
-                    // and under React StrictMode's mount→destroy→mount the discarded
-                    // first instance's (often partial) render lingers and overlaps the
-                    // live one, which is what left gallery thumbnails half-drawn.
-                    try {
-                        document.getElementById('CanvasXpress-ParentNode-' + canvasId)?.remove();
-                    } catch {
-                        // ignore — best-effort teardown
-                    }
+                    // The engine reparents its DOM to body-level nodes named after the
+                    // canvas id, which neither destroy() nor clearing the container removes.
+                    document.getElementById('CanvasXpress-ParentNode-' + canvasId)?.remove();
+                    document.querySelectorAll(`body > [id^="${canvasId}-cX-"]`).forEach((node) => node.remove());
                 },
             };
         },
