@@ -151,10 +151,10 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
     }
     const overridden = applyEncodingOverrides(template, transformed.encodings, chartProperties);
 
-    const implicit = resolveImplicitAggregation(template.chart, overridden, normalized.data, semanticTypes);
+    const implicit = resolveImplicitAggregation(template.chart, overridden, normalized.data, semanticTypes, options.versionFields);
     const encodings = implicit.encodings;
     warnings.push(...implicit.warnings);
-    const data = applyAggregation(encodings, normalized.data);
+    const data = applyAggregation(encodings, normalized.data, options.versionFields);
 
     // ── PHASE 0: resolve semantics ────────────────────────────────────────
     const convertedData = convertTemporalData(data, semanticTypes);

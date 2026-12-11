@@ -154,6 +154,16 @@ describe('CanvasXpress: shared pipeline stages', () => {
   it('reports the transform surface', () => {
     expect(assemble('Bar Chart', { x: 'r', y: 'price' })._transform).toBeDefined();
   });
+
+  it('never aggregates two versions of the same marks together', () => {
+    const summed = (options?: Record<string, unknown>) => assembleCanvasXpress({
+      data: { values: rows }, semantic_types,
+      chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'r', y: { field: 'price', aggregate: 'sum' } } },
+      ...(options ? { options } : {}),
+    } as any) as any;
+    expect(summed().data.y.smps).toHaveLength(2);
+    expect(summed({ versionFields: ['d'] }).data.y.smps).toHaveLength(rows.length);
+  });
 });
 
 describe('CanvasXpress: bar variants', () => {
