@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import * as vl from 'vega-lite';
 import * as vega from 'vega';
 import { noteRoomNeed, roomPast } from '../src/core/annotation';
-import { notesOfUpdates, referencesOfUpdates, regionsOfUpdates } from '../src/interactive/presentation/annotation';
+import { notesOfUpdates, referenceLabelsOfUpdates, referencesOfUpdates, regionsOfUpdates } from '../src/interactive/presentation/annotation';
 import { annotationItem } from '../src/vegalite/interactions/presentation/annotation-overlay';
 import { assembleVegaLite } from '../src/vegalite/assemble';
 
@@ -72,22 +72,26 @@ describe('a chart drawn with notes', () => {
     it('runs its value axis on past the tallest bar a note names, just far enough, at a fine round step', async () => {
         const plain = bars();
         const noted = bars({ notes: [{ key: { region: 'Online' }, text: 'Online leads: 61' }] });
-        expect(await drawnDomain(plain)).toEqual([0, 65]);
+        expect(await drawnDomain(plain)).toEqual([0, 70]);
         expect(yEncoding(noted).scale.domainMax).toBe(70);
         expect(await drawnDomain(noted)).toEqual([0, 70]);
     });
 
     it('leaves the axis where the noted bar already has room', () => {
         const noted = bars({ notes: [{ key: { region: 'West' }, text: 'West lags' }] });
-        expect(yEncoding(noted).scale.domainMax).toBeUndefined();
+        expect(yEncoding(noted).scale.domainMax).toBe(yEncoding(bars()).scale.domainMax);
     });
 
-    it('runs Flint\'s own ticks on at their step', () => {
-        const plain = bars({}, { theme_spec: 'nyt' });
-        const noted = bars({ notes: [{ key: { region: 'Online' }, text: 'Online leads: 61' }] }, { theme_spec: 'nyt' });
-        expect(yEncoding(plain).axis.values).toEqual([0, 10, 20, 30, 40, 50, 60]);
-        expect(yEncoding(noted).scale.domainMax).toBe(70);
-        expect(yEncoding(noted).axis.values).toEqual([0, 10, 20, 30, 40, 50, 60, 70]);
+    it('runs Flint\'s own ruler on at a fine step, its ticks only where a whole step fits', () => {
+        // Online reaches the guide at 60, where the ruler ends; its note needs room past it.
+        const reaching = { theme_spec: 'nyt', data: { values: SALES.map((row) => (row.region === 'Online' ? { ...row, revenue: 60 } : row)) } };
+        const plain = bars({}, reaching);
+        const noted = bars({ notes: [{ key: { region: 'Online' }, text: 'Online leads: 60' }] }, reaching);
+        expect(yEncoding(plain).axis.values).toEqual([0, 20, 40, 60]);
+        expect(yEncoding(noted).scale.domainMax).toBeGreaterThan(60);
+        expect(yEncoding(noted).scale.domainMax).toBeLessThan(70);
+        // The room past 60 is not a whole step: no tick stands in it.
+        expect(yEncoding(noted).axis.values).toEqual([0, 20, 40, 60]);
     });
 
     it('keeps a domain the spec states', () => {
@@ -164,9 +168,76 @@ describe('a reference past the axis end', () => {
             { op: 'set-overlay', name: 'cut', value: { mark: 'rule', role: 'reference', data: { values: [{ d: 'East' }] }, encodings: { x: { field: 'd' } } } },
         ] }]);
         expect(references).toEqual([100, 20, 30]);
+        expect(referencesOfUpdates([{ id: 'r', ops: [{ op: 'annotate-reference', name: 'avg', value: { y: 90 } }] }])).toEqual([90]);
         const [, top] = await drawnDomain(bars({ references }));
         expect(top).toBeGreaterThanOrEqual(100);
         const [, plain] = await drawnDomain(bars());
         expect(plain).toBeLessThan(100);
+    });
+});
+
+describe('a labelled reference line', () => {
+    const updates = [{ id: 'r', ops: [
+        { op: 'annotate-reference', name: 'avg', value: { y: 42, text: 'Average 42' } },
+        { op: 'annotate-reference', name: 'cut', value: { x: 'East' } },
+        { op: 'annotate-reference', name: 'gone', value: null },
+    ] }] as any;
+    const padding = (spec: any) => typeof spec.padding === 'number'
+        ? { right: spec.padding, top: spec.padding }
+        : { right: spec.padding?.right ?? 5, top: spec.padding?.top ?? 5 };
+
+    it('is read with its axis and text; a line with no label needs no gutter', () => {
+        expect(referenceLabelsOfUpdates(updates)).toEqual([{ axis: 'y', text: 'Average 42' }]);
+    });
+
+    const scatter = (options: Record<string, unknown> = {}) => assembleVegaLite({
+        data: { values: SALES.map((row, i) => ({ ...row, cost: 20 + i * 7 })) },
+        semantic_types: { cost: 'Quantity', revenue: 'Quantity' },
+        chart_spec: { chartType: 'Scatter Plot', encodings: { x: { field: 'cost' }, y: { field: 'revenue' } }, canvasSize: { width: 640, height: 400 } },
+        options,
+    } as any);
+
+    it('takes a gutter right of the plot from the plot, so the canvas holds', async () => {
+        const plain = scatter();
+        const labelled = scatter({ referenceLabels: referenceLabelsOfUpdates(updates) });
+        const gutter = padding(labelled).right - padding(plain).right;
+        expect(gutter).toBeGreaterThan(40);
+        expect(gutter).toBeLessThan(110);
+        const size = async (spec: any) => {
+            const view = new vega.View(vega.parse(vl.compile(spec).spec), { renderer: 'none' });
+            await view.runAsync();
+            return [view.width() + padding(spec).right, view.width()];
+        };
+        const [plainTotal, plainPlot] = await size(plain);
+        const [labelledTotal, labelledPlot] = await size(labelled);
+        expect(labelledPlot).toBeLessThan(plainPlot - 40);
+        expect(Math.abs(labelledTotal - plainTotal)).toBeLessThanOrEqual(2);
+    });
+
+    it('narrows a band step by the share of the plot the gutter takes', () => {
+        const step = (spec: any) => spec.width?.step ?? spec.config?.view?.step;
+        const plain = step(bars());
+        expect(typeof plain).toBe('number');
+        expect(step(bars({ referenceLabels: [{ axis: 'y', text: 'Average 42' }] }))).toBeLessThan(plain);
+    });
+
+    it('over x takes its room above the plot', () => {
+        const top = (spec: any) => padding(spec).top;
+        expect(top(bars({ referenceLabels: [{ axis: 'x', text: 'Launch' }] }))).toBeGreaterThan(top(bars()) + 10);
+    });
+
+    it('over x on horizontal bars takes its room from their band step', () => {
+        const across = (options: Record<string, unknown> = {}) => assembleVegaLite({
+            data: { values: SALES },
+            semantic_types: { region: 'Category', revenue: 'Quantity' },
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'revenue' }, y: { field: 'region' } }, canvasSize: { width: 400, height: 300 } },
+            options,
+        } as any);
+        const plain = across();
+        const labelled = across({ referenceLabels: [{ axis: 'x', text: 'US price' }] });
+        const gutter = padding(labelled).top - padding(plain).top;
+        expect(gutter).toBeGreaterThan(10);
+        const height = (spec: any) => spec.height.step * new Set(SALES.map((row: any) => row.region)).size;
+        expect(height(labelled)).toBeLessThan(height(plain) - gutter + 2);
     });
 });

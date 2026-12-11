@@ -1,0 +1,261 @@
+{
+  "id": "goldman-sachs",
+  "date": "2026-12-01",
+  "verdict": "The ten-colour sequence, pale horizontal grid, a dot at every reading and the green/red signed bars make it read as a GS dashboard tile. What gives it away: round key chips under bold field titles and a rotated axis title on every chart, where the chart-editor illustration has an untitled row of square chips and bare tiny ticks inside a toolbar card.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Dots now sit on all fourteen readings of both lines, and the key is top right. Still off against chart-editor-intro: round chips under a bold 'Division' title (guide: untitled squares); flat month names 'February April July October 2019' (guide: 2018-02-01… turned 45°); a rotated 'Value' title; the ruler runs 0–10, not 2–10; Blue 70/Orange 50 where the illustration shows Orange/Teal (a data accident); no card, toolbar or visible plot frame."
+    },
+    {
+      "id": "gain-loss-ramps",
+      "status": "open",
+      "note": "Unchanged. One joined red–white–green ramp, interpolated, with a gradient key (−40 0 60) under a bold 'Total return (%)' title. The cells print no numbers, and small returns fade to near white (US bonds 2018, High yield 2021). The headline is centred over the block, and the years sit below rather than above. The gallery's temp-heatmap runs the same performance ramp over temperatures."
+    },
+    {
+      "id": "signed-columns",
+      "status": "improved",
+      "note": "The colours now match: 2008, 2018 and 2022 in Red 60 #D91F11, the rest in Green 60 #077D55. The zero rule is the baseline at #D0D9E0, barely darker than the #E6EBEE grid, not the stated `ink.structure.zero` Gray 50 #7A909E: the theme never sets `structure.grid.zero`. The ticks carry no % (the theme could state `annotation.unitPlacement: 'ticks'`), and the measure sits in a rotated 'Total return (%)' title."
+    },
+    {
+      "id": "colour-blind-alternative",
+      "status": "open",
+      "note": "Unchanged: the panel is the same green/red heatmap. ThemeSpec still holds one diverging ramp and one status pair, with no alternative set."
+    },
+    {
+      "id": "series-tooltip",
+      "status": "open",
+      "note": "The static panel shows no hover state. `ThemeInteraction` still has only `tooltipFormat` and selection/annotation paints: no tooltip fill and no scrubber."
+    },
+    {
+      "id": "half-donut",
+      "status": "open",
+      "note": "The gap card draws a full donut (hole ≈0.4 of the radius), Chrome running clockwise from 12 o'clock. The gallery's browser-pie is a full pie with no hole. `geometry.arc.hole` and `startAngle` exist, but the theme sets neither, and there is still no 180° sweep. The key is dot chips wrapping 3+2 and centred above the chart, where the guide has a single row of squares below."
+    },
+    {
+      "id": "dots-stand-down",
+      "status": "closed",
+      "note": "With `density: 'all'`, the signature lines carry all 14 dots each and us-unemployment all 24."
+    },
+    {
+      "id": "card-toolbar",
+      "status": "open",
+      "note": "Unchanged. Every tile is the bare chart on white, with no #F2F5F7 page, card or Export/chart-type/settings band. The hairline plot frame the theme states is all but invisible (see new gap)."
+    },
+    {
+      "id": "iso-dates",
+      "status": "open",
+      "note": "Signature: flat 'February April July October 2019'. There is still no date-format field, and `labels.overflow` never turns labels that fit, so the guide's always-turned 2018-02-01 cannot be stated. The gallery no longer turns values or countries needlessly; only electricity-stacked's narrow plot turns its five names."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "round-swatches-titled-keys",
+      "title": "Keys mix round and square chips and carry bold field titles",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "legend-swatch",
+      "rule": "The key is a compact row of small filled squares with grey names and no title, at the top right (chart-editor-intro and chart-editor-anatomy: 'Division_A', 'Division_B').",
+      "current": "The line, area, scatter and pie keys use circles (signature, ev-share, electricity-mix-area, gapminder-bubble, browser-pie), while the bar keys use squares (medals-grouped, temp-anomaly, electricity-stacked). Bold titles 'Division', 'Direction', 'Source', 'Continent' and 'Population (M)' sit before the entries.",
+      "expected": "A small square chip for every series on every chart, and no key title.",
+      "proposal": "The house can state `legend.swatch: 'square'` today. Dropping titles house-wide needs `legend.title: 'never'` (today only `whenAmbiguous | always`).",
+      "charts": ["ev-share", "electricity-mix-area", "temp-anomaly", "electricity-stacked", "gapminder-bubble", "browser-pie"]
+    },
+    {
+      "id": "axis-titles-everywhere",
+      "title": "A rotated axis title on every cartesian chart",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "The illustrations print tiny grey tick labels with no axis titles (chart-editor-intro, chart-editor-anatomy); the Header region carries what is measured.",
+      "current": "Every cartesian chart carries a measure title: rotated 'Unemployment (%)', 'Anomaly (°C)', 'EV share (%)', 'Count', 'Share', 'Generation (TWh)', 'Life expectancy', and 'Population' under the bars. Most restate the headline's own '(%)', '(°C)' or '(millions)'.",
+      "expected": "No axis titles where the headline names the measure; otherwise the unit in a deck line.",
+      "proposal": "The house can state `annotation.axisTitles: 'omit'` today (it moves required titles to the deck).",
+      "charts": ["us-unemployment", "temp-anomaly", "ev-share", "population", "medals-grouped", "electricity-stacked", "electricity-mix-area", "gapminder-bubble"]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area titled in TWh over a percent ruler",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "Composition charts show all components adding to 100% (Chart Guidelines), and the axis states what is drawn.",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' beside ticks 0%–100%.",
+      "expected": "'Share of generation (%)', or no title, since the headline says '(share)'.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in any axis title or relocated unit.",
+      "charts": ["electricity-mix-area"]
+    },
+    {
+      "id": "narrow-plot-centred",
+      "title": "Narrow charts float centred in the tile, the title with them",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "Charts are responsive and fill their card. The header sits at the card's left (anatomy: Header, Legend, Plot Area).",
+      "current": "electricity-stacked: the plot is ~180px wide (x≈150–330) in a 492px tile, the five country names are turned 45° though they would fit flat at full width, and the headline is centred over the block. browser-pie and the returns heatmap in the gain-loss card centre their headlines too. Across the gallery the headline's left edge wanders from x≈25 (temp-heatmap) to x≈120 (browser-pie).",
+      "expected": "Plots that take the tile's width, with every headline starting at the same left margin (`titleBlock.anchor: 'start'`).",
+      "proposal": "Anchor the title block to the canvas content edge, not the Vega view's own width; let a five-column stack widen its step before turning labels.",
+      "charts": ["electricity-stacked", "browser-pie"]
+    },
+    {
+      "id": "edge-dot-clipped",
+      "title": "Scatter dots on the plot edges cut in half",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "Small filled circles drawn whole (chart-editor-intro).",
+      "current": "gapminder-bubble: the Asia dot at ~100,000 GDP is cut flat at the right edge (x=383), and the Africa dot at the left end (~66 years) is cut flat at x=134. The log domain ends exactly at the data's extremes.",
+      "expected": "The domain padded, or points left unclipped, so every dot is whole.",
+      "proposal": "Pad continuous x domains by the largest point radius, or render point layers with `clip: false`.",
+      "charts": ["gapminder-bubble"]
+    },
+    {
+      "id": "hairline-frame-invisible",
+      "title": "Stated hairline plot frame is drawn at near-white",
+      "kind": "realization",
+      "severity": "low",
+      "rule": "A light border round the plot area (chart-editor-intro: a Gray 20 box under the toolbar).",
+      "current": "The theme states `structure.frame: 'hairline'` and `ink.structure.frame: #DCE3E8`. The plot edges measure #FAFBFC/#F8FAFB in us-unemployment, ev-share, temp-anomaly and gapminder-bubble: invisible on white. The gridlines and baseline also start ~4px left of that edge (us-unemployment: rules from x=96, frame at x=100), so a drawn frame would show stubs crossing it.",
+      "expected": "A 1px #DCE3E8 rule round the plot, with the grid ending at it.",
+      "proposal": "Keep a stated frame ink at its own value at `hairline` (thin, not faded), or have the house write `{ presence: 'quiet', weight: 1 }`; end gridlines at the plot edge.",
+      "charts": ["us-unemployment", "ev-share", "temp-anomaly", "gapminder-bubble"]
+    },
+    {
+      "id": "half-pixel-gridlines",
+      "title": "Gridlines of uneven weight: some crisp, some smeared over two rows",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "Light horizontal gridlines, all alike (chart-editor-intro).",
+      "current": "us-unemployment: the 2 and 10 lines are one crisp #E6EBEE row, while 4 and 6 are smeared over two #F2F5F6 rows and read fainter. The same happens in medals-grouped (20, 30), temp-anomaly (0.8, 0.2) and ev-share (60).",
+      "expected": "Every gridline snapped to the pixel grid at one weight.",
+      "proposal": "Round gridline positions to the half-pixel in realization (or size the plot so ticks land on whole pixels).",
+      "charts": ["us-unemployment", "medals-grouped", "temp-anomaly", "ev-share"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "stepped signed ramps",
+      "need": "Gains read off the ten-swatch Green ramp and losses off the Red ramp, chosen by step and not interpolated, with each swatch's text ink (white on the dark steps).",
+      "proposal": "ink.series.signedRamps: { positive: Ramp, negative: Ramp, step, consumption: 'swatch', textInk: per stop }"
+    },
+    {
+      "term": "colour-blind-safe alternative",
+      "need": "A blue/orange signed pair offered beside green/red, picked by the reader or the chart.",
+      "proposal": "ink.series.alternatives.colorBlindSafe: { diverging, status }"
+    },
+    {
+      "term": "series-coloured tooltip and scrubber",
+      "need": "The tooltip filled in the hovered series' colour (or a contrast/primary variant), with a vertical scrubber rule.",
+      "proposal": "interaction.tooltip: { fill: 'series' | 'contrast' | 'primary', scrubber: 'rule' }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "half-ring sweep",
+      "need": "A semicircular donut, largest slice at the left.",
+      "proposal": "geometry.arc.sweep: 180 (startAngle and hole exist)",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "date tick format",
+      "need": "ISO 2018-02-01 ticks, turned 45° on every date axis.",
+      "proposal": "labels.time.format: 'iso' | d3 pattern, plus overflow 'rotate45' forced for dates",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "untitled keys",
+      "need": "Keys never carry a field title, whatever the field is called.",
+      "proposal": "legend.title: 'never'"
+    },
+    {
+      "term": "card and toolbar",
+      "need": "A white card on a #F2F5F7 page, with an Export/chart-type/settings band across the top.",
+      "proposal": "container: { surface, pageSurface, border, elevation, toolbar: ['export','chartType','settings'] }",
+      "probe": "card-container"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "'Unemployment (%)' rotated title restates the headline's '(%)'.",
+        "A 2–3px miter spike pokes above the 2020 dot.",
+        "Grid and baseline start 4px left of the (invisible) plot frame.",
+        "Gridlines 4 and 6 smeared over two rows; 2 and 10 crisp."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'decade', leaving '(°C vs 1951–1980)' on line two.",
+        "Key titled 'Direction' in bold, though the bars are self-explaining.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Zero rule #D0D9E0, barely darker than the grid."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Circle key chips.",
+        "'EV share (%)' restates the headline's '(%)'.",
+        "'0' crowds '2018' at the bottom-left corner."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "'Population' x title adds nothing to the headline's '(millions)'.",
+        "Bars only ≈2px apart; India and China read as one block."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'Count' is a field name, not a measure.",
+        "Square chips here, round on the line charts."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Plot ~180px wide, centred, ~160px empty at the right.",
+        "Five country names turned 45° though they would fit flat at full width.",
+        "Headline centred over the narrow block.",
+        "Key titled 'Source'; y title 'Share' with no % on the ticks."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler.",
+        "Headline wraps, orphaning '1990–2020 (share)'.",
+        "Circle chips for area series."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Asia dot at ~100,000 and Africa dot at the left end both cut flat by the plot edge.",
+        "Log x carries only 10,000 and 100,000.",
+        "Two titled key rows take ~45px above the plot.",
+        "Headline wraps, leaving 'per capita (2018)'."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie, no hole (`geometry.arc.hole` unset); the guide draws a thick half ring.",
+        "Chrome starts at 12 o'clock running clockwise; the guide puts the largest slice at the left.",
+        "Headline and key centred while other tiles start-align.",
+        "Key wraps 3+2 with round chips."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Gain/loss performance ramp on temperatures: Moscow's winter cells in 'gain' green, hot cities in 'loss' red.",
+        "Key heading 'Temp (°C)' in bold repeats the headline's '(°C)'.",
+        "Headline starts at x≈25, left of every other tile's."
+      ]
+    }
+  ]
+}

@@ -61,6 +61,9 @@ const theme: ThemeSpec = {
     axis: {
       categorical: { line: 'full', lineWeight: 1, ticks: 'full', tickDirection: 'outward' },
       measure: { line: 'omit', ticks: 'omit' },
+      // theme_urbn_print draws the x-axis line at the panel's bottom whatever the scale: a floor that is
+      // not zero keeps it.
+      floating: 'keep',
     },
     grid: { measure: 'quiet', category: 'omit', style: 'solid', weight: 1 },
     frame: 'omit',

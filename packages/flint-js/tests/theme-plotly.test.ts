@@ -92,7 +92,7 @@ const traceNamed = (fig: any, name: string) =>
     (fig.data ?? []).find((t: any) => t.name === name);
 
 describe('omitted axis titles', () => {
-    it('keeps the raw numeric field name without semantic metadata', () => {
+    it('adds nothing to an authored subtitle where the values replace the ruler', () => {
         const figure: any = assemblePlotly({
             data: { values: [{ Item: 'Bananas', yoy_year_change: 8.8 }, { Item: 'Bread', yoy_year_change: -5.6 }] },
             chart_spec: {
@@ -103,7 +103,7 @@ describe('omitted axis titles', () => {
             theme_spec: 'mckinsey',
         });
         const text = plainTitle(figure.layout.title.text);
-        expect(text).toContain('Consumer price changes; yoy_year_change');
+        expect(text).toBe('Consumer price changes');
         expect(figure.layout.xaxis.title?.text ?? '').toBe('');
     });
 
@@ -111,7 +111,7 @@ describe('omitted axis titles', () => {
         { title: 'Shipment comparison', subtitle: 'Two shipments in September' },
         { title: undefined, subtitle: undefined },
         { title: undefined, subtitle: 'Two shipments in September' },
-    ])('appends the measure and unit to the subtitle ($title / $subtitle)', ({ title, subtitle }) => {
+    ])('names the measure in the subtitle only where the author wrote none ($title / $subtitle)', ({ title, subtitle }) => {
         const figure: any = assemblePlotly({
             data: { values: [{ Item: 'A', Mass: 10 }, { Item: 'B', Mass: 20 }] },
             semantic_types: { Item: 'Category', Mass: { semanticType: 'Amount', unit: 'kg' } },
@@ -122,7 +122,9 @@ describe('omitted axis titles', () => {
             theme_spec: 'mckinsey',
         });
         const text = plainTitle(figure.layout.title.text);
-        expect(text).toContain(subtitle ? `${subtitle}; Mass (kg)` : 'Mass (kg)');
+        // The printed values carry the kg, so an authored subtitle stands as written.
+        expect(text).toContain(subtitle ?? 'Mass (kg)');
+        if (subtitle) expect(text).not.toContain('Mass');
         if (title) expect(text).toContain(title);
         expect(figure.layout.xaxis.title?.text ?? '').toBe('');
     });
@@ -268,7 +270,7 @@ describe('semantic geometry survives house styling', () => {
             chart_spec: {
                 chartType: 'Stacked Bar Chart',
                 encodings: { x: 'category', y: 'value', color: 'series' },
-                chartProperties: { stackMode: 'normalize' },
+                chartProperties: { stackMode: 'normalize', showValueLabels: true },
                 baseSize: { width: 400, height: 300 },
             },
             theme_spec: theme({ dataLabels: { show: 'always', format: ',.0f' } } as any),
@@ -293,7 +295,7 @@ describe('semantic geometry survives house styling', () => {
             chart_spec: {
                 chartType: 'Stacked Bar Chart',
                 encodings: { x: 'category', y: 'value', color: 'series' },
-                chartProperties: { stackMode: 'normalize' },
+                chartProperties: { stackMode: 'normalize', showValueLabels: true },
                 baseSize: { width: 400, height: 300 },
             },
             theme_spec: theme({ dataLabels: { show: 'always', format: '.0f' } } as any),
@@ -318,7 +320,7 @@ describe('semantic geometry survives house styling', () => {
             chart_spec: {
                 chartType: 'Stacked Bar Chart',
                 encodings: { x: 'category', y: 'value', color: 'series', column: 'panel' },
-                chartProperties: { stackMode: 'normalize' },
+                chartProperties: { stackMode: 'normalize', showValueLabels: true },
                 baseSize: { width: 500, height: 300 },
             },
             theme_spec: theme({ dataLabels: { show: 'always', format: '.0f' } } as any),

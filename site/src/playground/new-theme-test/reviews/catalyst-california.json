@@ -1,0 +1,242 @@
+{
+  "id": "catalyst-california",
+  "date": "2026-12-01",
+  "verdict": "The page-12 bar specimen reads as Catalyst's: a bold two-line findings headline over a smaller bold deck, deep-purple bars, grey row labels and faint value gridlines. What gives it away is that grey never does the 'start in grayscale' job. Every single-series chart is all purple; on multi-series charts the purple falls on whichever category is first ('Below average' decades, Nuclear, Europe), not on the message. Two further tells: axis titles creep back in ('Percent', 'Rate (per 1k)'), and there is no notes block under the chart.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The deck is now bold and no longer ends '; Percent (%)'. Still off: the bars are thicker than the specimen's (~22px vs ~13px); gridlines step every 10 where the guide steps every 5; a 'Percent' x title appears under the axis; and nothing closes the chart, so the four lines of survey question, abbreviations and 'Catalyst California's calculations' are missing."
+    },
+    {
+      "id": "highlight-purple",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme and the other cards. The headline-emphasis and measure-in-plot cards draw all eight columns purple. A chart can now emphasise Black with a ChartUpdate `set-style`, but the theme cannot name #dedede as the context ink. `ink.series.single` is purple, so every chart starts in colour, not grey."
+    },
+    {
+      "id": "headline-emphasis",
+      "status": "open",
+      "note": "Headline-emphasis card: a two-line headline in one bold black style. There is no span markup in the title and no emphasis type role, so 'targets Black people' cannot be larger, heavier and purple. The deck 'Rate (per 1k)', made up from the axis name, is still drawn (now bold)."
+    },
+    {
+      "id": "takeaway-panel",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. Neither spec has a slot for a prose panel beside the plot. The ChartUpdate `set-freeform-overlay` could draw a card inside the plot, not a #dedede panel beside it sharing the headline. ThemeSpec cannot state one."
+    },
+    {
+      "id": "measure-in-plot",
+      "status": "open",
+      "note": "Measure-in-plot card: Flint still writes 'Rate (per 1k)' as a bold deck under the headline. `annotation.axisTitlePlacement` offers rotated, flatAboveAxis and inline, but no in-plot text block."
+    },
+    {
+      "id": "notes-block",
+      "status": "improved",
+      "note": "`chart_spec.source` and `ThemeSource` now exist: `leadIn: ''` plus a chart source could print 'Catalyst California's calculations based on …' in `type.footnote`. The theme states no `source` and the probe passes none, so the card still ends at the axis. There is still no slot for the notes lines (survey question with n, abbreviation definitions). The deck no longer gains '; Population (m)', but an x title 'Population' and ticks '500M 1B 1.5B' appear under a deck that says millions."
+    },
+    {
+      "id": "deck-weight",
+      "status": "closed",
+      "note": "Deck-weight card: 'People stopped for field interview cards per 1k people of the same race' is now bold, as in the expected panel. A rotated 'Rate (per 1k)' y title has appeared beside it (see new gap)."
+    },
+    {
+      "id": "grey-label-ink",
+      "status": "improved",
+      "note": "'United States' and 'Germany' are now darkened to a legible mid grey (grey-label-ink card, ev-share, electricity-mix-area 'Nuclear'/'Hydro'). They are still lighter than the #595959 the guide's labels use: 'United States' reads ~3:1 on #fafafa, not 4.5:1. Stating `ink.series.categoricalText` would close it."
+    },
+    {
+      "id": "download-static",
+      "status": "open",
+      "note": "Host-level; no change. Nothing in ThemeSpec or the chart spec asks for a download control."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "accent-on-first-category",
+      "title": "Purple lands on whichever category comes first",
+      "kind": "visual-quality",
+      "severity": "high",
+      "probe": "highlight",
+      "rule": "'Start with a grayscale graph, then use color to emphasize … the largest disparities or the outcome we are moving towards' (p13).",
+      "current": "With `categorical: [PURPLE, greys…]`, purple goes to series order, not meaning. temp-anomaly: the three 'Below average' decades purple, the warming decades grey. electricity-stacked: Nuclear purple. gapminder-bubble: Europe purple. electricity-mix-area: Coal purple. browser-pie: Chrome purple. Only the last two happen to suit.",
+      "expected": "Everything grey unless the chart names its subject; then that one category purple.",
+      "proposal": "House: a grey-first set (`categorical: [greys…]`, `single: '#dedede'`) once Flint can colour a named subject. Flint: `ink.series.emphasis`/`context` read from `chart_spec.emphasis` or a ChartUpdate, so purple follows the message.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "axis-title-returns",
+      "title": "Axis titles drawn despite `axisTitles: omit`",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles: the measure sits in the bold deck (p12) or as text in the plot (p13). 'Does it really need … both axis labels?'",
+      "current": "Signature card: 'Percent' under the x axis. Deck-weight card: a rotated 'Rate (per 1k)'. Grey-label-ink card: a rotated 'EV share (%)'. Notes-block card: 'Population' under the x axis. gapminder-bubble: 'GDP per capita'. Each appears once the author has written a deck, so the title cannot move there.",
+      "expected": "No axis titles. The author's deck stands for the measure.",
+      "proposal": "Under `axisTitles: 'omit'`, drop a title that cannot join the deck rather than restoring it to the axis.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "grey-order-not-monotone",
+      "title": "Fifth series jumps to the darkest grey",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "count-palette",
+      "rule": "Grey is context: the greys recede so the one purple carries the message (p13: all non-subject bars a single #dedede).",
+      "current": "`categoricalExtended` continues '#4a4a4a, #9a9a9a' after #dedede. browser-pie: 'Other' is #4a4a4a, the heaviest slice after Chrome, while Firefox (#dedede) nearly vanishes into the #fafafa canvas. electricity-mix-area: 'Wind & solar' is the darkest band, with a near-black bold label.",
+      "expected": "Greys that step lighter with order (or one context grey for all), never darker than the earlier series; 'Other' the lightest.",
+      "proposal": "House: order the extended set light-to-lighter and set `roles.other: '#dedede'`. Flint: warn when an extended ink outweighs the core inks before it.",
+      "charts": [
+        "browser-pie",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "headline-shrinks-to-fit",
+      "title": "Headlines shrink to fit one line, so tiles disagree",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "A large bold headline of one size, wrapping to two lines when the finding is long (p12 and p13 both run two to three lines).",
+      "current": "The theme states 20px. us-unemployment, population and medals-grouped set their headlines at ~16–17px on one line; temp-anomaly, ev-share and electricity-mix-area keep ~20px and wrap; temp-heatmap is ~22px.",
+      "expected": "Every headline at 20px, wrapping where needed.",
+      "proposal": "Wrap before shrinking. Shrink only below a floor (e.g. `type.headline.minSize`) and never on charts where wrapping fits.",
+      "charts": [
+        "us-unemployment",
+        "population",
+        "medals-grouped",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "canvas-tint-shrinks-to-chart",
+      "title": "The #fafafa canvas shrinks to each chart, leaving odd white bands",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "card-container",
+      "rule": "The p12/p13 specimens sit on one off-white ground that fills the graphic edge to edge.",
+      "current": "The tinted canvas ends where each chart's content ends, so every tile shows a grey panel of different width inside its card. browser-pie: 250px wide (x 121–370). electricity-stacked: 294px. us-unemployment: 348px with ~72px of white card either side. temp-heatmap: 458px. The signature and notes-block cards show the same inset panels.",
+      "expected": "One canvas at the stated base size, the chart laid out inside it; or no tint where the host can't size it.",
+      "proposal": "Paint `ink.surface.canvas` across the requested `baseSize` (or the host width) rather than the fitted content box; or let a house state `surface.canvasExtent: 'content' | 'base'`.",
+      "charts": [
+        "browser-pie",
+        "electricity-stacked",
+        "us-unemployment",
+        "temp-anomaly"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis and context inks",
+      "need": "Grey by default, one purple on the subject the chart names (the largest disparity).",
+      "proposal": "ink.series.emphasis / ink.series.context, with chart_spec.emphasis or ChartUpdate set-style choosing the subject",
+      "probe": "highlight"
+    },
+    {
+      "term": "headline emphasis span",
+      "need": "A key phrase of the headline set larger, heavier and in purple, on its own line.",
+      "proposal": "type.headlineEmphasis: TypeRole, applied to a marked span of chart_spec.title"
+    },
+    {
+      "term": "notes block",
+      "need": "Survey question with n, unstable-estimate note, abbreviation definitions, then the calculations credit, each a line of 9px grey under the plot.",
+      "proposal": "chart_spec.notes[] drawn in type.footnote above the source line (ThemeSource only has one source and one credit)",
+      "probe": "source-line"
+    },
+    {
+      "term": "measure inside the plot",
+      "need": "The measure as a short centred text block in the plot's empty region instead of an axis title or deck.",
+      "proposal": "annotation.axisTitlePlacement: 'inPlot'",
+      "probe": "axis-title-relocation"
+    },
+    {
+      "term": "takeaway panel",
+      "need": "A rounded #dedede panel of plain-language takeaways beside the plot, key numbers in bold purple.",
+      "proposal": "chart_spec.takeaways[] with annotation.takeawayPanel: { placement, fill, radius }",
+      "probe": "annotation"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Headline shrunk to ~16px to stay on one line.",
+        "Deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "Y ruled 0–10 every 2: six gridlines where three would do."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "The 'Below average' decades take the purple; the warming decades are grey.",
+        "Titled 'Direction' key for a split the bar positions already show.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline wraps after 'new', orphaning 'car sales (%)'.",
+        "'United States' label ~3:1 on the canvas."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Headline shrunk to ~16px; 'Population' deck adds nothing to '(millions)' in the headline.",
+        "All ten bars purple; nothing is emphasised."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Headline shrunk to ~16px.",
+        "Deck 'Count' is the field name.",
+        "Purple Gold reads as the subject only because it is the first series."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source', which reads like a source line.",
+        "Purple goes to Nuclear (first series), stacked on top.",
+        "'United States' wraps onto two lines."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% axis, with '%' on every tick despite `unit: never`.",
+        "'Wind & solar' is the darkest band (#4a4a4a)."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa's #dedede dots (66 at the left edge, 64 near 12,000) nearly invisible, with no edge.",
+        "'GDP per capita' x title drawn.",
+        "Log x carries only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "'Other' in the darkest grey #4a4a4a; Firefox #dedede merges with the canvas, and so does its key swatch.",
+        "Canvas panel only ~250px wide inside the card."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Diverging ramp runs to the document's tip-orange #f25922, a colour the guide never uses on data; the chart reads orange, not grayscale-plus-purple.",
+        "Most cells sit on the orange side of a pivot at 0, so the purple end barely shows."
+      ]
+    }
+  ]
+}

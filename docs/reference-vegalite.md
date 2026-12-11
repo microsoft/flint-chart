@@ -36,11 +36,14 @@ The **Availability** column shows whether a parameter is `always` available or `
 | Parameter | Control | Domain | Default | Availability | Description |
 |---|---|---|---|---|---|
 | `opacity` | number | 0.1 – 1 (step 0.1) | `1` | always | Mark opacity. |
+| `equalAxes` | undefined | undefined | `false` | always | Equal axes (1:1) |
 | `independentYAxis` | toggle | on / off | `false` | conditional | Use independent y-scales for facets. |
 | `logScale_x` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the x-axis. |
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-marginal.svg) Marginal Plot
 
@@ -50,6 +53,7 @@ The **Availability** column shows whether a parameter is `always` available or `
 |---|---|---|---|---|---|
 | `marginal` | choice | Density _(default)_, `histogram` (Histogram), `boxplot` (Boxplot) | — | conditional | What each margin draws along its axis: a density, a histogram or a boxplot. |
 | `opacity` | number | 0.1 – 1 (step 0.1) | `1` | always | Mark opacity. |
+| `equalAxes` | undefined | undefined | `false` | always | Equal axes (1:1) |
 | `stackMode` | choice | Layered (default) _(default)_, `stacked` (Stacked) | — | conditional | Stacking strategy for overlapping series. |
 | `bandwidth` | number | 0.05 – 2 (step 0.05) | `0` | conditional | Kernel-density bandwidth (0 = auto). |
 | `binCount` | number | 5 – 50 (step 1) | `Auto` | conditional | Maximum bin cap; Auto lets the backend choose. |
@@ -59,6 +63,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-linear-regression.svg) Regression
 
@@ -73,6 +79,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-connected-scatter.svg) Connected Scatter Plot
 
@@ -85,6 +93,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-dot-plot-horizontal.svg) Ranged Dot Plot
 
@@ -96,6 +106,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-strip-plot.svg) Strip Plot
 
@@ -111,6 +123,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ## Bars
 
@@ -183,6 +197,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-bullet.svg) Bullet Chart
 
@@ -245,6 +261,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-violin.svg) Violin Plot
 
@@ -275,6 +293,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-pyramid.svg) Pyramid Chart
 
@@ -295,6 +315,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ## Lines & Areas
 
@@ -311,6 +333,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 | `xAxisType` | choice | `temporal` (Temporal), `nominal` (Discrete) | — | conditional | Interpret the x-axis as a continuous time scale or discrete bands. |
 | `yAxisType` | choice | `temporal` (Temporal), `nominal` (Discrete) | — | conditional | Interpret the y-axis as a continuous time scale or discrete bands. |
 
@@ -327,6 +351,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-bump.svg) Bump Chart
 
@@ -340,6 +366,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-slope.svg) Slope Chart
 
@@ -347,6 +375,7 @@ The **Availability** column shows whether a parameter is `always` available or `
 
 | Parameter | Control | Domain | Default | Availability | Description |
 |---|---|---|---|---|---|
+| `showPoints` | toggle | on / off | `true` | always | Overlay point markers on the line. |
 | `showText` | toggle | on / off | `false` | always | Values |
 | `showSeriesInLabel` | toggle | on / off | `false` | conditional | Name in label |
 | `independentYAxis` | toggle | on / off | `false` | conditional | Use independent y-scales for facets. |
@@ -354,6 +383,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ### ![](chart-icon-area.svg) Area Chart
 
@@ -437,6 +468,8 @@ The **Availability** column shows whether a parameter is `always` available or `
 | `logScale_y` | toggle | on / off | `false` | conditional | Use a log/symlog scale on the y-axis. |
 | `includeZero_x` | toggle | on / off | `false` | conditional | Anchor the x-axis at zero. |
 | `includeZero_y` | toggle | on / off | `false` | conditional | Anchor the y-axis at zero. |
+| `zeroLine_x` | toggle | on / off | `false` | conditional | Zero line X |
+| `zeroLine_y` | toggle | on / off | `false` | conditional | Zero line Y |
 
 ## Tables & Maps
 
@@ -494,13 +527,14 @@ _No template-specific parameters._
 | `region` | choice | `auto` (Auto-detect), `us` (United States), `world` (World) | `auto` | always | Region |
 | `boundaries` | choice | `world-bank` (World Bank (official)), `natural-earth` (Natural Earth (de facto)), or a file { url | values, feature?, ids? (iso-numeric, iso3, iso2, fips, as-is), key?, disputed?, attribution? } | `world-bank` | conditional | Boundaries |
 | `projection` | choice | `default` (Default), `mercator` (Mercator), `equalEarth` (Equal Earth), `orthographic` (Orthographic (Globe)), `stereographic` (Stereographic), `conicEqualArea` (Conic Equal Area), `conicEquidistant` (Conic Equidistant), `azimuthalEquidistant` (Azimuthal Equidistant), `mollweide` (Mollweide) | `default` | conditional | Projection |
-| `projectionCenter` | choice | Default _(default)_, `0,0` (World (Atlantic) [0, 0]), `150,0` (World (Pacific) [150, 0]), `105,35` (China [105, 35]), `-98,39` (USA [-98, 39]), `10,50` (Europe [10, 50]), `138,36` (Japan [138, 36]), `78,22` (India [78, 22]), `-52,-14` (Brazil [-52, -14]), `134,-25` (Australia [134, -25]), `100,60` (Russia [100, 60]), `20,0` (Africa [20, 0]), `45,28` (Middle East [45, 28]), `115,5` (Southeast Asia [115, 5]), `-60,-15` (South America [-60, -15]), `-100,45` (North America [-100, 45]), `-2,54` (UK [-2, 54]), `10,51` (Germany [10, 51]), `2,47` (France [2, 47]), `128,36` (Korea [128, 36]) | — | conditional | Center |
+| `projectionCenter` | choice | Default _(default)_, `0,0` (World (Atlantic) [0, 0]), `150,0` (World (Pacific) [150, 0]), `105,35` (China [105, 35]), `-98,39` (USA [-98, 39]), `10,50` (Europe [10, 50]), `138,36` (Japan [138, 36]), `78,22` (India [78, 22]), `-52,-14` (Brazil [-52, -14]), `134,-25` (Australia [134, -25]), `100,60` (Russia [100, 60]), `20,0` (Africa [20, 0]), `45,28` (Middle East [45, 28]), `115,5` (Southeast Asia [115, 5]), `-60,-15` (South America [-60, -15]), `-100,45` (North America [-100, 45]), `-2,54` (UK [-2, 54]), `10,51` (Germany [10, 51]), `2,47` (France [2, 47]), `128,36` (Korea [128, 36]), or any [longitude, latitude] in degrees | — | conditional | Center |
 | `fit` | choice | `auto` (Auto: the country, the region, or the continent the data covers), `data` (The data, padded), `continent` (The data’s continents), `whole` (Whole map) | `auto` | conditional | Frame |
 | `mapStyle` | choice | `auto` (From the theme), `light` (Light), `muted` (Muted), `atlas` (Atlas (blue water, paper land)), `dark` (Dark), `minimal` (Minimal (outlines)), or a style of your own { base? (auto, light, muted, atlas, dark, minimal), sea?, land?, coast?, border?, noData?, graticule?, disputed? } in CSS colours | `auto` | always | Map style |
 | `graticule` | toggle | on / off | `false` | always | Graticule |
 | `borderWidth` | number | 0 – 2 (step 0.1) | — | always | Border width |
 | `arrows` | toggle | on / off | `true` | conditional | Arrows |
 | `curve` | choice | `auto` (Auto: arcs between stops, great circles on a globe or along a track), `arc` (Arcs, bowed left of travel), `great-circle` (Great circles), `straight` (Straight (constant bearing)) | `auto` | conditional | Route curve |
+| `opacity` | number | 0.1 – 1 (step 0.1) | `1` | always | Mark opacity. |
 
 ### ![](chart-icon-us-map.svg) Choropleth
 
@@ -513,7 +547,7 @@ _No template-specific parameters._
 | `level` | choice | `state` (States), `county` (Counties (FIPS ids)), `auto` (Zoom: states, then counties) | `state` | conditional | Level |
 | `boundaries` | choice | `world-bank` (World Bank (official)), `natural-earth` (Natural Earth (de facto)), or a file { url | values, feature?, ids? (iso-numeric, iso3, iso2, fips, as-is), key?, disputed?, attribution? } | `world-bank` | conditional | Boundaries |
 | `projection` | choice | `default` (Default), `mercator` (Mercator), `equalEarth` (Equal Earth), `orthographic` (Orthographic (Globe)), `stereographic` (Stereographic), `conicEqualArea` (Conic Equal Area), `conicEquidistant` (Conic Equidistant), `azimuthalEquidistant` (Azimuthal Equidistant), `mollweide` (Mollweide) | `default` | conditional | Projection |
-| `projectionCenter` | choice | Default _(default)_, `0,0` (World (Atlantic) [0, 0]), `150,0` (World (Pacific) [150, 0]), `105,35` (China [105, 35]), `-98,39` (USA [-98, 39]), `10,50` (Europe [10, 50]), `138,36` (Japan [138, 36]), `78,22` (India [78, 22]), `-52,-14` (Brazil [-52, -14]), `134,-25` (Australia [134, -25]), `100,60` (Russia [100, 60]), `20,0` (Africa [20, 0]), `45,28` (Middle East [45, 28]), `115,5` (Southeast Asia [115, 5]), `-60,-15` (South America [-60, -15]), `-100,45` (North America [-100, 45]), `-2,54` (UK [-2, 54]), `10,51` (Germany [10, 51]), `2,47` (France [2, 47]), `128,36` (Korea [128, 36]) | — | conditional | Center |
+| `projectionCenter` | choice | Default _(default)_, `0,0` (World (Atlantic) [0, 0]), `150,0` (World (Pacific) [150, 0]), `105,35` (China [105, 35]), `-98,39` (USA [-98, 39]), `10,50` (Europe [10, 50]), `138,36` (Japan [138, 36]), `78,22` (India [78, 22]), `-52,-14` (Brazil [-52, -14]), `134,-25` (Australia [134, -25]), `100,60` (Russia [100, 60]), `20,0` (Africa [20, 0]), `45,28` (Middle East [45, 28]), `115,5` (Southeast Asia [115, 5]), `-60,-15` (South America [-60, -15]), `-100,45` (North America [-100, 45]), `-2,54` (UK [-2, 54]), `10,51` (Germany [10, 51]), `2,47` (France [2, 47]), `128,36` (Korea [128, 36]), or any [longitude, latitude] in degrees | — | conditional | Center |
 | `fit` | choice | `auto` (Auto: the country, the region, or the continent the data covers), `data` (The data, padded), `continent` (The data’s continents), `whole` (Whole map) | `auto` | conditional | Frame |
 | `classes` | choice | `auto` (Auto (quantiles; round steps when diverging)), `quantile` (Quantiles (equal counts)), `equal` (Equal round steps), `jenks` (Natural breaks (Jenks)), `continuous` (Continuous) | `auto` | conditional | Classes |
 | `classCount` | number | 3 – 9 (step 1) | `5` | conditional | Class count |

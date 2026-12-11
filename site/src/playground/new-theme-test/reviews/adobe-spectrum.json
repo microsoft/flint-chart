@@ -1,0 +1,257 @@
+{
+  "id": "adobe-spectrum",
+  "date": "2026-12-01",
+  "verdict": "The house now reads much like React Spectrum Charts: seafoam-first palette, no axis lines or ticks, a dark zero rule on every chart, rounded bar ends, white stack separators, K-abbreviated rulers and a centred bottom key. What gives it away is the type and the key: the one 14px size shrinks to ~9px on band axes and keys, key swatches switch between strokes, dots and small squares where the guide always draws a rounded square, and the part-to-whole chart is a full pie, not the house's thin donut.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Now there: the dark #222 rule at x = 0 and the bold 'Operating system' key title. Still wrong: three bars about half the specimen's thickness in a short strip (~140px of plot where the specimen fills its box); small square swatches rather than rounded squares; axis titles 'Browser'/'Downloads' in regular grey (the specimen bolds them; `type.axisTitle.weight: 'bold'` could state it but the theme says regular); Windows at the zero end where RSC stacks it last; even ticks 0 2 4 … rather than every integer."
+    },
+    {
+      "id": "donut-summary",
+      "status": "open",
+      "note": "Unchanged: a thick donut (hole about a third of the radius) with white wedge gaps and a vertical key on the right under a bold 'Browser' title; nothing in the hole, no wedge labels. `geometry.arc.hole` now exists (~0.85 would give the thin ring) but the theme does not state it; there is still no field for a centre total or 'name / share value' outside labels. In the gallery the same theme draws browser-pie as a full pie."
+    },
+    {
+      "id": "axis-k-suffix",
+      "status": "closed",
+      "note": "The Users ruler reads 0 1K 2K … 6K, and gapminder-bubble's log axis 2K 5K 10K … 100K, upper-case K as stated. Remaining differences on this card belong to other gaps (the 'Nov 8, 2024' first tick, line swatches, no end labels)."
+    },
+    {
+      "id": "date-two-line",
+      "status": "improved",
+      "note": "The axis-k-suffix card still prints 'Nov 8, 2024  9  10 … 14' on one row with the year. `labels.timeContext: 'stacked'` now exists and would put the month on a second row, but the house does not state it, and it would write 'Nov 2024' rather than the guide's bare 'Nov' (no year control). Judged from the theme file; this card has no chart."
+    },
+    {
+      "id": "baseline-rule",
+      "status": "closed",
+      "note": "A #222 rule now stands at y = 0 on the EV card, us-unemployment, medals-grouped and electricity-stacked, and at x = 0 on population, above the #D5D5D5 grid. Floating scales (gapminder-bubble from 50) rightly get none."
+    },
+    {
+      "id": "hover-fade",
+      "status": "open",
+      "note": "Unchanged: all four lines at full strength, key inert. `interaction` still holds only tooltip format, selection boundary and annotation highlight paint; nothing states a 0.2 fade for unfocused series or a +0.5px focused stroke."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Unchanged: Flint draws only the light inks. No `ink` modes, and variants still may not vary `ink`."
+    },
+    {
+      "id": "size-tiers",
+      "status": "open",
+      "note": "Judged from the theme file (the card has no chart). `variants` still may not change `type`, so the 0.75/1/1.25 tiers cannot be stated; the gallery's differing tile sizes show headlines from ~14px (medals-grouped) to ~19px (temp-anomaly) only through card scaling, not a house rule."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "uniform-14px-shrinks",
+      "title": "The house's one 14px size shrinks on band axes and keys",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "label-shrink",
+      "rule": "One size, 14px, for every axis label, axis title, key label and data text (RSC DEFAULT_FONT_SIZE = 14); the specimen's 'Chrome', '0 … 10' and 'Windows' are all the same size.",
+      "current": "temp-anomaly: decade labels '1880s' … '2020s' and the key ('Direction', 'Below average') at ~9px beside ~12px y labels in the same tile. electricity-stacked: 'France' … 'Brazil' and 'Nuclear/Renewables/Fossil' as small, 'United States' wrapped. temp-heatmap: 'Jan' … 'Dec' and the 'Temp (°C)' key at ~9px beside ~13px city names.",
+      "expected": "Every axis and key label at the same size; long names wrap or turn rather than shrink.",
+      "proposal": "Treat a stated `type.axisLabel.size`/`keyLabel.size` as binding where the house states no `type.minSize`, or have this house state `type.minSize: 14`; reach for `labels.overflow` steps before shrinking.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "temp-heatmap",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "swatch-follows-mark",
+      "title": "Key swatches change with the mark; the house always draws a rounded square",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-swatch",
+      "rule": "Every key uses RSC's ROUNDED_SQUARE_PATH swatch (~16px), lines included (s2_line_directLabel: rounded-square chips under a line chart).",
+      "current": "ev-share: short strokes; electricity-mix-area, browser-pie, gapminder-bubble: small circles; temp-anomaly, medals-grouped, electricity-stacked: small sharp squares (~8px).",
+      "expected": "The same filled rounded-square chip on every chart, about the size of a cap height plus.",
+      "proposal": "`legend.swatch: 'roundedSquare'` (or `legend.swatchRadius`) and let `swatch: 'square'` apply to line series too (today a line series keeps its stroke); the house could already state `swatch: 'square'` for bars, areas and wedges.",
+      "charts": [
+        "ev-share",
+        "electricity-mix-area",
+        "browser-pie",
+        "gapminder-bubble",
+        "temp-anomaly",
+        "medals-grouped",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "pie-title-centred",
+      "title": "The pie's headline is centred though the house anchors titles left",
+      "kind": "realization",
+      "severity": "low",
+      "rule": "Title 22px, anchor 'start' (RSC spectrum2Theme: title { anchor: 'start', frame: 'group' }); stated as `layout.titleBlock.anchor: 'start'`.",
+      "current": "browser-pie: 'Desktop browser market share, 2024' centred over the pie; every other tile starts its headline at the left.",
+      "expected": "Headline flush left at the content edge, as on the other charts.",
+      "proposal": "Honour `titleBlock.anchor` on arc charts instead of centring the title over the pie.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "normalised-area-raw-unit",
+      "title": "100%-stacked area keeps 'Generation (TWh)' as its axis title",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "Axis titles name what the ruler measures (the guide's rotated, centred titles: 'Users', 'Browser').",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' beside a 0%–100% ruler, so the stated unit is wrong for what is drawn.",
+      "expected": "'Share of generation' (or 'Share (%)') beside 0%–100%.",
+      "proposal": "When the stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "headline-orphans",
+      "title": "Headlines wrap early and orphan two or three words",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "One 22px title line anchored left to the plot group (RSC title offset 10).",
+      "current": "ev-share breaks after 'new' ('car sales (%)' alone), temp-anomaly and electricity-stacked after 'by', electricity-mix-area after 'by' — each wraps at ~300px while the key below runs wider.",
+      "expected": "Fill the full content width before wrapping, and break at a phrase boundary when it must ('… mix by country, / 2023 (%)' at worst).",
+      "proposal": "Wrap headlines to the canvas content width (keys included) and balance the two lines.",
+      "charts": [
+        "ev-share",
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "size-key-on-right",
+      "title": "Size key stands right of the plot while the colour key sits below",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Keys centred below the chart, horizontal (horizontalLegendLayout { direction: 'horizontal', center: true, offset: 24 }).",
+      "current": "gapminder-bubble: 'Population (M)' stacked vertically at the right edge, squeezing the plot; 'Continent' row below. The theme states `placement: ['bottom']` only.",
+      "expected": "Both keys in one centred row (or two rows) below the plot.",
+      "proposal": "Place size keys on the theme's stated edge (`legend.arrangement: 'row'` already exists) before falling back to the right.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "rounded-square swatch",
+      "need": "A filled square key chip with rounded corners (RSC ROUNDED_SQUARE_PATH), also for line series.",
+      "proposal": "legend.swatch: 'roundedSquare' | legend.swatchRadius: number, applying to lines too",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "donut centre metric and two-part wedge labels",
+      "need": "'40K' over 'Visitors' in the hole; bold name over '26%  10K' outside each wedge; no key.",
+      "proposal": "annotation.partToWhole: { centre: 'total' | 'none', labels: 'outside', labelParts: ['category', 'share', 'value'] }",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "unfocused-series fade",
+      "need": "Hovering a series or key entry fades all others to 20% and thickens the hovered line by 0.5px; clicking a key entry hides it.",
+      "proposal": "interaction.focus: { others: { opacity: 0.2 }, focused: { strokeDelta: 0.5 }, keyClick: 'toggle' }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "dark ink mode",
+      "need": "The gray ramp inverts (#EBEBEB text, #D0D0D0 labels, #4B4B4B grid on #1D1D1D) while the categorical hues stay.",
+      "proposal": "ink.modes: { dark: { surface, text, structure } }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "width-scaled type and strokes",
+      "need": "Fonts, strokes, point sizes and label gaps ×0.75 under 400px and ×1.25 from 800px.",
+      "proposal": "layout.scaleTiers: [{ maxWidth: 400, scale: 0.75 }, { minWidth: 800, scale: 1.25 }]",
+      "probe": "responsive-scale"
+    },
+    {
+      "term": "parent period without the year",
+      "need": "'8 / Nov' — the month under the first day tick, no year when the span is a week.",
+      "proposal": "labels.timeContextFormat: { year: 'whenAmbiguous' } alongside labels.timeContext: 'stacked'",
+      "probe": "date-label-format"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'decade (°C vs 1951–1980)'.",
+        "Decade labels and the key at ~9px beside ~12px y labels.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline breaks after 'new', leaving 'car sales (%)' alone.",
+        "Key draws short strokes, not rounded squares.",
+        "The '0' label sits almost on the '2018' label at the bottom-left corner."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Axis titles 'Country' and 'Population' in regular grey; the specimen bolds them."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'United States' wraps to two lines while the other names stand on one.",
+        "Axis title 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Country names and key text tiny; 'United States' wrapped.",
+        "Headline wraps after 'by'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' beside a 0%–100% ruler.",
+        "Key in a 3-column grid of circles; the guide's keys are one centred row of rounded squares."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Size key at the right, colour key below.",
+        "Smallest bubbles (~3px) barely visible; no 2px stroke as RSC's points carry."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie; the house's form is a thin donut.",
+        "Headline centred, not left.",
+        "Key wraps after three entries with width to spare."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Month labels and key text smaller than the city names.",
+        "Key ticks '−10  0' crowd each other at the left end of the ramp.",
+        "Drawn with the red–blue diverging ramp pivoting at 0 although the data run −10 to 40, so all but Moscow's winter is pink to maroon; the house's sequential default is Viridis."
+      ]
+    }
+  ]
+}

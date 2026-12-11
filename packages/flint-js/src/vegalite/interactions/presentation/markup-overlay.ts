@@ -28,7 +28,7 @@ import {
     type NoteSegment,
     type Point,
 } from '../../../core/annotation';
-import type { EnclosureAnnotationSpec, RegionAnnotationSpec, SemanticTargetRef } from '../../../core/interaction-contracts';
+import type { EnclosureAnnotationSpec, ReferenceAnnotationSpec, RegionAnnotationSpec, SemanticTargetRef } from '../../../core/interaction-contracts';
 import { semanticElementRenderKeys } from '../../../core/interaction-semantics';
 import { rendererTextMeasurer } from '../../../core/text-width';
 import type { AnnotationDesign } from '../../../core/theme/types';
@@ -68,11 +68,17 @@ export interface MarkupOverlayOptions {
 }
 
 export interface MarkupOverlayController {
-    render(regions: ReadonlyMap<string, RegionAnnotationSpec>, enclosures: ReadonlyMap<string, ResolvedEnclosure>): void;
+    render(
+        regions: ReadonlyMap<string, RegionAnnotationSpec>,
+        enclosures: ReadonlyMap<string, ResolvedEnclosure>,
+        references?: ReadonlyMap<string, ReferenceAnnotationSpec>,
+    ): void;
     /** Why each region named could not be shaded, by name. */
     problems(): ReadonlyMap<string, string>;
     /** Why a region cannot be shaded on the chart as drawn now, or undefined where it can. */
     check(region: RegionAnnotationSpec): string | undefined;
+    /** Why a reference line at `value` on `axis` cannot be drawn, or undefined where it can. */
+    checkReference(axis: 'x' | 'y', value: unknown): string | undefined;
     sync(): void;
     destroy(): void;
 }
@@ -143,7 +149,17 @@ export function createMarkupOverlay(options: MarkupOverlayOptions): MarkupOverla
     ink.root.dataset.flintMarkup = 'ink';
     let regions: ReadonlyMap<string, RegionAnnotationSpec> = new Map();
     let enclosures: ReadonlyMap<string, ResolvedEnclosure> = new Map();
+    let references: ReadonlyMap<string, ReferenceAnnotationSpec> = new Map();
     let problems = new Map<string, string>();
+
+    /** Where one value of an axis falls in the plot, in plot px (a band's centre on a banded axis). */
+    const positionOf = (axis: 'x' | 'y', value: unknown): number | undefined => {
+        const axisScale = scales[axis] ? view.scale(scales[axis]) : undefined;
+        if (typeof axisScale !== 'function' || value === undefined || value === null) return undefined;
+        const banded = typeof axisScale.bandwidth === 'function';
+        const pixel = Number(axisScale(banded ? value : axisValue(axis, value)));
+        return Number.isFinite(pixel) ? pixel + (banded ? Number(axisScale.bandwidth()) / 2 : 0) : undefined;
+    };
 
     /** A region's stretch on each axis it names, in plot px, or why it cannot be shaded. */
     const spansOf = (region: RegionAnnotationSpec): { spans?: Partial<Record<'x' | 'y', [number, number]>>; problem?: string } => {
@@ -206,7 +222,7 @@ export function createMarkupOverlay(options: MarkupOverlayOptions): MarkupOverla
         wash.svg.replaceChildren();
         ink.svg.replaceChildren();
         problems = new Map();
-        if (regions.size === 0 && enclosures.size === 0) {
+        if (regions.size === 0 && enclosures.size === 0 && references.size === 0) {
             detach();
             return;
         }
@@ -425,6 +441,43 @@ export function createMarkupOverlay(options: MarkupOverlayOptions): MarkupOverla
             drawCaption(caption, layouts, readableShade(colour, tint, 4.5), halo, neutralInk(background));
         }
 
+        // Reference lines: a rule across every panel at the value, its text in the gutter past the
+        // plot the chart keeps for it (right of the plot for y, above it for x), else just inside the
+        // plot's end over the line.
+        for (const [name, reference] of references) {
+            const axis = reference.y !== undefined ? 'y' : 'x';
+            const at = positionOf(axis, reference[axis]);
+            if (at === undefined) {
+                problems.set(name, `${String(reference[axis])} is not on the chart's ${axis} scale.`);
+                continue;
+            }
+            const colour = reference.color ?? neutralInk(background);
+            const dash: Record<string, string> = reference.style === 'solid' ? {} : { 'stroke-dasharray': `${4 * scale} ${3 * scale}` };
+            for (const panel of panels) {
+                const from = toLayout(axis === 'y' ? { x: panel.x, y: panel.y + at } : { x: panel.x + at, y: panel.y });
+                const to = toLayout(axis === 'y' ? { x: panel.x + panel.width, y: panel.y + at } : { x: panel.x + at, y: panel.y + panel.height });
+                ink.svg.append(svg('line', { x1: from.x, y1: from.y, x2: to.x, y2: to.y, stroke: colour, 'stroke-width': scale, ...dash, 'data-flint-reference': name }));
+                segments.push({ a: from, b: to });
+            }
+            if (!reference.text) continue;
+            const layouts = layoutsFor(reference.text, [Number.POSITIVE_INFINITY]);
+            const { width, height } = layouts[0];
+            const gap = 4 * scale;
+            // y: beside the last panel's right edge; x: over the first panel's top.
+            const panel = axis === 'y' ? panels[panels.length - 1] : panels[0];
+            const edge = toBox(panel);
+            const line = axis === 'y' ? toLayout({ x: panel.x, y: panel.y + at }).y : toLayout({ x: panel.x + at, y: panel.y }).x;
+            const outside: Box = axis === 'y'
+                ? { x: edge.x + edge.width + gap, y: line - height / 2, width, height }
+                : { x: line - width / 2, y: edge.y - height - gap, width, height };
+            const fits = axis === 'y' ? outside.x + width <= canvas.x + canvas.width + 0.5 : outside.y >= canvas.y - 0.5;
+            const box: Box = fits ? outside : axis === 'y'
+                ? { x: edge.x + edge.width - width, y: line - height - scale, width, height }
+                : { x: line + gap, y: edge.y + scale, width, height };
+            drawCaption({ box, layout: 0, align: fits && axis === 'y' ? 'left' : fits ? 'center' : axis === 'y' ? 'right' : 'left', leaders: [], cost: 0 },
+                layouts, colour, background, colour);
+        }
+
         // Enclosures: each target a group, one outline each, their caption shared.
         const index = new Map<string, any[]>();
         for (const item of items) {
@@ -536,9 +589,10 @@ export function createMarkupOverlay(options: MarkupOverlayOptions): MarkupOverla
     };
 
     return {
-        render(nextRegions, nextEnclosures) {
+        render(nextRegions, nextEnclosures, nextReferences = new Map()) {
             regions = nextRegions;
             enclosures = nextEnclosures;
+            references = nextReferences;
             draw();
         },
         problems: () => problems,
@@ -546,12 +600,22 @@ export function createMarkupOverlay(options: MarkupOverlayOptions): MarkupOverla
             const geo = geoRegionOf(region);
             return geo ? ('problem' in geo ? geo.problem : undefined) : spansOf(region).problem;
         },
+        checkReference: (axis, value) => {
+            const axisScale = scales[axis] ? view.scale(scales[axis]) : undefined;
+            if (typeof axisScale !== 'function') return `the chart has no ${axis} scale to mark.`;
+            const at = positionOf(axis, value);
+            const range = (axisScale.range() as number[]).map(Number);
+            if (at === undefined) return `${String(value)} is not on this axis.`;
+            if (at < Math.min(...range) - 0.5 || at > Math.max(...range) + 0.5) return `${String(value)} lies outside the plot.`;
+            return undefined;
+        },
         sync: () => {
-            if (regions.size > 0 || enclosures.size > 0) draw();
+            if (regions.size > 0 || enclosures.size > 0 || references.size > 0) draw();
         },
         destroy: () => {
             regions = new Map();
             enclosures = new Map();
+            references = new Map();
             detach();
         },
     };

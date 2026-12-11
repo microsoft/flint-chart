@@ -28,7 +28,7 @@ import {
 describe('value label precision', () => {
   describe('choosing the digits', () => {
     it('keeps three significant figures rather than the raw decimals', () => {
-      expect(inferValueLabelFormat([3.14159265, 2.71828182], undefined)).toBe(',.2~f');
+      expect(inferValueLabelFormat([3.14159265, 2.71828182], undefined)).toBe(',.2f');
       expect(formatValueApprox(3.14159265, ',.2~f')).toBe('3.14');
     });
 
@@ -40,11 +40,20 @@ describe('value label precision', () => {
     it('does not round the small values in a series out of existence', () => {
       // Sized off the largest value alone, 0.001 and 0.05 both print `0` on
       // bars that plainly are not zero. The smallest value claims the
-      // decimals it needs; `~` keeps them off the large ones.
+      // decimals it needs; in a series spanning magnitudes `~` keeps them off the large ones.
       const pattern = inferValueLabelFormat([0.001, 0.05, 3.2, 180, 5000], undefined);
       expect(pattern).toBe(',.3~f');
       const drawn = [0.001, 0.05, 3.2, 180, 5000].map((v) => formatValueApprox(v, pattern));
       expect(drawn).toEqual(['0.001', '0.05', '3.2', '180', '5,000']);
+    });
+
+    it('prints every label at one precision, so a value with a trailing zero keeps it', () => {
+      // `.1~f` printed 16.0 as `16` beside `18.3` — a label that reads as another precision.
+      const shares = [65.7, 18.32, 15.99, 61.69, 10.12, 28.19];
+      const pattern = inferValueLabelFormat(shares, undefined);
+      expect(shares.map((v) => formatValueApprox(v, pattern))).toEqual(['65.7', '18.3', '16.0', '61.7', '10.1', '28.2']);
+      // Where every label would end in zeros, the set prints whole.
+      expect(inferValueLabelFormat([12.001, 45.002, 78.0], undefined)).toBe(',d');
     });
 
     it('falls back to an exponent when the zeros outrun the digits', () => {
@@ -52,8 +61,9 @@ describe('value label precision', () => {
       expect(formatValueApprox(3.5e-7, '.2~e')).toBe('3.5e-7');
     });
 
-    it('reaches for a k/M suffix once the numbers get long', () => {
-      expect(inferValueLabelFormat([1234567, 2345678], undefined)).toBe('.3~s');
+    it('takes a k/M suffix only where the house format asks for one; compaction is the house rule’s', () => {
+      expect(inferValueLabelFormat([1234567, 2345678], '~s')).toBe('.3~s');
+      expect(inferValueLabelFormat([1234567, 2345678], undefined)).toBe(',d');
       expect(formatValueApprox(1234567, '.3~s')).toBe('1.23M');
       expect(formatValueApprox(999600, '.3~s')).toBe('1M');
     });
@@ -64,7 +74,7 @@ describe('value label precision', () => {
       // numbers is not asking for that, so small values keep their decimals.
       const house = '~s';
       expect(inferValueLabelFormat([0.00123456, 0.0034], house)).not.toContain('s');
-      expect(inferValueLabelFormat([0.00123456, 0.0034], house)).toBe('.5~f');
+      expect(inferValueLabelFormat([0.00123456, 0.0034], house)).toBe('.5f');
     });
 
     it('fills in a precision the house left open, and respects one it stated', () => {
@@ -82,14 +92,14 @@ describe('value label precision', () => {
       // different height that printed `100` eight times — a caption the
       // chart itself refutes, and the reader believes the number.
       const near = [100.1, 100.2, 100.15, 100.05, 100.25, 100.12, 100.18, 100.08];
-      expect(inferValueLabelFormat(near, ',.0f')).toBe(',.2~f');
+      expect(inferValueLabelFormat(near, ',.0f')).toBe(',.2f');
       // The house's grouping and sign survive; only the digits move.
-      expect(inferValueLabelFormat(near, '+,.0f')).toBe('+,.2~f');
+      expect(inferValueLabelFormat(near, '+,.0f')).toBe('+,.2f');
     });
 
     it('raises a stated precision that would print a value as zero', () => {
-      expect(inferValueLabelFormat([0.45, 0.82, 0.13], ',.0f')).toBe(',.1~f');
-      expect(inferValueLabelFormat([0.00123456, 0.0034, 0.0021], ',.0f')).toBe(',.3~f');
+      expect(inferValueLabelFormat([0.45, 0.82, 0.13], ',.0f')).toBe(',.1f');
+      expect(inferValueLabelFormat([0.00123456, 0.0034, 0.0021], ',.0f')).toBe(',.3f');
     });
 
     it('leaves a stated precision alone when the labels stay distinct', () => {
@@ -101,14 +111,14 @@ describe('value label precision', () => {
     it('finds the digits an inferred format needs, not just the ones its magnitude suggests', () => {
       // Three significant figures off the largest value gives `100` here;
       // the information in this series lives two digits further down.
-      expect(inferValueLabelFormat([100.1, 100.2, 100.15, 100.05], undefined)).toBe(',.2~f');
+      expect(inferValueLabelFormat([100.1, 100.2, 100.15, 100.05], undefined)).toBe(',.2f');
     });
 
     it('drops the suffix when three significant figures would collapse the values', () => {
       // `.3~s` prints both of these `1M`.
-      expect(inferValueLabelFormat([1000000, 1000400], undefined)).toBe(',d');
+      expect(inferValueLabelFormat([1000000, 1000400], ',~s')).toBe(',d');
       // Where they stay apart, the suffix is still the shorter read.
-      expect(inferValueLabelFormat([123456789, 987654321], undefined)).toBe('.3~s');
+      expect(inferValueLabelFormat([123456789, 987654321], ',~s')).toBe('.3~s');
     });
 
     it('never invents a digit the data does not carry', () => {
@@ -210,7 +220,7 @@ describe('value label precision', () => {
         },
       } as any);
       const text = (spec.layer ?? []).find((l: any) => (l.mark?.type ?? l.mark) === 'text');
-      expect(text?.encoding?.text?.format).toBe(',.2~f');
+      expect(text?.encoding?.text?.format).toBe(',.2f');
     });
 
     it('states the precision it chose on the label it prints', () => {

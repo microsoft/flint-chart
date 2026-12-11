@@ -1,0 +1,738 @@
+{
+  "id": "marks",
+  "title": "Marks: bars, pies, dots, order, outlines",
+  "summary": "How marks are drawn: bar shape and width, pie and donut rules, dots on lines and scatters, stacking and category order, fills and outlines, redundant dash and shape cues, missing data and chart-type limits. Area edges, bar opacity and edge ink, wedge order/start/hole, dot density and least bar length have landed (M1–M6), and the Opower six-slice largestFirst pie that drew no slices was fixed on 2026-12-01 in applyArcRules; what remains is a pie-label regression, dots dropped on long lines, clipped scatter dots, and mostly missing vocabulary (stack order, slice and chart-type limits, ring centre and remainder, outside wedge labels, px bar width, house shape/dash sequences).",
+  "candidates": [
+    {
+      "id": "pie-labels-dropped",
+      "title": "Pies print no values where the house asks for them",
+      "status": "regression",
+      "type": "bug",
+      "severity": "high",
+      "houses": [
+        "pearson",
+        "radx-up",
+        "visa",
+        "who",
+        "ibcs",
+        "gov-canada",
+        "clarity"
+      ],
+      "problem": "pearson (`dataLabels.show: 'whenTheyFit'`) and radx-up (`'always'`) state value labels, which the docs say cover a pie of five slices or fewer, yet browser-pie and pearson's donut card print none; pearson's card had percentages outside the ring at the earlier review, so this regressed. visa, who, ibcs, gov-canada and clarity (all `always`/`whenTheyFit`) draw the same unlabelled five-slice pie, while the houses whose pies do carry percentages (finastra, human-managed, justice-innovation-lab) all state `placement: 'atMark'` and the blank ones `outsideMark`.",
+      "proposal": "Under `dataLabels.show: 'always' | 'whenTheyFit'`, never drop arc labels for `placement: 'outsideMark'`: place them just past the rim (or fall back to inside the wedge) and report the fallback in `_theme.report`. Add a gallery check that browser-pie prints five labels for these houses.",
+      "examples": [
+        {
+          "house": "pearson",
+          "gap": "donut-rules",
+          "note": "The donut card now prints no values at all, where the earlier render had percentages outside the ring."
+        },
+        {
+          "house": "radx-up",
+          "chart": "browser-pie",
+          "note": "`show: 'always'` with `outsideMark`: five wedges and no label on any of them."
+        },
+        {
+          "house": "gov-canada",
+          "chart": "browser-pie",
+          "note": "Another `always` house: five slices, no values printed."
+        }
+      ]
+    },
+    {
+      "id": "chart-type-policy",
+      "title": "Discouraged chart types and over-full charts are drawn without a word",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "ibcs",
+        "baltimore-storymaps",
+        "gitlab",
+        "aviva",
+        "opower",
+        "aws-cloudscape",
+        "kraft-heinz",
+        "vtex",
+        "gov-canada",
+        "pinterest-gestalt",
+        "sonos",
+        "justice-innovation-lab",
+        "unhcr"
+      ],
+      "problem": "ibcs discourages pies (bars instead), baltimore-storymaps prefers treemaps, gitlab favours columns, aviva offers only pies, doughnuts and value bars; gov-canada caps run charts at three lines, kraft-heinz and vtex at four, aws-cloudscape at 8 series, pinterest-gestalt at four colours, unhcr at six categories, and justice-innovation-lab splits groups of people into small multiples. ThemeSpec has no field for any of this: browser-pie, ev-share's fourth line (gov-canada's dark #002D42 cross) and electricity-mix-area's six areas (vtex) are drawn with nothing reported.",
+      "proposal": "A reported, never silent, `chartPolicy: { discouraged: { 'Pie Chart': 'Bar Chart' }, maxSeries: { line, bar }, maxCategories, onExceed: 'report' | 'facet' }` surfaced in `_theme.report`; a facet or substitute only where the caller allows it.",
+      "examples": [
+        {
+          "house": "ibcs",
+          "gap": "no-pies",
+          "note": "The pie is still drawn, with two near-white slices, though the house forbids pies."
+        },
+        {
+          "house": "gov-canada",
+          "chart": "ev-share",
+          "note": "Four lines where the guide allows three; the fourth falls past the template shapes and nothing is reported."
+        },
+        {
+          "house": "vtex",
+          "chart": "electricity-mix-area",
+          "note": "Six areas against a four-line, five-colour ceiling; the sixth takes a grey the house never names."
+        }
+      ]
+    },
+    {
+      "id": "stack-order",
+      "title": "Colour 1 stacks on top; most guides put it on the baseline",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "cfpb",
+        "tractie",
+        "elastic",
+        "gitlab",
+        "liferay",
+        "economist",
+        "mailchimp",
+        "ebay",
+        "visma",
+        "urban-institute",
+        "radx-up",
+        "adobe-spectrum"
+      ],
+      "problem": "cfpb's stacked_bar_chart, tractie's anatomy, economist p7, gitlab's and elastic's area specimens, mailchimp's palette card and visma's specimen put the first series on the baseline with the key in the same order; Flint stacks colour 1 on top (Nuclear in electricity-stacked, Coal in electricity-mix-area), and ebay's stack reads light-to-dark upside down. radx-up wants the largest contributor at the base and adobe-spectrum's RSC stacks the first series last, so a single fixed order cannot serve every house, and types.ts has no stack-order field.",
+      "proposal": "Add `marks.stackOrder: 'firstAtBase' | 'firstOnTop' | 'largestAtBase'` (largest judged at the first x), applied to stacked bars and areas, with the key listing series in stack order. Consider `firstAtBase` as the default, since most guides draw it.",
+      "examples": [
+        {
+          "house": "cfpb",
+          "chart": "electricity-stacked",
+          "note": "Nuclear (green, colour 1) fills the top of each column; the guide puts Base fare green at the base."
+        },
+        {
+          "house": "gitlab",
+          "chart": "electricity-mix-area",
+          "note": "Coal (colour 1) is the top band, where the story stacks series 0 on the baseline."
+        },
+        {
+          "house": "tractie",
+          "chart": "electricity-stacked",
+          "note": "Dark-blue category-1 Nuclear on top; the anatomy puts category-1 on the baseline."
+        }
+      ]
+    },
+    {
+      "id": "donut-hole-unstated",
+      "title": "Donut houses draw browser-pie as a full pie: the hole is left unstated",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "semrush",
+        "sprout-social",
+        "morningstar",
+        "pinterest-gestalt",
+        "adobe-spectrum",
+        "liferay",
+        "redhat-patternfly",
+        "shopify-polaris",
+        "wwf",
+        "economist",
+        "pearson",
+        "goldman-sachs",
+        "london-city-intelligence",
+        "salesforce",
+        "datadog",
+        "tractie"
+      ],
+      "problem": "Sixteen houses whose guides draw donuts or rings (semrush 'donut only', sprout-social, morningstar's ≈45% hole, salesforce's thin ring, polaris-viz's 36px ring) render browser-pie as a solid pie: `geometry.arc.hole` exists since M4, but none of them sets it. semrush and liferay state the hole only in `chartDefaults['Donut Chart']`, which a Pie Chart never reads, and where a donut is drawn its hole is off the guide (morningstar ≈35% vs 45%, datadog ≈35% vs ≈60%).",
+      "proposal": "Set `geometry.arc.hole` in these house themes (semrush 0.67, sprout-social 0.6, morningstar 0.45, pinterest-gestalt 0.6 …) and drop the `Donut Chart` innerRadius duplicates; have the theme lint report a `chartDefaults['Donut Chart'].innerRadius` with no `geometry.arc.hole`.",
+      "examples": [
+        {
+          "house": "morningstar",
+          "gap": "donut-rules",
+          "note": "Largest-first from 12 now holds, but the hole is ≈35% of the radius against the guide's ≈45%."
+        },
+        {
+          "house": "semrush",
+          "chart": "browser-pie",
+          "note": "A solid pie: the hole lives only in `chartDefaults['Donut Chart']`, so this Pie Chart has none."
+        },
+        {
+          "house": "sprout-social",
+          "chart": "browser-pie",
+          "note": "Full pie with 1px white cuts where the guide allows donuts only."
+        }
+      ]
+    },
+    {
+      "id": "scatter-edge-clipping",
+      "title": "Scatter dots at the extremes are cut in half by the plot edge",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "goldman-sachs",
+        "human-managed",
+        "sunlight",
+        "orange",
+        "uswds",
+        "metlife",
+        "usaid-oha",
+        "taso",
+        "airbnb-visx",
+        "mailchimp",
+        "apple-hig",
+        "minnpost",
+        "monash-climate",
+        "visma",
+        "dell"
+      ],
+      "problem": "In gapminder-bubble the log x domain ends exactly at the data, so the lowest-GDP Africa dot (~66 years) and the Asia dot past 100,000 sit centred on the plot's left and right edges: cut flat in goldman-sachs, taso, sunlight, orange and metlife, half over the label gutter in human-managed, on the y axis line in dell (whose guide asks for an axis max past the data). Fifteen houses show it, so it is a compiler default, not a house choice.",
+      "proposal": "Pad point scales by the largest drawn radius (or nice a log domain one step out) so every dot sits whole inside the plot.",
+      "examples": [
+        {
+          "house": "goldman-sachs",
+          "chart": "gapminder-bubble",
+          "note": "The Asia dot at ~100,000 is cut flat at the right edge and the Africa dot at the left end at x=134."
+        },
+        {
+          "house": "human-managed",
+          "chart": "gapminder-bubble",
+          "note": "The lowest-GDP Africa dot is centred on the left edge, half over the label gutter."
+        },
+        {
+          "house": "uswds",
+          "chart": "gapminder-bubble",
+          "note": "Africa's dot at ~66 is half cut on the left; the 100,000+ Europe dot sits on the right edge."
+        }
+      ]
+    },
+    {
+      "id": "line-dots-dropped",
+      "title": "Houses that dot every reading lose the dots on long lines",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": [
+        "trafford",
+        "gov-canada",
+        "liferay",
+        "kraft-heinz",
+        "cmu",
+        "dell",
+        "uswds",
+        "visa",
+        "clarity",
+        "sonos",
+        "twilio-paste"
+      ],
+      "problem": "Each of these themes states `geometry.point.presence: 'full'` and its guide dots every reading, but us-unemployment (24 readings) is a bare line: M5's default `density: 'countable'` keeps dots only up to 12 readings, and none of them states `density: 'all'`. trafford's review reads it as single- versus multi-series (ev-share keeps its dots); clarity loses its only shape cue; gov-canada's 12-month area card also draws no hollow markers.",
+      "proposal": "Treat an explicitly stated `presence: 'full'` as `density: 'all'` unless the house states a density (or set `density: 'all'` in these themes), and check why gov-canada's area chart draws no vertex markers at 12 readings.",
+      "examples": [
+        {
+          "house": "trafford",
+          "chart": "us-unemployment",
+          "note": "A bare orange line with no dot on any year, while ev-share dots every reading."
+        },
+        {
+          "house": "cmu",
+          "chart": "us-unemployment",
+          "note": "No round markers on 24 readings, though the PDF draws a dot at every one."
+        },
+        {
+          "house": "gov-canada",
+          "gap": "area-fill",
+          "note": "The 2px edge and 15% fill are right, but no hollow markers on the 12 readings despite `presence: 'full'`."
+        }
+      ]
+    },
+    {
+      "id": "wedge-labels-outside",
+      "title": "Wedges cannot be labelled outside the rim with their names",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "unhcr",
+        "dallas-morning-news",
+        "michelin",
+        "datadog",
+        "adobe-spectrum",
+        "pearson",
+        "radx-up",
+        "ons",
+        "sunlight",
+        "justice-innovation-lab",
+        "ibm-carbon"
+      ],
+      "problem": "unhcr ('Chrome 65%' outside the rim), dallas-morning-news (callouts on 0.5pt black pointers), michelin (boxed 'A - 32%' on leaders), datadog and adobe-spectrum (name over value), pearson (names outside, values inside), radx-up (category, %, value), ons and sunlight label wedges directly with no key. Flint's only arc label is a value at the mark with the names in a key; dallas-morning-news' `show: 'never'` for bars silences its pie too (ibm-carbon likewise), and justice-innovation-lab's '6%' and '5%' collide across the 12 o'clock wedge.",
+      "proposal": "`geometry.arc.labels: { placement: 'inside' | 'outside' | 'callout', content: ['category', 'share', 'value'], leader: { weight, ink } }`, read independently of the bars' `dataLabels.show`, with `legend.suppressWhenValuesPrinted` dropping the key; plus a collision pass that moves labels too big for their wedge outside.",
+      "examples": [
+        {
+          "house": "unhcr",
+          "gap": "pie-labels",
+          "note": "A two-row key over the pie and no names or shares beside the slices."
+        },
+        {
+          "house": "michelin",
+          "gap": "donut-callouts",
+          "note": "Labels are a top-left key; no boxed 'A - 32%' callouts on leader lines."
+        },
+        {
+          "house": "justice-innovation-lab",
+          "chart": "browser-pie",
+          "note": "'6%' and '5%' crowd each other and run across the slice edges at the top wedge."
+        }
+      ]
+    },
+    {
+      "id": "slice-ceiling-fold",
+      "title": "Pies keep every slice: no ceiling folds the tail into one 'Other'",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "aviva",
+        "bbc-audiences",
+        "cmu",
+        "michelin",
+        "pinterest-gestalt",
+        "pearson",
+        "urban-institute",
+        "cato"
+      ],
+      "problem": "aviva folds everything past the fourth segment into a fifth 'All others'; cmu and michelin keep two or three slices plus Others, bbc-audiences one subject slice against the rest, pinterest-gestalt 2–3, pearson and urban-institute fewer than five and cato four. Flint draws all five browser-pie wedges; folding happens only at the palette's end (aviva's max-five card: six wedges with 'Others (2)'), and bbc-audiences' overflow ink #eaeaea equals its third ink, so Edge and 'Others (2)' are two identical slices.",
+      "proposal": "`geometry.arc.maxSlices: n` that sums the smallest slices into one wedge in `ink.series.roles.other` (or into the last ink, aviva's 'intoLast'), reported when it fires; warn, or fold, when `overflow` equals a palette ink.",
+      "examples": [
+        {
+          "house": "aviva",
+          "gap": "max-five",
+          "note": "Six wedges, the tail folded only past the palette, where ION stops at five with 'All others'."
+        },
+        {
+          "house": "bbc-audiences",
+          "gap": "pie-rules",
+          "note": "Edge and 'Others (2)' are both #eaeaea; the guide keeps one teal subject against one grey remainder."
+        },
+        {
+          "house": "cmu",
+          "gap": "pie-slices",
+          "note": "Edge, Firefox and Other remain as 12%/6%/5% wedges instead of one 'All others'."
+        }
+      ]
+    },
+    {
+      "id": "ring-centre-remainder",
+      "title": "Single-value rings and donut totals: the remainder is data and the hole is empty",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "aviva",
+        "tractie",
+        "wwf",
+        "metlife",
+        "redhat-patternfly",
+        "datadog",
+        "adobe-spectrum",
+        "semrush"
+      ],
+      "problem": "aviva, tractie and wwf draw one share as an arc against a grey track (#ccc, accent.gray.subtle, context grey) with the figure large in the hole; Flint treats the remainder as a second category (aviva's in #a9b2c6, tractie's 'Rest' in teal, wwf's 'Remaining' in pale aqua) under a titled key and leaves the hole empty. metlife, redhat-patternfly, datadog, adobe-spectrum and semrush print the total in the donut's centre; every hole is empty, though the KPI template already draws `type.display`.",
+      "proposal": "`ink.series.roles.remainder` (track ink, kept out of keys and contrast checks), plus `geometry.arc.centre: 'total' | 'value' | 'none'` set in `type.display` with an optional caption line.",
+      "examples": [
+        {
+          "house": "aviva",
+          "gap": "single-value",
+          "note": "The remainder takes the second data ink #a9b2c6 with an 'Answer' key; the hole is empty instead of '75%'."
+        },
+        {
+          "house": "tractie",
+          "gap": "progress-ring",
+          "note": "'Rest' in teal as a second category, 'Coverage' as a headline, nothing in the centre."
+        },
+        {
+          "house": "redhat-patternfly",
+          "gap": "donut-centre",
+          "note": "Clean 3px gaps, but no '100 / Pets' total in the hole."
+        }
+      ]
+    },
+    {
+      "id": "house-shape-dash-sequences",
+      "title": "A house's marker-shape and dash sequence cannot be stated",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "gov-canada",
+        "clarity",
+        "tractie",
+        "twilio-paste",
+        "liferay",
+        "cfpb",
+        "uswds"
+      ],
+      "problem": "Since M3, shapes and dashes follow the colour order, but always in Flint's sequence (circle, square, triangle, cross). gov-canada wants triangle, square, circle; clarity circle then triangle; tractie circle, diamond, square, triangle; twilio-paste ◆■●▲; liferay blue dotted squares and red dashed circles; cfpb its own five dash arrays. `geometry.point.shape` holds one glyph, and uswds' dashed series also wants markers darker than its line (#C05600 on #FA9441).",
+      "proposal": "`marks.shapes: PointShape[]` and `ink.series.dashes: number[][]`, indexed with `ink.series.categorical` when `redundantChannels` lists them; optionally `ink.series.markerContrast` for markers darker than their line.",
+      "examples": [
+        {
+          "house": "gov-canada",
+          "gap": "marker-shapes",
+          "note": "Hollow markers are drawn, but Online gets circles where the guide gives series 1 triangles."
+        },
+        {
+          "house": "tractie",
+          "gap": "marker-shapes",
+          "note": "Shapes pair with colours, but in circle/square/triangle/cross, not the house's circle/diamond/square/triangle."
+        },
+        {
+          "house": "cfpb",
+          "gap": "dash-patterns",
+          "note": "Dash order is fixed, but the house's own five dashes cannot be stated."
+        }
+      ]
+    },
+    {
+      "id": "bar-width-px",
+      "title": "Bar width follows the category count: no px width, and the band step is not held",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "redhat-patternfly",
+        "tractie",
+        "ebay",
+        "ibm-carbon",
+        "visma",
+        "minnpost"
+      ],
+      "problem": "redhat-patternfly draws 10px bars, tractie 16px with ≥8px gaps, ebay 12–24px, ibm-carbon at most 16px; with only `geometry.band.fraction`, redhat's single bars are ~30px and its grouped ones ~5px, ebay's grouped members 7–8px. tractie's `layout.bandStep: 24` with `bandStepFit: 0` is not held on stacked or signed columns (~31px in electricity-stacked, ~23px in temp-anomaly), minnpost's two-bar chart shrinks to a ~190px plot in a 640px canvas, and visma cannot give horizontal bars a thicker band and no grid because no guard varies by orientation.",
+      "proposal": "`geometry.band.width: number | { min, max }` (px) with `minGap`, the step derived from it; honour `bandStepFit` on stacked and signed columns and `layout.targetWidth` for few categories; add `ThemeGuard.orientation: 'horizontal' | 'vertical'`.",
+      "examples": [
+        {
+          "house": "redhat-patternfly",
+          "gap": "bar-width",
+          "note": "Three single bars ~30px wide against the guide's fixed 10px."
+        },
+        {
+          "house": "tractie",
+          "chart": "electricity-stacked",
+          "note": "Five columns ~31px wide with ~20px gaps, though `bandStepFit: 0` should hold a 16px bar."
+        },
+        {
+          "house": "visma",
+          "chart": "population",
+          "note": "~8px horizontal bars in a ~21px step with vertical gridlines; the guide's are ~75% of the step, gridless."
+        }
+      ]
+    },
+    {
+      "id": "redundant-cue-scope",
+      "title": "Redundant shapes appear where the house did not ask: instead of dashes, and on sized bubbles",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": [
+        "uswds",
+        "twilio-paste",
+        "visma",
+        "liferay"
+      ],
+      "problem": "uswds states `redundantChannels: ['dash']`, yet ev-share draws four solid lines with circle, burst, star and cog markers and no dash, and the key repeats the shapes. twilio-paste, visma and liferay get circle/square/triangle/cross on gapminder-bubble, where the size channel already shrinks the smallest marks to 2–3px specks whose shape cannot be read; visma's guide keeps scatter dots round.",
+      "proposal": "Draw only the channels listed in `redundantChannels`, giving dash patterns to every line after the first; skip the shape channel on charts whose points carry a size encoding, or below a least mark size.",
+      "examples": [
+        {
+          "house": "uswds",
+          "chart": "ev-share",
+          "note": "Four solid lines told apart by burst, star and cog markers; no line is dashed."
+        },
+        {
+          "house": "twilio-paste",
+          "chart": "gapminder-bubble",
+          "note": "The Asia triangle near 100,000 and the smallest dots are 2–3px specks whose shape cannot be told."
+        }
+      ]
+    },
+    {
+      "id": "stacked-area-tint",
+      "title": "Stacked areas take the pale tint meant for overlapping areas",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "opower",
+        "liferay",
+        "gov-canada"
+      ],
+      "problem": "opower's 30%, liferay's 10% and gov-canada's 15% area opacities are meant for one area or areas that overlap; Flint applies them to every band of electricity-mix-area, so Coal is a pale field and opower's 'Wind & solar' a near-white yellow wash. liferay's stacked EV-share card fills bands that never overlap with a 10% wash, and no theme guard tells stacked from overlapping areas.",
+      "proposal": "Draw stacked bands solid by default, reading `geometry.area.opacity` as the overlap tint, or add `ThemeGuard.isStacked` so a variant can set the stacked opacity.",
+      "examples": [
+        {
+          "house": "liferay",
+          "gap": "area-opacity",
+          "note": "Edges now read, but four stacked bands climb to ~165 under a 10% wash meant for overlapping areas."
+        },
+        {
+          "house": "opower",
+          "chart": "electricity-mix-area",
+          "note": "Every layer a 30% tint under a 3px edge; 'Wind & solar' nearly vanishes."
+        },
+        {
+          "house": "gov-canada",
+          "chart": "electricity-mix-area",
+          "note": "Six stacked bands at 15% read as pale washes; Coal is barely tinted."
+        }
+      ]
+    },
+    {
+      "id": "missing-data",
+      "title": "Missing readings vanish instead of being bridged or marked",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "gitlab",
+        "human-managed",
+        "semrush"
+      ],
+      "problem": "gitlab joins a gap in continuous data with a dashed grey bridge, semrush draws missing periods dashed (0 is data, n/a is not), and human-managed draws a null category as a grey #ADADAD placeholder labelled 'No data'. Flint breaks gitlab's lines at Thursday with nothing across, and human-managed's April is an empty slot; `ink.series.roles.missing` inks a category named Missing/N/A, not a null value.",
+      "proposal": "`marks.missing: { style: 'bridge' | 'break' | 'placeholder' | 'omit', ink, dash }` applied to null readings, distinct from `roles.missing`.",
+      "examples": [
+        {
+          "house": "gitlab",
+          "gap": "data-gap",
+          "note": "Every line stops at Wed and resumes at Fri; no dashed grey bridge."
+        },
+        {
+          "house": "human-managed",
+          "gap": "null-data",
+          "note": "April is an empty slot with only its gridline, not a grey 'No data' placeholder."
+        }
+      ]
+    },
+    {
+      "id": "unasked-mark-edges",
+      "title": "Edges the house never draws: outlines on light fills, dividers on bullet bands",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": [
+        "cfpb",
+        "bbc-audiences",
+        "aviva",
+        "michelin"
+      ],
+      "problem": "cfpb's columns and wedges are flat fills, yet every browser-pie slice and the green bars in medals-grouped and electricity-stacked carry a ~1px darker edge with `marks.outline` unset. bbc-audiences' #eaeaea segments and dots get a 1px mid-grey edge from the default `minContrast.fill` (1.25:1) against the #f5f5f5 pane; aviva's 3px wedge divider (`marks.separator`) also cuts the bullet's range bands into slivers; michelin's stack segments are each outlined in their own hue, so every boundary carries two lines.",
+      "proposal": "Drop the texture/visibility outline when `marks.outline` is unset or `presence: 'omit'`; test stacked fills against the neighbouring segment rather than only the pane; scope `marks.separator` to parts of a whole (`on: ['arc', 'stack']`), not a bullet's background ranges.",
+      "examples": [
+        {
+          "house": "cfpb",
+          "chart": "browser-pie",
+          "note": "A dark ~1px rim on every slice, where the guide says 'no rounding or outline'."
+        },
+        {
+          "house": "bbc-audiences",
+          "chart": "medals-grouped",
+          "note": "Bronze bars in #eaeaea with a mid-grey outline the guide never draws."
+        },
+        {
+          "house": "michelin",
+          "chart": "electricity-stacked",
+          "note": "Each segment outlined in its own hue: two 1px lines at every stack boundary."
+        }
+      ]
+    },
+    {
+      "id": "smaller-issues",
+      "title": "Smaller issues",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": [
+        "pinterest-gestalt",
+        "cato",
+        "radx-up",
+        "dell",
+        "gov-canada",
+        "goldman-sachs",
+        "aviva",
+        "kraft-heinz",
+        "sunlight",
+        "morningstar",
+        "opower",
+        "clarity",
+        "aws-cloudscape",
+        "bbc-audiences",
+        "elastic",
+        "liferay",
+        "dallas-morning-news"
+      ],
+      "problem": "Stacked columns lose `cornerRadius` on their top segment (pinterest-gestalt); no house category order (cato highest first, radx-up 'Other/Unknown' last); a line or area on a month axis starts half a step in from the y axis (dell, gov-canada); no half-ring sweep (goldman-sachs) or ring diameter cap (aviva); no lead-slice-plus-greys pie (kraft-heinz); clarity's continuous-colour cells want a 1px #17252b border. House-side settings left unset: sunlight's columns fill ~90% of the band (`geometry.band.fraction`), morningstar's −0.03 1960s bar vanishes (`geometry.band.minLength: 2`), opower's 'Other' takes the yellow attention ink with no value column in the key, aws-cloudscape's line floats off zero (`structure.axis.floating: 'keep'`), and bbc-audiences' 2:1 plot aspect, elastic's zero margins, liferay's rounded frame and dallas-morning-news' beige single-line box cannot be stated.",
+      "proposal": "Round the value end of the last segment in each stack under `geometry.band.cornerRadius`; add `annotation.categoryOrder` with a residual-last rule and `structure.axis.categorical.inset: 'none'` for point axes; set the existing fields in the house themes named above; leave the layout words (plot aspect, px margin, frame radius, plot fill) to the layout topic.",
+      "examples": [
+        {
+          "house": "pinterest-gestalt",
+          "chart": "electricity-stacked",
+          "note": "Top Nuclear segments end square while single columns round 4px."
+        },
+        {
+          "house": "cato",
+          "gap": "sort-policy",
+          "note": "China, India, Indonesia … as given, where the house ranks highest first."
+        },
+        {
+          "house": "morningstar",
+          "chart": "temp-anomaly",
+          "note": "No bar at the 1960s, only the label, so the decade reads as missing."
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "chart-type and count policy",
+      "need": "Discouraged chart types with a substitute, and series, category and slice ceilings that report (or facet) when exceeded.",
+      "proposal": "chartPolicy: { discouraged, substitute, maxSeries: { line, bar }, maxCategories, onExceed: 'report' | 'facet' }, surfaced in _theme.report",
+      "houses": [
+        "opower",
+        "aws-cloudscape",
+        "ibcs",
+        "baltimore-storymaps",
+        "kraft-heinz",
+        "vtex",
+        "gov-canada",
+        "aviva",
+        "sonos",
+        "pinterest-gestalt",
+        "unhcr",
+        "justice-innovation-lab",
+        "gitlab"
+      ]
+    },
+    {
+      "term": "ring centre figure",
+      "need": "The total or the single value set large in a donut's hole, with a caption beneath ('40K / Visitors', '100 / Pets', 'Total 100%').",
+      "proposal": "geometry.arc.centre: 'total' | 'value' | 'none' set in type.display, with a caption line",
+      "houses": [
+        "adobe-spectrum",
+        "redhat-patternfly",
+        "semrush",
+        "tractie",
+        "wwf",
+        "metlife",
+        "aviva",
+        "datadog"
+      ]
+    },
+    {
+      "term": "outside wedge labels",
+      "need": "Each wedge named with its share (and value) outside the rim, on a leader or in a callout box, with no key.",
+      "proposal": "geometry.arc.labels: { placement: 'inside' | 'outside' | 'callout', content: ['category', 'share', 'value'], leader: { weight, ink } }",
+      "houses": [
+        "unhcr",
+        "michelin",
+        "datadog",
+        "adobe-spectrum",
+        "pearson",
+        "dallas-morning-news",
+        "radx-up"
+      ]
+    },
+    {
+      "term": "slice ceiling with fold",
+      "need": "At most n wedges; the smallest summed into one 'Other' (or into the last ink).",
+      "proposal": "geometry.arc.maxSlices: number with fold: 'intoOther' | 'intoLast'",
+      "houses": [
+        "aviva",
+        "bbc-audiences",
+        "cmu",
+        "pearson",
+        "michelin",
+        "pinterest-gestalt"
+      ]
+    },
+    {
+      "term": "stack order",
+      "need": "The first series (or the largest) on the baseline of a stack, the key in stack order.",
+      "proposal": "marks.stackOrder: 'firstAtBase' | 'firstOnTop' | 'largestAtBase'",
+      "houses": [
+        "cfpb",
+        "liferay",
+        "tractie",
+        "elastic",
+        "gitlab",
+        "radx-up"
+      ]
+    },
+    {
+      "term": "ordered shape and dash sets",
+      "need": "The nth series always with the house's nth marker shape and dash pattern.",
+      "proposal": "marks.shapes: PointShape[] and ink.series.dashes: number[][], indexed with ink.series.categorical",
+      "houses": [
+        "cfpb",
+        "liferay",
+        "clarity",
+        "gov-canada",
+        "tractie",
+        "twilio-paste"
+      ]
+    },
+    {
+      "term": "absolute bar width",
+      "need": "Bars a fixed px width, or clamped to a px range with a least gap, whatever the category count.",
+      "proposal": "geometry.band.width: number | { min, max } with geometry.band.minGap",
+      "houses": [
+        "redhat-patternfly",
+        "tractie",
+        "ebay",
+        "ibm-carbon"
+      ]
+    },
+    {
+      "term": "remainder / track ink",
+      "need": "The unfilled part of a single-value ring in a context grey, never data and never in a key.",
+      "proposal": "ink.series.roles.remainder (excluded from keys and contrast checks)",
+      "houses": [
+        "tractie",
+        "aviva",
+        "wwf"
+      ]
+    },
+    {
+      "term": "missing-data style",
+      "need": "Null readings drawn as a dashed bridge, a break or a grey 'No data' placeholder, distinct from a category named Missing.",
+      "proposal": "marks.missing: { style: 'bridge' | 'break' | 'placeholder' | 'omit', ink, dash }",
+      "houses": [
+        "gitlab",
+        "semrush",
+        "human-managed"
+      ]
+    },
+    {
+      "term": "orientation and stacking guards",
+      "need": "Horizontal bars thicker and gridless beside narrow columns; a stacked area's opacity different from an overlapping one's.",
+      "proposal": "ThemeGuard.orientation: 'horizontal' | 'vertical' and ThemeGuard.isStacked",
+      "houses": [
+        "visma",
+        "liferay"
+      ]
+    },
+    {
+      "term": "values in the key",
+      "need": "Part-to-whole keys with a value beside each name ('Cats: 35', 'Cooling $120').",
+      "proposal": "legend.values: 'inline' | 'beside' with legend.valueAlign",
+      "houses": [
+        "opower",
+        "redhat-patternfly"
+      ]
+    },
+    {
+      "term": "house category order",
+      "need": "Nominal columns ranked highest first unless the author orders them; Other/Unknown/Missing always last.",
+      "proposal": "annotation.categoryOrder: 'asGiven' | 'byValueDescending' with labels.residualCategory: 'last'",
+      "houses": [
+        "cato",
+        "radx-up"
+      ]
+    }
+  ]
+}

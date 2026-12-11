@@ -1,13 +1,13 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
-import { noteRoomNeed, regionRoomNeed, roomPast } from '../core/annotation';
+import { noteRoomNeed, referenceLabelRoom, regionRoomNeed, roomPast } from '../core/annotation';
 import type { AxisLabelPlan } from '../core/axis-labels';
 import type { TextMeasurer } from '../core/legend-layout';
 import type { AssembleOptions } from '../core/types';
 import type { SemanticAnnotation } from '../core/field-semantics';
 import { comparableValue, selectorRowTest } from '../core/target-selector';
-import { markTypeOf } from './theme';
+import { growPadding, markTypeOf, takeFromPlotHeight } from './theme';
 import { niceExtent, tickStep } from './nice';
 
 type Notes = NonNullable<AssembleOptions['notes']>;
@@ -171,6 +171,8 @@ export function vlReserveNoteRoom(
     plot: { width: number; height: number } | undefined,
     axisLabels: Partial<Record<'x' | 'y', AxisLabelPlan>>,
     measure: TextMeasurer,
+    /** Whether the plan holds the axis's top at a semantic bound, which a ruler states like its own. */
+    boundMax = false,
 ): void {
     const notes = room.notes ?? [];
     // A stretch of x captioned at its top: by the placer's choice, or asked for.
@@ -271,7 +273,7 @@ export function vlReserveNoteRoom(
         // A value an update marks across the plot (a reference rule, a band) stays inside the axis.
         for (const value of references) if (value > hi) max = Math.max(max ?? -Infinity, value);
         // An end the spec states (a semantic bound) is kept; only Flint's own ruled ends move.
-        if (max === undefined || (!ruled && encodings.some((e) => e.scale?.domainMax !== undefined))) return;
+        if (max === undefined || boundMax || (!ruled && encodings.some((e) => e.scale?.domainMax !== undefined))) return;
         if (encodings.some((e) => e !== enc && e.scale?.domainMax !== undefined && e.scale.domainMax !== scale.domainMax)) return;
 
         if (ruled) {
@@ -310,6 +312,75 @@ const DOT_MARKS = new Set(['point', 'circle', 'square', 'line', 'trail', 'tick']
  * edge of a continuous axis: the axis is padded by the px the outline needs, so the outline is drawn
  * whole rather than cut at the plot's edge. Only dots and lines: a bar's outline is its own border.
  */
+/**
+ * A gutter past the plot for the labels of the reference lines the chart is drawn with
+ * (`AssembleOptions.referenceLabels`): right of the plot for lines across y, above it for lines
+ * across x, as wide (or tall) as the longest label needs. The plot gives the room, so the canvas
+ * the caller asked for holds: a width in px narrows by the gutter, a band step by its share.
+ */
+export function vlReserveReferenceGutter(
+    spec: any,
+    labels: AssembleOptions['referenceLabels'],
+    axisLabels: Partial<Record<'x' | 'y', AxisLabelPlan>>,
+    measure: TextMeasurer,
+    plot?: { width: number; height: number },
+): void {
+    if (!labels?.length) return;
+    for (const axis of ['y', 'x'] as const) {
+        const texts = labels.filter((label) => label.axis === axis && label.text).map((label) => label.text);
+        if (!texts.length) continue;
+        // The overlay sets its labels in the face of the first axis label it finds, so the room is
+        // for the larger of the two axes' faces.
+        const faces = [axisLabels.x, axisLabels.y].filter((face) => face?.fontSize);
+        const face = faces.sort((a, b) => b!.fontSize! - a!.fontSize!)[0] ?? axisLabels.x ?? axisLabels.y;
+        const chart = { ...(face?.fontSize ? { fontSize: face.fontSize } : {}), ...(face?.font ? { font: face.font } : {}) };
+        const measureAt = (fontSize: number) => measure(fontSize, chart.font ?? 'sans-serif', 'normal', 'normal');
+        const need = Math.ceil(Math.max(...texts.map((text) => referenceLabelRoom(text, axis, chart, measureAt))));
+        if (axis === 'y') {
+            growPadding(spec, 'right', need);
+            takeFromPlotWidth(spec, need, plot?.width);
+        } else {
+            growPadding(spec, 'top', need);
+            takeFromPlotHeight(spec, need);
+            takeFromBandHeight(spec, need, plot?.height);
+        }
+    }
+}
+
+/**
+ * A plot drawn in bands down y (horizontal bars) states its height as a step: the step loses its share
+ * of the planned plot's height (`plotHeight`), at most half, as `takeFromPlotWidth` does across x.
+ */
+function takeFromBandHeight(spec: any, px: number, plotHeight?: number): void {
+    if (!plotHeight || plotHeight <= 0) return;
+    const share = Math.max(0.5, (plotHeight - px) / plotHeight);
+    const visit = (node: any) => {
+        if (!node || typeof node !== 'object' || node.__themeSynthetic) return;
+        if (typeof node.height?.step === 'number') node.height = { ...node.height, step: +(node.height.step * share).toFixed(2) };
+        for (const child of node.layer ?? []) visit(child);
+    };
+    visit(spec);
+}
+
+/**
+ * The plot narrowed by `px`: a width stated in px loses it, a band step loses its share of the
+ * planned plot's width (`plotWidth`), at most half either way. The rules a theme set round it keep theirs.
+ */
+function takeFromPlotWidth(spec: any, px: number, plotWidth?: number): void {
+    const narrower = (width: number) => Math.max(Math.round(width * 0.5), Math.round(width - px));
+    const share = plotWidth && plotWidth > 0 ? Math.max(0.5, (plotWidth - px) / plotWidth) : undefined;
+    const view = spec.config?.view;
+    if (view && typeof view.continuousWidth === 'number') view.continuousWidth = narrower(view.continuousWidth);
+    if (view && typeof view.step === 'number' && share) view.step = +(view.step * share).toFixed(2);
+    const visit = (node: any) => {
+        if (!node || typeof node !== 'object' || node.__themeSynthetic) return;
+        if (typeof node.width === 'number') node.width = narrower(node.width);
+        else if (typeof node.width?.step === 'number' && share) node.width = { ...node.width, step: +(node.width.step * share).toFixed(2) };
+        for (const child of node.layer ?? []) visit(child);
+    };
+    visit(spec);
+}
+
 export function vlReserveEnclosureRoom(
     spec: any,
     enclosures: AssembleOptions['enclosures'],

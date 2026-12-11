@@ -1,0 +1,196 @@
+{
+  "id": "twilio-paste",
+  "date": "2026-12-01",
+  "verdict": "The palette-and-marker look reads as Paste: the strict navy/green/dark-green/blue sequence, a shape per series, light dashed grid, grey-blue L axis, Inter, bold title over a weak deck, white dividers between touching colours. What gives it away is everything around the plot: no white card on the grey page, the default light tooltip, no dark mode, and single lines with no markers; inside the plot, five-character decade labels truncated to '188…'.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The key is now in data order (Norway, China, Germany, United States). Still: markers ~7px against the 3px line (shapes hard to tell apart), the fourth shape is a cross not a triangle and the order is ●■▲✚ not ◆■●▲, a 14px semibold rotated 'EV share (%)' title, x labels for 2019 and 2021 where there are no readings, and no card or grey page."
+    },
+    {
+      "id": "sequence-offset",
+      "status": "open",
+      "note": "Unchanged: the browsers pie starts at colour 1 (navy Chrome, green, dark green, blue, slate). No chart-spec offset. White dividers between slices are drawn."
+    },
+    {
+      "id": "tooltip",
+      "status": "open",
+      "note": "Static card shows the bare line; ThemeInteraction still holds only `tooltipFormat`, `selectionBoundary` and `highlight`, so the #121C2D inverse card with #8891AA border, 8px radius and white 14px Inter cannot be stated."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Unchanged: the light chart, navy first. One ThemeSpec still states one surface; nothing pairs it with the #0F1621 surface and the #0263E0/#C8AFF0/#606B85 dark sequence."
+    },
+    {
+      "id": "markers",
+      "status": "open",
+      "note": "Markers card and gallery us-unemployment: a bare navy line, no marker on any of the 24 years, despite `point.presence: 'full'`. Multi-series lines (ev-share) still get markers only through the shape channel. On the card the y scale also floats from 3 with a label at every integer, where the hand-made panel runs 0–12 in steps of 2."
+    },
+    {
+      "id": "no-ramp",
+      "status": "improved",
+      "note": "The card has text only; judged from temp-heatmap. The domain now fits the data (key ≈ −8 to 33, Moscow January the palest cell) instead of −34…34. Still invented silently from the navy ink, and the pale end fails the house's 3:1 rule: Moscow January samples rgb(217,220,237), 1.4:1 on white."
+    },
+    {
+      "id": "accessibility",
+      "status": "open",
+      "note": "Text-only card. types.ts `ThemeInteraction` has no default-presets list, so `accessible-navigation` remains a per-chart choice."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "short-labels-ellipsised",
+      "title": "Short category labels truncated though they fit",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "label-truncation",
+      "rule": "Axis labels 10px Inter medium #121C2D (`usePasteHighchartsTheme`); Highcharts wraps or staggers category labels rather than cutting them.",
+      "current": "temp-anomaly: every decade prints as '188…', '190…' … '202…', so no bar can be read; each band is ~38px and '1880s' at 10px is ~27px. electricity-stacked: 'Germa…' while 'United States' in the next band wraps to two lines. The theme states `labels.truncation: 'ellipsis'`.",
+      "expected": "'1880s' … '2020s' in full (flat, or turned if they truly collide); 'Germany' in full.",
+      "proposal": "Measure before truncating, and try wrap/shrink/turn before ellipsis; never cut a label to fewer characters than `labels.minChars` (make its default ≥ 4 for years and decades).",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "line-key-bare-shapes",
+      "title": "Line keys show oversized bare shapes, not line-with-marker",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "legend-swatch",
+      "rule": "Highcharts default for line series: a short line in the series colour with its marker on it (research legend.swatchShape: 'line+marker for line series').",
+      "current": "Signature card and ev-share: the key shows bare ●■▲✚ glyphs ~16px across, roughly twice the ~7px markers on the lines they key, with no line sample.",
+      "expected": "A short 3px stroke with the series' marker at the marker's own size.",
+      "proposal": "`legend.swatch: 'lineWithPoint'`, sized from `geometry.point.vertexSize`.",
+      "charts": [
+        "ev-share"
+      ]
+    },
+    {
+      "id": "shapes-on-bubbles",
+      "title": "Redundant shapes put on sized bubbles, where the small ones can't be read",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "'Shapes can also be used in combination with color-coded data points': a marker shape per series on line charts, drawn at a readable marker size.",
+      "current": "gapminder-bubble: continents get ●■▲✚ on top of the size channel. The smallest marks (the Asia triangle near 100,000, the dot at ~82) are 2–3px specks whose shape cannot be told, while the largest triangle reads as a separate glyph family from the circles in the size key.",
+      "expected": "Shapes kept where every mark is at least marker size; on a sized scatter, colour plus outline only, or a minimum size for shaped marks.",
+      "proposal": "Drop the redundant shape channel when a size channel is present, or floor shaped marks at `geometry.point.size`.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "marker shape sequence",
+      "need": "The specimen's shape order per series (◆ ■ ● ▲), paired with the colour sequence; `geometry.point.shape` names one glyph for all dots.",
+      "proposal": "marks.point.shapes: PointShape[] (ordered, used by the redundant shape channel)",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "palette start offset",
+      "need": "Start anywhere in the ten-colour sequence and continue in order, wrapping.",
+      "proposal": "chart_spec.paletteOffset: n with ink.series.rotation: 'strict'",
+      "probe": "palette-rotation"
+    },
+    {
+      "term": "inverse tooltip",
+      "need": "#121C2D panel, 1px #8891AA border, 8px radius, 12px padding, white 14px Inter.",
+      "proposal": "interaction.tooltip: { surface: 'inverse', border, radius, padding, type }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "dark mode",
+      "need": "#0F1621 surface and its own ten-colour sequence, switched by the host.",
+      "proposal": "modes.dark: { ink: { surface, text, structure, series } }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "chart card",
+      "need": "Each chart a white card on a #F4F4F6 page (both reference images).",
+      "proposal": "layout.container: { page, background, border, radius, padding }",
+      "probe": "card-container"
+    },
+    {
+      "term": "always-on interactions",
+      "need": "Keyboard navigation and screen-reader descriptions on every chart without the author asking.",
+      "proposal": "interaction.defaults: ['accessible-navigation']",
+      "probe": "accessibility-default"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No markers on the single line.",
+        "Rotated 14px semibold 'Unemployment (%)' outweighs the 10px labels and repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels truncated to '188…' … '202…'.",
+        "Headline wraps, putting '(°C vs 1951–1980)' alone on line two.",
+        "Key labels ~8px, below the stated 10px; 'Direction' key title."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "x labels 2019 and 2021 with no readings under them.",
+        "Fourth shape a cross (United States), not the specimen's triangle.",
+        "Key glyphs about twice the size of the line markers."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "'Population' axis title adds nothing to the headline's '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'Count' y title is a field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "'Germa…' truncated while 'United States' wraps.",
+        "'Source' key title, which reads like a source line."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Axis title 'Generation (TWh)' over a 0%–100% share ruler.",
+        "Headline wraps leaving '1990–2020 (share)' on line two.",
+        "'%' on every tick (0%–100%)."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Smallest shaped marks (Africa cross near 13,000/64, Asia triangle at 100,000/80) are 2–3px specks.",
+        "Headline wraps after 'income', orphaning 'per capita (2018)'."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Invented navy ramp; Moscow winter cells ~1.4:1 against white, below the house's 3:1."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred over the pie, while every other chart's is left-aligned (`titleBlock.anchor: 'start'`)."
+      ]
+    }
+  ]
+}

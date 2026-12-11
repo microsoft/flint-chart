@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 import { schemeName as namedScheme } from '../../core/color-controls';
+import { cyclicSchemeStops } from '../../core/cyclic-schemes';
 import { ChartTemplateDef, ChartPropertyDef, EncodingActionDef, type ViewPlanContext } from '../../core/types';
 import type { ViewNode } from '../../core/views';
 import { skeletonStructure, statedStacking } from '../../core/structure';
@@ -878,9 +879,13 @@ export const heatmapDef: ChartTemplateDef = {
         const userScheme = (encScheme && encScheme !== 'default') ? encScheme : undefined;
         const semanticScheme = ctx.channelSemantics?.color?.colorScheme;
         const semanticIsDiverging = semanticScheme?.type === 'diverging';
+        const isCyclicScale = semanticScheme?.type === 'cyclic'
+            || Boolean(cyclicSchemeStops(userScheme))
+            || Array.isArray(spec.encoding?.color?.scale?.range);
         const colorEncodingType = spec.encoding?.color?.type;
         const shouldUseHeatmapDefault = !userScheme
             && !semanticIsDiverging
+            && !isCyclicScale
             && !isDivergingHeatmapScheme(existingScheme)
             && colorEncodingType !== 'nominal';
         // A diverging heatmap has a polarity, and the polarity is a reading of
@@ -889,9 +894,11 @@ export const heatmapDef: ChartTemplateDef = {
         // already been made upstream, so take the scheme it named rather than
         // pinning one here — a hard-coded default lands cold-red on every
         // temperature grid we draw.
-        const schemeName = userScheme
-            || (semanticIsDiverging ? (existingScheme || semanticScheme?.scheme || 'redblue') : undefined)
-            || (shouldUseHeatmapDefault ? DEFAULT_HEATMAP_SCHEME : existingScheme);
+        const schemeName = isCyclicScale && (!userScheme || Boolean(cyclicSchemeStops(userScheme)))
+            ? undefined
+            : (userScheme
+                || (semanticIsDiverging ? (existingScheme || semanticScheme?.scheme || 'redblue') : undefined)
+                || (shouldUseHeatmapDefault ? DEFAULT_HEATMAP_SCHEME : existingScheme));
         const isDiverging = isDivergingHeatmapScheme(schemeName);
         const intrinsicDomain = getSafeHeatmapIntrinsicDomain(ctx, colorField);
 

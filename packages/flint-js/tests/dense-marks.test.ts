@@ -61,8 +61,8 @@ function scatter(rows: Record<string, unknown>[], theme: unknown): any {
 }
 
 describe('dot size answers how full the plot is; crowding is noted, not shrunk', () => {
-    it('keeps the house size on dots crowded along a diagonal, and notes the crowding', () => {
-        const spec = scatter(diagonal(160), 'economist');
+    it('keeps the house size on dots crowded along a diagonal, and notes crowding when left solid without a halo', () => {
+        const spec = scatter(diagonal(160), { extends: 'economist', geometry: { point: { opacity: 1 } } });
         expect(spec.config.circle.size).toBe(66);
         const note = (spec._warnings ?? []).find((warning: any) => warning.code === 'dots-crowded');
         expect(note?.severity).toBe('info');
@@ -94,6 +94,43 @@ describe('dot size answers how full the plot is; crowding is noted, not shrunk',
         const spread = Array.from({ length: 30 }, (_, i) => ({ id: `p${i}`, x: (i * 37) % 100, y: (i * 53) % 100 }));
         expect(scatter(spread, 'economist').config.circle.size).toBe(66);
         expect((scatter(spread, 'economist')._warnings ?? []).some((warning: any) => warning.code === 'dots-crowded')).toBe(false);
+    });
+
+    it('weighs a regression\'s dots as a scatter\'s: the fitted trend joins none of them', () => {
+        const cloud = Array.from({ length: 1500 }, (_, i) => ({ x: (i * 37) % 100, y: 40 + ((i * 37) % 100) * 0.3 + ((i * 53) % 20) }));
+        const spec = assembleVegaLite({
+            data: { values: cloud },
+            semantic_types: { x: 'Quantity', y: 'Quantity' },
+            chart_spec: { chartType: 'Regression', encodings: { x: 'x', y: 'y' }, canvasSize: { width: 600, height: 420 } },
+            theme_spec: 'bbc',
+        } as any) as any;
+        expect(spec.config.circle.opacity).toBeLessThan(1);
+        expect((spec._theme?.report ?? []).some((entry: any) => entry.code === 'fade-from-crowding')).toBe(true);
+    });
+});
+
+describe('a map\'s dots are weighed for crowding as a scatter\'s are', () => {
+    // Quakes strung along one arc: their projected dots pile up, wherever the axes would have put them.
+    const arc = Array.from({ length: 160 }, (_, i) => ({ lon: 140 + (i % 40) * 0.25, lat: 30 + (i % 40) * 0.3 + (i % 4) * 0.05, m: 4.5 + (i % 7) * 0.4 }));
+    const map = (theme?: unknown, chartProperties?: Record<string, unknown>): any => assembleVegaLite({
+        data: { values: arc },
+        semantic_types: { lon: 'Longitude', lat: 'Latitude', m: 'Quantity' },
+        chart_spec: { chartType: 'Map', encodings: { longitude: 'lon', latitude: 'lat', size: 'm' }, canvasSize: { width: 600, height: 360 }, chartProperties: { region: 'world', ...chartProperties } },
+        ...(theme ? { theme_spec: theme } : {}),
+    } as any);
+
+    it('notes the pile-up on a map with no theme, and fades the dots of a house that states no opacity', () => {
+        expect((map()._warnings ?? []).some((warning: any) => warning.code === 'dots-crowded')).toBe(true);
+        const faded = map('economist');
+        expect((faded._theme?.report ?? []).some((entry: any) => entry.code === 'fade-from-crowding')).toBe(true);
+        expect(faded.config.circle.opacity).toBeLessThan(1);
+    });
+
+    it('takes the chart\'s own opacity, as a scatter does, and then says nothing', () => {
+        const spec = map(undefined, { opacity: 0.4 });
+        const dots = spec.layer.find((layer: any) => layer.mark?.type === 'circle');
+        expect(dots.mark.opacity).toBe(0.4);
+        expect((spec._warnings ?? []).some((warning: any) => warning.code === 'dots-crowded')).toBe(false);
     });
 });
 
@@ -156,11 +193,18 @@ describe('a ring follows its dot\'s size', () => {
         expect(scatter(rows, withHalo(400)).config.circle.strokeWidth).toBe(2);
     });
 
-    it('drops the ring on dots under about 6 px across, and keeps them solid', () => {
+    it('drops the ring on dots under about 7 px across, and lets crowding fade dense clouds', () => {
         const spec = scatter(rows, withHalo(20));
         expect(spec.config.circle.stroke).toBeUndefined();
         expect(spec.config.circle.opacity).toBe(1);
         expect((spec._theme?.report ?? []).some((entry: any) => entry.code === 'halo-dropped-small-dots')).toBe(true);
+
+        const crowded = Array.from({ length: 1500 }, (_, i) => ({ id: `p${i}`, x: (i * 37) % 100, y: (i * 53) % 100 }));
+        const dense = scatter(crowded, withHalo(48));
+        expect(dense.config.circle.stroke).toBeUndefined();
+        expect(dense.config.circle.opacity).toBeLessThan(1);
+        expect((dense._theme?.report ?? []).some((entry: any) => entry.code === 'halo-dropped-small-dots')).toBe(true);
+        expect((dense._theme?.report ?? []).some((entry: any) => entry.code === 'fade-from-crowding')).toBe(true);
     });
 
     it('rings a line\'s dots by their own size', () => {
@@ -199,8 +243,40 @@ describe('a fading house\'s shrunk dots rise toward solid', () => {
     });
 });
 
+describe('dot opacity answers overlap instead of Vega-Lite\'s blanket 0.7', () => {
+    const sparse = Array.from({ length: 20 }, (_, i) => ({ id: `p${i}`, x: (i * 19) % 100, y: (i * 31) % 100 }));
+    const crowded = Array.from({ length: 120 }, (_, i) => ({ id: `p${i}`, x: i, y: i + (i % 3) }));
+
+    it('keeps line vertex dots solid even when the theme adds a halo without declaring opacity', () => {
+        const spec = lineChart(5, 'nyt');
+        const point = typeof spec.mark === 'object' ? spec.mark.point : spec.layer?.find((l: any) => l.mark?.point)?.mark?.point;
+        expect(point?.opacity ?? spec.config?.line?.point?.opacity).toBe(1);
+    });
+
+    it('keeps sparse unhaloed scatters solid, and fades crowded unhaloed scatters', () => {
+        const sparseSpec = scatter(sparse, 'economist');
+        expect(sparseSpec.config.circle.opacity).toBe(1);
+
+        const crowdedSpec = scatter(crowded, 'economist');
+        expect(crowdedSpec.config.circle.opacity).toBeLessThan(1);
+        expect(crowdedSpec.config.circle.opacity).toBeGreaterThanOrEqual(0.65);
+        expect((crowdedSpec._theme?.report ?? []).some((entry: any) => entry.code === 'fade-from-crowding')).toBe(true);
+        expect((crowdedSpec._warnings ?? []).some((warning: any) => warning.code === 'dots-crowded')).toBe(false);
+    });
+
+    it('keeps crowded haloed scatters solid so the ring separates overlaps', () => {
+        const spec = scatter(crowded, 'nyt');
+        expect(spec.config.circle.opacity).toBe(1);
+        expect((spec._theme?.report ?? []).some((entry: any) => entry.code === 'fade-from-crowding')).toBe(false);
+        expect((spec._warnings ?? []).some((warning: any) => warning.code === 'dots-crowded')).toBe(false);
+    });
+});
+
 describe('a dot scale pads only where the dots need it', () => {
-    const yScale = (rows: Record<string, unknown>[]) => scatter(rows, 'economist').encoding.y.scale;
+    const yScale = (rows: Record<string, unknown>[]) => {
+        const spec = scatter(rows, 'economist');
+        return (spec.encoding ?? spec.layer.find((l: any) => l.encoding?.y?.field)?.encoding).y.scale;
+    };
 
     it('leaves a rounded domain clear of the data unpadded, so the axis line stays on its end tick', () => {
         // Readings from 9 to about 46 round out to the house's ticks: the dots stand well clear of
@@ -213,7 +289,38 @@ describe('a dot scale pads only where the dots need it', () => {
     });
 
     it('still pads where a reading sits on the domain\'s end', () => {
+        // A gridded axis rounds its free ends clear of the outermost dot; an ungridded one keeps the
+        // data's span, so the reading sits on the end and the scale pads.
         const rows = Array.from({ length: 41 }, (_, i) => ({ id: `p${i}`, x: 50 + i * 4, y: 10 + i }));
-        expect(yScale(rows).padding).toBeGreaterThan(0);
+        expect(yScale(rows).domainMin).toBeLessThan(10);
+        expect(scatter(rows, { extends: 'economist', structure: { grid: { measure: 'omit' } } }).encoding.y.scale.padding).toBeGreaterThan(0);
+    });
+
+    it('keeps a zero-anchored scatter axis unpadded so 0 sits flush on the corner spine', () => {
+        const rows = [
+            { id: 'a', x: 0.4, y: 10 },
+            { id: 'b', x: 50, y: 40 },
+            { id: 'c', x: 165, y: 80 },
+        ];
+        const spec = scatter(rows, 'datawrapper');
+        const xScale = (spec.encoding ?? spec.layer.find((l: any) => l.encoding?.x?.field)?.encoding).x.scale;
+        expect(xScale.domainMin).toBe(0);
+        expect(xScale.padding).toBeUndefined();
+    });
+
+    it('leaves the open end of a zero-anchored axis a sliver past its last gridline', () => {
+        // The sliver clears a dot on the last gridline, so data reaching 200 ends there, not on 250.
+        const rows = [
+            { id: 'a', x: 0.4, y: 10 },
+            { id: 'b', x: 50, y: 40 },
+            { id: 'c', x: 200, y: 80 },
+        ];
+        const spec = scatter(rows, 'datawrapper');
+        const x = (spec.encoding ?? spec.layer.find((l: any) => l.encoding?.x?.field)?.encoding).x;
+        expect(x.scale.domainMin).toBe(0);
+        expect(x.scale.padding).toBeUndefined();
+        expect(Math.max(...x.axis.values)).toBe(200);
+        expect(x.scale.domainMax).toBeGreaterThan(200);
+        expect(x.scale.domainMax).toBeLessThan(205);
     });
 });

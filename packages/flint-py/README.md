@@ -46,6 +46,24 @@ spec = assemble_vegalite({
 })
 ```
 
+### Month and day names in other languages
+
+`options.locale` names the language the data is written in (one BCP 47 tag, as in the JS package).
+Python reads that language's month and day names from `babel`, an optional extra:
+
+```bash
+pip install 'flint-chart[locale]'
+```
+
+```python
+spec = assemble_vegalite({**doc, "options": {"locale": "de"}})  # Okt, Mär, Jan → Jan, Mär, Okt
+```
+
+Without `babel`, a locale other than English keeps the English order, and the chart says so in its
+`_warnings` (`locale-names-unavailable`) on every chart, as a tag that cannot be read does
+(`unknown-locale`, as in the JS package); each is also issued as a `FlintLocaleWarning`. Unset, or
+an English tag (`en`, `en-US`, `en-GB` …), reads only Flint's own English names, as before.
+
 ## Testing
 
 The TypeScript source is treated as ground truth. Shared test fixtures live

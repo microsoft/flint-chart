@@ -81,7 +81,7 @@ export function orderedOverlayRows(spec: ChartOverlaySpec): readonly Record<stri
         const a = ordinal(left[field]);
         const b = ordinal(right[field]);
         if (a !== undefined && b !== undefined) return a - b;
-        return String(left[field] ?? '').localeCompare(String(right[field] ?? ''));
+        return String(left[field] ?? '').localeCompare(String(right[field] ?? ''), 'en');
     });
 }
 

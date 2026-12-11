@@ -1,0 +1,235 @@
+{
+  "id": "bbc",
+  "date": "2026-12-01",
+  "verdict": "Close to bbplot now: a big bold headline over a plain deck, pale horizontal grids, a heavy dark baseline at zero, series named at their ends in their own colours, and the footer rule with 'Source: …' and the BBC blocks. What gives it away is axis furniture the house strips out. A rotated axis title ('EV share (%)', 'Unemployment (%)') comes back whenever the author writes a deck, and keys fall to the right with a title ('Direction', 'Continent') instead of sitting untitled at the top left.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Now right: the heavy dark rule at 0; the deck on one line without '; EV share (%)'; y ruled every 20 (six labels, not eleven); Norway and China named in their colours. Two new departures: a rotated 'EV share (%)' axis title left of the ticks, and the top tick reads '100', not '100%'. This card carries no source, so the footer is not drawn here."
+    },
+    {
+      "id": "source-line",
+      "status": "closed",
+      "note": "Source-line card: a dark rule across the full block from the headline's left edge, then 'Source: Gapminder' bottom-left and the BBC blocks bottom-right on one line. (The harness gives a Gapminder source to a UN population chart.)"
+    },
+    {
+      "id": "brand-mark",
+      "status": "closed",
+      "note": "This card has no panel, so it is judged from the source-line card. There, three black boxed letters sit at the footer's right end, level with 'Source: Gapminder', drawn through `source.credit.image`. They are black on white where the bbplot blocks are dark grey, which is close enough."
+    },
+    {
+      "id": "value-label-placement",
+      "status": "improved",
+      "note": "White values now sit inside every bar down to Brazil ('216M'). Bangladesh's '173M' falls outside in dark ink because the added 'M' makes it too long; the guide's bare '173' fits. The axis also differs from the guide: it reads '0 500M 1B 1.5B' under an x title 'Population', where the guide has '0 500 1,000 1,500' and no title."
+    },
+    {
+      "id": "zero-line",
+      "status": "improved",
+      "note": "A heavy dark rule now runs along zero in us-unemployment, ev-share, medals-grouped, electricity-stacked and the signature card, and vertically at 0 in population and the source-line and value-label cards. Still open where the scale floats: the zero-line card runs 3–10, and its floor at 3 is a pale 1px #dadada gridline, not the dark rule the A7 note describes. That card is also ruled every 1 (eight labels, where the guide steps by 4) and draws a rotated 'Unemployment (%)' title."
+    },
+    {
+      "id": "palette-overflow",
+      "status": "closed",
+      "note": "Palette-overflow card and browser-pie: Chrome teal-blue, Safari amber, Edge dark red, Firefox green, Other grey. No Vega fallback. The grey is a mid #999 rather than the #dddddd context grey, and the key uses circles rather than the guide's squares (see the legend gap)."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank; this is judged from the theme. A chart can now emphasise Nigeria with a ChartUpdate `set-style` (`state: emphasized`), but the house still cannot name #1380A1-against-#dddddd as its emphasis and context inks. The theme states neither."
+    },
+    {
+      "id": "annotation",
+      "status": "open",
+      "note": "Today's card screenshot is blank; this is judged from the theme and the label-chip card, which draws the bare line. ChartUpdate `annotate-text` can now put words beside a mark, but nothing in ThemeSpec states the #555555 box-less note with a thin curved arrowed leader."
+    },
+    {
+      "id": "label-chip",
+      "status": "open",
+      "note": "Label-chip card: the bare line, with no chips, underline, stem or ring marker. `type.annotation` is still a type role only. The panel also shows the rotated 'Unemployment (%)' title and the 3–10 floating scale."
+    },
+    {
+      "id": "date-label-format",
+      "status": "open",
+      "note": "The card has no panel. Every year is printed in full: 2018 2019 … 2023 on the signature card, 2000 2005 … 2020 on the zero-line card. `labels.timeContext` covers month/year rows, not '2009 10 11 … 2016'."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "axis-title-returns-with-deck",
+      "title": "Axis titles drawn although the house omits them",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "axis-title-relocation",
+      "rule": "`axis.title = element_blank()`: no axis titles; units in the deck or on the top tick ('80 years'). bbplot composite: only plain-language end labels ('Less vulnerable', 'More vulnerable') under axes.",
+      "current": "With `axisTitles: 'omit'` stated: the signature card draws a rotated 'EV share (%)'; the zero-line and label-chip cards a rotated 'Unemployment (%)'; the source-line and value-label cards a 'Population' title under the x axis; gapminder-bubble 'GDP per capita' under its x axis. Gallery line tiles without an author deck move the title into the deck instead.",
+      "expected": "No axis titles. The author's deck names the measure, and the unit sits on the top tick.",
+      "proposal": "Under `axisTitles: 'omit'`, an axis title that cannot move into the deck (because the author wrote one) is dropped, or reduced to its unit on the last tick. It should never fall back to the axis.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "last-tick-unit-dropped",
+      "title": "‘Unit on the top tick’ no longer drawn",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units go in the deck or on the top tick label ('80 years', '6%'); the earlier signature panel drew '100%' with `unit: lastTick`.",
+      "current": "The preset states `annotation.unit: 'lastTick'`. Signature card: top tick '100'. us-unemployment: '10'. ev-share: '100'. The '(%)' moves into the deck or a rotated title instead. electricity-mix-area does the opposite: '%' on every tick, 0% to 100%.",
+      "expected": "'100%' and '10%' on the top tick only, the others bare. The normalised area likewise shows '100%' at the top only.",
+      "proposal": "Honour `unit` whenever the axis title is dropped or relocated, and apply it to percent formats from normalised stacks too. Or state `annotation.unitPlacement: 'ticks'` in the preset if `title` now wins by default.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "key-falls-right-with-title",
+      "title": "Keys fall to the right with a title, turning the x labels",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "`legend.position = 'top'`, flush left, `legend.title = element_blank()`, square keys (bbplot composite: 'Won seat / Didn't win', 'Africa Asia Americas …' in a row under the deck).",
+      "current": "temp-anomaly: a titled 'Direction' key right of the plot squeezes it to ~170px and turns the decade labels vertical. gapminder-bubble: 'Continent' and 'Population (M)' keys on the right. browser-pie: a circle-swatch key on the right. electricity-stacked keeps the key on top but titles it 'Source'. The theme states `placement: ['seriesEnd','top']`, `title: 'whenAmbiguous'`.",
+      "expected": "An untitled row of square keys under the deck, flush left; decade labels flat.",
+      "proposal": "Fall from `seriesEnd` to `top` before `right` for bars and pies. Treat a field like 'Direction' or 'Source' whose values name themselves as unambiguous. House: `legend.swatch: 'square'`.",
+      "charts": [
+        "temp-anomaly",
+        "gapminder-bubble",
+        "browser-pie",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "millions-recompacted",
+      "title": "Values already in millions get an M, and the axis switches to B",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "number-format",
+      "rule": "bbplot prints plain comma numbers (`scales::comma`) with the unit in the deck ('Population, millions, 2023'); billions as '2bn' only when the number is in units.",
+      "current": "Value-label card under the deck 'Population, millions, 2023': labels '1,429M', '340M', and an axis '0 500M 1B 1.5B', so one chart mixes M and B, and the deck already says millions. The gallery population tile prints '0 500 1,000 1,500'.",
+      "expected": "'1,429', '340' … and '0 500 1,000 1,500', as in the gallery tile.",
+      "proposal": "Do not add a magnitude letter to a field whose unit is already a magnitude ('m') when the deck states it. Keep one unit per chart (`compact.per: 'scale'`) across axis and labels."
+    },
+    {
+      "id": "headline-shrinks",
+      "title": "One tile’s headline is set smaller than the rest",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Headline 28pt bold on every chart (`plot.title size = 28`); long headlines wrap, they do not shrink.",
+      "current": "electricity-mix-area: 'World electricity generation by source, 1990–2020 (share)' is set ~16px. The other gallery headlines are ~22px, and they wrap instead (us-unemployment, ev-share, temp-anomaly).",
+      "expected": "The same headline size on every tile, wrapping to two lines.",
+      "proposal": "Do not fit the headline by shrinking below `type.headline.size`, or floor it at a share of it; wrap first.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "abbreviated years",
+      "need": "'2009 10 11 … 15 2016': full years at the ends, two digits between.",
+      "proposal": "annotation.dateLabels: { years: 'abbreviateRepeated', fullAt: 'ends' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "The subject in #1380A1, everything else in #dddddd, read by ChartUpdate set-style `emphasized`.",
+      "proposal": "ink.series.emphasis / ink.series.context",
+      "probe": "highlight"
+    },
+    {
+      "term": "annotation leader",
+      "need": "#555555 box-less note joined to its point by a thin curved leader with a small arrowhead.",
+      "proposal": "annotation.leader: { shape: 'curve' | 'straight' | 'elbow', arrow: true, weight, color }",
+      "probe": "annotation"
+    },
+    {
+      "term": "label chip",
+      "need": "GEL beaked and pointer labels: a filled chip (grey, red, teal, yellow) with a dark underline and a stem ending in a dot or ring.",
+      "proposal": "annotation.labelStyle: { fill, ink, underline, stem: { end: 'dot' | 'ring' | 'none' }, beak }",
+      "probe": "annotation"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Top tick '10' with no '%'; the deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "Ruled every 2 (six labels) where the GEL example steps much more sparsely.",
+        "Headline wraps after 'rate,' with ~100px of tile free to its right."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Titled 'Direction' key on the right narrows the plot; decade labels turned vertical.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Top tick '100' without '%'; the deck 'EV share (%)' carries it.",
+        "Headline wraps after 'share', with ~150px of tile free to its right."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Bars at 0.9 of the band almost touch; the bbplot ranked bars leave a visible gap."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'United States' wraps onto two lines under its group.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source', which reads like the house's source line.",
+        "'United States' wraps onto two lines."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "'%' on every tick.",
+        "'Wind & solar' and 'Other' are both overflow grey, and their end labels overlap by a few px.",
+        "Headline set ~16px against ~22px on the other tiles."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "x title 'GDP per capita' drawn under the axis.",
+        "Log x carries only 10,000 and 100,000.",
+        "Dots plain; the bbplot scatter dots carry a thin dark outline.",
+        "Keys on the right with titles."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "No deck; the key stands right of the pie with circle swatches, where bbplot puts square keys in a row at the top left.",
+        "'Other' is mid grey #999 rather than the #dddddd context grey."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Takes the preset's viridis ramp (meant for ordered stacks), with cold in bright yellow and hot in dark purple. Moscow's winter is the loudest cell, and the ramp reads backwards for temperature.",
+        "Month labels turned vertical.",
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

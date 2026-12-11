@@ -34,25 +34,25 @@ const TITLED_THEMES: Array<string | undefined> = [undefined, 'nyt', 'economist',
 describe('title plan', () => {
     // Realization applies the plan's title fit; on its own it must reach the same fit from a single
     // view's built spec. A chart of several views is fitted across its planned views instead.
-    it('fits every single-view test case and theme as realization would', () => {
+    // One test per section of cases: the whole sweep ran for minutes, past its own limit on a slow
+    // runner; the slowest section takes about a minute.
+    it.each(Object.keys(TEST_GENERATORS))('fits every single-view %s case and theme as realization would', (section) => {
         const mismatches: string[] = [];
         const themes = [undefined, ...Object.keys(THEME_PRESETS)];
-        for (const [section, generate] of Object.entries(TEST_GENERATORS as Record<string, () => any[]>)) {
-            let cases: any[] = [];
-            try {
-                cases = generate();
-            } catch {
-                continue;
-            }
-            for (const testCase of cases) {
-                if (!vlGetTemplateDef(testCase.chartType)) continue;
-                for (const theme of themes) {
-                    const titled = TITLED_THEMES.includes(theme);
-                    for (const title of titled ? [undefined, ...TITLES] : [undefined]) {
-                        const { planned, own, composite } = vegaLiteTitleFits(input(testCase, theme, title));
-                        if (!composite && JSON.stringify(planned) !== JSON.stringify(own)) {
-                            mismatches.push(`${section} | ${testCase.title} | ${theme ?? 'none'} | ${title ? title.width : 'untitled'}`);
-                        }
+        let cases: any[] = [];
+        try {
+            cases = (TEST_GENERATORS as Record<string, () => any[]>)[section]();
+        } catch {
+            return;
+        }
+        for (const testCase of cases) {
+            if (!vlGetTemplateDef(testCase.chartType)) continue;
+            for (const theme of themes) {
+                const titled = TITLED_THEMES.includes(theme);
+                for (const title of titled ? [undefined, ...TITLES] : [undefined]) {
+                    const { planned, own, composite } = vegaLiteTitleFits(input(testCase, theme, title));
+                    if (!composite && JSON.stringify(planned) !== JSON.stringify(own)) {
+                        mismatches.push(`${section} | ${testCase.title} | ${theme ?? 'none'} | ${title ? title.width : 'untitled'}`);
                     }
                 }
             }

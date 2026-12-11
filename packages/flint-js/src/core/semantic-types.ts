@@ -2,6 +2,8 @@
 // Licensed under the MIT License.
 
 import { getRegistryEntry, getRegisteredTypes, isRegistered, type VisCategory } from './type-registry';
+import { DEFAULT_CYCLIC_SCHEME, type CyclePlacement } from './cyclic-schemes';
+import { localeCalendarNames } from './calendar-names';
 import { parseTemporalByType } from './temporal-parse';
 export type { VisCategory } from './type-registry';
 
@@ -146,6 +148,7 @@ export const SemanticTypes = {
     // =========================================================================
     
     Number: 'Number',           // Measure not to be added up (or additivity unknown); totals are Count, Amount, Quantity or Profit
+    IndexNumber: 'IndexNumber', // A value against a base (100 = the start, or 2015 = 100); not a row index (that is ID)
     Unknown: 'Unknown',         // Cannot determine type
 } as const;
 
@@ -478,6 +481,45 @@ export function zeroMarkType(chartType: string | undefined, templateMarkType: st
     return templateMarkType || 'point';
 }
 
+/** The value a rebased series starts at. */
+const INDEX_BASE = 100;
+/** Generic measures an author may type an index as. */
+const INDEX_CANDIDATES = new Set(['Quantity', 'Number', 'Amount', 'Price']);
+
+/** A value to order rows by along the index axis: a number, or a date's time. */
+function orderOf(value: unknown): number {
+    if (typeof value === 'number') return value;
+    if (value instanceof Date) return value.getTime();
+    return Date.parse(String(value));
+}
+
+/**
+ * The type a measure's zero is decided for. An index is read against its base, not zero: where a
+ * generic measure (Quantity, Number, Amount, Price) has several series that each start at exactly 100
+ * at their first point along the index axis, it is decided as an `IndexNumber`, whatever it was typed.
+ * Bars keep their type: a bar is a length from zero.
+ */
+export function zeroSemanticType(
+    semanticType: string,
+    rows: readonly Record<string, unknown>[],
+    field: string,
+    orderField: string | undefined,
+    seriesField: string | undefined,
+    markType: string,
+): string {
+    if (!INDEX_CANDIDATES.has(semanticType) || !orderField || !seriesField) return semanticType;
+    if (['bar', 'area', 'rect'].includes(markType)) return semanticType;
+    const first = new Map<unknown, { at: number; value: unknown }>();
+    for (const row of rows) {
+        const at = orderOf(row[orderField]);
+        if (!Number.isFinite(at)) continue;
+        const seen = first.get(row[seriesField]);
+        if (!seen || at < seen.at) first.set(row[seriesField], { at, value: row[field] });
+    }
+    if (first.size < 2) return semanticType;
+    return [...first.values()].every(({ value }) => typeof value === 'number' && Math.abs(value - INDEX_BASE) < 1e-6) ? 'IndexNumber' : semanticType;
+}
+
 export function computeZeroDecision(
     semanticType: string,
     channel: string,
@@ -622,7 +664,7 @@ export function computePaddedDomain(
 // Color Scheme Recommendations
 // ---------------------------------------------------------------------------
 
-export type ColorSchemeType = 'categorical' | 'sequential' | 'diverging';
+export type ColorSchemeType = 'categorical' | 'sequential' | 'diverging' | 'cyclic';
 
 export interface ColorSchemeRecommendation {
     scheme: string;
@@ -738,7 +780,7 @@ export function getRecommendedColorScheme(
     uniqueValueCount: number = 10,
     fieldName: string = '',
     values: any[] = [],
-    colorHint?: { type: 'categorical' | 'sequential' | 'diverging' },
+    colorHint?: { type: 'categorical' | 'sequential' | 'diverging' | 'cyclic' },
 ): ColorSchemeRecommendation {
     
     // Helper for consistent scheme selection from array
@@ -814,8 +856,26 @@ export function getRecommendedColorScheme(
         return { scheme: 'blues', type: 'sequential', reason: 'range groups use sequential' };
     }
 
-    // Temporal granules (Year, Month, Quarter, etc.) - sequential for continuity
-    if (ordinalTypes.has(semanticType) && ['Year', 'Quarter', 'Month', 'Week', 'Day', 'Hour', 'Decade'].includes(semanticType)) {
+    // Cyclic discrete fields (Direction, Month, Quarter, Week, Day, Hour) wrap seamlessly from end
+    // back to start when the cycle is sufficiently populated; incomplete arcs (e.g. only N and W,
+    // or Jan–Mar) fall back to categorical for crisp distinction.
+    if (colorHint?.type === 'cyclic') {
+        return {
+            scheme: DEFAULT_CYCLIC_SCHEME,
+            type: 'cyclic',
+            reason: 'cyclic field wraps seamlessly without a start/end seam',
+        };
+    }
+    if (colorHint?.type === 'categorical' && getRegistryEntry(semanticType).domainShape === 'cyclic') {
+        return {
+            scheme: uniqueValueCount > 10 ? 'tableau20' : 'tableau10',
+            type: 'categorical',
+            reason: 'incomplete cycle uses categorical palette for clear distinction',
+        };
+    }
+
+    // Non-cyclic temporal granules (Year, Decade) - sequential for continuity
+    if (ordinalTypes.has(semanticType) && ['Year', 'Decade'].includes(semanticType)) {
         return { scheme: 'viridis', type: 'sequential', reason: 'temporal granules use perceptually uniform' };
     }
 
@@ -945,11 +1005,28 @@ const COMPASS_8_FULL = ['North','Northeast','East','Southeast','South','Southwes
 const COMPASS_4 = ['N','E','S','W'];
 const COMPASS_4_FULL = ['North','East','South','West'];
 
+/** Hours of the day (0..23) in 24-hour numeric and HH:00 label forms. */
+const HOUR_NUM = Array.from({ length: 24 }, (_, h) => String(h));
+const HOUR_PAD = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
+const HOUR_CLOCK = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
+
+/** Weeks of the year (1..52) in numeric and W1..W52 forms. */
+const WEEK_NUM = Array.from({ length: 52 }, (_, w) => String(w + 1));
+const WEEK_W = Array.from({ length: 52 }, (_, w) => `W${w + 1}`);
+const WEEK_WPAD = Array.from({ length: 52 }, (_, w) => `W${String(w + 1).padStart(2, '0')}`);
+
 interface OrdinalSequence {
     /** Canonical labels in order */
     labels: string[];
     /** Case-insensitive matching */
     caseInsensitive: boolean;
+    /**
+     * Every name of each place, by match key (`key`): a locale's month or day names, which know
+     * each place by several names (long and short, alone and in a date).
+     */
+    names?: ReadonlyMap<string, number>;
+    /** The match key of a value among `names`, folded as the locale folds it (`calendarKey`). */
+    key?: (text: string) => string;
 }
 
 /** All known ordinal sequences, keyed by semantic type. */
@@ -975,13 +1052,24 @@ const ORDINAL_SEQUENCES: Record<string, OrdinalSequence[]> = {
         { labels: COMPASS_4, caseInsensitive: true },
         { labels: COMPASS_4_FULL, caseInsensitive: true },
     ],
+    Hour: [
+        { labels: HOUR_NUM, caseInsensitive: false },
+        { labels: HOUR_PAD, caseInsensitive: false },
+        { labels: HOUR_CLOCK, caseInsensitive: false },
+    ],
+    Week: [
+        { labels: WEEK_NUM, caseInsensitive: false },
+        { labels: WEEK_W, caseInsensitive: true },
+        { labels: WEEK_WPAD, caseInsensitive: true },
+    ],
 };
 
 /**
  * Build a case-insensitive lookup map from a sequence's labels.
  * Returns map: lowercased label → index.
  */
-function buildLookup(seq: OrdinalSequence): Map<string, number> {
+function buildLookup(seq: OrdinalSequence): ReadonlyMap<string, number> {
+    if (seq.names) return seq.names;
     const m = new Map<string, number>();
     for (let i = 0; i < seq.labels.length; i++) {
         const key = seq.caseInsensitive ? seq.labels[i].toLowerCase() : seq.labels[i];
@@ -990,8 +1078,71 @@ function buildLookup(seq: OrdinalSequence): Map<string, number> {
     return m;
 }
 
+/** How a value is looked up in a sequence's labels. */
+function keyOf(seq: OrdinalSequence, value: string): string {
+    if (seq.key) return seq.key(value);
+    return seq.caseInsensitive ? value.toLowerCase() : value;
+}
+
 /**
- * Try to match a set of data values against a well-known ordinal sequence.
+ * The sequences of a semantic type in the language of `locale`: its month or day names, one
+ * sequence each. None for other types, and none where the locale is unset or cannot be read.
+ * `declared`: the field is declared that type; where its type is only guessed from its values,
+ * names one character long are left out (`金` is Friday and gold, see `guessMonths`).
+ */
+function localeSequences(semanticType: string, locale: string | undefined, declared: boolean): OrdinalSequence[] {
+    if (semanticType !== 'Month' && semanticType !== 'Day') return [];
+    const names = localeCalendarNames(locale);
+    if (!names) return [];
+    return semanticType === 'Month'
+        ? [{ labels: names.monthLabels, caseInsensitive: true, names: declared ? names.months : names.guessMonths, key: names.key }]
+        : [{ labels: names.weekdayLabels, caseInsensitive: true, names: declared ? names.weekdays : names.guessWeekdays, key: names.key }];
+}
+
+/** The distinct, non-empty values, as strings, in data order. */
+function distinctValues(values: any[]): string[] {
+    return [...new Set(values.map(v => v != null ? String(v) : ''))].filter(v => v !== '');
+}
+
+/** Enough of the values to sort them by a sequence: at least 60% of them, and at least two. */
+const ENOUGH_TO_SORT = (matched: number, total: number) => matched >= total * 0.6 && matched >= 2;
+
+/** All of the values, to place them on a cycle. */
+const ALL_OF_THEM = (matched: number, total: number) => matched === total;
+
+/**
+ * The sequence that reads `uniqueValues`, and the place in it of each value it holds: the first of
+ * the English `sequences` that `holds` them, against the first of the locale's `own` that does.
+ * The one holding more of the values wins, the locale's where they hold as many, so names a
+ * language shares with English (German `Jan`, `Feb`, `Apr`) do not leave the rest to English, and
+ * English data under a locale reads as English. The sort order and the cyclic colour wheel both
+ * choose by this one rule, each with its own `holds`.
+ */
+function chooseSequence(
+    uniqueValues: string[],
+    sequences: OrdinalSequence[],
+    own: OrdinalSequence[],
+    holds: (matched: number, total: number) => boolean,
+): { seq: OrdinalSequence; lookup: ReadonlyMap<string, number>; places: Array<number | undefined> } | undefined {
+    const firstHolding = (candidates: OrdinalSequence[]) => {
+        for (const seq of candidates) {
+            const lookup = buildLookup(seq);
+            let matched = 0;
+            for (const val of uniqueValues) if (lookup.has(keyOf(seq, val))) matched++;
+            if (holds(matched, uniqueValues.length)) return { seq, lookup, matched };
+        }
+        return undefined;
+    };
+    const english = firstHolding(sequences);
+    const local = firstHolding(own);
+    const chosen = local && (!english || local.matched >= english.matched) ? local : english;
+    if (!chosen) return undefined;
+    return { seq: chosen.seq, lookup: chosen.lookup, places: uniqueValues.map((val) => chosen.lookup.get(keyOf(chosen.seq, val))) };
+}
+
+/**
+ * Try to match a set of data values against a type's well-known ordinal sequences, and those of
+ * `locale` (see `chooseSequence`).
  *
  * Returns the canonical sort order (subset of the sequence, in order) if
  * enough values match, or `undefined` if no match.
@@ -1000,40 +1151,21 @@ function buildLookup(seq: OrdinalSequence): Map<string, number> {
  * - At least 60% of unique data values must be found in the sequence
  * - All matched values are returned in canonical order
  * - Unmatched values are appended at the end (preserving data order)
- *
- * @param values     The data values (strings or numbers) on this channel
- * @param sequences  The candidate sequences for the semantic type
  */
-function matchSequence(values: any[], sequences: OrdinalSequence[]): string[] | undefined {
-    const uniqueValues = [...new Set(values.map(v => v != null ? String(v) : ''))].filter(v => v !== '');
-    if (uniqueValues.length === 0) return undefined;
-
-    for (const seq of sequences) {
-        const lookup = buildLookup(seq);
-        const matched: { value: string; index: number }[] = [];
-        const unmatched: string[] = [];
-
-        for (const val of uniqueValues) {
-            const key = seq.caseInsensitive ? val.toLowerCase() : val;
-            const idx = lookup.get(key);
-            if (idx !== undefined) {
-                matched.push({ value: val, index: idx });
-            } else {
-                unmatched.push(val);
-            }
-        }
-
-        // Require at least 60% match rate
-        if (matched.length >= uniqueValues.length * 0.6 && matched.length >= 2) {
-            // Sort matched values by canonical index
-            matched.sort((a, b) => a.index - b.index);
-            const result = matched.map(m => m.value);
-            // Append unmatched at the end
-            result.push(...unmatched);
-            return result;
-        }
-    }
-    return undefined;
+function matchSequences(
+    values: any[], sequences: OrdinalSequence[], semanticType: string, locale: string | undefined, declared: boolean,
+): string[] | undefined {
+    const unique = distinctValues(values);
+    if (unique.length === 0) return undefined;
+    const chosen = chooseSequence(unique, sequences, localeSequences(semanticType, locale, declared), ENOUGH_TO_SORT);
+    if (!chosen) return undefined;
+    // Matched values by canonical index, then the unmatched in data order.
+    const matched = unique
+        .map((value, i) => ({ value, index: chosen.places[i] }))
+        .filter((m): m is { value: string; index: number } => m.index !== undefined)
+        .sort((a, b) => a.index - b.index)
+        .map((m) => m.value);
+    return [...matched, ...unique.filter((_, i) => chosen.places[i] === undefined)];
 }
 
 /**
@@ -1050,22 +1182,48 @@ function matchSequence(values: any[], sequences: OrdinalSequence[]): string[] | 
  *
  * @param semanticType  The semantic type of the field (e.g. 'Month', 'Day')
  * @param values        The data values on this channel
+ * @param locale        `options.locale`: month and day names of that language are tried next to
+ *                      the English ones (see `chooseSequence`). Unset, only English is read.
  * @returns Sorted unique values in canonical order, or undefined
  */
+/**
+ * The cycle of `values` (e.g. all 12 months, 8 compass bearings, 24 hours) and the place of each
+ * value on it, so discrete cyclic sampling can place partial subsets at their true angular phase
+ * (`place / period`). With `locale`, a cycle of that language's month or day names is tried next
+ * to the English ones, by the rule of the sort order (`chooseSequence`). A value is placed as the
+ * sort order matches it, so every spelling of a place shares its phase (German `Jan`, `Januar`).
+ */
+export function inferCyclicPlacement(
+    semanticType: string,
+    values: any[],
+    locale?: string,
+): CyclePlacement | undefined {
+    const sequences = ORDINAL_SEQUENCES[semanticType];
+    if (!sequences) return undefined;
+    const uniqueValues = distinctValues(values);
+    if (uniqueValues.length === 0) return undefined;
+    // The same rule as the sort order (see `chooseSequence`), holding every value.
+    const chosen = chooseSequence(uniqueValues, sequences, localeSequences(semanticType, locale, true), ALL_OF_THEM);
+    if (!chosen) return undefined;
+    const { seq, lookup } = chosen;
+    return { period: seq.labels.length, placeOf: (value) => lookup.get(keyOf(seq, String(value).trim())) };
+}
+
 export function inferOrdinalSortOrder(
     semanticType: string,
     values: any[],
+    locale?: string,
 ): string[] | undefined {
     // 1. Check by explicit semantic type
     const sequences = ORDINAL_SEQUENCES[semanticType];
     if (sequences) {
-        return matchSequence(values, sequences);
+        return matchSequences(values, sequences, semanticType, locale, true);
     }
 
     // 2. Auto-detect: try all sequences if semantic type is generic
     if (!semanticType || semanticType === 'Category' || semanticType === 'Unknown') {
-        for (const seqs of Object.values(ORDINAL_SEQUENCES)) {
-            const result = matchSequence(values, seqs);
+        for (const [type, seqs] of Object.entries(ORDINAL_SEQUENCES)) {
+            const result = matchSequences(values, seqs, type, locale, false);
             if (result) return result;
         }
     }

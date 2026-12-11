@@ -3,6 +3,7 @@
 // 真正的「选哪个 palette」完全在 ECharts 层完成，并使用 ECharts 常用配色。
 
 import type { ColorDecision, ColorMapType } from '../core/color-decisions';
+import { CYCLIC_SCHEME_STOPS, DEFAULT_CYCLIC_SCHEME, sampleCyclicBins } from '../core/cyclic-schemes';
 import { DEFAULT_COLORS } from './templates/utils';
 
 export type EChartsPaletteId = 'cat10' | 'cat20' | 'viridis' | 'RdBu' | string;
@@ -160,6 +161,11 @@ export function pickEChartsPalette(decision: ColorDecision | undefined): string[
         if (divergingFirst && divergingFirst.colors.length) {
             return divergingFirst.colors;
         }
+    } else if (schemeType === 'cyclic') {
+        const stops = CYCLIC_SCHEME_STOPS[DEFAULT_CYCLIC_SCHEME];
+        return categoryCount && categoryCount > 1
+            ? sampleCyclicBins(stops, categoryCount)
+            : stops;
     }
 
     // 3. 最终兜底：ECharts 默认色盘。

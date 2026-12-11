@@ -9,11 +9,11 @@ const house = (legend: Record<string, unknown>) => ({
     legend: { show: 'always', placement: ['top'], direction: 'horizontal', title: 'always', ...legend },
 });
 
-const keyOf = (legend: Record<string, unknown>, encodings: Record<string, string> = { x: 'Hours', y: 'Year', color: 'Device' }) => {
+const keyOf = (legend: Record<string, unknown>, encodings: Record<string, string> = { x: 'Hours', y: 'Year', color: 'Device' }, width = 400) => {
     const { plan, spec } = vegaLiteStages({
         data: { values: ROWS },
         semantic_types: { Year: 'Year', Device: 'Category', Hours: 'Quantity' },
-        chart_spec: { chartType: 'Stacked Bar Chart', title: 'Weekly hours', encodings, baseSize: { width: 400, height: 300 } },
+        chart_spec: { chartType: 'Stacked Bar Chart', title: 'Weekly hours', encodings, baseSize: { width, height: 300 } },
         theme_spec: house(legend),
         options: { canvasFit: 'off' },
     } as any);
@@ -41,9 +41,15 @@ describe('a key\'s title above or below the plot', () => {
     });
 
     it('stands above its entries where the row would not hold it on one line', () => {
-        // Three year bands make a narrow plot: the title and its entries do not fit across it.
-        const { planned } = keyOf({}, { x: 'Year', y: 'Hours', color: 'Device' });
+        // A narrow chart: the title and its entries do not fit across the headline's block either.
+        const { planned } = keyOf({}, { x: 'Year', y: 'Hours', color: 'Device' }, 200);
         expect(planned.inlineTitle).toBe(false);
+    });
+
+    it('stays inline over a narrow plot where the headline’s block holds the row', () => {
+        // Three year bands make a narrow plot, but the row runs from the headline's edge as wide as the headline.
+        const { planned } = keyOf({}, { x: 'Year', y: 'Hours', color: 'Device' });
+        expect(planned.inlineTitle).toBe(true);
     });
 });
 

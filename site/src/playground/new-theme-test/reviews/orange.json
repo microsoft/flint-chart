@@ -1,0 +1,246 @@
+{
+  "id": "orange",
+  "date": "2026-12-01",
+  "verdict": "Close: the signature bars, the tier-ordered violet/green/magenta palette, the #cccccc value-axis grid, the black 14px labels and the clockwise largest-first pie all read as ODS Charts. What gives it away is the furniture. Rotated axis titles ('Units', 'Unemployment (%)') appear under a house that omits them; keys carry bold titles and small unoutlined dots or squares; and the headline size drifts from tile to tile.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "The deck is now clean ('Team C sold the most, 48 units'), but the same restatement has moved to a rotated 'Units' title left of the ticks. Bars, grid, heavier 0 baseline and labels still match the specimen."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "The card screenshot is blank, so this is judged from the theme file. `accent: #f16e00` is stated but nothing reads it as an emphasis ink. The field annotation `colors` could pin Nigeria to orange, but the house cannot state the #666666 context ink for the other bars."
+    },
+    {
+      "id": "legend-swatch",
+      "status": "improved",
+      "note": "`legend.swatch: 'square'` now exists (the theme does not set it), so the shape can be stated; size and the black outline still cannot. Card: small unoutlined squares, a bold 'Dataset' title before the key, a 'Value' x-axis title, Account A still on top. Line and area keys (ev-share, electricity-mix-area) use strokes and dots."
+    },
+    {
+      "id": "number-format",
+      "status": "open",
+      "note": "Labels now carry the unit, but as '8.1%': decimal point, no space. Ticks are bare 0–10 under a rotated 'Unemployment (%)'. There is still no locale or unit-space field in `annotation.numberFormat`."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint panel: the light tiers on white. No `ink.modes` or paired tokens in types.ts."
+    },
+    {
+      "id": "tooltip-style",
+      "status": "open",
+      "note": "Static panel, unchanged, with a rotated 'Unemployment (%)' title added. `interaction` still has only `tooltipFormat`, with no popover paint or legend-toggle opacity."
+    },
+    {
+      "id": "label-angle",
+      "status": "improved",
+      "note": "No slant now: all nine decades stand flat on the card. They are set smaller (~11px) rather than skipping every other one at 14px, and on the gallery tile (temp-anomaly) they are ~10px with the key at ~10px."
+    },
+    {
+      "id": "legend-placement",
+      "status": "improved",
+      "note": "Card: the six-item key is now below the plot, from the left, in one row (round dots, not outlined squares). The gallery tile electricity-mix-area still sends the same key to the right in one column, wrapping 'Wind & / solar' and narrowing the plot."
+    },
+    {
+      "id": "extra-increment",
+      "status": "open",
+      "note": "No Flint panel. types.ts has no headroom field. Gallery: medals-grouped tops out at 50 for a maximum of 44, and population ends its last labelled tick at 1,500 with India at ~1,430: nice rounding, not one step past."
+    },
+    {
+      "id": "date-format",
+      "status": "open",
+      "note": "No Flint panel. There is still no date-format or locale field; the gallery shows only year ticks, so it cannot be judged there."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "omit-axis-title-with-deck",
+      "title": "`axisTitles: omit` draws an axis title once the author writes a deck",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "axis-title-relocation",
+      "rule": "Y-axis title omitted; the question title and insight subtitle name the measure (orange-bar-1, orange-line, legend-1, axes-3: no axis titles).",
+      "current": "Every card with an author subtitle draws an axis title: 'Units' (signature), 'Unemployment (%)' (number-format, tooltip-style), 'Anomaly (°C)' (label-angle), 'EV share (%)' (dark-mode), 'Generation (TWh)' (legend-placement), 'Value' under x (legend-swatch). Gallery tiles without a deck put the measure in the deck instead ('Count', 'Share', 'Population'). gapminder-bubble keeps 'GDP per capita' under x.",
+      "expected": "No axis title. A needed unit goes into the existing subtitle or onto the ticks.",
+      "proposal": "Under `omit`, never fall back to a drawn axis title; append the unit to the author deck, or drop it where the headline already carries it ('(%)').",
+      "charts": [
+        "gapminder-bubble",
+        "population",
+        "medals-grouped",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "signed-bars-lose-baseline",
+      "title": "Signed bars get no heavier zero rule",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "zero-line",
+      "rule": "'The baseline at 0 is drawn as the heavier grey axis line' (~2px #cccccc in orange-bar-1, legend-1, axes-3).",
+      "current": "temp-anomaly: the 0 line is the same 1px #e7e7e7 gridline as 0.5 and 1, and the −0.5 floor is also 1px. No 2px rule anywhere. Positive-only charts (us-unemployment, signature) do draw a ~2px #cccccc base. The theme states `baseline: 'full'` and `ink.structure.zero`.",
+      "expected": "A 2px #cccccc rule at 0 with the bars hanging from it.",
+      "proposal": "Draw `structure.baseline` at the zero crossing when the domain spans zero, not only at the plot's floor.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "headline-size-drifts",
+      "title": "The headline changes size from tile to tile",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "One title style: short question/sentence-case title at one size (the theme states 18px bold).",
+      "current": "At the same tile size, temp-heatmap's headline is ~18px; population's ~15px; ev-share, medals-grouped and electricity-mix-area ~12–13px. temp-anomaly and electricity-stacked keep a larger size but wrap to two lines. The pie's title is also centred (below).",
+      "expected": "One headline size across tiles, wrapping where it must.",
+      "proposal": "Clamp headline shrink to `type.minSize` or a fixed share of the stated size, and prefer a wrap over a shrink below it.",
+      "charts": [
+        "ev-share",
+        "medals-grouped",
+        "electricity-mix-area",
+        "temp-heatmap",
+        "population"
+      ]
+    },
+    {
+      "id": "pie-title-centred",
+      "title": "The pie's headline is centred despite `titleBlock.anchor: start`",
+      "kind": "realization",
+      "severity": "low",
+      "rule": "Titles are left-aligned with the chart block, as on every other chart.",
+      "current": "browser-pie: 'Desktop browser market share, 2024' is centred over the pie, and the key is centred and wraps after three entries, leaving half the width empty. Every other tile anchors the title at the start.",
+      "expected": "Title at the start edge; key below, left-aligned, in one row.",
+      "proposal": "Apply `layout.titleBlock.anchor` and `legend.align` to arc charts too.",
+      "charts": [
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "locale number format",
+      "need": "Decimal comma and a space before units ('8,1 %', '29,99 €', '12 K€').",
+      "proposal": "annotation.numberFormat.locale: 'fr-FR' or { decimal: ',', group: ' ', unitSpace: true }",
+      "probe": "number-format"
+    },
+    {
+      "term": "date format",
+      "need": "DD/MM/YYYY, 'Jan 2021', 'Q1', 24-hour '07:00'.",
+      "proposal": "annotation.dateFormat: { day, month, quarter, time } or a shared locale",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "outlined key swatch",
+      "need": "12px square swatches outlined in black on light, white on dark.",
+      "proposal": "legend.swatchSize: 12 and legend.swatchOutline: { ink: 'contrast' | colour, width } (`legend.swatch` covers shape only)",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "One subject in #f16e00 against #666666 for the rest; orange is outside the categorical palette.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by chart_spec emphasis or ChartUpdate set-style",
+      "probe": "highlight"
+    },
+    {
+      "term": "light/dark token pairs",
+      "need": "Every ink paired with a dark value, gridlines #666666, ramps inverted in dark mode.",
+      "proposal": "ink.modes.dark plus ink.series.sequential.invertInDark",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "axis headroom",
+      "need": "The value axis runs one round step past the data maximum.",
+      "proposal": "structure.axis.measure.headroom: 'none' | 'nice' | 'oneStep'"
+    },
+    {
+      "term": "key row limit",
+      "need": "Keys below the plot in up to two lines of items.",
+      "proposal": "legend.maxRows: 2",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "popover and legend toggle",
+      "need": "An arrowed card with legend swatches; toggled-off series at 0.25 opacity.",
+      "proposal": "interaction.tooltip: { surface, border, arrow, swatch: 'legend' }, interaction.legendToggle.offOpacity",
+      "probe": "tooltip-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'.",
+        "The line specimen hangs short grey ticks under its x labels; none here (`ticks: omit` across the house)."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels and key at ~10px, below the stated 14px; every decade kept rather than every other one.",
+        "Zero drawn as a 1px gridline, not the 2px grey baseline.",
+        "Bold 'Direction' key title; the guide's keys are untitled.",
+        "Headline wraps after 'decade'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline ~12px, well under the 18px stated.",
+        "Line-stroke swatches in the key, not outlined squares."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' adds nothing to '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name.",
+        "'United States' wraps under its group."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Bold 'Source' key title."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Key at the right in one column, 'Wind & solar' wrapped, though `placement: ['bottom']`.",
+        "Deck 'Generation (TWh)' over a 0%–100% axis."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Keys split across two edges: 'Continent' below the plot, 'Population (M)' at the right, both with bold titles.",
+        "Log x carries only 10,000 and 100,000.",
+        "Dots at the plot's left and right edges (Africa ~1,000, Asia ~110,000) are cut by the edge.",
+        "'GDP per capita' axis title under `axisTitles: omit`."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred; the key is centred and wraps after three entries.",
+        "Round key dots; the guide's pie specimen has no key, and its keys elsewhere are outlined squares."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline ~18px while sibling tiles drop to ~12px.",
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

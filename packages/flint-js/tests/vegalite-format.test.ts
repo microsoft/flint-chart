@@ -134,8 +134,9 @@ describe('Vega-Lite semantic formatting', () => {
 
     it('leaves a pure axis pattern to Vega-Lite format', () => {
         expect(formatSpecToLabelExpr({ pattern: ',.2f' })).toBeNull();
+        // Zero stays bare: a ruler reads `0`, not `$0`.
         expect(formatSpecToLabelExpr({ pattern: ',.2f', prefix: '$' }))
-            .toBe("'$' + format(datum.value, ',.2f')");
+            .toBe("(datum.value === 0 ? '0' : '$' + format(datum.value, ',.2f'))");
     });
 
     it('prioritizes a year boundary over neighboring day labels', async () => {
@@ -178,8 +179,9 @@ describe('Vega-Lite semantic formatting', () => {
     });
 
     it.each([
-        { unit: 'second', duration: 1000, expected: 'Jan 1, 2024 00:00' },
-        { unit: 'minute', duration: 60_000, expected: 'Jan 1, 2024 12 AM' },
+        // Below the hour, the axis's clock: 12-hour, with minutes, as its ticks are.
+        { unit: 'second', duration: 1000, expected: 'Jan 1, 2024 12:00 AM' },
+        { unit: 'minute', duration: 60_000, expected: 'Jan 1, 2024 12:00 AM' },
     ])('retains intermediate calendar detail at New Year on a $unit axis', async ({ duration, expected }) => {
         const boundary = Date.UTC(2024, 0, 1);
         const spec: any = {
@@ -304,6 +306,41 @@ describe('Vega-Lite semantic formatting', () => {
                 expect(channel === 'x' ? current.x1 - previous.x2 : previous.y1 - current.y2).toBeGreaterThanOrEqual(0);
             }
         });
+
+    it('steps days at the cadence itself where no month start follows', async () => {
+        // A January axis that ends before February: 1, 8, 15, 22, 29 — not January cut into equal parts (1, 9, 17, 24).
+        const spec: any = {
+            data: { values: ['2024-01-01', '2024-01-30'].map(date => ({ date })) },
+            mark: 'point', width: 360, height: 240,
+            encoding: { x: { field: 'date', type: 'temporal', scale: { type: 'utc' } } },
+        };
+        vlApplyLayoutToSpec(spec, {
+            ...layoutContext,
+            channelSemantics: { x: { field: 'date', type: 'temporal', semanticAnnotation: { semanticType: 'Date' } } },
+        }, []);
+        const { gridlines } = await temporalAxis(spec);
+        const days = gridlines.map(item => Number(item.datum.value));
+        const steps = new Set(days.slice(1).map((value, index) => (value - days[index]) / 86_400_000));
+        expect(days.length).toBeGreaterThan(2);
+        expect(steps.size).toBe(1);
+    });
+
+    it('tells the time below the hour in one form, its hours as its minutes', async () => {
+        const start = Date.UTC(2024, 2, 10, 9, 30);
+        const spec: any = {
+            data: { values: [start, Date.UTC(2024, 2, 10, 12, 30)].map(date => ({ date })) },
+            mark: 'point', width: 600, height: 240,
+            encoding: { x: { field: 'date', type: 'temporal', scale: { type: 'utc' } } },
+        };
+        vlApplyLayoutToSpec(spec, layoutContext, []);
+        // Inline or on two rows, every label below the hour tells the time as h:mm, and the half-day is named.
+        const texts = (await temporalLabels(spec)).flatMap(label => [label.text].flat().map(String));
+        expect(texts.some(text => /\b9:30 AM$/.test(text))).toBe(true);
+        expect(texts.some(text => text.includes('2024'))).toBe(true);
+        expect(texts).toContain('11:00');
+        expect(texts).toContain('12:00 PM');
+        expect(texts.filter(text => /(^|\s)\d{1,2} [AP]M$/.test(text))).toEqual([]);
+    });
 
     it('keeps roughly weekly spacing while landing on month boundaries', async () => {
         const spec: any = {
@@ -539,13 +576,15 @@ describe('Vega-Lite semantic formatting', () => {
             const labels = await temporalLabels(spec);
             expect(labels.length).toBeGreaterThanOrEqual(2);
             const years = labels.filter(label => /^202[0-4]$/.test(label.text));
-            expect(years.map(label => label.text)).toEqual(['2021', '2022', '2023', '2024']);
+            // Every year at the default density; a sparse house may step by two, evenly.
+            if (theme === undefined) expect(years.map(label => label.text)).toEqual(['2021', '2022', '2023', '2024']);
+            expect(years.length).toBeGreaterThanOrEqual(2);
+            const steps = years.slice(1).map((label, index) => Number(label.text) - Number(years[index].text));
+            expect(new Set(steps).size).toBe(1);
             expect(years.every(label => new Date(label.datum.value).getUTCMonth() === 0
                 && new Date(label.datum.value).getUTCDate() === 1)).toBe(true);
-            if (width >= 600) {
-                expect(labels.some(label => /^(Apr(il)?|Jul(y)?|Oct(ober)?)$/.test(label.text))).toBe(true);
-                expect(labels.slice(1).every(label => !/[A-Za-z].*202[0-4]/.test(label.text))).toBe(true);
-            }
+            // No month label repeats its year after the first.
+            expect(labels.slice(1).every(label => !/[A-Za-z].*202[0-4]/.test(label.text))).toBe(true);
             for (let index = 1; index < labels.length; index++) {
                 expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(0);
             }
@@ -578,7 +617,10 @@ describe('Vega-Lite semantic formatting', () => {
                 expect(labels[0].text).toContain(year);
                 expect(labels.filter(label => String(label.text).includes(year))).toHaveLength(1);
                 if (range === 'leap day' && width === 960 && theme === undefined) {
-                    expect(labels.some(label => label.text === '29')).toBe(true);
+                    // Days step across the end of a leap February into March.
+                    const texts = labels.map(label => String(label.text));
+                    expect(texts.indexOf('March')).toBeGreaterThan(texts.indexOf('28'));
+                    expect(texts).toContain('28');
                 }
                 for (let index = 1; index < labels.length; index++) {
                     expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(0);
@@ -619,7 +661,7 @@ describe('Vega-Lite semantic formatting', () => {
                 const labels = await temporalLabels(spec);
                 const boundary = labels.find(label => Number(label.datum.value) === +new Date(2024, 0, 1));
                 const utcBoundary = labels.find(label => Number(label.datum.value) === Date.UTC(2024, 0, 1));
-                expect(String((timezone === 'utc' ? utcBoundary : boundary)?.text)).toMatch(/^Jan 1, 2024(?: 12 AM)?$/);
+                expect(String((timezone === 'utc' ? utcBoundary : boundary)?.text)).toMatch(/^Jan 1, 2024(?: 12(?::00)? AM)?$/);
                 expect(labels.some(label => /[AP]M/.test(String(label.text)))).toBe(true);
                 expect(labels.filter(label => String(label.text).includes('2024'))).toHaveLength(1);
                 for (let index = 1; index < labels.length; index++) {

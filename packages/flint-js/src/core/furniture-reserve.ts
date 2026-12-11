@@ -5,7 +5,8 @@ import type { FurniturePlan } from './furniture-plan';
 import type { TextMeasurer } from './legend-layout';
 import type { LegendPlan } from './legend-plan';
 import type { MeasureDomain } from './measure-domain';
-import { niceDomain, type AxisRuler } from './ruler';
+import { compactPrint, formatCompact, logDecades, logRulerCompact } from './number-compact';
+import { niceDomain, niceTicks, type AxisRuler } from './ruler';
 import type { ChartStructure } from './structure';
 import type { DesignDecisions } from './theme/types';
 import type { TitlePlan } from './title-plan';
@@ -14,7 +15,7 @@ import type { ChannelSemantics, LayoutResult } from './types';
 /** What a chart draws around its plot that takes room from it. */
 export type ReservePart =
     | 'yLabels' | 'yTitle' | 'sideKeys' | 'seriesEnd'
-    | 'xLabels' | 'xTitle' | 'title' | 'flatYTitle' | 'stackedKeys' | 'facetHeaders' | 'footer';
+    | 'xLabels' | 'xTitle' | 'title' | 'flatYTitle' | 'stackedKeys' | 'facetHeaders' | 'footer' | 'rulerTop';
 
 /** The room a chart's furniture takes beside and above or below its plot, in px. */
 export interface FurnitureReserve {
@@ -77,6 +78,29 @@ const ROWS = new Set(['top', 'bottom']);
  * of its measured ruler, else of its extent rounded as the backend rounds it. Undefined where the
  * plan does not know the values, such as dates or a backend aggregate.
  */
+/**
+ * The span a measure the backend computes labels, for its labels' width only — never its domain: a
+ * fitted curve's field's data, a count up to every row (its most), a single distribution's density
+ * up to its peak, about 0.4 over the spread of the field it estimates.
+ */
+function labelledExtent(axis: NonNullable<ChartStructure['x']>, inputs: ReserveInputs): [number, number] | undefined {
+    const values = (field: string | undefined) => (field ? inputs.rows.map((row) => Number(row?.[field])).filter(Number.isFinite) : []);
+    if (axis.fitted && !axis.derived) {
+        const data = values(axis.fields[0]);
+        return data.length ? [Math.min(...data), Math.max(...data)] : undefined;
+    }
+    if (axis.derived === 'count') return [0, inputs.rows.length];
+    if (axis.derived === 'density') {
+        const other = axis === inputs.structure.y ? inputs.structure.x : inputs.structure.y;
+        const data = values(other?.fields[0]);
+        if (data.length < 2) return undefined;
+        const mean = data.reduce((sum, value) => sum + value, 0) / data.length;
+        const spread = Math.sqrt(data.reduce((sum, value) => sum + (value - mean) ** 2, 0) / data.length);
+        return spread > 0 ? [0, 0.4 / spread] : undefined;
+    }
+    return undefined;
+}
+
 function widestTick(channel: 'x' | 'y', inputs: ReserveInputs): number | undefined {
     const { structure, channelSemantics, axisLabels, domains, rulers, design, rows, measure } = inputs;
     const axis = structure[channel];
@@ -85,6 +109,8 @@ function widestTick(channel: 'x' | 'y', inputs: ReserveInputs): number | undefin
     const cs = channelSemantics[channel];
     const cut = (width: number) => (labels.limit ? Math.min(width, labels.limit) : width);
     if (axis?.type === 'nominal' || axis?.type === 'ordinal') {
+        // Names a template computes (weekdays of a date) are the ones it lists.
+        if (axis.categories?.length) return cut(Math.max(...axis.categories.map((name) => widthOf(String(name)))));
         const field = cs?.field;
         if (!field) return undefined;
         let widest = 0;
@@ -94,12 +120,69 @@ function widestTick(channel: 'x' | 'y', inputs: ReserveInputs): number | undefin
         return cut(widest);
     }
     if (axis?.type !== 'quantitative') return undefined;
-    const extent = rulers[channel]?.values ?? domains[channel]?.extent;
+    const extent = rulers[channel]?.values ?? domains[channel]?.extent ?? labelledExtent(axis, inputs);
     if (!extent?.length) return undefined;
-    const ends = rulers[channel] ? extent : niceDomain(Math.min(...extent), Math.max(...extent), design.axes[channel]?.tickCount ?? 5);
-    const print = formatNumber(cs?.format?.pattern ?? ',.12~g');
-    const text = (value: number) => `${cs?.format?.prefix ?? ''}${print(value)}${cs?.format?.suffix ?? ''}`;
+    const [lo, hi] = [Math.min(...extent), Math.max(...extent)];
+    const log = cs?.scaleType === 'log' && lo > 0;
+    // A log ruler names its decades and their 2× and 5×, not the ends of a linear rounding.
+    const inLog = log ? logDecades(lo, hi).flatMap((decade) => [decade, 5 * decade]).filter((value) => value >= lo && value <= hi) : [];
+    const ends = rulers[channel] ? extent
+        : log ? (inLog.length ? inLog : [lo, hi])
+            : niceDomain(lo, hi, design.axes[channel]?.tickCount ?? 5);
+    const text = tickText(channel, inputs, ends, log ? hi : undefined);
     return cut(Math.max(...ends.map((value) => widthOf(text(value)))));
+}
+
+/**
+ * A measure axis's tick labels as the backend prints them: compacted where the house compacts the
+ * axis, a log ruler each tick in its own unit (`logRulerCompact`, reading its largest value).
+ */
+function tickText(channel: 'x' | 'y', inputs: ReserveInputs, ticks: number[], logLargest?: number): (value: number) => string {
+    const cs = inputs.channelSemantics[channel];
+    const print = formatNumber(cs?.format?.pattern ?? ',.12~g');
+    const rule = inputs.design.axes[channel]?.compact;
+    const ruler = rule && logLargest !== undefined ? logRulerCompact(rule, logLargest) : rule;
+    const shrunk = ruler ? compactPrint(ticks, { ...ruler, decimals: undefined }, 'exact') : undefined;
+    return (value) => `${cs?.format?.prefix ?? ''}${shrunk ? formatCompact(value, shrunk, formatNumber) : print(value)}${cs?.format?.suffix ?? ''}`;
+}
+
+/**
+ * How far the x axis's labels run past the plot's right edge, `plotWidth` px wide. A value label
+ * centres on its tick, set on the axis's scale; one at the very end stands flush with it, as
+ * Vega-Lite sets a continuous x's end labels. A name centres on its band, so it runs past only by
+ * what it is wider than the band. None where the labels are turned, hidden, or dates.
+ */
+export function xLabelOverhang(inputs: ReserveInputs, plotWidth: number): number {
+    const { structure, design, axisLabels, layout, channelSemantics, rulers, domains, measure } = inputs;
+    const axis = structure.x;
+    const labels = axisLabels.x;
+    if (!axis || design.axes.x?.label.show === false || (labels.angle ?? 0) % 180 !== 0 || !(plotWidth > 0)) return 0;
+    if (axis.type === 'nominal' || axis.type === 'ordinal') {
+        const widest = widestTick('x', inputs);
+        return widest ? Math.max(0, Math.ceil(widest / 2 - (layout.xStep ?? 0) / 2)) : 0;
+    }
+    if (axis.type !== 'quantitative') return 0;
+    const cs = channelSemantics.x;
+    const [lo, hi] = rulers.x?.domain ?? domains.x?.extent ?? [NaN, NaN];
+    if (!(hi > lo)) return 0;
+    const log = cs?.scaleType === 'log' && lo > 0;
+    // A log axis Flint does not rule labels its decades and their small multiples; the one nearest the
+    // end is what runs past it.
+    const values = log
+        ? Array.from({ length: Math.floor(Math.log10(hi)) - Math.floor(Math.log10(lo)) + 1 }, (_, index) => 10 ** (Math.floor(Math.log10(lo)) + index))
+            .flatMap((decade) => [1, 2, 3, 4, 5].map((multiple) => multiple * decade))
+        : rulers.x?.values ?? niceTicks(lo, hi, design.axes.x?.tickCount ?? 5);
+    const at = (value: number) => plotWidth * (log ? Math.log(value / lo) / Math.log(hi / lo) : (value - lo) / (hi - lo));
+    const widthOf = measure(labels.fontSize, labels.font ?? design.font ?? 'sans-serif', 'normal', 'normal');
+    const text = tickText('x', inputs, values.filter((value) => value >= lo && value <= hi), log ? hi : undefined);
+    let past = 0;
+    for (const value of values) {
+        if (value < lo || value > hi || (log && value <= 0)) continue;
+        const x = at(value);
+        if (plotWidth - x < 0.5) continue;
+        past = Math.max(past, x + widthOf(text(value)) / 2 - plotWidth);
+    }
+    return Math.max(0, Math.ceil(past));
 }
 
 type AxisDecided = NonNullable<DesignDecisions['axes']['x']>;
@@ -140,8 +223,28 @@ function axisTitleDepth(channel: 'x' | 'y', inputs: ReserveInputs): number {
     const extra = fit ? (fit.lines.length - 1) * fit.lineHeight : 0;
     if (!themed) return layout.titleFontSize + spacing.axisTitlePadding + extra;
     const title = design.axes[channel]?.title;
-    if (!title?.show || (title.placement && title.placement !== 'rotated')) return 0;
+    if (!title?.show) return 0;
+    // Only a y title has anything to turn or lift above its ruler: an x title placed flat or inline is
+    // drawn under its labels as any other. A title moved into the deck is the deck's line.
+    const drawnUnder = channel === 'x' ? title.placement !== 'subtitle' : !title.placement || title.placement === 'rotated';
+    if (!drawnUnder) return 0;
     return (title.fontSize ?? layout.titleFontSize) + (title.gap ?? spacing.axisTitlePadding) + extra;
+}
+
+/**
+ * How far the topmost y tick label stands above the plot: half its line, where the label sits on
+ * the plot's top edge — the theme's ruler ends on a labelled guide, or an unthemed axis rounds its
+ * domain to a tick — and is not flushed inside the plot.
+ */
+function rulerTop(inputs: ReserveInputs): number {
+    const { structure, design, themed, rulers, axisLabels } = inputs;
+    const label = design.axes.y?.label;
+    if (!structure.y || (structure.y.type !== 'quantitative' && structure.y.type !== 'temporal')) return 0;
+    if (label?.show === false || label?.flush) return 0;
+    const ruler = rulers.y;
+    const onTop = ruler ? ruler.values.at(-1) === ruler.domain[1] : !themed && structure.y.type === 'quantitative';
+    if (!onTop) return 0;
+    return Math.ceil((label?.fontSize ?? axisLabels.y?.fontSize ?? 10) / 2);
 }
 
 /** The keys' room at each edge, the edge's offset from the plot included. */
@@ -225,7 +328,11 @@ export function measureReserve(inputs: ReserveInputs): FurnitureReserve {
         if (xTitle) parts.xTitle = xTitle;
         const title = titleHeight(inputs);
         if (title) parts.title = title;
-        if (furniture.yTitle?.top) parts.flatYTitle = furniture.yTitle.top;
+        // A key above the plot that clears a flat y title holds the title's line in its offset.
+        const clearedByKeys = legend.titleClearance !== undefined && (legend.layout?.footprint ?? []).some((edge) => edge.orient === 'top');
+        if (furniture.yTitle?.top && !clearedByKeys) parts.flatYTitle = furniture.yTitle.top;
+        const top = rulerTop(inputs);
+        if (top) parts.rulerTop = top;
         const keys = keyRoom(inputs, ROWS, 'height');
         if (keys) parts.stackedKeys = keys;
         if (inputs.footer) parts.footer = inputs.footer;
@@ -241,7 +348,7 @@ export function measureReserve(inputs: ReserveInputs): FurnitureReserve {
     const sum = (names: ReservePart[]) => names.reduce((total, name) => total + (parts[name] ?? 0), 0);
     return {
         width: Math.ceil(sum(['yLabels', 'yTitle', 'sideKeys', 'seriesEnd'])),
-        height: Math.ceil(sum(['xLabels', 'xTitle', 'title', 'flatYTitle', 'stackedKeys', 'facetHeaders', 'footer'])),
+        height: Math.ceil(sum(['xLabels', 'xTitle', 'title', 'flatYTitle', 'stackedKeys', 'facetHeaders', 'footer', 'rulerTop'])),
         parts,
         ...(unmeasured.length ? { unmeasured } : {}),
     };

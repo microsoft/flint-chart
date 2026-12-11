@@ -145,13 +145,14 @@ describe('bars sorted by value compile at every size under every house', () => {
     const WIDTHS = [160, 240, 320, 400, 560, 800];
     const HEIGHTS = [180, 300, 420, 640];
 
-    const compileAt = (theme: string | undefined, encodings: Record<string, unknown>, width: number, height: number) => {
+    const compileAt = (theme: string | undefined, encodings: Record<string, unknown>, width: number, height: number, props?: Record<string, unknown>) => {
         const spec: any = assembleVegaLite({
             data: { values: rows },
             semantic_types: { rate: 'Number', series: 'Category', group: 'Category' },
             chart_spec: {
                 chartType: 'color' in encodings ? 'Stacked Bar Chart' : 'Bar Chart', encodings,
                 baseSize: { width, height }, canvasSize: { width, height },
+                ...(props ? { chartProperties: props } : {}),
             },
             options: { bandStepFit: 1, addTooltips: true },
             ...(theme ? { theme_spec: theme } : {}),
@@ -184,7 +185,7 @@ describe('bars sorted by value compile at every size under every house', () => {
 
     it('reaches the layout that threw: names above the bars in a narrow, tall box', () => {
         for (const width of [240, 320]) {
-            const { spec } = compileAt('datawrapper', VARIANTS['sorted by x, descending']!, width, 420);
+            const { spec } = compileAt('datawrapper', VARIANTS['sorted by x, descending']!, width, 420, { showValueLabels: true });
             expect(spec.layer?.some((layer: any) => layer.name === 'row-names'), `${width}×420`).toBe(true);
         }
     });

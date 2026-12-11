@@ -26,7 +26,8 @@
  * template registry, and it gates chart types to the ones with a faithful `cht`.
  */
 
-import type { ChartAssemblyInput, ChartEncoding, SemanticResult } from '../core/types';
+import type { ChartAssemblyInput, ChartEncoding, ChartWarning, SemanticResult } from '../core/types';
+import { localeWarnings } from '../core/calendar-names';
 import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
 import { resolvePivotAggregate } from '../core/field-semantics';
 import { detectBandedAxisFromSemantics } from '../core/axis-detection';
@@ -40,6 +41,8 @@ import { IMAGE_CHARTS_TYPE_MAP } from './chart-types';
 export interface ImageChartsArtifact {
     type: 'image-charts';
     url: string;
+    /** What the host should know about how the chart was read (as `_warnings` of the other backends). */
+    _warnings?: ChartWarning[];
 }
 
 type Cell = string | number;
@@ -196,7 +199,7 @@ export function assembleImageCharts(input: ChartAssemblyInput): ImageChartsArtif
 
     // ── Phase 0 (reused core): resolve per-channel semantics ────────────────
     let table = convertTemporalData(rawData, semanticTypes);
-    const sem: SemanticResult = resolveChannelSemantics(encodings, rawData, semanticTypes, table, { chartType: flintType });
+    const sem: SemanticResult = resolveChannelSemantics(encodings, rawData, semanticTypes, table, { chartType: flintType, locale: input.options?.locale });
     const typeOf = (ch: string) => sem[ch]?.type;
     const isMeasure = (ch: string) => typeOf(ch) === 'quantitative';
     const fieldOf = (ch: string) => encodings[ch]?.field;
@@ -253,7 +256,12 @@ export function assembleImageCharts(input: ChartAssemblyInput): ImageChartsArtif
     const title = input.chart_spec.title?.trim();
     if (title) params.push(`chtt=${encodeSegment(title)}`);
 
-    return { type: 'image-charts', url: IMAGE_CHARTS_ENDPOINT + params.join('&') };
+    const warnings = localeWarnings(input.options?.locale);
+    return {
+        type: 'image-charts',
+        url: IMAGE_CHARTS_ENDPOINT + params.join('&'),
+        ...(warnings.length > 0 ? { _warnings: warnings } : {}),
+    };
 }
 
 /** Pie / doughnut: one series of slices, each with its own label and color. */

@@ -23,13 +23,6 @@
 /** Significant digits a printed value carries at the top of its scale. */
 const SIGNIFICANT_DIGITS = 3;
 
-/**
- * Past this, digits stop being information and start being magnitude: a
- * reader takes `1.23M` off a chart faster than `1,234,567`, and the mark
- * rarely has room for the latter anyway.
- */
-const SUFFIX_ABOVE = 10_000;
-
 /** The SI suffixes d3-format uses, smallest to largest. */
 const SI_SUFFIX = ['y', 'z', 'a', 'f', 'p', 'n', 'µ', 'm', '', 'k', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y'];
 
@@ -100,6 +93,11 @@ function decimalsToDistinguish(values: number[], cap: number): number {
     return cap;
 }
 
+/** Whether every value prints as a whole number at `decimals`: each would print `X.0…`. */
+function wholeAt(values: number[], decimals: number): boolean {
+    return values.every((v) => Number.isInteger(Number(v.toFixed(decimals))));
+}
+
 /** Whether a d3 format pattern already states a precision (`.2f`, `.3~s`). */
 function statesPrecision(pattern: string): boolean {
     return /\.\d/.test(pattern);
@@ -143,9 +141,8 @@ export function inferValueLabelFormat(values: number[], house: string | undefine
         const stated = Number(/\.(\d+)/.exec(house)?.[1] ?? 0);
         if (stated >= needed) return house;
         // Keep everything the house said — sign, grouping, suffix-free `f` —
-        // and raise only the digits, with `~` so the values that did not need
-        // them are not padded out with zeros.
-        return house.replace(/\.\d+~?f$/, `.${needed}~f`);
+        // and raise only the digits, the same for every label (see below).
+        return house.replace(/\.\d+~?f$/, `.${needed}f`);
     }
     // A house that asked for a suffix keeps its suffix; it is only the number
     // of digits in front of it that was left open. But a suffix means `k` and
@@ -169,7 +166,9 @@ export function inferValueLabelFormat(values: number[], house: string | undefine
         for (const v of distinct) rounded.add(Number(v.toPrecision(SIGNIFICANT_DIGITS)));
         return rounded.size === distinct.size;
     })();
-    const wantsSuffix = (house ? /s$/.test(house) : max >= SUFFIX_ABOVE) && suffixIsSafe && sigFigsHold;
+    // Only a house format that asks for a suffix takes one here; whether a number is compacted
+    // otherwise is the house's compact rule (`annotation.numberFormat.compact`), not this format.
+    const wantsSuffix = Boolean(house && /s$/.test(house)) && suffixIsSafe && sigFigsHold;
     if (wantsSuffix) return `${sign}.${SIGNIFICANT_DIGITS}~s`;
 
     // Three significant digits at the top of the scale. `1999.9` keeps none of
@@ -184,8 +183,7 @@ export function inferValueLabelFormat(values: number[], house: string | undefine
     // axis — the small values are rounded out of existence, and a label that
     // reads `0` on a bar that plainly is not zero is worse than no label. So
     // the smallest value gets to claim the decimals it needs to say anything
-    // at all, and `~` trims the trailing zeros this leaves on the large ones,
-    // so `5000` is still printed `5,000` and not `5,000.000`.
+    // at all.
     const floor = smallest === Infinity ? 0 : Math.max(0, -Math.floor(Math.log10(smallest)));
 
     // Below this even the exponent is shorter than the zeros in front of it.
@@ -195,7 +193,13 @@ export function inferValueLabelFormat(values: number[], house: string | undefine
     // `needed` is the exception that is not an exception — it is already
     // bounded by what the data carries, so honouring it never invents a digit.
     const decimals = Math.max(0, Math.min(Math.max(wanted, floor), dataDecimals(nums), 6), needed);
-    return decimals === 0 ? `${sign}${grouping}d` : `${sign}${grouping}.${decimals}~f`;
+    // Labels are read side by side, so they share one precision: `16.0%` beside `18.3%`, never
+    // `16%`, which reads as a different precision or a rounding slip. Trailing zeros go only where
+    // every label would carry them, and then the set prints whole — or where the decimals are the
+    // smallest value's alone, in a series spanning magnitudes, so `5000` is not `5,000.000`.
+    if (decimals === 0 || wholeAt(nums, decimals)) return `${sign}${grouping}d`;
+    const spansMagnitudes = floor > wanted;
+    return `${sign}${grouping}.${decimals}${spansMagnitudes ? '~' : ''}f`;
 }
 
 /**

@@ -53,7 +53,7 @@ export interface AuthoredColorScale {
     stops?: string[];
     reverse?: boolean;
     domain?: [number, number];
-    /** Quantize into this many bins; `0` asks for a continuous ramp. */
+    /** Step into about this many classes; `0` asks for a continuous ramp. Unset (or `'auto'`) leaves the choice to Flint. */
     bins?: number;
 }
 
@@ -224,6 +224,52 @@ export function roundColorClasses(
     if (!edges) return undefined;
     const at = crosses ? edges.findIndex((edge) => Math.abs(edge - anchor) < 1e-9 * span) : -1;
     return { breaks: edges, ...(at >= 0 ? { below: at + 1, above: target - at - 1 } : {}) };
+}
+
+/** A diverging measure is badly skewed when its farthest value is this many times its 95th-percentile distance from the pivot. */
+export const SKEW_TRIGGER = 3;
+
+/** Diverging classes when neither the chart nor its theme says how many: three a side and a neutral middle. */
+export const SKEWED_CLASSES = 7;
+
+/** The `q` quantile of ascending values, interpolated between neighbours. */
+function quantileSorted(sorted: readonly number[], q: number): number {
+    const position = q * (sorted.length - 1);
+    const lower = Math.floor(position);
+    return sorted[lower] + (sorted[Math.min(lower + 1, sorted.length - 1)] - sorted[lower]) * (position - lower);
+}
+
+/**
+ * Classes for a badly skewed diverging measure, where a few values far out would otherwise stretch
+ * a symmetric ramp until everything else reads as its pale middle. Skewed means at least 10 values
+ * and the farthest more than {@link SKEW_TRIGGER} times the 95th percentile of the distances from
+ * the pivot. The steps are quantiles of those distances, evenly up to the 95th percentile, mirrored
+ * either side (equal distances, equal strength), so the bulk spreads over the classes however long
+ * the tail, and the far values sit in the end classes. `classes` a whole, as many a side as half of
+ * them, fewer for few values (about four values a class); a neutral class spans the pivot. The steps
+ * are rounded to the fewest figures that keep them apart. Undefined where the values are not skewed
+ * (or too few to tell): a continuous scale serves them. As Data Formulator's maps class them.
+ */
+export function skewedColorClasses(values: readonly number[], pivot: number, classes = SKEWED_CLASSES): ColorClasses | undefined {
+    if (!Number.isFinite(pivot)) return undefined;
+    const distances = values.filter(Number.isFinite).map((value) => Math.abs(value - pivot)).sort((a, b) => a - b);
+    const n = distances.length;
+    if (n < 10) return undefined;
+    const p95 = quantileSorted(distances, 0.95);
+    if (!(p95 > 0) || distances[n - 1] <= SKEW_TRIGGER * p95) return undefined;
+    const perSide = Math.max(1, Math.min(Math.floor(classes / 2), Math.max(2, Math.floor(Math.sqrt(n) / 2))));
+    const exact = Array.from({ length: perSide }, (_, i) => quantileSorted(distances, (0.95 * (i + 1)) / perSide));
+    const apart = (steps: number[]) => steps.every((step, i) => step > 0 && (i === 0 || step > steps[i - 1]));
+    const steps = [1, 2, 3].map((figures) => exact.map((step) => Number(step.toPrecision(figures)))).find(apart)
+        ?? exact.filter((step, i) => step > 0 && (i === 0 || step > exact[i - 1]));
+    if (!steps.length) return undefined;
+    const round = (value: number) => Number(value.toPrecision(12));
+    return {
+        breaks: [...steps.slice().reverse().map((step) => round(pivot - step)), ...steps.map((step) => round(pivot + step))],
+        below: steps.length,
+        above: steps.length,
+        neutral: true,
+    };
 }
 
 /** The colour a ramp's stops reach at `t`, from 0 at the first stop to 1 at the last. */

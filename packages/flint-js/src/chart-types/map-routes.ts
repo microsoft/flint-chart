@@ -112,7 +112,7 @@ function orderKeys(values: readonly unknown[]): (a: number, b: number) => number
         return Number.isFinite(time);
     })) return (a, b) => (Number.isFinite(times[a]) ? times[a] : Infinity) - (Number.isFinite(times[b]) ? times[b] : Infinity);
     const text = values.map((value) => (value == null ? '' : String(value)));
-    return (a, b) => text[a].localeCompare(text[b], undefined, { numeric: true });
+    return (a, b) => text[a].localeCompare(text[b], 'en', { numeric: true });
 }
 
 /** The curve a route's legs follow: the caller's, else a great circle on a globe or along a track, an arc between stops. */

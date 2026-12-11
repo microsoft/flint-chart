@@ -1,0 +1,253 @@
+{
+  "id": "mayo-clinic",
+  "date": "2026-12-01",
+  "verdict": "As far as an app guide with no chart rules can be read, the charts look like part of a GBS app: Roboto, 60% grey labels, 12% grey rules, square primary-blue marks and a palette that now stays inside the primary blues. What gives it away is the noise the guide warns against: rotated axis titles that repeat the headline's unit, a status chart drawn in three blues, and dark tints that are hard to tell apart on small dots.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "The chart itself is unchanged and close to the app tokens (Roboto, grey labels, quiet grid, square #2196F3 bars). The top bar, card and filter are still application chrome that Flint cannot draw. Small differences from the hand-made panel: the scale runs on to a 1,500 gridline well past the longest bar (1,240); bars fill ~90% of their band, against ~70% by hand; the 'Samples' axis title stays."
+    },
+    {
+      "id": "minimal-emphasis",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. ThemeSpec still has no emphasis or context ink (`ink.series` has single/categorical/status/roles/byMark only), so the house cannot say 'the subject in #2196F3, the rest in #CAE6FC'. A chart can do it per chart with ChartUpdate `set-style`."
+    },
+    {
+      "id": "warning-status",
+      "status": "open",
+      "note": "Unchanged: Pass, Review and Fail come out primary blue, navy and light blue, with a key and a rotated 'Samples' title, and a 1,000 gridline over bars that end at 812. `ink.series.status` is still positive/negative/neutral, read only for signed measures. A chart's field annotation `colors` could pin the three values, but the house cannot name success/warning/danger."
+    },
+    {
+      "id": "tag-pairs",
+      "status": "open",
+      "note": "The panel is unchanged: blue tints, a key that repeats the axis, names wrapped onto two lines, near-black counts, and the value axis kept although every bar carries its value. `ink.series.categoricalText` now gives each categorical ink a written variant. The pairs can therefore be stated, but only by making the pastels the house's categorical set, which breaks the primary-palette rule everywhere else. A chart's `colors` annotation carries a fill but no paired text ink."
+    },
+    {
+      "id": "card",
+      "status": "open",
+      "note": "Unchanged: the line sits straight on the page with a rotated 'Unemployment (%)' title. The house still has no container, ground or header-action slot. Also seen in this card: the floating scale prints an off-step '3' under the 4–10 steps of 2 (see new gap)."
+    },
+    {
+      "id": "palette-exhausted",
+      "status": "closed",
+      "note": "The six-source area (card and electricity-mix-area) is now five primary tints plus a neutral grey for 'Other'; the Tableau hues are gone. The hand-made panel uses six blues, but grey for 'Other' is within the guide's 'no other palettes'."
+    },
+    {
+      "id": "top-bar",
+      "status": "improved",
+      "note": "No panel. `furniture` now has `band` and `image` kinds with `svg`/`src` at `canvasTop`, so a Mayo-blue band with the white shield can be stated. What is still missing is the export-only condition, so the band would also appear inside the app, where the guide forbids it. The theme rightly states none."
+    },
+    {
+      "id": "hover-focus",
+      "status": "open",
+      "note": "`interaction` now has `highlight` (ring/outline paint for marks an update points at) beside `tooltipFormat` and `selectionBoundary`. There is still no hover fill for a band or row, and no focus-ring colour or opacity."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw TWh title over a percent axis",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Labels state what is drawn, in a lighter weight and shade ('choose lighter weights and shades for labels'); the guide's dense-data rule leaves no room for a wrong or redundant label.",
+      "current": "electricity-mix-area and the palette-exhausted card: the rotated title reads 'Generation (TWh)' beside a 0%–50%–100% ruler. The headline says '(share)'.",
+      "expected": "No axis title (the headline and deck already say share), or 'Share of generation (%)'; ticks 0%, 50%, 100%.",
+      "proposal": "When the stack is normalised, replace the field's unit with % in the axis title, or drop the title when the deck says 'share'.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "axis-title-restates-headline",
+      "title": "Rotated axis titles repeat the unit the headline already gives",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "'When everything stands out, nothing stands out': prefer plain text and fewer elements; labels lighter than values.",
+      "current": "us-unemployment 'Unemployment (%)' under a headline ending '(%)'; ev-share 'EV share (%)' under '…sales (%)'; temp-anomaly 'Anomaly (°C)' under '(°C vs 1951–1980)'; medals-grouped 'Count'; electricity-stacked 'Share' under '(%)'. All rotated 90°, taking ~25px of a compact tile.",
+      "expected": "No y title where the headline names the measure and unit; at most a short flat one.",
+      "proposal": "Under `axisTitles: 'whenAmbiguous'`, count a unit or measure already in the headline or deck as naming the axis; or the house states `axisTitles: 'omit'`.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "temp-anomaly",
+        "medals-grouped",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "dark-tints-indistinct",
+      "title": "The dark primary tints are close on dots and thin lines",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "per-mark-palette",
+      "rule": "Minimal palette: primary blue and its tints only, 'limit the number of colours'; colour-blind and contrast care.",
+      "current": "gapminder-bubble: Americas #0D3C61 and Africa #1769AA differ mainly in lightness and are hard to tell apart on 4–8px dots (e.g. the dots at 2k/66 and 15k/76). ev-share: China #0D3C61 and United States #1769AA run together along the bottom from 2018 to 2020. The light pair (#2196F3 / #75BEF8) separates well.",
+      "expected": "Tints far enough apart in lightness to read at point size, e.g. #0D3C61, #2196F3, #A0D2FA, with the fourth series darker or dropped into a grey.",
+      "proposal": "The house can set `ink.series.byMark.point.categorical` to wider-spaced tints. Flint could report categorical neighbours under a ΔE threshold for small marks.",
+      "charts": [
+        "gapminder-bubble",
+        "ev-share"
+      ]
+    },
+    {
+      "id": "ramp-start-on-surface",
+      "title": "The sequential ramp starts at near-white, so cold cells vanish into the canvas",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "Ultima blue 50–900 as the ramp; 'consider colour blindness and contrast'.",
+      "current": "temp-heatmap: Moscow Jan and Dec take #F4FAFE, which on the white canvas reads as a missing cell; the gradient key also fades into white at its left end.",
+      "expected": "The coldest cell visibly tinted (from about #CAE6FC), or outlined.",
+      "proposal": "`ink.series.sequential.endpointsAgainstSurface: true` (it exists but is unset). Flint could default it on when the first stop is within 1.1:1 of the canvas.",
+      "charts": [
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "off-step-floor-label",
+      "title": "A floating scale prints its floor off the tick step",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "Dense but calm layouts: spacing in even 0.25rem steps, tighter only for related items.",
+      "current": "Card gap: the y ruler reads 3, 4, 6, 8, 10. The '3' at the floor sits half a step under '4', with its own gridline. In the gallery the same series starts at 0 with only 0/5/10.",
+      "expected": "Even steps: 4–10 by 2 with the floor at 4 or 2, or 0–10.",
+      "proposal": "When `ends: 'data'` floats the floor, round it to the tick step rather than labelling the raw minimum."
+    },
+    {
+      "id": "key-starts-at-plot-not-title",
+      "title": "Top key starts at the plot edge, not under the headline",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Block titles left-aligned, with related items grouped tightly on the 0.25rem grid (PrimeFlex spacing). The theme states `legend.align: start` under a start-anchored title block.",
+      "current": "Every top key starts at the plot's left edge, ~40–55px right of the headline: medals-grouped (headline x≈63, key ≈105), temp-anomaly (52 / 108), ev-share (80 / 130), electricity-stacked (93 / 143), electricity-mix-area (82 / 135). The headline and the key share no left edge.",
+      "expected": "Key flush with the headline's start, both on the block title's left edge.",
+      "proposal": "Align a top key to the title block's frame (`layout.titleBlock.frame`), so a `content` frame puts both on the same edge; or add `legend.frame: content | plot`.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly",
+        "ev-share",
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis and context inks",
+      "need": "One subject in #2196F3 and everything else in the light tint #CAE6FC: 'only what matters stands out'.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "named statuses bound to categories",
+      "need": "Success #689F38, warning #FBC02D, danger #D32F2F as house inks, with a chart's categories (Pass/Review/Fail, low/medium/high) mapped to them.",
+      "proposal": "ink.series.status: { success, warning, danger, info } plus encodings.color.status: { value: statusName }",
+      "probe": "status-colors"
+    },
+    {
+      "term": "paired fill and text per value",
+      "need": "A pastel tag fill with its value written in the dark partner ink, chosen per chart without replacing the house palette.",
+      "proposal": "Field annotation colors: { value: { fill, text } }, read by dataLabels.inkMode: 'matchSeries'",
+      "probe": "paired-ink"
+    },
+    {
+      "term": "card container",
+      "need": "White shadow-1 card on the #FAFAFA ground, block title left and a filter control right.",
+      "proposal": "layout.container: { kind: 'card', surface, ground, shadow, radius, padding } and chart_spec.headerActions",
+      "probe": "card-container"
+    },
+    {
+      "term": "hover and focus paint",
+      "need": "Hovered row/band tinted rgba(0,0,0,.04); keyboard focus in #2196F3 at 16%.",
+      "proposal": "interaction.hover: { bandFill }, interaction.focus: { color, opacity }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "export-only furniture",
+      "need": "The Mayo-blue band with the white shield only when the chart leaves the app (PNG/PDF), never in-app.",
+      "proposal": "furniture[].when: 'always' | 'export'",
+      "probe": "brand-mark"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Only three y ticks (0, 5, 10) and three x ticks for 24 years."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'decade (°C vs 1951–1980)'.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'.",
+        "Key heading 'Direction' in bold, heavier than the key labels it heads (the guide puts labels lighter). Below/above average are drawn in primary blue and navy rather than any status ink."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "China (#0D3C61) and United States (#1769AA) are both dark blues and run together near the bottom until 2020.",
+        "Y ruler 0/50/100 only; rotated 'EV share (%)' title."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Bars nearly touch (~2px gaps); the hand-made signature uses ~30% band gaps.",
+        "Axis title 'Population' gives no unit; the millions are only in the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'United States' wraps to two lines; every other name is one line.",
+        "Rotated 'Count' axis title is a field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps, orphaning 'country, 2023 (%)'.",
+        "Ruler 0/50/100 without % and titled 'Share'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% axis.",
+        "Key uses circle chips for areas and wraps to two rows of three.",
+        "Wind & solar #CAE6FC barely separates from the white canvas at its thin 1990–2010 sliver."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Americas and Africa dots are both dark blue and hard to tell apart.",
+        "Size-key circles in dark grey, not a primary tint.",
+        "Two stacked keys push the plot down to about half the tile.",
+        "Log x axis labels only 10,000 and 100,000; a tiny Asia dot sits on the plot's right edge."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "No slice labels or percentages; the key is the only way to read the wedges.",
+        "Other #CAE6FC barely stands off the white canvas."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Moscow Jan/Dec cells near-white (#F4FAFE), reading as gaps.",
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { compile } from 'vega-lite';
 import * as vega from 'vega';
 import { parse, View } from 'vega';
 import { assembleVegaLite } from '../src';
+import { vegaLiteStages } from '../src/vegalite/assemble';
 import { TEST_GENERATORS } from '../src/test-data';
 import { tableTextMeasurer } from '../src/core/text-width';
 
@@ -90,6 +91,7 @@ describe('pyramid outside-value clearance', () => {
                 chart_spec: {
                     chartType: 'Pyramid Chart',
                     encodings: { x: valueField, y: categoryField, color: seriesField },
+                    chartProperties: { showValueLabels: true },
                 },
                 theme_spec: theme,
             });
@@ -166,6 +168,40 @@ describe('a ticked log axis', () => {
         expect(spec.config.axisX.grid).toBe(false);
         // Five ticks in each decade would crowd out their labels at this width; the decades stand.
         expect((spec.encoding ?? spec.layer[0].encoding).x.axis.values).toEqual([1000, 10000, 100000]);
+    });
+
+    it('keeps every decade the house can label, compacted each in its own unit', async () => {
+        const films = Array.from({ length: 40 }, (_, i) => ({ budget: 10 ** (3 + (i % 6) * 1.05), gross: 10 ** (3 + (i % 7) * 1.02) }));
+        const labelsOf = async (numberFormat?: object): Promise<Record<string, string[]>> => {
+            const spec: any = assembleVegaLite({
+                data: { values: films },
+                semantic_types: { budget: { semanticType: 'Amount', unit: 'USD' }, gross: { semanticType: 'Amount', unit: 'USD' } },
+                chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'budget', y: 'gross' }, chartProperties: { logScale_x: true, logScale_y: true }, baseSize: { width: 531, height: 546 } },
+                // Apple asks for three ticks; seven decades must not be halved down to their two ends.
+                theme_spec: numberFormat ? { extends: 'apple', annotation: { numberFormat } } : 'apple',
+            } as any);
+            const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+            try {
+                await view.runAsync();
+                const out: Record<string, string[]> = {};
+                const visit = (item: any, orient?: string): void => {
+                    const side = item.mark?.role === 'axis' ? item.orient ?? orient : orient;
+                    if (item.mark?.role === 'axis-label' && item.opacity !== 0) (out[side!] ??= []).push(item.text);
+                    for (const child of item.items ?? []) visit(child, item.orient ?? side);
+                };
+                visit((view.scenegraph() as any).root);
+                return out;
+            } finally {
+                view.finalize();
+            }
+        };
+        const full = await labelsOf({ compact: { show: 'never' } });
+        expect(full.right).toEqual(['$1,000', '$10,000', '$100,000', '$1,000,000', '$10,000,000', '$100,000,000', '$1,000,000,000']);
+        // Unstated, a ruler reaching a million compacts every decade from a thousand.
+        expect((await labelsOf()).right).toEqual(['$1k', '$10k', '$100k', '$1M', '$10M', '$100M', '$1B']);
+        const compact = await labelsOf({ compact: { style: 'upper' } });
+        expect(compact.right).toEqual(['$1K', '$10K', '$100K', '$1M', '$10M', '$100M', '$1B']);
+        expect(compact.bottom).toEqual(['$1K', '$10K', '$100K', '$1M', '$10M', '$100M']);
     });
 });
 
@@ -254,7 +290,8 @@ describe('an axis is ticked at observations only where they are a step', () => {
     it('leaves a measure axis to its round numbers', () => {
         const spec = scatter('nyt');
         const enc = spec.encoding?.x ?? spec.layer?.[0]?.encoding?.x;
-        expect(enc.axis?.values).toBeUndefined();
+        // A log ruler is ticked at 1, 2 and 5 of its decades, never at the incomes observed.
+        for (const value of enc.axis?.values ?? []) expect(value / 10 ** Math.floor(Math.log10(value))).toBeOneOf([1, 2, 5]);
     });
 
     it('still ticks a regularly spaced index at its own observations', () => {
@@ -422,8 +459,28 @@ describe('stacked measure endpoints', () => {
             },
         } as any);
         const spec = out.spec ?? out;
-        expect(spec.encoding.y.scale.domainMax).toBeUndefined();
-        expect(spec.encoding.y.scale.nice).not.toBe(false);
+        // Not held at 100: the excess rounds outward like any free end.
+        expect(spec.encoding.y.scale.domainMax).toBeGreaterThan(100.3);
+        expect(spec.encoding.y.axis.values).toContain(100);
     });
 
+});
+
+describe('a wide, short plot is not a crowded one', () => {
+    // A slide's strip: sixty-one yearly columns across a canvas three times as wide as it is tall.
+    const years = Array.from({ length: 61 }, (_, i) => ({ year: 1957 + i, total: 40 + ((i * 37) % 90) }));
+    const strip = (size: { width: number; height: number }) => vegaLiteStages({
+        data: { values: years },
+        semantic_types: { year: 'Year', total: 'Count' },
+        chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'year' }, y: { field: 'total' } }, baseSize: size, canvasSize: size },
+        theme_spec: { extends: 'economist', type: { axisLabel: { size: 14 } } },
+    } as any).plan;
+
+    it('keeps the house size on both axes: the years thin as a ruler, and the value axis is not pulled down with them', () => {
+        const { axisLabels, design } = strip({ width: 894, height: 287 });
+        for (const channel of ['x', 'y'] as const) {
+            expect(axisLabels[channel].crowdedFrom).toBeUndefined();
+            expect(axisLabels[channel].fontSize).toBe(design.axes[channel]!.label.fontSize);
+        }
+    });
 });

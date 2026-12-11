@@ -1,0 +1,230 @@
+{
+  "id": "colour",
+  "title": "Colour: palettes, status, text ink, ramps",
+  "summary": "How houses pick series inks, signed and status colours, 'Other' and overflow inks, text variants and heatmap ramps. Palette fidelity has largely landed (no Vega fallback, count palettes, per-mark inks, field colours, textures), so what remains is the inks the houses state but Flint mis-applies (sign-split fields, 'Other', pale fills) and the colour meanings ThemeSpec cannot yet say (polarity, named statuses, scatter fills).",
+  "candidates": [
+    {
+      "id": "adjacent-inks-too-close",
+      "title": "Neighbouring palette inks are near-twins, so series cannot be told apart",
+      "status": "open",
+      "type": "visual",
+      "severity": "high",
+      "houses": ["michelin", "uswds", "cmu", "wwf", "mayo-clinic", "gov-canada", "shopify-polaris", "ibm-carbon", "monash-climate", "rss", "catalyst-california", "pearson"],
+      "problem": "The guides ask that adjacent series stay clearly apart, and Pearson and Monash list pairs never to place together. Several house orders put near-twins side by side: Michelin's #FE6DB6/#FE5BDA pinks (ev-share Germany/United States, gapminder Asia/Africa), USWDS's #005EA2 next to #1A4480 (medals Gold/Bronze), CMU's grey/dark green/navy, WWF's teal tints, Mayo's dark blues, Polaris's two blues, Carbon's three reds in ev-share and Government of Canada's twin greens in electricity-mix-area. Catalyst's extended greys also get darker, not lighter, past the fourth series ('Other' #4a4a4a is the heaviest slice). Nothing checks any of this.",
+      "proposal": "At grounding, check the inks a chart actually draws (core, categoricalByCount, categoricalExtended) and report adjacent pairs under a ΔE or lightness threshold. Add `ink.series.avoidPairs: [[a, b], …]` for houses that name forbidden pairs. Reorder the affected presets, e.g. USWDS [primary, orange, '#D83933', '#00BDE3', '#1A4480'], WWF tints alternating dark/light, and Michelin without #FE5BDA in its 3–5 series sets.",
+      "examples": [
+        { "house": "michelin", "chart": "ev-share", "note": "Germany #FE6DB6 and United States #FE5BDA read as one pink line." },
+        { "house": "uswds", "chart": "medals-grouped", "note": "Gold #005EA2 and Bronze #1A4480 sit side by side and read as one blue." },
+        { "house": "pearson", "gap": "no-red-green", "note": "Germany in Fresh Green beside United States in Coral Pink, a red/green pair the guide forbids in one chart." }
+      ]
+    },
+    {
+      "id": "signed-meaning-and-one-ink",
+      "title": "Signed bars follow the bare sign: no polarity, no warm/cold, no one-ink-with-paler-negatives",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": ["opower", "ibcs", "monash-climate", "rss", "dhl", "economist", "gov-canada", "shopify-polaris", "aws-cloudscape", "urban-institute", "baltimore-storymaps", "michelin"],
+      "problem": "IBCS and Opower colour by impact (a cost or energy rise is bad), Monash wants heat warm and cold blue, and Polaris and Government of Canada keep one ink with negative bars at 60%. Flint reads only the sign. The Opower card paints energy increases green even when re-rendered with the field's `polarity: 'lower-is-better'`, and IBCS cost rises come out green. temp-anomaly paints cooler decades in alarm red (DHL #D40511, Economist #E3120B), and RSS draws them red while its heatmap makes cold blue. Polaris, Canada, Cloudscape, Urban, Baltimore and Michelin get two hues by 'Direction' where the guide keeps one colour.",
+      "proposal": "Have `selection.signed: 'status'` read the field annotation's `polarity` and add a house default `ink.series.status.polarity: 'higherIsBetter' | 'lowerIsBetter'`. Add `selection.signed: 'single'` with `geometry.band.negativeOpacity` (e.g. 0.6). Read the diverging ramp in one direction for signed bars and for continuous colour (`ink.series.diverging.negative: 'start' | 'end'`).",
+      "examples": [
+        { "house": "opower", "gap": "status-polarity", "note": "The months that used more energy are green and the savings are red-orange, so the user is told they wasted energy in the months they saved it." },
+        { "house": "gov-canada", "gap": "negative-opacity", "note": "Every decade is full-strength mint; the guide asks for the same ink at 60% below zero." },
+        { "house": "rss", "chart": "temp-anomaly", "note": "Cooler decades in red #E41B12, while the same house's temp-heatmap puts cold in blue." }
+      ]
+    },
+    {
+      "id": "overflow-tail-shares-one-ink",
+      "title": "Past the palette, tail series share one ink or are folded without asking",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": ["dhl", "cato", "taso", "bbc", "bbc-audiences"],
+      "problem": "R1 keeps houses in their own inks, but `ink.series.overflow` is a single colour, so every series past the palette wears it. In DHL's electricity-mix-area, Nuclear, Wind & solar and Other are all #8b8b8b with three identical key swatches. Cato's Wind & solar and Other are both #6F6F6F, Taso's two lowest bands share #e4e2d9, and BBC's Wind & solar and Other share the overflow grey with overlapping end labels. The same exhaustion folds DHL's and BBC Audiences' pies into 'Others (2)', a name the data never had.",
+      "proposal": "Let `ink.series.overflow` take a list (a neutral ramp) that the tail steps through before anything folds, and never give a named series the ink that 'Other' wears. Apply one fold rule to arcs and areas alike, reporting any fold. A house ceiling (`ink.series.maxGroups: { count, onExceed: 'fold' | 'report' }`) covers Cato's four-group rule.",
+      "examples": [
+        { "house": "dhl", "chart": "electricity-mix-area", "note": "Nuclear, Wind & solar and Other are one #8b8b8b, separated only by hairline seams." },
+        { "house": "cato", "gap": "four-group-limit", "note": "The fifth slice is #6F6F6F, and in the area chart Wind & solar and Other share it." },
+        { "house": "taso", "gap": "light-ink-on-putty", "note": "'Other' takes the overflow #e4e2d9 that Wind & solar already wears; only a hairline separates the bands." }
+      ]
+    },
+    {
+      "id": "pale-inks-vanish",
+      "title": "Pale inks vanish: the fill edge reaches only dots, and the floors ignore mark size",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["ebay", "dhl", "ibcs", "catalyst-california", "mailchimp", "sprout-social", "cato", "wwf", "aviva", "elastic", "finastra", "cfpb", "urban-institute", "visa", "datadog"],
+      "problem": "R5 states that a fill below 1.25:1 gets a 1px darker edge, but eBay pixel scans show it only on scatter dots. Its #d3effe Fossil, Bronze and Nuclear bars and the Edge and Other slices step straight from white with no edge. Inks that just pass the floors still vanish where marks are small or thin: DHL #FFCC00 and Catalyst #dedede dots, IBCS #D9D9D9 dots and slices, and Aviva #c2c8d5, Elastic #BFDBFF, Finastra #FFD100 and Visa #cacae7 lines (~1.7:1). Datadog shows the reverse problem: its Classic pale yellow line is darkened to khaki without a report.",
+      "proposal": "Apply the `minContrast.fill` edge to band, area and arc marks as it is applied to dots. Make the floors size-aware, raising them for dots under ~40px² and lines under 2px. Add `ink.series.minContrast.remedy: 'darken' | 'casing' | 'none'` (DHL wants casing, Datadog none) and report every ink Flint adjusts.",
+      "examples": [
+        { "house": "ebay", "gap": "hatched-tertiary", "note": "Nuclear is a flat #d3effe block with no edge, so France's 65% reads as empty." },
+        { "house": "dhl", "gap": "yellow-on-white", "note": "Germany's darkened yellow line reads, but only just, with no casing where it crosses China; the yellow fills stay #FFCC00." },
+        { "house": "ibcs", "chart": "gapminder-bubble", "note": "Africa's #D9D9D9 dots pass the fill floor, get no edge and nearly disappear." }
+      ]
+    },
+    {
+      "id": "named-status-sets",
+      "title": "Status inks stop at positive/negative: no warning, severity or capacity sets",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": ["aws-cloudscape", "mayo-clinic", "clarity", "finastra", "redhat-patternfly"],
+      "problem": "Several houses colour states, not signs: Cloudscape has critical/high/medium/low/neutral, Mayo has success/warning/danger, and Clarity draws used space in severity inks with free space as a bordered grey. Finastra uses tints of one status ink, and PatternFly hatches the success portion. `ink.series.status` has only positive/negative/neutral and is read only for signed measures. So Cloudscape's Critical comes out blue, Mayo's Pass/Review/Fail blue/navy/light blue, and Clarity's Free violet with a hatch that makes it the heaviest part.",
+      "proposal": "Extend `ink.series.status` with named states (success, warning, danger, info, critical …) and bind them to values via the field annotation (e.g. `status: { Pass: 'success' }`) or a house map. Allow derived tints (`statusTints`) and a companion border per state. Let `marks.texture.apply` target a state rather than a palette position.",
+      "examples": [
+        { "house": "aws-cloudscape", "gap": "severity-palette", "note": "Critical blue, High pink, Medium teal, Low purple: categorical order, not the severity palette." },
+        { "house": "mayo-clinic", "gap": "warning-status", "note": "Pass, Review and Fail in primary blue, navy and light blue instead of green, amber and red." },
+        { "house": "clarity", "gap": "capacity", "note": "Free space in violet with a white hatch, heavier than the used space it should frame." }
+      ]
+    },
+    {
+      "id": "field-colours-ignored-on-arcs",
+      "title": "Field-annotation colours are ignored on pie and donut slices",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["morningstar"],
+      "problem": "R8 lets a chart pin values to colours through `semantic_types[field].colors`, and stacked bars obey it. On the donut card the same Asset class annotation is ignored: Equities comes out yellow, Private Equity blue, and none of the six slices takes its annotated ink.",
+      "proposal": "Bind the field annotation's `colors` by value on arc marks as on bars. Report any annotated value left without its ink.",
+      "examples": [
+        { "house": "morningstar", "gap": "semantic-colors", "note": "The stacked bars keep each asset class's colour; the note records the donut losing all six." },
+        { "house": "minnpost", "gap": "fixed-category-colors", "note": "The same mechanism working on bars: DFL teal-blue and Republican dark red from the field's colors." }
+      ]
+    },
+    {
+      "id": "temperature-takes-diverging-ramp",
+      "title": "Temperatures take the house's diverging ramp, pivoted at 0 on a −10…40 domain",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["michelin", "pearson", "baltimore-storymaps", "adobe-spectrum", "nzz", "cmu", "gitlab", "justice-innovation-lab", "sunlight", "goldman-sachs", "trafford", "economist", "catalyst-california"],
+      "problem": "Because temp-heatmap's values cross zero, `selection.signed: 'diverging'` picks the diverging ramp and pivots it at 0. That leaves 55 of 72 Michelin cells red and keeps Baltimore, NZZ, CMU and Justice Innovation Lab cold cells pale grey-blue, never reaching the blue end. Adobe Spectrum and GitLab read almost all orange or pink, and the key crowds '−10' and '0'. The ramps' meanings leak too: Goldman's gain/loss, Sunlight's Con/Pro and Trafford's above/below-median ramps paint cold cities as 'gain', and Pearson's coral-to-olive ramp turns most cells one dull orange.",
+      "proposal": "Use the diverging ramp only when the field declares a midpoint (a semantic pivot or `intrinsicDomain`), and the sequential ramp otherwise. Houses whose diverging ramp carries a meaning can already state `selection.signed: 'sequential'`.",
+      "examples": [
+        { "house": "michelin", "chart": "temp-heatmap", "note": "Nearly every cell is a red; Moscow's ~1 °C months are near-white and 0 sits a fifth of the way along the key." },
+        { "house": "baltimore-storymaps", "chart": "temp-heatmap", "note": "Winter cells reach only a pale blue-grey; the East Bay navy end never appears." },
+        { "house": "goldman-sachs", "chart": "temp-heatmap", "note": "Gain/loss performance ramp on temperatures: Moscow's winter in 'gain' green, hot cities in 'loss' red." }
+      ]
+    },
+    {
+      "id": "other-ignores-overflow-grey",
+      "title": "'Other' takes a category ink though the house states a grey overflow",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["who", "redhat-patternfly", "wwf", "elastic", "liferay", "rss", "microsoft", "pinterest-gestalt", "opower", "datadog", "cmu"],
+      "problem": "The guides keep 'Other' in a quiet grey, and these themes state that grey as `overflow`. `roles.other` doubles as the overflow ink, but not the reverse, so a value named Other takes the next palette ink: WHO's brand blue #008dc9 (browser-pie) and green #40bf73 (electricity-mix-area), PatternFly orange #CA6C0F, WWF aqua #33A7A7, Elastic pink #EE72A6, Microsoft full-strength green #13A10E. CMU gets a second red, and Datadog a pale yellow that leaves the base band unreadable.",
+      "proposal": "When `roles.other` is unset, read a stated `overflow` as the `other` ink. Presets that name a context grey should also state `ink.series.roles.other`.",
+      "examples": [
+        { "house": "who", "chart": "browser-pie", "note": "'Other' in brand blue #008dc9 instead of #cccccc." },
+        { "house": "redhat-patternfly", "chart": "browser-pie", "note": "'Other' in orange #CA6C0F, as strong as Chrome, next to the reserved red-orange." },
+        { "house": "cmu", "chart": "electricity-mix-area", "note": "Two reds: Coal #c41230 on top and Other #941120 at the base." }
+      ]
+    },
+    {
+      "id": "sign-split-field-skips-status",
+      "title": "A Below/Above field takes categorical inks over the stated status pair",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["trafford", "elastic", "vtex", "london-city-intelligence", "who"],
+      "problem": "types.ts says `selection.signed` applies to categories that split by sign. In temp-anomaly, though, the 'Direction' field takes categorical inks. Trafford states status green #31A354 and red #DE2D26 but gets orange and gold from `categoricalByCount[2]`. Elastic's #24C292/#F6726A and VTEX's #ff4c4c/#8bc34a go unused for a teal pair and orange/teal, and London and WHO get categorical blue/pink and yellow/orange instead of their red/blue and orange/blue diverging pairs.",
+      "proposal": "Treat a colour field whose categories partition the measure by sign as signed, and apply `selection.signed` ahead of `categoricalByCount`. Report when a house's stated status inks go unused.",
+      "examples": [
+        { "house": "trafford", "chart": "temp-anomaly", "note": "Below average orange #FC6721, above average gold, where the theme states red and green." },
+        { "house": "elastic", "chart": "temp-anomaly", "note": "Split by the strong/light teal pair, not the stated #24C292 / #F6726A." },
+        { "house": "vtex", "chart": "temp-anomaly", "note": "Orange and teal (categorical 1 and 2); the status inks #ff4c4c/#8bc34a never appear." }
+      ]
+    },
+    {
+      "id": "ramp-light-end-on-canvas",
+      "title": "Sequential ramps start at the canvas colour, so the coldest cells read as gaps",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["mayo-clinic", "vtex", "uswds", "pinterest-gestalt", "mailchimp", "bbc-audiences", "opower", "sonos", "twilio-paste", "human-managed", "taso"],
+      "problem": "In temp-heatmap, Moscow's January and December cells take #F4FAFE on Mayo, with similar near-white ends on VTEX, USWDS, Pinterest, Mailchimp, BBC Audiences and Opower, so they read as missing cells and the key fades into the card. Twilio's derived navy ramp leaves them at ~1.4:1 against a house floor of 3:1. `Ramp.endpointsAgainstSurface` exists but is opt-in, and ramps Flint derives from a single house ink (Pinterest, Mailchimp) never get it.",
+      "proposal": "Default `endpointsAgainstSurface` to true for sequential ramps, stated or derived, so the light end keeps at least the `minContrast.fill` floor against the plot. A house that wants a white end states false.",
+      "examples": [
+        { "house": "mayo-clinic", "chart": "temp-heatmap", "note": "Moscow Jan/Dec cells #F4FAFE vanish into the white canvas, as does the key's left end." },
+        { "house": "pinterest-gestalt", "chart": "temp-heatmap", "note": "Flint's derived near-white-to-#0081FE ramp leaves the winter cells almost invisible." },
+        { "house": "twilio-paste", "chart": "temp-heatmap", "note": "Invented navy ramp; Moscow's winter cells at ~1.4:1 against white." }
+      ]
+    },
+    {
+      "id": "series-text-ink-unstated",
+      "title": "Series labels wear auto-darkened series inks where guides name text inks",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["who", "unhcr", "visa", "catalyst-california", "human-managed", "ibcs", "london-city-intelligence", "pearson", "taso", "nzz"],
+      "problem": "WHO, UNHCR and Visa publish a text variant for each colour (WHO #754d06, UNHCR #684D0B). Human Managed, London, Pearson and Taso write every series name in one dark ink, and NZZ writes end values in the line's colour. The presets leave `ink.series.categoricalText` unstated, so R4 only darkens light inks to ~3:1: WHO's 'Norway' is #C38719, Catalyst's 'United States' ~3:1 on #fafafa, and Human Managed's names stay gold, green and grey instead of Deep blue. NZZ's end values stay black because nothing colours point labels.",
+      "proposal": "State `ink.series.categoricalText` in these presets: the published AAA variants for WHO, UNHCR and Visa, and one ink repeated for Human Managed (navy), London (#353d42), IBCS and Taso (black). Add `annotation.pointLabelInk: 'text' | 'series'` for NZZ's end values.",
+      "examples": [
+        { "house": "who", "gap": "series-text-ink", "note": "'Norway' auto-darkened to #C38719 rather than the guide's #754d06; the other names keep their line inks." },
+        { "house": "unhcr", "gap": "series-text-ink", "note": "End labels darkened to ~3:1, not the house's AAA #684D0B / #0B5269." },
+        { "house": "nzz", "gap": "endpoint-ink", "note": "49%, 93%, 38%, 25% in black, not in the line colours." }
+      ]
+    },
+    {
+      "id": "hollow-vertex-reaches-scatter",
+      "title": "Hollow line-vertex fill turns every scatter dot into a faint ring",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["elastic", "ibm-carbon", "london-city-intelligence", "dallas-morning-news", "kraft-heinz"],
+      "problem": "`geometry.point.fill: 'hollow'` is stated for line vertices, but it also applies to scatter dots, so gapminder-bubble's bubbles become 1–1.5px rings. Elastic's #A6EDEA/#BFDBFF and Dallas's #cccc8f rings nearly vanish, Carbon's Magenta 70 and Red 90 merge, and London's red and dark-pink rings can't be told apart. Kraft Heinz and Carbon need a third style, a pale or 30% fill with a full-strength series outline, and `opacity` below 1 cannot be combined with a ring.",
+      "proposal": "Split vertex and scatter-dot fill: add `geometry.point.vertexFill` beside `vertexSize`. Add a scatter `fillOpacity` with a series-ink outline (e.g. `geometry.point.scatter: { fillOpacity: 0.3, stroke: 'series' }`).",
+      "examples": [
+        { "house": "elastic", "chart": "gapminder-bubble", "note": "Every bubble a 1.5px ring; the light-pair Americas and Africa rings almost vanish on white." },
+        { "house": "ibm-carbon", "chart": "gapminder-bubble", "note": "Europe (Magenta 70) and Asia (Red 90) are hard to tell apart as thin rings." },
+        { "house": "kraft-heinz", "gap": "outlined-dots", "note": "Still solid dots; the transparent-with-outline dot the guide asks for is not one statement." }
+      ]
+    },
+    {
+      "id": "washes-pile-up",
+      "title": "A wash under every line (or stacked layer) muddies the plot past one series",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["apple-hig", "shopify-polaris", "salesforce", "opower"],
+      "problem": "The guides show a line wash under one or two series. `line.wash` puts one under every line, so in ev-share Norway's wash covers most of the plot and the others mix into olive-brown (Apple, Salesforce) or a lilac field (Polaris). Opower's single-series 30% area tint also lands on every layer of electricity-mix-area, leaving 'Wind & solar' a near-white wash.",
+      "proposal": "By default, draw `line.wash` only while at most two series overlap, falling back to plain lines above that. Give area tints a stacked/overlapping guard (variants `isStacked`). Houses can already state `variants: [{ when: { seriesCount: { gt: 2 } }, then: { geometry: { line: { wash: 'none' } } } }]`.",
+      "examples": [
+        { "house": "apple-hig", "chart": "ev-share", "note": "Four washes; Germany and China overlap into olive-brown under the crossing." },
+        { "house": "shopify-polaris", "chart": "ev-share", "note": "China, Germany and the US are drawn inside Norway's blue field with China's indigo wash on top." },
+        { "house": "salesforce", "gap": "line-wash", "note": "Even two washes, cyan and orange, overlap into a brownish band under Profit." }
+      ]
+    },
+    {
+      "id": "smaller-issues",
+      "title": "Smaller issues: ramp hue and direction, hatch ink, category-name ink, shape redundancy",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": ["visa", "elastic", "clarity", "kraft-heinz", "bbc", "apple-hig", "bbc-audiences", "salesforce", "sunlight"],
+      "problem": "Visa's even-length red–blue ramp interpolates in lab through mint green at 0 °C, and Elastic's does the same near 5–10 °C. Flint's warm-high rule flips Clarity's violet–aqua ramp, and Kraft Heinz's blue and BBC's viridis read backwards for temperature. Visa's single-series hatch is darker than the #226092 bar because `marks.texture.ink` is one choice for every chart. Apple HIG category names are #C5C5C7 tertiary grey (~1.7:1), as faint as the ticks, and so are BBC Audiences' and Salesforce's. Sunlight's scatter groups differ by colour only.",
+      "proposal": "Interpolate a neutral-less diverging ramp through a neutral, or warn when it crosses complementary hues. Add `Ramp.orientation: 'asStated' | 'warmHigh'`, `marks.texture.ink: { single, categorical } | 'contrast'`, and a category-label ink (`structure.axis.categorical.labelColor` or `type.categoryLabel`). Sunlight can state a shape variant today.",
+      "examples": [
+        { "house": "visa", "chart": "temp-heatmap", "note": "Cells near 0 °C (Moscow Mar, Nov) are mint green, a hue the guide never uses." },
+        { "house": "clarity", "chart": "temp-heatmap", "note": "40 °C deep violet and −10 °C cyan, the stated stop order flipped." },
+        { "house": "apple-hig", "chart": "population", "note": "Country names in #C5C5C7, as faint as the 0/500 ticks." }
+      ]
+    }
+  ],
+  "vocabulary": [
+    { "term": "named palette sets and families", "need": "Ship several tested palettes and let a chart pick one, start at an offset in the sequence, derive tints from a subject hue, or give subgroups their parent hue's light/dark shades or one family's shades per group.", "proposal": "ink.series.categoricalSets: { name: [...] } with chart_spec.palette and paletteOffset; ink.series.scheme: { hue, tints }; ink.series.families / subsets", "houses": ["mailchimp", "wwf", "twilio-paste", "redhat-patternfly", "sunlight"] },
+    { "term": "line-vertex vs scatter-dot fill", "need": "Hollow rings on a line's vertices while scatter dots stay solid, or scatter dots at a pale fill with a full-strength series outline.", "proposal": "geometry.point.vertexFill: 'solid' | 'hollow'; geometry.point.scatter: { fillOpacity, stroke: 'series' }", "houses": ["elastic", "london-city-intelligence", "ibm-carbon", "kraft-heinz", "dallas-morning-news"] },
+    { "term": "named status and severity sets", "need": "Success/warning/danger/info or critical…neutral inks bound to a chart's category values, status tints of one ink, and a companion border per state.", "proposal": "ink.series.status: { success, warning, danger, info, critical, … } bound by field annotation; ink.series.statusTints; per-ink { fill, border }", "houses": ["mayo-clinic", "aws-cloudscape", "clarity", "finastra"] },
+    { "term": "status polarity and meaning", "need": "Rises that are bad (cost, energy) in the negative ink as the house default, and temperature above/below in warm/cold rather than gain/loss.", "proposal": "ink.series.status.polarity: 'lowerIsBetter', read with the field's polarity by signed: 'status'; ink.series.byMeaning: { Temperature: { above, below } }", "houses": ["opower", "ibcs", "monash-climate"] },
+    { "term": "one ink for signed bars", "need": "All bars in one ink with negatives at 60% of it, or kept in one ink when the house has no status colours.", "proposal": "ink.series.selection.signed: 'single' plus geometry.band.negativeOpacity", "houses": ["shopify-polaris", "gov-canada", "dhl"] },
+    { "term": "stroke variant per hue", "need": "Each categorical ink as a light fill with its own dark stroke (lines, outlines, hatch), not a computed darker shade.", "proposal": "ink.series.categoricalStroke: string[] parallel to categorical, with marks.outline.source: 'seriesStroke'", "houses": ["visa", "visma", "ebay"] },
+    { "term": "overflow tail and group ceiling", "need": "Tail series step through distinct neutrals (or patterns) before anything folds, and a house limit on groups that folds or reports.", "proposal": "ink.series.overflow: string | string[]; ink.series.maxGroups: { count, onExceed: 'fold' | 'report' }; ink.series.exhaustion: 'pattern' | 'tint'", "houses": ["dhl", "cato", "sonos"] },
+    { "term": "texture ink and patterns", "need": "A white hatch on a single dark fill and a dark hatch on light fills, a named hatch ink, and wave or custom-path patterns.", "proposal": "marks.texture.ink: { single, categorical } | 'contrast' | string; TexturePattern: 'wave' | { path }", "houses": ["visa", "ebay", "airbnb-visx"] },
+    { "term": "colour pairs to avoid", "need": "Never red with green, red/black, light blue/purple … in one chart or side by side.", "proposal": "ink.series.avoidPairs: [[a, b], …] checked at grounding", "houses": ["pearson", "monash-climate"] },
+    { "term": "house value colours", "need": "Asset classes or population types keep fixed inks on every chart without each chart annotating them.", "proposal": "ink.series.named: { value: ink } (or vocabularies keyed by semantic type), under the field annotation's colors", "houses": ["morningstar", "unhcr"] },
+    { "term": "ramp order and stepped signed ramps", "need": "Keep a diverging ramp in its stated order; read gains and losses off two stepped ramps; offer a colour-blind-safe alternative pair.", "proposal": "Ramp.orientation: 'asStated' | 'warmHigh'; diverging as { negative: Ramp, positive: Ramp } with consumption: 'quantize'; an alternative status set", "houses": ["clarity", "goldman-sachs"] },
+    { "term": "contrast remedy", "need": "A light brand ink kept as-is but cased in a dark hairline, or left pale on purpose, rather than silently darkened.", "proposal": "ink.series.minContrast.remedy: 'darken' | 'casing' | 'none'", "houses": ["dhl", "datadog"] }
+  ]
+}

@@ -140,6 +140,32 @@ function makeZeroBaselineCheck(axis: 'x' | 'y') {
     };
 }
 
+/**
+ * The reference line at an axis's zero (`zeroLine_x` / `zeroLine_y`), offered where the measure's data
+ * crosses zero, or its stated pivot. Unset, a zero that means something is ruled as the house rules it
+ * and an arbitrary one (°C, a year) is not: the recommended value follows that.
+ */
+function makeZeroLineCheck(axis: 'x' | 'y') {
+    return (ctx: OptionEvalContext): { applicable: boolean; recommendedValue?: any } => {
+        const cs = ctx.channelSemantics?.[axis];
+        if (!cs?.field || cs.type !== 'quantitative') return { applicable: false };
+        const pivot = cs.semanticAnnotation?.divergingMidpoint ?? 0;
+        let below = false;
+        let above = false;
+        for (const row of ctx.data ?? []) {
+            const value = Number(row?.[cs.field]);
+            if (!Number.isFinite(value)) continue;
+            if (value < pivot) below = true;
+            if (value > pivot) above = true;
+        }
+        const choice = ctx.chartProperties?.[`zeroLine_${axis}`];
+        return {
+            applicable: (below && above) || choice === true || choice === false,
+            recommendedValue: cs.zero?.zeroClass !== 'arbitrary',
+        };
+    };
+}
+
 const ZERO_BASELINE_PROPERTIES: ChartPropertyDef[] = [
     {
         key: 'includeZero_x', label: 'Zero X', type: 'binary',
@@ -148,6 +174,14 @@ const ZERO_BASELINE_PROPERTIES: ChartPropertyDef[] = [
     {
         key: 'includeZero_y', label: 'Zero Y', type: 'binary',
         check: makeZeroBaselineCheck('y'),
+    },
+    {
+        key: 'zeroLine_x', label: 'Zero line X', type: 'binary',
+        check: makeZeroLineCheck('x'),
+    },
+    {
+        key: 'zeroLine_y', label: 'Zero line Y', type: 'binary',
+        check: makeZeroLineCheck('y'),
     },
 ];
 

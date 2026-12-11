@@ -1,0 +1,265 @@
+{
+  "id": "dallas-morning-news",
+  "date": "2026-12-01",
+  "verdict": "Closer than before: the condensed capitals now draw, fever lines are thick DMN red with hollow end rings, and the line and pie orders are right. It still does not read as a stylebook graphic, because the parts that make one are missing: the hairline box round the graphic, the SOURCE line and staff credit, black callouts and the beige single-line plot. Keys also stand at the right of the plot instead of above it.",
+  "likeness": 2,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Now drawn: 'FEWER JOBLESS' in condensed capitals, and red rings with white centres at both line ends. Still wrong: white plot with no beige box; an italic 'Unemployment (%)' note but no '10%' on the top label (`unit: lastTick` gives way to the note); y labels beside their gridlines, not sitting on them; years 2010 2012 … 2018 in full (2009 and 2019 unlabelled) rather than 2009 '11 '13; no callout, box, SOURCE or credit. The head sits ~55px lower in its panel than in the hand-made one, over an empty band (see new gap)."
+    },
+    {
+      "id": "source-box",
+      "status": "improved",
+      "note": "`chart_spec.source` and `ThemeSource` (leadIn 'SOURCE:', leadInCase upper, footnote type) now exist, so the SOURCE line can be stated. But the theme sets no `source` block and the probe passes no source, so the card still draws none. Notes above the source and a Miller credit outside the graphic still have no field. The ruler now reads 0 500M 1B 1.5B with an italic 'Population' under it (see new gap)."
+    },
+    {
+      "id": "graphic-box",
+      "status": "open",
+      "note": "The card is text only. Unchanged: `structure.frame` still frames the plot only, and types.ts has no container rule or padding round title, chart and footer."
+    },
+    {
+      "id": "black-callout",
+      "status": "open",
+      "note": "The gap card screenshot is blank, so this is judged from the theme and types.ts. There is still no chart-spec callout and no house callout style (inverse fill, white bold figure, pointer). ChartUpdate `annotate-text` is 'words beside one mark, never a card', so it cannot draw the reversed-out box."
+    },
+    {
+      "id": "square-key",
+      "status": "improved",
+      "note": "`legend.swatch` now accepts 'square', so the rule can be stated, but the theme leaves it at auto. The card and ev-share key Norway and China with ring symbols, and stand the key at the right of the plot rather than above it (see new gap). Years are still in full (2018 2019 …), and there is no '93%' callout."
+    },
+    {
+      "id": "per-mark-palette",
+      "status": "closed",
+      "note": "Card: the pie is in the five pastel tones from 12 o'clock. ev-share: the lines run red, teal, ocre, green, and Germany is no longer beige. Still missing: outside pie labels (new gap). Scatter dots keep the bar order, so Asia is pale beige (`byMark.point` could state the line order)."
+    },
+    {
+      "id": "scale-or-numbers",
+      "status": "improved",
+      "note": "With values printed, the scale, gridlines and the 'Population' title are all gone, so the axis-title half is fixed. Every value still carries the unit ('1,429M', '340M' …) rather than bare '1,429' with millions stated once in the deck."
+    },
+    {
+      "id": "beige-box",
+      "status": "open",
+      "note": "The card is text only. The single-line us-unemployment chart and the signature card are still on white. `ThemeVariant.then` still excludes `ink`, and no plot fill is keyed on series count."
+    },
+    {
+      "id": "upper-head",
+      "status": "improved",
+      "note": "The card is text only. Every gallery and card head is now in capitals ('FEWER JOBLESS', 'MOST POPULOUS', 'ELECTRIC TAKEOVER'), condensed via Arial Narrow. `TypeRole` still has no tracking (AV30) or horizontal scale, and the head size cannot step by column width, because variants may not vary `type`."
+    },
+    {
+      "id": "hollow-ends",
+      "status": "closed",
+      "note": "The card is text only. In the signature and square-key cards, us-unemployment and ev-share, every line ends in a ring of the series ink with a white centre, about twice the line's width."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-right-despite-top",
+      "title": "Keys stand right of the plot though the theme says top only",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "legend-placement",
+      "rule": "Key of small squares above the chart, under the intro, left-aligned (p16 'SINGLE HOMEBUYERS', p17 'MORE MEN BUYING').",
+      "current": "The theme states `legend.placement: ['top']`, `align: 'start'`. Yet temp-anomaly, ev-share, medals-grouped, electricity-stacked, electricity-mix-area, gapminder-bubble and the square-key card all put a vertical key to the right of the plot, narrowing it by ~90px. Only browser-pie and temp-heatmap put it on top.",
+      "expected": "A horizontal row (or short stack) of keys under the intro, flush left with the head.",
+      "proposal": "Honour a one-entry placement list. If the top row cannot fit, stack the entries above the plot rather than move to the right.",
+      "charts": [
+        "temp-anomaly",
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "axis-note-pushes-head-down",
+      "title": "A flat axis note leaves an empty band above the head",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "8pt of space inside the box on every side ('8pt space', p16). The head is the first thing at the top.",
+      "current": "Wherever the italic note sits above the axis (us-unemployment, temp-anomaly, ev-share, medals-grouped, electricity-stacked, electricity-mix-area, gapminder-bubble), the head's cap line is ~58px down the 340px tile. population, browser-pie and temp-heatmap have no note above the plot, and their heads start at ~35px. In the signature and square-key cards, the head sits ~55px lower than in the hand-made panels.",
+      "expected": "The same tight top margin on every chart. The note goes between the intro and the plot, not into canvas padding.",
+      "proposal": "Reserve the flat y title's height inside the plot's top gutter, not as extra canvas padding above the title block."
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area noted in TWh, with % on every tick",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units on the top tick only ('50%') or in an italic '(In thousands)' note.",
+      "current": "electricity-mix-area: the italic note reads 'Generation (TWh)' over a 0%–100% ruler, so the unit is wrong for what is drawn, and all six ticks carry '%' despite `unit: lastTick`.",
+      "expected": "Ticks 0 20 40 60 80 100%, and either no note or '(In percent)'.",
+      "proposal": "When a stack is normalised, swap the field's unit for % and apply `annotation.unit` to the percent format.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "hollow-pale-scatter",
+      "title": "Scatter dots drawn as thin hollow rings in beige and ocre",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "per-mark-palette",
+      "rule": "Hollow 5pt circles are the line-end marker. The pale beige is for bars only ('beige is too pale for a 3pt line').",
+      "current": "gapminder-bubble: every bubble is a 1px ring because `geometry.point.fill: hollow` reaches the scatter too. Asia's beige rings (#cccc8f) almost vanish on white, and the small Asia ring at ~100,000 is cut by the plot's right edge.",
+      "expected": "Solid dots in the line order (red, teal, ocre, green), with a white edge where they overlap.",
+      "proposal": "House: `ink.series.byMark.point.categorical` = the line order. Vocabulary: `geometry.point.vertexFill`, so hollow can apply to line vertices only.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "pie-labels-outside",
+      "title": "Pie slices carry no names or values",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "pie-rules",
+      "rule": "'All callouts should be outside the pie. Use 0.5pt black stroke' pointers (p15). Names and % beside each slice; no key.",
+      "current": "browser-pie draws five pastel wedges with a key row above and no labels at all. In the per-mark-palette card the key moves to the right. `dataLabels.show: never` (needed for the bar rule) also silences the pie, and no field can ask for outside labels on leader lines.",
+      "expected": "'Chrome 65%', 'Safari 12%' … outside the rim, each on a thin black pointer; no key.",
+      "proposal": "`geometry.arc.labels: { placement: 'outside', pointer: { weight, ink } }`, read regardless of `dataLabels.show`, with `legend.suppressWhenValuesPrinted` dropping the key.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "compact-ruler",
+      "title": "Rulers and values compacted to 500M / 1.5B / 1,429M",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "number-format",
+      "rule": "Comma thousands on plain figures ('93,929', '169,000'), with the unit stated once in an italic '(In thousands)' note above the axis, or on the top label (p16, p17).",
+      "current": "source-box card: the ruler reads 0 500M 1B 1.5B. scale-or-numbers card: every bar reads '1,429M', '340M' …. The theme states `thousands: 'separator'` but not `compact.show`, so Flint's default compaction applies.",
+      "expected": "0 500 1,000 1,500 with '(In millions)' above the axis; bare '1,429' on the bars.",
+      "proposal": "House: `annotation.numberFormat.compact.show: 'never'`. Flint: when `unit` is `lastTick` or a flat axis note carries the unit, do not also suffix every value."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "graphic box",
+      "need": "A 0.25pt black rule round head, intro, chart and source, with 8/10/12pt inner padding by column width.",
+      "proposal": "layout.container: { rule: { weight, ink }, padding }",
+      "probe": "card-container"
+    },
+    {
+      "term": "staff credit outside the box",
+      "need": "'NAME/Staff Artist' in Miller Text 7pt under the box's bottom-right corner; 'Note: …' above SOURCE inside.",
+      "proposal": "source.credit.placement: 'outsideEnd' with credit.type: TypeRole; chart_spec.notes[]",
+      "probe": "source-line"
+    },
+    {
+      "term": "reversed-out callout",
+      "need": "The key value in a black box with a white bold 8/9pt figure on a 0.5pt pointer; white callouts once there are more than three.",
+      "proposal": "annotation.callout: { fill: 'inverse', weight, pointer: { weight, ink }, lightAfter: 3 } with chart_spec.annotations[{ kind: 'callout', at }]",
+      "probe": "annotation"
+    },
+    {
+      "term": "plot fill by series count",
+      "need": "Beige plot box (0/0/10/10) behind single-line fever charts only.",
+      "proposal": "structure.plotFill: { ink, when: 'singleSeries' } or allow ink.surface.plot in variants",
+      "probe": "plot-fill"
+    },
+    {
+      "term": "tracking and horizontal scale",
+      "need": "Head in Gotham Cond Bold, AV30, T110%, sized 16/20/24pt by column width.",
+      "proposal": "TypeRole.tracking (em) and TypeRole.stretch (%); allow type.headline.size in canvasWidth variants",
+      "probe": "type-case"
+    },
+    {
+      "term": "abbreviated years and month initials",
+      "need": "'2000 '01 '02' after the first full year; 'A S O N D J F' with the year beneath.",
+      "proposal": "annotation.dateLabels: { years: 'apostrophe', months: 'initial' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "labels on the gridlines",
+      "need": "Y labels left-aligned, sitting on top of each gridline at the plot's left edge.",
+      "proposal": "structure.axis.measure.labelPosition: 'aboveGridline'",
+      "probe": "axis-label-on-gridline"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "White plot; a single line should sit on beige.",
+        "No '%' on the top tick: the note 'Unemployment (%)' takes it.",
+        "Years 2000 2005 … in full.",
+        "Head starts ~60px down the tile (vs ~35px on charts without the italic note).",
+        "Plot only ~250px wide in the 492px tile, ~110px of empty canvas to its right."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Y labels mix decimals: 1.5, 1, 0.5, 0, −0.5.",
+        "'Direction' key at the right, in bold italic."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key with ring symbols at the right, not squares above.",
+        "China, Germany and United States start rings pile on one another at 2018.",
+        "Every year labelled 2018–2023 in full."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Head breaks after 'COUNTRIES,' though the tile has room.",
+        "Italic 'Population' title under the axis repeats the head's 'MILLIONS'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Key at the right.",
+        "Italic 'Count' note names the field, not a unit."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key at the right, with a bold italic 'Source' title that reads like the SOURCE line.",
+        "Top tick '100' has no '%' although `unit: lastTick`."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler; '%' on every tick.",
+        "Sixth series 'Other' takes the extended orange #ff8000, the loudest ink in the chart.",
+        "Key entry 'Wind & solar' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Hollow 1px rings; Asia beige nearly invisible.",
+        "A small ring is cut at the plot's right edge near 80.",
+        "Vertical gridlines from the fever-chart variant on a scatter."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "No labels on or beside the slices.",
+        "Head breaks after 'BROWSER' at the pie's width, though the tile has room.",
+        "Head starts at the pie's left edge (x≈123), indented from the content edge other charts use (heatmap x≈57)."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The neutral tint ramp is so flat that Delhi in May and Seattle in July differ only faintly (as the theme notes say)."
+      ]
+    }
+  ]
+}

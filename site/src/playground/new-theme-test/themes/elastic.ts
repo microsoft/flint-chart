@@ -75,8 +75,9 @@ const theme: ThemeSpec = {
   },
   geometry: {
     line: { width: 1.5, interpolation: 'linear' },
-    // Hollow points only where readings stand 20px apart (`pointVisibilityMinDistance`, M5).
-    point: { presence: 'full', size: 28, fill: 'hollow', density: 'sparse' },
+    // Hollow points on lines, only where readings stand 20px apart (`pointVisibilityMinDistance`, M5);
+    // a bubble series fills its dots, at 80%.
+    point: { presence: 'full', size: 28, vertexFill: 'hollow', fill: 'solid', opacity: 0.8, density: 'sparse' },
     area: { opacity: 0.2, edge: 'full', edgeWidth: 1.5 },
     band: { fraction: 0.75, cornerRadius: 0 },
     arc: { gap: 1, gapStyle: 'rule' },

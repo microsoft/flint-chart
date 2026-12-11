@@ -1,0 +1,235 @@
+{
+  "id": "uswds",
+  "date": "2026-12-01",
+  "verdict": "The plot itself reads as the guide's examples: Public Sans, a bold plain-language heading, a grey summary, #005EA2 single-colour bars, a thin grey L of axes, light value gridlines and no ticks. What gives it away is everything the guide puts around and inside the lines: no bordered card, no one-entry key naming the measure, an axis title that comes back (even rotated), and lines told apart by star and burst markers instead of a dash with darker dots.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The deck no longer gains '; Visits (in millions) (m)'; bars, two-line park names, vertical grid and the grey L of axes match. Still off: no card, no key, and no source. The measure is now an x title 'Visits (in millions)' under the ticks instead of a key above the plot. 'Great Smoky Mountai…' is cut with an ellipsis although its second line has room (see new gap)."
+    },
+    {
+      "id": "card",
+      "status": "open",
+      "note": "Unchanged: Flint draws a bare chart with no border, radius or padding. The same card also draws a rotated 'Unemployment (%)' y title and fits the axis to 3–10 with ticks every 1. ThemeSpec still has no container."
+    },
+    {
+      "id": "source-link",
+      "status": "improved",
+      "note": "'Source: U.S. Census Bureau' now closes the chart at the bottom left, body-size in #1B1B1B, and the deck is drawn as written. The probe passes text only, so no link shows. Even with `{ text, href }` there is no external-link icon and no stated link ink (underlined #005EA2). The probe's source text differs from the hand-made 'UN World Population Prospects' (harness, not Flint)."
+    },
+    {
+      "id": "single-series-key",
+      "status": "open",
+      "note": "Still no one-entry key. With no author deck, 'Visits (in millions)' becomes a grey deck line above the plot, so the measure is now named. But the blue swatch the guide uses is missing, and the line starts at the canvas edge with the park names, ~200px left of the plot where the guide's key starts."
+    },
+    {
+      "id": "dash-and-marker",
+      "status": "open",
+      "note": "Unchanged. The orange line is dashed with long dashes and hair gaps (reads nearly solid at 1×). Its dots are the line's own #FA9441, not #C05600. The two series get circle and burst marker shapes, and the key shows those shapes, not line samples. A rotated 'Search interest' y title is drawn, and the y axis ticks every 20 where the guide uses 25s."
+    },
+    {
+      "id": "date-format",
+      "status": "open",
+      "note": "No panel of its own; judged from the dash-and-marker card: the x axis reads 'March 2024, 2, 3, 4, 5, 6, 7'. `labels.timeContext` places the larger period but cannot ask for 'Mar. 1 … Mar. 7'."
+    },
+    {
+      "id": "zero-origin",
+      "status": "open",
+      "note": "The card still fits the percentage line to 3–10 with ticks every 1 and a rotated 'Unemployment (%)' title. The gallery us-unemployment tile now starts at 0 (0–10 by 2), so the same data reads two ways depending on the deck. The 24-reading line drops the vertex dots: `point.density` defaults to `countable`, and the house could state `all`."
+    },
+    {
+      "id": "sr-table",
+      "status": "open",
+      "note": "No panel; judged from types.ts. Nothing in ThemeSpec asks for a visually hidden table or an aria-hidden SVG. The MCP card's chart/table `view` switch is a visible toggle the host owns, not the guide's sr-only table described by the source line."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "axis-title-returns-rotated",
+      "title": "Axis titles come back, rotated, under `axisTitles: omit`",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles in either example: the key above the plot names the measure ('Visits (in millions)'), and the y axis carries bare 0–100.",
+      "current": "Where the author gives a deck, the title goes back on the axis: rotated 'Unemployment (%)' on the card and zero-origin cards, rotated 'Search interest' on dash-and-marker, and 'Visits (in millions)' under the x ticks on the signature. Gallery tiles without a deck move it into the deck instead.",
+      "expected": "No axis title. The measure goes in the one-entry key, or in the deck when the house says so.",
+      "proposal": "Under `omit`, never restore a title to the axis. If the author's deck already exists, append nothing and draw nothing; if a name is needed, use the key (see single-series-key)."
+    },
+    {
+      "id": "lines-shaped-not-dashed",
+      "title": "Lines told apart by marker shapes, not the dash the house states",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "line-dash-redundancy",
+      "rule": "'One is a solid color, and the other uses both a dash pattern and a color contrast between the line and the indicators'; circle markers on every line (line-chart-example.png).",
+      "current": "ev-share: four solid lines with circle, burst, star and cog markers. No line is dashed although the theme says `redundantEncoding: 'always', redundantChannels: ['dash']`. The key repeats the shapes. The dash-and-marker card shows the same shapes beside its one dash.",
+      "expected": "Circles on every line; the second and later series separated by dash patterns (with darker markers), shapes only if the house lists `shape`.",
+      "proposal": "Restrict redundant cues to the house's `redundantChannels`; give dash patterns to every series after the first.",
+      "charts": [
+        "ev-share"
+      ]
+    },
+    {
+      "id": "third-colour-near-first",
+      "title": "The third series is a navy hard to tell from the first blue",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "count-palette",
+      "rule": "The guide gives only two chart colours (#005EA2, #FA9441) and asks that series be separable without colour (dash, markers).",
+      "current": "medals-grouped: Gold #005EA2 and Bronze #1A4480 sit side by side and read as one blue. ev-share: Norway and Germany are the same pair. electricity-stacked: Nuclear and Fossil, stacked on each other in France and the US. browser-pie: Chrome and Edge. The order comes from `categoricalExtended` (primary, accent-warm, primary-dark).",
+      "expected": "A third colour of clearly different hue and lightness (e.g. the theme's #D83933 or #00BDE3 before primary-dark), or a pattern on bars.",
+      "proposal": "House theme: reorder `categoricalExtended` to [BLUE, ORANGE, '#D83933', '#00BDE3', '#1A4480', …]; Flint could warn when adjacent palette entries fall under a ΔE threshold.",
+      "charts": [
+        "medals-grouped",
+        "ev-share",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "browser-pie",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "label-ellipsis-with-room",
+      "title": "Category names cut with an ellipsis where they fit",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "Two-line category labels, whole ('Great Smoky Mountains / National Park'); the theme states `labels.truncation: 'wrap'`.",
+      "current": "Signature and single-series-key cards: 'Great Smoky Mountai… / National Park', although 'Grand Canyon / National Park' shows the two-line break the guide uses ('Great Smoky Mountains' alone on line one). temp-anomaly: '200…' and '202…' while '2010s' between them is whole.",
+      "expected": "'Great Smoky Mountains / National Park'; all decades whole (or every other one skipped).",
+      "proposal": "Under `truncation: 'wrap'`, re-break at a different space before cutting. Treat a cut on a sequence (decades) as a failed fit and take `skip` instead.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "millions-recompacted",
+      "title": "A field already in millions printed as 500M / 1B / 1.5B",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "number-format",
+      "rule": "Plain numbers with the unit in the key or summary (bar example: 0 2 4 … 14 with 'Visits (in millions)').",
+      "current": "source-link card: the deck says 'in millions' and Population is declared `unit: 'm'`, yet the ruler reads 0 500M 1B 1.5B. The gallery population tile reads 0 500 1,000 1,500.",
+      "expected": "0 500 1,000 1,500.",
+      "proposal": "Never compact a field whose unit already states a scale (as types.ts promises)."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "figure container",
+      "need": "A 1px dark-grey border, 8px radius and 16px padding enclosing heading, summary, chart and source.",
+      "proposal": "layout.container: { border: { color, width }, radius, padding, maxWidth }",
+      "probe": "card-container"
+    },
+    {
+      "term": "one-entry measure key",
+      "need": "A swatch plus the measure name above a single-series chart, in place of an axis title.",
+      "proposal": "annotation.measureName: 'deck' | 'key' | 'axisTitle'",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "marker ink per series",
+      "need": "Line markers in a darker shade than their line (#C05600 dots on a #FA9441 line). `geometry.point.ink` is one rule for all series.",
+      "proposal": "geometry.point.ink: 'darker' | { perSeries: string[] }",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "AP date style",
+      "need": "'Mar. 1', 'Sept. 30': AP month abbreviations with a period, the day without a leading zero.",
+      "proposal": "annotation.dateLabels: { style: 'ap' | 'iso' | 'd3', format? }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "link ink and external-link icon",
+      "need": "The source name underlined in link blue #005EA2 with an external-link glyph.",
+      "proposal": "source.link: { color, underline, icon: 'external' | 'none' }",
+      "probe": "source-line"
+    },
+    {
+      "term": "zero-baseline policy",
+      "need": "Line charts start at zero unless the author notes otherwise.",
+      "proposal": "annotation.zeroBaseline: 'always' | 'bars' | 'whenMeaningful'",
+      "probe": "zero-line"
+    },
+    {
+      "term": "screen-reader table",
+      "need": "A visually hidden data table with the SVG aria-hidden, described by the source line.",
+      "proposal": "accessibility: { dataTable: 'visuallyHidden' | 'toggle' | 'none', hideGraphic: boolean }",
+      "probe": "accessible-table"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'.",
+        "No vertex dots on the 24-reading line; the guide dots every reading."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels '200…' and '202…' cut while '2010s' is whole.",
+        "Key titled 'Direction'.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Headline wraps, orphaning '(°C vs 1951–1980)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold and Bronze in two near-identical blues.",
+        "Deck 'Count' is the field name.",
+        "Key labels (~9px) much smaller than tick labels."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source'.",
+        "Nuclear (#005EA2) and Fossil (#1A4480) meet in France and US columns and barely separate."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Drawn smaller than the other tiles: the 18px headline reads ~13px.",
+        "Burst, star and cog markers; no line dashed.",
+        "Norway and Germany in near-identical blues.",
+        "Deck 'EV share (%)' repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Key stands right of the plot although the theme says `top`; 'Wind & solar' wraps.",
+        "Deck 'Generation (TWh)' over a 0%–100% share axis, '%' on every tick despite `unit: never`.",
+        "Hydro and Other both dark navy (#1A4480, #162E51)."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Headline ~12px, the smallest in the gallery.",
+        "Africa's dot at ~66 is half cut by the left edge; the 100,000+ Europe dot sits on the right edge.",
+        "Log x axis carries only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Chrome and Edge in near-identical blues.",
+        "Key wraps to a second row after three entries; circle swatches."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline drawn larger (~20px) than the other tiles' 18px.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "The gradient's pale end is near white; Moscow's winter cells nearly vanish against the canvas."
+      ]
+    }
+  ]
+}

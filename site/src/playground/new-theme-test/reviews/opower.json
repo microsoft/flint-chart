@@ -1,0 +1,225 @@
+{
+  "id": "opower",
+  "date": "2026-12-01",
+  "verdict": "The surface is Opattern's: you-blue columns at ~60% of the band, light horizontal grid, no axis lines or ticks, grey labels, '$40 … $10, 0' ticks. What gives it away is meaning. The five named inks are still handed out by position (Germany, Asia and Edge in the alert red-orange; Other in attention yellow), and sign colouring reads a rise in energy as green. On top of that, a rotated measure title appears whenever the author writes the insight sentence.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Ticks now read '$40 $30 $20 $10 0': no decimals, bare zero. Month names are flat. Still wrong: the months are re-sorted Jan–Dec though the rows run Aug–Jul, and a rotated 'Cost' title stands left of the ticks despite `axisTitles: omit` (see new gap). The deck wraps 'Aug 2023 – Jul 2024.' to a second line. Colour, band width, grid and missing axis lines agree."
+    },
+    {
+      "id": "you-colour",
+      "status": "improved",
+      "note": "The card screenshot is blank, so this is judged from the theme file and gallery. A chart can now bind inks to values through the field annotation `colors` ({ You: '#107CB2' }), but the probe does not use it. The theme still cannot name a self/benchmark role. In the gallery the third series always takes the alert red-orange: Germany (ev-share), Asia (gapminder-bubble), Edge (browser-pie), Bronze (medals-grouped)."
+    },
+    {
+      "id": "status-polarity",
+      "status": "improved",
+      "note": "A single-series signed bar chart is now coloured by sign, so the first obstacle is gone. The polarity is still backwards for energy: the card paints the Aug/Dec/Mar/Jun increases green and the savings red-orange, which tells the user they wasted energy in the months they saved it. Declaring the field's `polarity: 'lower-is-better'` (a re-render with it) changes nothing, because status reads the sign, not the polarity. Months still sorted Jan–Dec; no '+15/+30' ticks."
+    },
+    {
+      "id": "unit-placement",
+      "status": "improved",
+      "note": "The 3px blue edge is now drawn over the 30% tint, and the hour axis has no vertical gridlines. Still: ticks '0 0.2 … 0.8' with one decimal; no 'kWh' on the top tick; the unit now sits in a rotated 'Energy use (kWh)' axis title rather than the deck; x ticks are bare hours '0 5 10 15 20'. The deck wraps after 'air' with half the width free. `annotation.unitPlacement: 'ticks'` now exists, but `unit` is still one placement for the whole house, so '$' on every tick and 'kWh' on the top tick cannot both be stated."
+    },
+    {
+      "id": "pie-rules",
+      "status": "regressed",
+      "note": "The card's Flint panel draws no slices at all, only a 'Use' key with one entry, 'undefined'. Compiling the probe confirms the cause: with six slices, five categorical inks and `geometry.arc.order: 'largestFirst'`, the colour domain is ['undefined']. Drop `largestFirst` and all six slices draw, Lighting in the overflow grey. The five-slice browser-pie in the gallery is fine: largest first, clockwise from 12. Still open there: 'Other' wears the yellow attention ink (the theme does not set `ink.series.roles.other`/`missing`), the key has round swatches (`legend.swatch: 'square'` unset), no value column and no period caption."
+    },
+    {
+      "id": "date-label-format",
+      "status": "improved",
+      "note": "Ticks now read '$15 $10 $5 0' (no decimals, bare zero) and the day labels are flat, at ~12px. Still: 'April 2024, 9, 16, 24' rather than the Mondays 1/8/15/22/29, stepped unevenly (7 days, then 8), with no weekday row. A rotated 'Cost' title has appeared, and the plot stops ~170px above the card's foot, an empty band."
+    },
+    {
+      "id": "chart-type-policy",
+      "status": "open",
+      "note": "No Flint panel on the card. types.ts still has no field for category, series or slice limits, or for transposing crowded columns."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "omit-axis-title-with-deck",
+      "title": "`axisTitles: omit` draws a rotated title once the author writes a deck",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles: the unit is on the ticks and the insight sentence is the deck (column-chart-1/-2, area-chart-1 have no axis titles).",
+      "current": "The signature, status-polarity, unit-placement and date-label-format cards all carry an author deck, and each draws a rotated grey title: 'Cost', 'Change (kWh)', 'Energy use (kWh)'. A re-render with `axisTitles: 'omit'` plus a subtitle draws 'Cost ($)' rotated. Gallery tiles without a deck move the measure into one instead ('Unemployment (%)', 'Count'). gapminder-bubble keeps 'GDP per capita' under its x axis.",
+      "expected": "No axis title. The '$' already on the ticks says the unit; the author's insight sentence is left as written.",
+      "proposal": "Under `omit`, never fall back to a drawn axis title. Drop the title when the ticks carry the unit or a currency format, otherwise append to the deck as before.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-type-shrinks",
+      "title": "Tile type shrinks far below the stated 14px, and the headline size drifts",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "Labels are 14px regular, the key is 14px dark text (typography: $font-size-small 14px).",
+      "current": "Gallery tiles: temp-anomaly's decade ticks and 'Direction' key, electricity-stacked's country ticks and 'Source' key, and temp-heatmap's month ticks are ~7–8px. ev-share's and medals-grouped's keys are ~11px. Headlines run from ~13px (us-unemployment) to ~17px (temp-anomaly, temp-heatmap) at the same tile size. The theme leaves `type.minSize` unset.",
+      "expected": "Ticks and keys at one size near 14px (at least the A1 floor of ¾, ~10.5px), and one headline size, wrapping rather than shrinking.",
+      "proposal": "House: `type.minSize: 12`. Flint: scale key and tick roles together and keep keyLabel ≥ axisLabel.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "temp-heatmap",
+        "us-unemployment"
+      ],
+      "probe": "title-wrapping"
+    },
+    {
+      "id": "stacked-area-tints",
+      "title": "The single-series 30% area tint is applied to every layer of a stack",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "The area specimen (area-chart-1) is one series: a 3px you-blue line over a 30% tint. 'If you're not sure whether to use an area chart, don't use one'; colours keep their meaning at full strength.",
+      "current": "electricity-mix-area: every layer is a 30% tint under a 3px edge. Coal is a pale blue field, and 'Wind & solar' is a near-white yellow wash whose yellow edge barely shows on white (Other rightly takes the overflow grey). The layers read as pastels and the edges as a line chart.",
+      "expected": "Solid fills for stacked layers (or no edge lines), keeping the tint and the 3px line for a single series.",
+      "proposal": "Scope `geometry.area.opacity`/`edge` to single-series areas, e.g. `geometry.area.stacked: { opacity: 1, edge: 'omit' }`.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw unit in the deck",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units of measurement are named once, correctly (how-to-charts: 'Include … Units of measurement').",
+      "current": "electricity-mix-area: the deck reads 'Generation (TWh)' over a 0%–100% share ruler.",
+      "expected": "Deck naming share (or nothing beyond the headline's '(share)'); ticks '100%' … '0'.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the relocated title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "self / benchmark inks",
+      "need": "The user's own row in primary blue, efficient neighbours in success green, the comparison group in grey, whatever their order.",
+      "proposal": "ink.series.roles.self / benchmark / context (roles has only other/total/missing), bound by chart_spec emphasis",
+      "probe": "highlight"
+    },
+    {
+      "term": "house polarity for status colour",
+      "need": "For energy, more is worse: rises in alert red-orange, savings in success green, without each chart declaring it.",
+      "proposal": "ink.series.status.polarity: 'lowerIsBetter' as the house default, and have `signed: 'status'` read the field's `polarity`",
+      "probe": "status-polarity"
+    },
+    {
+      "term": "unit placement by unit kind, bare zero",
+      "need": "'$' on every tick but 'kWh' on the top tick only; '0' always bare.",
+      "proposal": "annotation.unit: { currency: 'everyTick', physical: 'lastTick' } plus annotation.unitOnZero: false",
+      "probe": "unit-placement"
+    },
+    {
+      "term": "values in the key",
+      "need": "Pie key as swatch, name and a right-aligned value column ('Cooling $120', 'Uncategorized ----').",
+      "proposal": "legend.values: 'beside' with legend.valueAlign: 'end'",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "period caption",
+      "need": "A grey centred date range under the pie ('Jan 1, 2014 - Dec 31, 2014').",
+      "proposal": "chart_spec.caption plus source.captionAlign: 'center'",
+      "probe": "source-line"
+    },
+    {
+      "term": "weekday-anchored day ticks",
+      "need": "'Mon' over the day number under each Monday; '12am / 6am / Noon / 6pm / 11pm' for hours.",
+      "proposal": "annotation.dateLabels: { day: ['weekdayShort', 'dayOfMonth'], anchor: 'monday', hour: 'clock12Noon' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "chart-type limits",
+      "need": "≤30 columns, ≤4 lines, ≥5 time points, ≤7 slices; crowded column labels become horizontal bars.",
+      "proposal": "chartPolicy: { maxCategories, maxSeries, minPoints, onCrowdedLabels: 'transpose' }",
+      "probe": "chart-type-policy"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Headline ~13px, smaller than the other tiles.",
+        "Deck 'Unemployment (%)' restates the headline's '(%)'; the guide's deck is an insight sentence."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Warming decades in success green, cooler ones in alert red-orange, so the meaning is inverted for a temperature rise.",
+        "Decade ticks and the 'Direction' key at ~7–8px; the key stands at the plot's top-right with a bold title.",
+        "Deck 'Anomaly (°C)' repeats the headline's '(°C …)'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key at the right with line swatches: Germany in the alert red-orange purely by position, United States in the weather purple.",
+        "Deck 'EV share (%)' restates the headline."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Faint vertical gridlines at 500/1,000/1,500. The guide forbids vertical grids for columns; its comparison bars carry values at their ends with no axis.",
+        "Deck 'Population' adds nothing to '(millions)' in the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold/Silver/Bronze as blue/green/alert red-orange, an ordered series in meaning inks.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Country ticks and 'Source' key at ~7–8px, leaving the right third of the tile empty.",
+        "'United States' wraps under its column."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Pale 30% tints on every stacked layer; the 'Wind & solar' yellow nearly vanishes.",
+        "Deck 'Generation (TWh)' over a 0%–100% axis.",
+        "Round outlined key dots; 'Wind & solar' wraps."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "'GDP per capita' drawn as an x axis title under `axisTitles: omit`.",
+        "Asia in alert red-orange, Africa in the weather purple; dots fully opaque.",
+        "Log x carries only 10,000 and 100,000.",
+        "Headline wraps, leaving 'per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "'Other' in the yellow attention ink, not light grey; Edge in alert red-orange.",
+        "Headline centred over pie and key though `titleBlock.anchor: start`.",
+        "Round key swatches and no value column; the guide's key is square swatch, name, value."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The three-stop ramp starts near white: Seattle and Moscow cells barely differ from the card.",
+        "Month ticks ~8px.",
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

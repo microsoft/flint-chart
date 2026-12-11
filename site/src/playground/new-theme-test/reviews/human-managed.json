@@ -1,0 +1,254 @@
+{
+  "id": "human-managed",
+  "date": "2026-12-01",
+  "verdict": "The ground, type and colour read as Human Managed: White smoke canvas, navy bold title-case headlines, Light grey axis text, a flat 'Name (unit)' title over the ruler, and Semibold names at the line ends. Bar charts give it away. Values no longer print in the segments, and the names stand in a swatch key at the right instead of in Semibold beside the last bar.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "Gains: the deck fits on one line, and thin vertical gridlines stand at the quarters. Loss: the values that used to print inside the segments (white/navy) are gone, so the panel is further from the template, whose segments carry their values. Still wrong: a titled 'Tier' key with square swatches at the right instead of Semibold names beside Q4; y labels right-aligned beside their gridlines; no Source/Note. The ruler stops at 10 while the Q4 stack runs to the plot top (new gap)."
+    },
+    {
+      "id": "card",
+      "status": "open",
+      "note": "The tick labels are back to full size (no labels-shrunk). The card itself still cannot be stated: types.ts has no padding, outer-width or px title gap, and the Flint panel opens with a deep smoke band above the headline. Its value axis floats at 3–10 with a gridline at every integer, and the floor '3' sits on top of '2000'. The hand-made panel runs 0%–10% by 2."
+    },
+    {
+      "id": "y-title",
+      "status": "improved",
+      "note": "'Unemployment (%)' now stands flat at the top-left, flush with the tick labels, in Light grey; the hand-made panel's 'Unemployment rate (%)' is the probe's wording. Still open: the labels are right-aligned beside their gridlines, not left-aligned resting 5px on them. The axis floats from 2, with '2' sitting right over '2000'. A label-on-gridline position still has no field."
+    },
+    {
+      "id": "source-note",
+      "status": "improved",
+      "note": "'Source:' now prints bold at the bottom-left in navy (`source.leadInWeight: bold`). The text reads 'Internal storage logs' on a UN population chart (harness wiring, not Flint). The bold 'Note:' line still has no chart-spec slot. Also on this card: a flat 'Country' header over the row names, and ticks '500M 1B 1.5B' under a deck that already says 'millions'."
+    },
+    {
+      "id": "emphasis",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. `ink` still has no emphasis or context role, so the green-for-emphasis / blue-grey-for-comparison pair cannot be stated. A chart could recolour Nigeria through a ChartUpdate `set-style`, but that would not take the house's #42B24F/#81919A."
+    },
+    {
+      "id": "null-data",
+      "status": "open",
+      "note": "April is still an empty slot (only its vertical gridline runs through it), with no grey placeholder and no 'No data'. The bars print no values either. Side fixes: labels at full size, and 'May' is whole. `ink.series.roles.missing` now exists but inks a category *named* Missing/N/A, not a null value."
+    },
+    {
+      "id": "direct-label-ink",
+      "status": "improved",
+      "note": "The yellow 'Norway' is now darkened in its hue to a legible gold, and the names are Semibold. They still wear the series inks (gold, green, grey), not Deep blue. `ink.series.categoricalText` now exists, so the house could state navy for every entry, but it does not."
+    },
+    {
+      "id": "light-weight-sentence-case",
+      "status": "closed",
+      "note": "Axis titles and labels draw in Poppins Light grey on every gallery chart; deck and axis roles carry `case: 'sentence'`; headlines keep title case. The card itself is text-only (no panels)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "values-and-ruler",
+      "title": "No way to print values in the segments and keep the ruler",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "labels-replace-axis",
+      "rule": "Basic template: 'Value' inside each stacked segment (Regular 14px, only where AA contrast passes) and y labels 0/Label/Label beside gridlines. Values and ruler together.",
+      "current": "With `dataLabels.show: whenTheyFit` and no `suppressWhenValuesPrinted`, the habit never applies to bars. The signature card, electricity-stacked, population and the source-note card print no values at all; earlier runs drew them white/navy inside the segments.",
+      "expected": "Values inside every segment that passes contrast, with the 0/5/10/15 ruler and its grid kept.",
+      "proposal": "`dataLabels.withAxis: 'replace' | 'alongside'` (or `dataLabels.show` honoured independently of `axis.measure.suppressWhenValuesPrinted`).",
+      "charts": [
+        "electricity-stacked",
+        "population"
+      ]
+    },
+    {
+      "id": "key-box-on-bars",
+      "title": "Bar, scatter and pie charts fall back to a titled key box at the right",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "'Direct labels instead of a legend': category names in Semibold 14px navy beside the last bar (template's 'Category 1/2/3' right of the stack).",
+      "current": "Only lines and areas get end labels. temp-anomaly ('Direction'), medals-grouped, electricity-stacked ('Source'), gapminder-bubble ('Continent', 'Population (M)') and browser-pie all draw a swatch key at the right; so does the signature card ('Tier'). The theme asks for `['seriesEnd', 'inline', 'right']`.",
+      "expected": "Segment names beside the last stacked bar; slice names on or beside the pie; a key only where nothing can be labelled.",
+      "proposal": "Realize `seriesEnd` for stacked bars (names beside the last column's segments) and `inline` for pies before falling back to `right`.",
+      "charts": [
+        "temp-anomaly",
+        "medals-grouped",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "ruler-stops-below-data",
+      "title": "Stacked ruler ends at the tallest bar with no guide above it",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "Template: gridlines and labels run past the stack (0 5 10 15 in the hand-made panel).",
+      "current": "Signature card: the top label is '10' (y≈845 in the screenshot) while the Q4 stack (13.97) rises to y≈773, the plot's top edge, with no gridline or label above it.",
+      "expected": "Domain to 15 with a labelled gridline above the tallest stack.",
+      "proposal": "Apply `ends: 'guide'` to stacked totals, not only to the largest single value."
+    },
+    {
+      "id": "floating-line-floor",
+      "title": "Line value axes float to 2 or 3 instead of starting at zero",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "zero-line",
+      "rule": "Template baseline at 0 ('0' label on the darker x baseline). The guide gives no exception for lines.",
+      "current": "The card and y-title cards draw unemployment from 3 and from 2, with the grey baseline at the floor. The gallery us-unemployment draws the same data from 0. Which floor a line gets depends on the size, and the house cannot pin it.",
+      "expected": "Every value axis from 0, the baseline at 0.",
+      "proposal": "`structure.axis.measure.zero: 'always' | 'bars' | 'auto'` (today only `floating` decides how the floor line is drawn, not whether the scale floats)."
+    },
+    {
+      "id": "edge-dot-half-outside",
+      "title": "Extreme scatter dot centred on the plot's edge",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "Marks sit inside the plot; nothing in the template crosses the plot edge.",
+      "current": "gapminder-bubble: the lowest-GDP Africa dot (life expectancy ~66) is centred on the plot's left edge, half over the label gutter. The log x domain ends at the data.",
+      "expected": "A little padding on the log domain so the edge dot sits inside.",
+      "proposal": "Pad point-mark domains by the largest radius when the scale ends at the data.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "label-contrast-below-aa",
+      "title": "Values on slices take white at 3.3:1 where navy would pass AA",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "value-label-placement",
+      "rule": "'Only add text over chart elements if it passes AA contrast checker' (basic template note): 4.5:1 for 14px regular text.",
+      "current": "browser-pie: '12%' on Edge's blue-grey #81919A is white (≈3.3:1); navy #022334 would give ≈4.8:1. `contrastWithMark` defaults to a 3:1 floor and the theme does not raise it.",
+      "expected": "Navy on blue-grey, green and blue; white only where it beats 4.5:1, else the label goes outside.",
+      "proposal": "House theme: `dataLabels.minContrast: 4.5`; Flint could pick the higher-contrast of the two inks rather than the first that passes.",
+      "charts": [
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "card container",
+      "need": "A 684px White smoke card with 24px padding, 48px from deck to plot and 24px from tick labels to the x title.",
+      "proposal": "layout.padding (px), layout.titleBlock.gap as px, layout.outerWidth",
+      "probe": "card-container"
+    },
+    {
+      "term": "label on gridline",
+      "need": "Y labels left-aligned at the block edge, sitting 5px above their gridline.",
+      "proposal": "structure.axis.measure.labelPosition: 'besideTick' | 'aboveGridline' with labelAlign: 'blockEdge'",
+      "probe": "axis-label-on-gridline"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "Green #42B24F for the emphasised group, Blue-Gray #81919A for comparison/de-emphasised data.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "null-data placeholder",
+      "need": "A category with a null value drawn as a Gray #ADADAD placeholder (labelled 'No data'), not dropped.",
+      "proposal": "ink.series.null + marks.missing: 'placeholder' | 'gap' | 'omit' (roles.missing names a category, not a null)",
+      "probe": "missing-data"
+    },
+    {
+      "term": "chart note line",
+      "need": "A bold 'Note:' line under the bold 'Source:' line.",
+      "proposal": "chart_spec.notes[] with source.noteLeadIn: 'Note:'",
+      "probe": "source-line"
+    },
+    {
+      "term": "values alongside the ruler",
+      "need": "Values in the marks while the value axis and grid stay.",
+      "proposal": "dataLabels.withAxis: 'replace' | 'alongside'",
+      "probe": "labels-replace-axis"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No deck; the flat 'Unemployment (%)' restates the headline's '(%)'.",
+        "Y labels right-aligned beside their gridlines, not resting on them.",
+        "Line in Green 40% at ~1.5px is faint on smoke."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps, leaving '(°C vs 1951–1980)' alone on line two.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'.",
+        "'Direction' key box at the right instead of direct labels.",
+        "'Anomaly (°C)' repeats the headline's '°C'.",
+        "Below-average bars in yellow, above in green: the two-group pair reads as good/neutral, not as a sign."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Title case gives 'Electric-vehicle', leaving the second part of the hyphenated compound lower-case.",
+        "Headline wraps after 'New', orphaning 'Car Sales (%)'.",
+        "End labels in darkened series inks (gold, green, grey, blue), not navy.",
+        "The 4th series (United States) takes Invicta blue; the guide's combinations stop at three groups."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "A flat 'Country' title stands over the row names, a header the bars do not need.",
+        "No values on the bars, though they have room. The x ruler and an x title 'Population' carry the scale while the headline already says '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Key box at the right (Gold yellow, Silver green, Bronze blue-grey). Silver in green and Bronze in blue-grey read against their names.",
+        "'Count' title is the field name.",
+        "'United States' wraps to two lines under its group."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "No values in the segments.",
+        "Flat title 'Share' over a 0–100 ruler while the headline says '(%)'.",
+        "Key heading 'Source' reads like the house's bold 'Source:' footer.",
+        "Headline wraps after 'by', orphaning 'Country, 2023 (%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% share ruler, '%' on every tick.",
+        "End labels 'Nuclear', 'Wind & solar' and 'Other' crowd into the bottom 40px, ~10px apart.",
+        "Names in darkened series inks (gold Coal, purple Wind & solar), not navy Semibold."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Lowest-GDP dot centred on the plot's left edge.",
+        "Two key boxes ('Continent', 'Population (M)') at the right squeeze the plot to ~200px.",
+        "Log x axis carries only 10,000 and 100,000.",
+        "Europe's yellow dots are the faintest marks on the smoke ground."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Swatch key at the right while slices carry only percentages; names could sit beside the slices.",
+        "'12%' white on blue-grey (≈3.3:1), below the AA the guide asks for."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Flat 'City' title above the row names.",
+        "Single-hue green ramp for a measure that crosses zero. Moscow's winter cells fade toward the smoke ground, and the key labels stop at 0 above the sub-zero end."
+      ]
+    }
+  ]
+}

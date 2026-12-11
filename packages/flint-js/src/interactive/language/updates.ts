@@ -20,6 +20,7 @@ export type {
     ChartUpdateOp,
     ChartOverlaySpec,
     EnclosureAnnotationSpec,
+    ReferenceAnnotationSpec,
     RegionAnnotationSpec,
     FreeformOverlayBody,
     FreeformCloneBody,

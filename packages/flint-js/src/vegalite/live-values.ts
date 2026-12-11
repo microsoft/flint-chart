@@ -21,7 +21,7 @@ type Primitive = string | number | boolean;
 const LAYOUT_NUMBERS = new Set([
     'fontSize', 'subtitleFontSize', 'subtitlePadding', 'offset', 'limit',
     'labelFontSize', 'labelLimit', 'labelSeparation', 'labelAngle', 'labelLineHeight', 'labelPadding', 'labelOffset',
-    'titleFontSize', 'titlePadding', 'titleLimit', 'tickCount', 'gradientLength', 'gradientThickness',
+    'titleFontSize', 'titlePadding', 'titleLimit', 'titleX', 'titleY', 'tickCount', 'gradientLength', 'gradientThickness',
     'symbolSize', 'columns', 'domainMin', 'domainMax', 'domainMid', 'padding', 'row', 'column', 'size',
 ]);
 /** Properties whose string or flag is a layout value. */

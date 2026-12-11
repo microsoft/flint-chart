@@ -82,7 +82,7 @@ const theme: ThemeSpec = {
     band: { fraction: 2 / 3, cornerRadius: 0 },
   },
   labels: { truncation: 'ellipsis' },
-  legend: { show: 'always', placement: ['right', 'bottom'], direction: 'vertical', title: 'whenAmbiguous', align: 'start' },
+  legend: { show: 'always', placement: ['right', 'bottom'], direction: 'vertical', title: 'whenAmbiguous', align: 'start', swatch: { line: 'roundedSquare', area: 'roundedSquare', bar: 'roundedSquare', point: 'roundedSquare', arc: 'roundedSquare' } },
   dataLabels: { show: 'whenTheyFit', placement: 'outsideMark', inkMode: 'fixed' },
   annotation: { axisTitles: 'always', axisTitlePlacement: 'rotated', axisTitleGap: 12, unitsInAxisTitle: true },
   // The plot area spans the container (the layout template), so sparse bands widen to fill it.
@@ -223,7 +223,7 @@ const dell: StyleGuideTheme = {
       severity: 'low',
       probe: 'legend-swatch',
       rule: 'Legend markers are small rounded squares in the series colour, for lines as for bars; the legend sits at the right of the plot on desktop widths, 24px from it, and moves below the x-axis title on tablet and mobile.',
-      current: '`legend.swatch` accepts only `"auto"`, which picks the swatch from the mark: a line chart gets dots. Placement is stated as `["right", "bottom"]` with a `canvasWidth < 480` variant that switches to `bottom`.',
+      current: 'Stated: `legend.swatch` names a rounded square for every mark family, lines included. Placement is stated as `["right", "bottom"]` with a `canvasWidth < 480` variant that switches to `bottom`.',
       expected: 'The specimen at a 640px desktop width: legend in a column at the right with rounded-square markers.',
       proposal: '`legend.swatch: "auto" | "square" | "roundedSquare" | "line" | "dot"` with an optional `swatchRadius`.',
       flint: salesFlint('Total laptop sales', 'Comparing Latitude and XPS', 640),

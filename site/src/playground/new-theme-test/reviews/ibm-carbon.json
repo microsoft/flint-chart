@@ -1,0 +1,307 @@
+{
+  "id": "ibm-carbon",
+  "date": "2026-12-01",
+  "verdict": "Close to a Carbon chart. It has the Plex semibold title, condensed grey ticks, both-ways grid, grey L-axes, the per-count palettes and white stack dividers, with keys at the bottom-left. What gives it away is the small stuff: '1.5/1/0.5' rulers with three gridlines where Carbon has five, US-style 'Aug 8, 2017' dates, hollow circle swatches with a 'Metric' title, and hollow rings for scatter dots. The hover, tile and dark-mode states are still absent.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The vertices are now visible coloured rings, and the key sits at the bottom-left. The two series take Purple 70 + Teal 50 (the guide's two-series set) where the specimen uses Cyan 50 + Teal 70. Still different: 'Aug 8, 2017 · 10 · 12 · 14' instead of '8 Aug 2017 · 10 Aug …'; a bold 'Metric' key title; hollow circle swatches, not 13px filled squares; no toolbar."
+    },
+    {
+      "id": "count-palette",
+      "status": "closed",
+      "note": "Three series draw in Purple 50, Teal 70, Magenta 70, as the hand-made panel. Gallery: medals and electricity-stacked take the 3-set, ev-share and gapminder the 4-set, browser-pie the 5-set, electricity-mix-area (6) the sequence."
+    },
+    {
+      "id": "landmark-labels",
+      "status": "open",
+      "note": "Flint writes '28 · 30 · January 2018 · 3 · 5' at one weight, skipping 29/31/2/4 and spelling the month in full. Expected: '28 Dec 2017' and '1 Jan 2018' semibold, the days between bare. The y axis still floats from 5. There is no landmark weight or date-pattern field."
+    },
+    {
+      "id": "tooltip",
+      "status": "open",
+      "note": "The static panel shows no hover state; the expected panel has the dashed ruler, the filled dots and the white header-row box with colour strips. `interaction` still has only `tooltipFormat` and `selectionBoundary`."
+    },
+    {
+      "id": "legend-hover",
+      "status": "open",
+      "note": "All four lines at full strength (Magenta 70, Red 50, Red 90, Purple 50) with hollow-circle keys at the bottom-left. There is no dim-others opacity or checkbox toggle a house can state. The `legend-toggle` / `hover-group-focus` interaction presets are chart-spec behaviours and cannot carry the 30%."
+    },
+    {
+      "id": "tile",
+      "status": "open",
+      "note": "The chart still floats with its own title block. Its y axis runs 2–10 (the hand-made panel 0%–10%) inside a white tile on gray 10 with the ⋯ menu. No container or header-action fields."
+    },
+    {
+      "id": "dark-theme",
+      "status": "open",
+      "note": "Flint can still draw only the light version: Purple 50, Teal 70 and Magenta 70 layers on white with white dividers, a filled-circle key, and only 'Aug 8, 2019' and '16' labelled across 13 days. The g100 version is Teal 40/Purple 30/Blue 50 on #161616 with dark dividers. There are still no ink modes."
+    },
+    {
+      "id": "legend-swatch",
+      "status": "improved",
+      "note": "The card is text-only, so this is judged from the gallery. Keys are now left-aligned at the bottom (ev-share, medals-grouped, temp-anomaly). Lines and dots still get hollow circles, pie and area filled circles, bars squares. `legend.swatch: 'square'` now exists, but the house does not set it, and a 2px radius cannot be stated."
+    },
+    {
+      "id": "heatmap-row-labels",
+      "status": "closed",
+      "note": "temp-heatmap: city names flat and right-aligned against their rows; months flat."
+    },
+    {
+      "id": "bar-max-width",
+      "status": "open",
+      "note": "Unchanged: the four bars still sit in a short plot under a rotated 'Country' title, leaving the lower half of the card empty, while the hand-made panel spreads the same thin bars over its full height. Flint's ticks read 0/500M/1B/1.5B under 'Population'; the hand-made panel has 0/500/1,000/1,500 under 'Population / millions'. There is no px cap on bar thickness."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "three-gridlines",
+      "title": "Sparse rulers draw three gridlines where Carbon draws five",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "gridline-style",
+      "rule": "'~5 horizontal gridlines'. Anatomy specimen: labels at 0/10/20 with unlabelled gridlines at 5 and 15 between them.",
+      "current": "ev-share 0/50/100, electricity-stacked 0/50/100, us-unemployment 0/5/10, electricity-mix-area 0%/50%/100%: three gridlines each and nothing between. The theme states `tickDensity: 'sparse'` with `restep: 'never'`.",
+      "expected": "Labels every other line, with intermediate gridlines unlabelled, about five in all.",
+      "proposal": "House: keep `sparse` labels and add `structure.grid.minor` in the grid ink (exists, Vega-Lite only), or `measure.guides: { min: 5 }`.",
+      "charts": [
+        "ev-share",
+        "electricity-stacked",
+        "us-unemployment",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "scatter-dots-hollow",
+      "title": "Scatter dots inherit the line-vertex hollow fill",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "per-mark-palette",
+      "rule": "'Lines 1.5px with hollow point markers radius 3; scatter points radius 4 with 30% fill opacity' (stroke in series colour).",
+      "current": "gapminder-bubble: every bubble is a 1.5px ring with a white centre. Europe (Magenta 70) and Asia (Red 90) are hard to tell apart as thin rings. `geometry.point.fill: 'hollow'` covers vertices and scatter dots alike.",
+      "expected": "Scatter dots filled at 30% in the series ink with a full-strength stroke; line vertices hollow.",
+      "proposal": "geometry.point.scatter: { fill: 'tint', fillOpacity: 0.3, stroke: 'series' } separate from the vertex style, or `fillOpacity` beside `fill` on PointGeometry.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-title-shown",
+      "title": "Keys carry a field title Carbon never prints",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend: 'no legend title'. The anatomy key is just 'Open rate  Unsubscribe rate'.",
+      "current": "'Metric' (signature, tooltip cards), 'Direction' (temp-anomaly), 'Source' (electricity-stacked) and 'Continent' (gapminder-bubble) in bold before the entries. `legend.title` offers only `whenAmbiguous` / `always`.",
+      "expected": "No title on a colour key; a size key may keep 'Population (M)'.",
+      "proposal": "legend.title: 'never' (colour keys), with size/value keys keeping their title.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "pie-without-percents",
+      "title": "Pie drawn with no percentage labels",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "pie-rules",
+      "rule": "'Pie and donut allowed; labels show percentage of whole; slices <3° get a callout label.'",
+      "current": "browser-pie: five slices with no labels, only a circle-swatch key. The theme states `dataLabels.show: 'never'` for every chart.",
+      "expected": "Each slice labelled with its percentage (65%, 12% …).",
+      "proposal": "House: a variant `{ when: { markChannel: 'angle' }, then: { dataLabels: { show: 'always' } } }`.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area titled with the raw unit",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the axis title ('Clicks in thousands', '… / %').",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' beside a 0%–100% ruler.",
+      "expected": "'Share of generation (%)', or the bare % ticks with no TWh.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "mixed-decimals",
+      "title": "Value ticks mix '1' with '1.5' and '0.5'",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "number-format",
+      "rule": "One format per ruler (Carbon tick examples: 0 5 10 15 20 25).",
+      "current": "temp-anomaly: '1.5 · 1 · 0.5 · 0 · −0.5'.",
+      "expected": "'1.5 · 1.0 · 0.5 · 0.0 · −0.5'.",
+      "proposal": "Give every tick on a ruler the decimals of its finest step.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "title-wraps",
+      "title": "Headlines wrap to two lines where Carbon keeps one line with an ellipsis",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "'Title: IBM Plex Sans 16px semibold, left-aligned, single line with ellipsis' (chart anatomy ①).",
+      "current": "temp-anomaly ('…by decade / (°C vs 1951–1980)'), electricity-stacked ('…mix by / country, 2023 (%)'), electricity-mix-area and gapminder-bubble all break onto a second line, set to the width of a narrow plot while the card has room to the right. `labels.truncation` covers axis labels only.",
+      "expected": "One line across the full card width, cut with '…' if it still does not fit (full text in a tooltip).",
+      "proposal": "type.headline.overflow: 'wrap' | 'ellipsis' plus layout.titleBlock.width: 'plot' | 'canvas'.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "date tick pattern",
+      "need": "Day-first dates ('8 Aug 2017', '9 Aug'), with semibold 'landmark' labels where a day, month or year turns.",
+      "proposal": "labels.time: { order: 'dayMonth', landmarks: 'cycle', landmarkWeight: 'semibold' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "bar thickness cap",
+      "need": "Bars grow with their band up to 16px, then stop.",
+      "proposal": "geometry.band.maxThickness: 16",
+      "probe": "bar-shape"
+    },
+    {
+      "term": "scatter dot fill",
+      "need": "Scatter dots at 30% fill with a full-strength stroke, distinct from hollow line vertices.",
+      "proposal": "geometry.point.scatter: { fillOpacity, stroke }",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "no key title",
+      "need": "Colour keys never titled.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "swatch radius",
+      "need": "13×13px square checkbox swatch with a 2px radius.",
+      "proposal": "legend.swatchSize: 13, legend.swatchRadius: 2",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "tooltip and hover",
+      "need": "White elevated tooltip with header row and series strips, a dashed ruler, and others dimmed to 30% on key hover.",
+      "proposal": "interaction.tooltip: { surface, shadow, header, rows: 'allSeries', swatch: 'strip', ruler } and interaction.focus.dimOthers: 0.3",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "colour modes",
+      "need": "g90/g100 dark themes with their own categorical sequence and a reversed sequential ramp.",
+      "proposal": "ink.modes.dark: { surface, text, structure, series }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "tile and toolbar",
+      "need": "A white square tile with 16px padding on gray 10, title row carrying zoom/overflow actions.",
+      "proposal": "container: { surface, padding, radius, border } plus a header-actions slot",
+      "probe": "card-container"
+    },
+    {
+      "term": "axis break",
+      "need": "A sinusoidal break line on the axis across a gap in time; no interpolation across the gap.",
+      "proposal": "structure.axis.categorical.breakMark: 'wave' with marks.gaps: 'break'"
+    },
+    {
+      "term": "single-line title",
+      "need": "Headline kept to one line and truncated with an ellipsis.",
+      "proposal": "type.headline.overflow: 'ellipsis'",
+      "probe": "title-wrapping"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Three horizontal gridlines (0/5/10) and three vertical ones (2000/2010/2020) over 24 years.",
+        "Rotated 'Unemployment (%)' restates the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps, leaving '(°C vs 1951–1980)' on line two.",
+        "Ticks '1.5 · 1 · 0.5 · 0 · −0.5'.",
+        "Decade labels (~6px digits) and key labels visibly smaller than the y ticks (~8px digits).",
+        "Key titled 'Direction'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Ruler 0/50/100 only.",
+        "X labels 2018/2020/2022; the 2023 end point is unlabelled.",
+        "Hollow-circle swatches.",
+        "The 4-series set puts three reds together (Magenta 70 Norway, Red 50 China, Red 90 Germany); Germany and Norway are hard to tell apart."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "X title 'Population' without its unit; the millions are only in the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'United States' wraps under its group.",
+        "Medals take Purple 50 / Teal 70 / Magenta 70: the 3-set is applied to an ordered Gold-Silver-Bronze series."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by'; the plot is ~240px wide in a 490px tile.",
+        "Ruler 0/50/100 only.",
+        "Key titled 'Source'; x and key labels smaller than the ticks."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' beside a 0%–100% ruler.",
+        "Key in two rows of filled circles; Carbon keys are square."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Bubbles are hollow rings; Europe (Magenta 70) and Asia (Red 90) are both dark-red rings.",
+        "Lowest-GDP Africa dot centred on the y-axis line; the richest Asia dot sits on the right edge.",
+        "Log x axis labelled only at 10,000 and 100,000.",
+        "Key titled 'Continent'."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "No percentage labels.",
+        "Headline centred over the pie; every other chart and the anatomy set it flush left.",
+        "Key wraps after three entries with width to spare, in labels smaller than the 12px stated."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key labels '−10' and '0' crowd together at the gradient's left end.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Rotated 'City' title beside self-explanatory city names."
+      ]
+    }
+  ]
+}

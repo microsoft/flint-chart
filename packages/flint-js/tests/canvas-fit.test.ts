@@ -19,16 +19,17 @@ const bubbles = (options: Record<string, unknown> = {}, baseSize = { width: 300,
         encodings: { x: 'GDP', y: 'Life', color: 'Region', size: 'Population' },
     },
     theme_spec: 'datawrapper',
-    options,
+    // The fit on the first layout, as it stands without the first-layout search that would measure it first.
+    options: { layoutSearch: 'off', ...options },
 }) as any;
 
 const keyOrients = (spec: any): string[] => (spec._legendLayout?.legends ?? []).map((legend: any) => legend.orient);
 
 describe('canvas fit', () => {
     it('sets one of the keys stacked under the title beside the plot, the least edit that clears', () => {
-        // A 300 × 160 base in its 450 × 240 box: two key rows under the headline make the drawing
+        // A 300 × 170 base in its 450 × 255 box: two key rows under the headline make the drawing
         // taller than the box is, and the two keys are too wide to share one row across it.
-        const short = { width: 300, height: 160 };
+        const short = { width: 300, height: 170 };
         const off: any = assembleVegaLite(bubbles({ canvasFit: 'off' }, short));
         expect(keyOrients(off)).toEqual(['top', 'top']);
 
@@ -47,7 +48,7 @@ describe('canvas fit', () => {
         // The same chart with room to spare.
         const roomy = bubbles({}, { width: 640, height: 480 });
         const fitted: any = assembleVegaLite(roomy);
-        const off: any = assembleVegaLite({ ...roomy, options: { canvasFit: 'off' } });
+        const off: any = assembleVegaLite({ ...roomy, options: { canvasFit: 'off', layoutSearch: 'off' } });
         expect(fitted._canvasFit).toBeUndefined();
         const { _theme: _a, ...left } = fitted;
         const { _theme: _b, ...right } = off;
@@ -55,7 +56,7 @@ describe('canvas fit', () => {
     });
 
     it('holds the treatment when the rows in view change', () => {
-        const session = openVegaLiteSession(bubbles({}, { width: 300, height: 160 }));
+        const session = openVegaLiteSession(bubbles({}, { width: 300, height: 170 }));
         expect(session.plan.canvasFit?.treatment?.oneKey).toMatchObject({ to: 'side' });
         const narrowed = session.replan({ keep: (row) => row.Region !== 'Africa' });
         expect(narrowed.plan.canvasFit).toBeUndefined();
@@ -75,20 +76,27 @@ describe('canvas fit', () => {
         // size or two down — each alone, gentlest first, before any two together. One key beside the
         // plot clears, so the title keeps its size.
         // The culprit's edits; a refit of the plot, once they are settled, comes after them.
-        const tried = fitted._canvasFit.tried.map((t: any) => t.treatment).filter((t: any) => !t.plotSpace);
+        const tried = fitted._canvasFit.tried.map((t: any) => t.treatment).filter((t: any) => !t.plotSpace && !t.plotScale);
         const pairs = (t: any) => Object.keys(t).length > 1;
-        expect(tried[0]).toEqual({ keys: 'top' });
-        const firstPair = tried.findIndex(pairs);
-        if (firstPair >= 0) expect(tried.slice(firstPair).every(pairs)).toBe(true);
+        // Datawrapper keeps its keys on top: edits that leave them there come first, singles before pairs;
+        // keys beside the plot only after, the chart kept on top being too small to read.
+        const away = (t: any) => t.keys === 'side' || t.oneKey?.to === 'side';
+        const own = tried.slice(0, tried.findIndex(away));
+        expect(own.length).toBeGreaterThan(0);
+        expect(tried.slice(own.length).every(away)).toBe(true);
+        expect(own[0]).toEqual({ keys: 'top' });
+        const firstPair = own.findIndex(pairs);
+        if (firstPair >= 0) expect(own.slice(firstPair).every(pairs)).toBe(true);
         expect(tried.some((t: any) => t.keys === 'side')).toBe(true);
         expect(tried.some((t: any) => t.oneKey?.to === 'side')).toBe(true);
+        expect(fitted._theme.report.some((r: any) => r.code === 'key-placement-departed')).toBe(true);
         expect(fitted._canvasFit.treatment.titleScale).toBeUndefined();
     });
 
     it('does not move both keys above the plot, where that trades one problem for another', () => {
         // Two keys beside a plot in a box a little wider than tall, the regions' names long: too wide
-        // to show legibly. Both in a row above or below make the drawing too tall instead; the edit
-        // the fit takes only helps.
+        // to show legibly. Both in a row above or below leave it shrunk past legibility all the same;
+        // the edit the fit takes only helps.
         const regions = ['East Asia and Pacific', 'Europe and Central Asia', 'Sub-Saharan Africa', 'Latin America and Caribbean'].flatMap((Region, r) => [0, 1, 2, 3].map((k) => ({
             Region, GDP: 1000 * 10 ** (r * 0.6 + k * 0.4), Life: 50 + r * 6 + k * 3, Population: 3 + r * 300 + k * 120,
         })));
@@ -102,7 +110,7 @@ describe('canvas fit', () => {
             },
         } as any);
         const fit = spec._canvasFit;
-        expect(fit.tried.some((tried: any) => tried.treatment.keys === 'top' && tried.flags.some((flag: string) => /taller/.test(flag)))).toBe(true);
+        expect(fit.tried.some((tried: any) => tried.treatment.keys === 'top' && tried.flags.length > 0)).toBe(true);
         expect(fit.treatment.keys).not.toBe('top');
         expect(fit.after.kinds.every((kind: string) => fit.before.kinds.includes(kind))).toBe(true);
         expect(fit.after.scale).toBeGreaterThan(fit.before.scale);
@@ -110,7 +118,7 @@ describe('canvas fit', () => {
 
     it('moves a key beside the plot only where a row on their edge is not enough', () => {
         // A shorter box: one row of keys above the plot still leaves the drawing too tall.
-        const fitted: any = assembleVegaLite(bubbles({}, { width: 300, height: 160 }));
+        const fitted: any = assembleVegaLite(bubbles({}, { width: 300, height: 170 }));
         expect(fitted._canvasFit.tried[0]).toMatchObject({ treatment: { keys: 'top' } });
         expect(fitted._canvasFit.tried[0].flags.length).toBeGreaterThan(0);
         expect(fitted._canvasFit.treatment.oneKey).toMatchObject({ to: 'side' });
@@ -127,7 +135,7 @@ describe('canvas fit', () => {
                 subtitle: 'Completion rate of the sign-up flow, %, before and after the September redesign',
             },
             theme_spec: 'pop',
-            options: { themeDecisions: true },
+            options: { themeDecisions: true, layoutSearch: 'off' },
         } as any);
         // The headline is what makes it tall: the fit sets it smaller, never laying the chart out larger.
         const treatment = spec._canvasFit?.treatment;
@@ -162,7 +170,8 @@ describe('canvas fit', () => {
                 expect(fit.after.scale).toBeGreaterThanOrEqual(fit.before.scale - 0.005);
             }
         }
-    });
+    // Three bubble charts laid out in canvases this small take about 2 s; more under a loaded runner.
+    }, 30_000);
 
     it('sets a headline smaller where its lines squeeze the plot, though the drawing fits its box', () => {
         // Six lines of a big headline over two bars in a 450 × 300 box: the drawing fits, because the
@@ -196,7 +205,8 @@ describe('canvas fit', () => {
 });
 
 describe('the plot laid out again in the room left', () => {
-    const institutions = ['Small business', 'Scientists', 'The military', 'The police', 'The Supreme Court', 'The press', 'Congress'];
+    // Short names, so they stand beside the bars unwrapped.
+    const institutions = ['Business', 'Science', 'Military', 'Police', 'Courts', 'Press', 'Congress'];
     const answers = ['A great deal', 'Some', 'Not much', 'None at all'];
     // Answers in a key row under a two-line deck, in a small square tile: the header makes the
     // drawing tall, so the box, shown at the scale its height asks, has width to spare. Material, whose
@@ -250,8 +260,9 @@ describe('a chart that reads well but runs past its box', () => {
             chartType: 'Grouped Bar Chart', encodings: { x: 'Region', y: 'Revenue', group: 'Segment' }, title: 'Revenue by region and segment',
             baseSize: { width: 480, height: 300 }, canvasSize: { width: 576, height: 360 },
         },
-        theme_spec: 'swiss',
-        options,
+        // A house that allows the key beside the plot, where these long names stand.
+        theme_spec: { extends: 'swiss', legend: { placement: ['top', 'right'] } },
+        options: { layoutSearch: 'off', ...options },
     }) as any;
 
     it('wraps the key names, the gentlest edit, to bring the drawing nearer its box', () => {
@@ -299,6 +310,41 @@ describe('the chart’s own shape', () => {
     });
 });
 
+describe('the drawing the fit estimates', () => {
+    const points = Array.from({ length: 20 }, (_, i) => ({ Day: new Date(Date.UTC(2024, 0, 1 + i * 5)).toISOString().slice(0, 10), Score: 40 + ((i * 37) % 50), Hours: 1 + (i % 7) }));
+    const estimateOf = (chartType: string, encodings: Record<string, unknown>, theme?: string) => {
+        const { plan } = vegaLiteStages({
+            data: { values: points },
+            semantic_types: { Day: 'Date', Score: 'Quantity', Hours: 'Quantity' },
+            chart_spec: { chartType, encodings, baseSize: { width: 400, height: 320 }, canvasSize: { width: 400, height: 320 } },
+            ...(theme ? { theme_spec: theme } : {}),
+            options: { layoutSearch: 'off' },
+        } as any);
+        const fit = plan.canvasFit!;
+        return (fit.after ?? fit.before).parts!;
+    };
+
+    it('counts the line of a y title a house lays flat above the plot, with no headline over it', () => {
+        // Datawrapper names the measure in the deck under a headline; with none, the title lies flat
+        // above its ruler, a line the estimate must count, and no title block stands over the plot.
+        const reserve = estimateOf('Scatter Plot', { x: 'Hours', y: 'Score' }, 'datawrapper').reserve;
+        expect(reserve.flatYTitle).toBeGreaterThan(0);
+        expect(reserve.title ?? 0).toBe(0);
+    });
+
+    it('pads a chart with no house as the renderer does', () => {
+        expect(estimateOf('Scatter Plot', { x: 'Hours', y: 'Score' }).padding).toBe(5);
+    });
+
+    it('measures the labels of a measure the backend computes', () => {
+        // A count, a density and a fitted line have no domain until they are drawn; their labels were
+        // left out of the estimate, as wide as nothing.
+        expect(estimateOf('Histogram', { x: 'Score' }).reserve.yLabels).toBeGreaterThan(0);
+        expect(estimateOf('Density Plot', { x: 'Score' }).reserve.yLabels).toBeGreaterThan(0);
+        expect(estimateOf('Regression', { x: 'Hours', y: 'Score' }).reserve.yLabels).toBeGreaterThan(0);
+    });
+});
+
 describe('the canvas judge', () => {
     const parts = (overrides: Partial<CanvasParts> = {}): CanvasParts => ({
         panel: { width: 300, height: 200 },
@@ -329,6 +375,15 @@ describe('the canvas judge', () => {
             box: { width: 600, height: 480 }, base: { width: 400, height: 320 },
         }));
         expect(judged.flags).toEqual([]);
+    });
+
+    it('lets furniture bring a plot wider than its box nearer the box\'s shape', () => {
+        // A wide plot in a 4:3 box, keys and title above it: taller than the plot, nearer the box.
+        const wide = { panel: { width: 640, height: 200 }, box: { width: 600, height: 450 }, base: { width: 400, height: 300 }, padding: 0 };
+        const above = judgeCanvas(parts({ ...wide, reserve: { width: 0, height: 0, parts: { title: 60, stackedKeys: 100 } } }));
+        expect(above.scale).toBeLessThan(0.99);
+        expect(above.stretch).toBe(1);
+        expect(above.flags.some((flag) => /taller|wider/.test(flag))).toBe(false);
     });
 });
 
@@ -396,3 +451,45 @@ describe('what an edit costs', () => {
     });
 });
 
+
+describe('the edges a house lists for its keys', () => {
+    const MEDALS = ['United States', 'China', 'Japan', 'Australia'].flatMap((Country, i) => ['Gold', 'Silver', 'Bronze'].map((Medal, j) => ({ Country, Medal, Count: [40, 44, 42, 40, 27, 24, 20, 12, 13, 18, 19, 16][i * 3 + j] })));
+    const medals = (headline: number) => vegaLiteStages({
+        data: { values: MEDALS }, semantic_types: { Country: 'Country', Medal: 'Category', Count: 'Quantity' },
+        chart_spec: {
+            chartType: 'Grouped Bar Chart', encodings: { x: 'Country', y: 'Count', group: 'Medal' }, baseSize: { width: 360, height: 210 },
+            title: 'THE US AND CHINA SHARED THE TOP OF THE MEDAL TABLE', subtitle: 'Paris 2024 Olympic medals by type',
+        },
+        theme_spec: { extends: 'economist', type: { headline: { size: headline } }, legend: { placement: ['bottom'], direction: 'vertical', title: 'always' } },
+    } as any);
+
+    it('hold a key the chart can still be read with there, though it does not read cleanly', () => {
+        const { plan } = medals(22);
+        const fit = plan.canvasFit!;
+        // A row under the plot leaves the title, deck and key a large share of the height; beside the
+        // plot would clear that, but the chart reads at its size either way, so the key stays the house's.
+        expect(fit.tried.some((tried) => tried.treatment.keys === 'bottom')).toBe(true);
+        expect(fit.tried.some((tried) => tried.treatment.keys === 'side')).toBe(false);
+        expect(plan.legend.layout!.keys[0]?.orient).toBe('bottom');
+        expect(plan.report.some((note) => note.code === 'key-placement-departed')).toBe(false);
+    });
+});
+
+describe('keys beside the plot in a strip held by its height', () => {
+    it('are not blamed for width the plot could not use', () => {
+        const regions = ['Europe and Northern America', 'Latin America and the Caribbean', 'Northern Africa and Western Asia',
+            'Sub-Saharan Africa', 'Central and Southern Asia', 'Eastern and South-Eastern Asia', 'Oceania'];
+        const strip = { width: 720, height: 180 };
+        const spec: any = assembleVegaLite({
+            data: { values: regions.flatMap((region, r) => Array.from({ length: 12 }, (_, i) => ({ region, girls: (i * 37 + r * 11) % 100, boys: (i * 41 + r * 13) % 100 }))) },
+            semantic_types: { girls: 'Percentage', boys: 'Percentage', region: 'Category' },
+            theme_spec: 'economist',
+            options: { addTooltips: false },
+            chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'girls', y: 'boys', color: 'region' }, chartProperties: { equalAxes: true }, baseSize: strip, canvasSize: strip },
+        } as any);
+        // Keys above take the strip's height from a square plot and the host shrinks the drawing;
+        // beside it, they take width the square plot could not use, and the drawing fits.
+        expect(spec._legendLayout.legends[0].orient).toBe('right');
+        expect(spec._canvasFit.after?.scale ?? spec._canvasFit.before.scale).toBeGreaterThan(0.95);
+    });
+});

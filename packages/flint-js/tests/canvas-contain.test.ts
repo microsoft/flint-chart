@@ -78,8 +78,13 @@ describe('a chart given a canvas is drawn within it', () => {
         for (const [themeName, theme] of Object.entries(THEMES)) {
             for (const chart of Object.keys(CHARTS)) {
                 for (const box of BOXES) {
-                    const drawn = await drawnSize(vegaLiteStages(input(chart, theme, box)).spec);
-                    if (drawn.width > box.width + 0.5 || drawn.height > box.height + 0.5) {
+                    const { spec, plan } = vegaLiteStages(input(chart, theme, box));
+                    const drawn = await drawnSize(spec);
+                    // A chart whose keys and labels leave too little room is brought nearer, not within, and says
+                    // so: the host scales it, by no more than a few percent.
+                    const conceded = plan.report.some((entry) => entry.code === 'canvas-contain' && entry.message.includes('nearer, not within'));
+                    const slack = conceded ? 1.035 : 1;
+                    if (drawn.width > box.width * slack + 0.5 || drawn.height > box.height * slack + 0.5) {
                         over.push(`${chart} ${themeName} ${box.width}×${box.height}: drawn ${drawn.width}×${drawn.height}`);
                     }
                 }
@@ -89,7 +94,7 @@ describe('a chart given a canvas is drawn within it', () => {
     }, 120_000);
 
     it('says how, where it lays the chart out for less room', () => {
-        const { plan } = vegaLiteStages(input('stacked', undefined, { width: 600, height: 300 }));
+        const { plan } = vegaLiteStages(input('stacked', undefined, { width: 600, height: 300 }, { layoutSearch: 'off' }));
         const contain = plan.canvasFit?.treatment?.contain;
         expect(contain).toBeDefined();
         expect(contain!.width).toBeLessThanOrEqual(600);
@@ -109,8 +114,44 @@ describe('a chart given a canvas is drawn within it', () => {
 
     it('a session replanned at its size draws what it drew', () => {
         const box = { width: 600, height: 300 };
-        const session = openVegaLiteSession(input('stacked', undefined, box));
-        expect(session.plan.canvasFit?.treatment?.contain).toBeDefined();
-        expect(JSON.stringify(session.replan({ size: box }).spec)).toBe(JSON.stringify(session.spec));
+        const contained = openVegaLiteSession(input('stacked', undefined, box, { layoutSearch: 'off' }));
+        expect(contained.plan.canvasFit?.treatment?.contain).toBeDefined();
+        expect(JSON.stringify(contained.replan({ size: box }).spec)).toBe(JSON.stringify(contained.spec));
+        const searched = openVegaLiteSession(input('stacked', undefined, box));
+        expect(JSON.stringify(searched.replan({ size: box }).spec)).toBe(JSON.stringify(searched.spec));
+    });
+});
+
+describe('a base narrower than its canvas gives up the room too', () => {
+    // Five long occupation names a top-only house cannot hold above the plot: the key stands beside it,
+    // and runs the drawing a little past a canvas wider than the base.
+    const OCCUPATIONS = [
+        'Management, professional & related', 'Natural resources, construction & maintenance',
+        'Production, transportation & material moving', 'Sales & office occupations', 'Service occupations',
+    ];
+    const RATES = OCCUPATIONS.flatMap((occupation, at) => Array.from({ length: 33 }, (_, month) => ({
+        date: `${2024 + Math.floor(month / 12)}-${String((month % 12) + 1).padStart(2, '0')}-01`,
+        occupation, rate: 3 + at * 1.5 + 2 * Math.sin((month + at * 3) / 2.5),
+    })));
+
+    it('keeps the key beside the plot and narrows the plot, not moving the key above a squashed plot', () => {
+        const unemployment = (options: Record<string, unknown>) => vegaLiteStages({
+            data: { values: RATES },
+            semantic_types: { date: 'Date', occupation: 'Category', rate: 'Percentage' },
+            chart_spec: {
+                chartType: 'Line Chart', encodings: { x: 'date', y: 'rate', color: 'occupation' },
+                title: 'Unemployment rate by occupation group, 2024–2026', subtitle: 'Not seasonally adjusted; CPS Table A-13',
+                baseSize: { width: 400, height: 300 }, canvasSize: { width: 630, height: 450 },
+            },
+            options: { maxStretch: 1.5, ...options },
+            theme_spec: 'datawrapper',
+        } as any).plan;
+        // Under the fixed first allowance the drawing runs past the canvas, and contain narrows the plot;
+        // measured first, the chart is laid out within it. Either way the key stands beside a tall plot.
+        for (const plan of [unemployment({ layoutSearch: 'off' }), unemployment({})]) {
+            expect(plan.legend.layout?.keys.find(Boolean)?.orient).toBe('right');
+            expect(plan.plot.height).toBeGreaterThan(290);
+        }
+        expect(unemployment({ layoutSearch: 'off' }).report.some((entry) => entry.code === 'canvas-contain')).toBe(true);
     });
 });

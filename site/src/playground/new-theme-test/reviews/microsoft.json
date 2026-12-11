@@ -1,0 +1,240 @@
+{
+  "id": "microsoft",
+  "date": "2026-12-01",
+  "verdict": "It reads as a plain Fluent task-pane chart: the Fluent DataViz palette, pale grey grid and labels, a dark x baseline with small ticks, the emphasised zero line and a flush-left key with line swatches. What gives it away is the header. Every chart carries an all-caps deck that only repeats the measure ('UNEMPLOYMENT (%)', 'GENERATION (TWH)'), and the '%' the guide puts on the top tick has moved off the ruler.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "The '; Change (%)' is no longer appended to the deck, but a rotated 'Change (%)' axis title now stands left of the ruler instead, despite `axisTitles: omit`. The top tick reads '30' with no '%' (the earlier card had it right). The deck is now in capitals, while the specimen's subtitle is sentence case, and it breaks after 'AND' at ~350px although the plot below is ~480px wide. Unchanged: Fluent cornflower/pink/teal rather than grey/orange/blue, a 'Measure'-titled key where the specimen labels line ends, the first x label '2024' instead of 'January', and no vertical grid. `legend.endValue` and `numberFormat.signed` now exist but the house does not use them."
+    },
+    {
+      "id": "highlight-thicker",
+      "status": "open",
+      "note": "The card screenshot is blank, so this is judged from the theme. ThemeSpec still has no emphasis or context ink and no per-series weight (`marks.strokeWeight` is one number), so Norway cannot be drawn thick in Office blue. `interaction.highlight` only paints update rings and outlines."
+    },
+    {
+      "id": "callout-tooltip",
+      "status": "open",
+      "note": "Unchanged: a plain line with no callout. `ThemeInteraction` has `tooltipFormat`, `selectionBoundary` and `highlight` (update paint), but nothing for tooltip fill, border, placement or edge flip."
+    },
+    {
+      "id": "follow-app-theme",
+      "status": "open",
+      "note": "The Flint panel is still the light chart. `variants` still may not vary `ink` or `type`, and no ink can name a host token, so on a dark Office host only the canvas would change."
+    },
+    {
+      "id": "labels-turned",
+      "status": "closed",
+      "note": "All flat now: decades 1880s–2020s under temp-anomaly, 'United States' wrapped to two lines under electricity-stacked and medals-grouped, Jan–Dec under temp-heatmap. The gap text cites `labels.` (a field since replaced by `labels.overflow`)."
+    },
+    {
+      "id": "minor-grid",
+      "status": "improved",
+      "note": "There is no card chart, so this is judged on the gallery. `grid.minor: { divisions: 2 }` is drawn: us-unemployment has a line at each odd value between the labelled even ones. Measured, though, it is ~#FCFCFC on white (majors #F0EEEC), invisible at normal viewing; the specimen's fine grid is plainly visible. The specimen also rules both ways; the house omits the category grid."
+    },
+    {
+      "id": "deck-caps",
+      "status": "closed",
+      "note": "Deck-caps card: 'NEW CARS SOLD THAT ARE ELECTRIC, 2018 - 2023' in small capitals, with nothing appended. A rotated 'EV share (%)' title now stands beside the ruler instead (see new gap axis-title-returns-with-deck)."
+    },
+    {
+      "id": "motion",
+      "status": "open",
+      "note": "No card chart (text only). ThemeSpec still has no motion block, so axes-before-data staging cannot be stated."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "unit-left-the-top-tick",
+      "title": "'%' no longer printed on the top tick",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Product review: '%' on the top label only ('50%'), bare numbers below.",
+      "current": "The theme states `annotation.unit: lastTick`, but the top ticks read bare: '30' on the signature card, '10' on us-unemployment, '100' on ev-share and electricity-stacked. The unit goes into the deck instead ('UNEMPLOYMENT (%)', 'EV SHARE (%)'), because `unitPlacement` defaults to `title` and `unit` only picks which ticks carry it.",
+      "expected": "'30%' / '10%' / '100%' on the top tick, and no unit in the deck.",
+      "proposal": "House: add `annotation.unitPlacement: 'ticks'`. Flint: warn when `unit` names a tick while `unitPlacement` leaves the unit in the title, since the stated rule is then silently dead.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "axis-title-returns-with-deck",
+      "title": "Author's deck brings a rotated axis title back",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles: the subtitle states the measure (both specimens).",
+      "current": "With `axisTitles: omit`, a chart without a deck moves the title into it (gallery tiles). A chart whose author wrote a deck instead gets a rotated title left of the ruler: 'Change (%)' on the signature card, 'EV share (%)' on the deck-caps and follow-app-theme cards.",
+      "expected": "No axis title at all when the author's deck already names the measure.",
+      "proposal": "Under `axisTitles: omit`, never fall back to `rotated`. Where the deck exists, drop the title, or carry only its unit (the resolved `axisPlacement` path)."
+    },
+    {
+      "id": "caps-deck-mangles-units",
+      "title": "Upper-case deck rewrites units and field names",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "type-case",
+      "rule": "All caps 'sparingly', for a period subtitle such as 'AUGUST - SEPTEMBER 2019'; titles and units otherwise in sentence case.",
+      "current": "`deck.case: upper` is applied to the field names promoted into the deck: 'GENERATION (TWH)' (TWh wrongly capitalised), plus 'EV SHARE (%)', 'COUNT', 'POPULATION', 'LIFE EXPECTANCY' and 'ANOMALY (°C)' on every gallery tile.",
+      "expected": "Caps only on an author's period deck. Units keep their case (TWh, kWh); field names promoted from an axis stay as written.",
+      "proposal": "Exempt unit tokens and promoted axis titles from `TypeRole.case` (as `keyTitle` already is), or add `type.deck.caseApplies: 'authorText' | 'all'`.",
+      "charts": [
+        "electricity-mix-area",
+        "ev-share",
+        "medals-grouped",
+        "population",
+        "gapminder-bubble",
+        "temp-anomaly",
+        "us-unemployment"
+      ]
+    },
+    {
+      "id": "normalised-area-unit",
+      "title": "100%-stacked area keeps the raw unit and puts % on every tick",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "Unit on the top tick only.",
+      "current": "electricity-mix-area: the deck says 'GENERATION (TWH)' over a 0%–100% ruler, and every tick carries '%' despite `unit: lastTick`.",
+      "expected": "Ticks 0 20 40 60 80 100%, and a deck naming share, not TWh.",
+      "proposal": "When the stack is normalised, replace the field's unit with % and apply `annotation.unit` to the percent format.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "key-titles-shown",
+      "title": "Keys carry a field-name title the guide omits",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend title: none. Both specimens show only the series names in a flush-left row.",
+      "current": "A bold key title is drawn on the signature card ('Measure'), temp-anomaly ('Direction'), electricity-stacked ('Source') and gapminder-bubble ('Continent'). `legend.title` offers only `whenAmbiguous` or `always`; there is no 'never'.",
+      "expected": "Series names alone; the deck or headline carries the context.",
+      "proposal": "`legend.title: 'never'` (a house-level counterpart of the per-encoding opt-out).",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis by weight",
+      "need": "One series drawn ~3px in the Office accent, the others ~1px in their inks.",
+      "proposal": "marks.emphasis: { strokeWeight, contextWeight } with ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "tooltip callout",
+      "need": "White box, 1px accent border, to the right of the point, flipping left near the edge.",
+      "proposal": "interaction.tooltip: { fill, border, radius, placement: 'right', flip: true }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "host-theme inks",
+      "need": "Text, grid and series inks that follow the Office light/dark/high-contrast theme, with heavier gridlines in high contrast.",
+      "proposal": "ink.modes: { dark, highContrast } or host token references ('host:neutralPrimary')",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "motion staging",
+      "need": "Axes animate before data ink, one stage at a time, groups of ≤4–5 objects.",
+      "proposal": "interaction.motion: { stage: ['axes', 'marks'], maxGroup: 5, duration }"
+    },
+    {
+      "term": "key overflow",
+      "need": "When the key does not fit above the plot, it moves to the upper right of the plot and scrolls.",
+      "proposal": "legend.overflow: { fallback: 'insideTopRight', scroll: true }",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "no key title",
+      "need": "A house-wide rule that keys never carry a title.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'UNEMPLOYMENT (%)' repeats the headline's '(%)'.",
+        "Top tick '10' carries no '%'.",
+        "Minor gridlines at the odd values are #FDFDFD, invisible."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', leaving '(°C vs 1951–1980)' on line two.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Key titled 'Direction'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline wraps, leaving 'car sales (%)' alone on line two.",
+        "The '0' label crowds the '2018' label at the bottom-left corner."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Bars stand ~2px apart and read as one block.",
+        "Deck 'POPULATION' adds nothing to the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'COUNT' is the field name, not a measure statement."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Key titled 'Source'; deck 'SHARE'.",
+        "Top tick '100' has no '%'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'GENERATION (TWH)' over a 0%–100% ruler; '%' on every tick.",
+        "Headline and tick text visibly smaller than on the other tiles (the canvas is wider and scaled down into the card)."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Y measure in the deck ('LIFE EXPECTANCY'), but the x keeps a 'GDP per capita' title under the axis.",
+        "Size key stands right of the plot, colour key on top: two key positions on one chart.",
+        "Log x carries only 10,000 and 100,000.",
+        "The leftmost Africa dot sits on the plot's left edge."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "'Other' in full-strength Fluent green #13A10E; `roles.other` is unset, so the remainder looks like a peer of Chrome and Safari.",
+        "Key wraps 3 + 2."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline visibly larger (~22px) than on the other tiles (~18px): the house's 20px is not held across canvases.",
+        "No deck, unlike every other tile, though `axisTitles: omit` sent the other measures there."
+      ]
+    }
+  ]
+}

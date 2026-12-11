@@ -749,7 +749,8 @@ describe('Vega-Lite semantic interactions', () => {
             view.signal(axes.x!.signal, [Date.UTC(2005, 0, 1), Date.UTC(2007, 0, 1)]);
             await view.runAsync();
             const window = xLabels(view);
-            expect(window.length).toBeGreaterThan(full.length);
+            // Re-planned for the two years in view: finer periods than the full axis's five-year steps.
+            expect(window).not.toEqual(full);
             expect(window).toContain('2005');
             expect(window).toContain('July');
         }

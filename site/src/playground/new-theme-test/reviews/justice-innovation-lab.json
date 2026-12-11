@@ -1,0 +1,296 @@
+{
+  "id": "justice-innovation-lab",
+  "date": "2026-12-01",
+  "verdict": "The bar charts now read as the guide's: palette, no grid, semibold sentence-case headline standing over the plot's left edge, a top key with square chips, flat wrapped labels and dashes in colour order. What still gives it away is the rotated y-axis title on every column, line and scatter chart ('Count', 'Share', 'EV share (%)'), with keys pushed to the right and titled ('Source', 'Direction', 'Continent') against the guide's 'no y title, no key title, key on top'.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Headline, deck and key now start over the bars' base, and the x title reads 'Days' (no '(days)'). Still off: no values in the bars at all (the habit skips dodged bars); 'With enhancement' takes dark blue and 'Without' orange, the reverse of p19, because the first category gets the first ink; the scale runs to 800 labelled every 200 rather than 0–700 labelled 100/300/500/700; the baseline samples ~#e6e8eb with ~2px ticks you cannot see at card size; and the key chips are ~7px against 14pt text."
+    },
+    {
+      "id": "labels-at-bar-start",
+      "status": "improved",
+      "note": "Values now sit flush at the bar base in white bold (India…Pakistan). Two differences remain: short bars (Nigeria, Brazil, Bangladesh) jump past the end in black, breaking the column where fig. 1 keeps '4.2%' inside a bar of the same proportion; and every label carries an 'M' ('1,429M') the deck already states."
+    },
+    {
+      "id": "label-ink-orange",
+      "status": "closed",
+      "note": "The card's grouped bars print no values (dodged bars skip the habit), so it cannot show it; browser-pie does: '12%' on the orange Safari slice and on light-blue Edge is black, '65%' on dark blue white, so `minContrast: 4.5` picks black on #db771a."
+    },
+    {
+      "id": "title-on-axis-start",
+      "status": "closed",
+      "note": "Title-on-axis card and population/temp-heatmap tiles: the headline, deck and key start exactly over the bars' common base, the row labels hanging left of it."
+    },
+    {
+      "id": "highlight-orange",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme: ThemeSpec still has no emphasis/context ink, so Nigeria cannot be stated orange against #89929a grey; every bar takes `ink.series.single`."
+    },
+    {
+      "id": "dash-order",
+      "status": "closed",
+      "note": "Norway (dark blue) solid, China (orange) dashed, Germany (light blue) dotted, with the same dashes in the key; gallery ev-share adds United States grey dotted. The card still draws a rotated 'EV share (%)', a right-hand key and bare 0/50/100 ticks where fig. 2 has '0%…100%'."
+    },
+    {
+      "id": "horizontal-labels",
+      "status": "closed",
+      "note": "Medals card: all names flat, 'United States' on two lines. Gallery: decades, stacked-bar countries and heatmap months all flat."
+    },
+    {
+      "id": "axis-title-per-axis",
+      "status": "open",
+      "note": "Filings card still draws a rotated 'Cases'; the gallery adds 'Count', 'Share', 'Anomaly (°C)', 'EV share (%)', 'Unemployment (%)', 'Generation (TWh)', 'Life expectancy'. Years are now all printed and values now stand above the columns (as '3.1k', see new gap). `annotation.axisTitles` is still one policy for both axes."
+    },
+    {
+      "id": "small-multiples",
+      "status": "open",
+      "note": "Unchanged: one plot, four coloured and dashed lines under a top key, with a rotated 'EV share (%)' title. No theme field prefers facets over colour."
+    },
+    {
+      "id": "three-colours",
+      "status": "open",
+      "note": "No chart on the card; judged from the theme and gallery: electricity-mix-area draws six hues (teal 'Wind & solar', purple 'Other') and browser-pie five (teal 'Other'). Nothing caps the count at three plus grey."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-titles-drawn",
+      "title": "Keys carry a title the guide forbids",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-title",
+      "rule": "'When using a legend, the meaning should be clear without adding a legend title' (p19 key: 'With enhancement  Without enhancement', no title).",
+      "current": "electricity-stacked: bold 'Source'; temp-anomaly: 'Direction'; gapminder-bubble: 'Continent' and 'Population (M)'; temp-heatmap: 'Temp (°C)'. `legend.title` offers only `whenAmbiguous | always`.",
+      "expected": "Entries alone; the headline or deck names the field.",
+      "proposal": "`legend.title: 'never'` (size keys may keep a unit inside the labels, e.g. '200M').",
+      "charts": [
+        "electricity-stacked",
+        "temp-anomaly",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "key-falls-right",
+      "title": "Keys stand right of the plot although the house says top",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Key at the top, under the deck, left-aligned with the x axis (p19; p13 fig. 2 'Group A / Group B / Group C' over the plot).",
+      "current": "The theme states `legend.placement: ['top']`. Bar charts honour it (medals-grouped, electricity-stacked, temp-anomaly, the signature card), but ev-share, electricity-mix-area, browser-pie, gapminder-bubble and the 3-line dash-order card put the key in a right-hand column. The small-multiples card draws the same four lines as ev-share on a wider canvas and puts the key on top, so the narrower tile falls back to the right. 'Wind & solar' wraps in that column.",
+      "expected": "A one-row key under the deck on every chart, wrapping to a second row before moving to the side.",
+      "proposal": "Honour a single-entry placement list; fall back to a second top row, not to `right`.",
+      "charts": [
+        "ev-share",
+        "electricity-mix-area",
+        "browser-pie",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "baseline-too-pale",
+      "title": "The 0.5pt #5e667d baseline and its ticks barely show",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "zero-line",
+      "rule": "'0.5 pt #5e667d' x baseline with small outward ticks at every 100 (p19), the one structural line on the chart.",
+      "current": "Signature card: the baseline samples ~#e6e8eb and the ticks are ~2px stubs (#dedfe4); the hand-made panel's line and 6px ticks read clearly. population and us-unemployment tiles show no visible ticks at all. The theme says `baseline: 'hairline'` and `measure.line/ticks: 'hairline'`, which Flint tones toward the canvas.",
+      "expected": "A crisp slate-blue-grey rule with visible ~6px outward ticks.",
+      "proposal": "House: `structure.baseline: { presence: 'full', weight: 0.67, color: '#5e667d' }`, `structure.axis.measure.ticks: 'full'`, `tickLength: 'medium'`. Flint: a stated `lineWeight` + ink should not be toned again by `hairline`.",
+      "charts": [
+        "population",
+        "us-unemployment",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "numbers-compacted",
+      "title": "Values compacted to '3.1k' and suffixed 'M' where the guide prints full numbers",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "Comma thousands, no more precision than needed: '3,110', '5,501' above columns (p10 fig. 3); '1,429' with millions in the deck.",
+      "current": "axis-title-per-axis card: '3.1k 3k 4.3k 5.5k 3.9k 2.9k 1.6k' above the columns ('3k' next to '3.1k' mixes precision); labels-at-bar-start: '1,429M', '224M'; title-on-axis: ticks '500M 1B 1.5B'. The theme states `thousands: 'separator'` but leaves `compact.show` at its default.",
+      "expected": "'3,110' … '1,641' above the columns; '1,429' in the bars; ticks '0 500 1,000 1,500'.",
+      "proposal": "House: `annotation.numberFormat.compact.show: 'never'`. Flint: `thousands: 'separator'` could imply no compaction below a million on value labels."
+    },
+    {
+      "id": "values-with-axis",
+      "title": "Value labels and a value axis together cannot be the house habit",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "value-label-placement",
+      "rule": "p10 figs. 1–2 and p19: bold values in every bar, grouped bars included, and the x baseline with ticks kept.",
+      "current": "`dataLabels.show: 'whenTheyFit'` applies only where the house drops the value axis, and skips dodged bars: the population tile and the signature/label-ink grouped bars print no values at all.",
+      "expected": "Every bar labelled at its base, axis kept, on single and grouped bars.",
+      "proposal": "`dataLabels.withAxis: 'keep'` (habit applies even with the ruler drawn) and `dataLabels.dodged: true`.",
+      "charts": [
+        "population",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "pie-small-slice-labels",
+      "title": "Small-slice labels collide on the pie",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "pie-rules",
+      "rule": "Waffle preferred to pie; labels must stay legible and horizontal.",
+      "current": "browser-pie: '6%' (Firefox, black on grey) and '5%' (Other, black on teal) crowd each other and run across the slice edges at the 12 o'clock wedge.",
+      "expected": "Labels for slices under ~8% moved outside with a leader, or dropped to the key.",
+      "proposal": "Collision pass for arc labels: move or drop labels whose box exceeds the slice.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "y-rule-on-columns",
+      "title": "The value-axis hairline climbs the y side on column and line charts",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "One 0.5pt #5e667d rule along the bottom with outward ticks; no y-axis line on any chart (p10 fig. 3 columns, p13 line charts: bare y labels, ticks hanging from the x baseline).",
+      "current": "The theme styles the axis by role (`measure: { line: 'hairline', ticks: 'hairline' }`, `categorical: { line: 'omit', ticks: 'omit' }`), which is right for horizontal bars but on columns and lines puts a faint rule (~#e4e6e9) up the y side and leaves the x baseline without ticks: medals-grouped, us-unemployment and ev-share.",
+      "expected": "Bottom rule with ticks on every chart; nothing up the y side.",
+      "proposal": "House: state by side instead: `structure.axis.x: { line: 'hairline', ticks: 'hairline' }`, `structure.axis.y: { line: 'omit', ticks: 'omit' }`.",
+      "charts": [
+        "medals-grouped",
+        "us-unemployment",
+        "ev-share"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "y-axis title never; x title when units unclear",
+      "need": "Per-axis title rule: never on the value axis of columns/lines, only on a bar chart's x axis when the deck does not name the unit.",
+      "proposal": "annotation.axisTitles: { categorical: 'omit', measure: 'whenAmbiguous', y: 'never' }",
+      "probe": "axis-title-relocation"
+    },
+    {
+      "term": "no key title",
+      "need": "Keys never carry a title.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-title"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "One bar orange #db771a, the rest grey #89929a; one thick orange focus line over thin grey context lines (p13 fig. 3).",
+      "proposal": "ink.series.emphasis / ink.series.context with geometry.line.contextWidth",
+      "probe": "highlight"
+    },
+    {
+      "term": "colour count and approved combinations",
+      "need": "At most three hues plus grey, chosen only from the guide's listed pairs and triples.",
+      "proposal": "ink.series.byCount: { 2: [...], 3: [...] } plus ink.series.maxDistinct: 3",
+      "probe": "count-palette"
+    },
+    {
+      "term": "small multiples for groups of people",
+      "need": "Prefer one panel per group over a colour per group.",
+      "proposal": "facets.preferFacetOverColor with a semantic guard on the series field",
+      "probe": "small-multiples"
+    },
+    {
+      "term": "labels with axis kept",
+      "need": "Values printed in bars while the baseline and ticks stay.",
+      "proposal": "dataLabels.withAxis: 'keep'",
+      "probe": "value-label-placement"
+    },
+    {
+      "term": "error-bar style",
+      "need": "Uncertainty whiskers in 1.5pt black #000000 (p19, p10 fig. 4).",
+      "proposal": "geometry.errorBar: { color, width, cap }"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "No value labels; the guide's bars carry them.",
+        "x title 'Population' adds nothing to '(millions)' in the headline.",
+        "No visible ticks on the baseline."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Key titled 'Direction'.",
+        "Y labels mix precision: '1' between '1.5' and '0.5'.",
+        "Rotated 'Anomaly (°C)' repeats the headline's '(°C …)'.",
+        "1960s bar (≈0) collapses to a hairline on the zero line."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Y labels 0 20 40 50: the domain-end '50' sits ~30px above '40', an uneven step.",
+        "Rotated 'Count' title.",
+        "Faint vertical rule (~#e4e6e9) up the y side; the guide has none (see y-rule-on-columns).",
+        "Key row sits ~5px under the wrapped headline, cramped against it."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source' (inline before the entries), crammed ~5px under the wrapped headline.",
+        "Rotated 'Share' though the headline ends '(%)'; value ticks only 0/50/100."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key in a right column, not top.",
+        "Rotated 'EV share (%)' restates the headline's '(%)'.",
+        "Years thinned to 2018/2020/2022; the line runs on to 2023 unlabelled."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' restates the headline.",
+        "Only three year labels (2000 2010 2020) on 24 years.",
+        "No ticks visible on the bottom rule; the faint y-side rule runs up instead."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Y title 'Generation (TWh)' over a 0%–100% share axis.",
+        "Six hues, teal and purple included.",
+        "Key on the right; 'Wind & solar' wraps.",
+        "'0%' and '1990' nearly touch at the bottom-left corner."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "'6%' (Firefox) and '5%' (Other) crowd each other and cross the slice edges at the top wedge.",
+        "A pie where the guide prefers a waffle; five hues.",
+        "Key on the right.",
+        "Headline wraps after 'market' at the stated 26.7px on a ~490px tile."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Bubbles fully opaque; the guide asks for reduced opacity or hollow markers for overplotting.",
+        "Africa in the context grey #89929a, which the guide warns reads as de-emphasis.",
+        "Log x axis labels only 10,000 and 100,000.",
+        "Keys titled and on the right.",
+        "The leftmost Africa dot (≈66) sits on the y-axis line at the plot's left edge."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Domain −10…40 uses almost only the orange half of the blue–orange ramp; Moscow's cold months read lavender-grey, not blue.",
+        "Key titled 'Temp (°C)', repeating the headline's '(°C)'; its labels '−10' and '0' nearly touch.",
+        "No values in cells; the guide labels heat-map cells where space allows."
+      ]
+    }
+  ]
+}

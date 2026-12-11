@@ -1,0 +1,377 @@
+{
+  "id": "furniture",
+  "title": "Furniture: source, logos, figure labels",
+  "summary": "Everything around the chart: the source line and house credit, logos and wordmarks, rules and tabs at the top, and the figure label above the headline. The F1–F3, S1 and A3 stages work: source lines, credits, kickers and header logos now print in most houses. What remains is notes and caption lines with no slot, source-line styling and footer marks the ThemeSpec cannot state, themes that leave the new furniture unused, and header pieces that drift away from the headline on some charts.",
+  "candidates": [
+    {
+      "id": "notes-and-caption-lines",
+      "title": "Notes, captions and meta lines have no slot next to the source",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "unhcr",
+        "catalyst-california",
+        "urban-institute",
+        "usaid-oha",
+        "economist",
+        "dallas-morning-news",
+        "cato",
+        "radx-up",
+        "taso",
+        "human-managed",
+        "cfpb",
+        "opower",
+        "monash-climate"
+      ],
+      "problem": "The guides close a chart with more than one line. UNHCR, Cato (with an asterisk) and Dallas put a 'Note:' above the source. Urban, RADx Up, TASO and Human Managed put 'Notes:' under it, the Economist sets a right-aligned footnote on the source line, Catalyst adds survey and abbreviation lines, CFPB adds 'Date published' and 'Download', Opower a centred period caption, and Monash a 'FIGURE 6.' caption below the chart. S1 prints the source and a house credit, but `chart_spec` has only `source` and `ThemeSource` has one line plus a credit. So the source-line cards end at 'Source:' alone (Cato, Human Managed, Economist).",
+      "proposal": "Add `chart_spec.notes: string[]` (and `chart_spec.caption`), drawn in `type.footnote` under a new `source.notes: { leadIn, leadInWeight, leadInStyle, prefix, position: 'beforeSource' | 'afterSource' | 'sourceEnd', gap }`. CFPB's labelled lines fit `chart_spec.meta: [{ label, text, href? }]` with a `source.order`.",
+      "examples": [
+        {
+          "house": "cato",
+          "gap": "source-line",
+          "note": "A bold 'Source:' prints flush left, but the asterisked notes line the guide puts above it is missing."
+        },
+        {
+          "house": "human-managed",
+          "gap": "source-note",
+          "note": "The bold 'Source:' prints at the bottom left; the bold 'Note:' line under it has no slot."
+        },
+        {
+          "house": "economist",
+          "gap": "source-line",
+          "note": "'Source: …' prints bottom-left, but the right-aligned '*Estimates' footnote on the same line is absent."
+        }
+      ]
+    },
+    {
+      "id": "furniture-left-unstated",
+      "title": "Themes leave the new furniture unstated, and probe cards pass no label or source",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "dhl",
+        "wwf",
+        "dallas-morning-news",
+        "catalyst-california",
+        "cfpb",
+        "radx-up",
+        "taso",
+        "cato",
+        "urban-institute"
+      ],
+      "problem": "`furniture` (`band`, `image`, `text`), `chart_spec.label` with `type.kicker`, and `ThemeSource` with `credit.image` all exist now, but several houses don't use them. DHL states no yellow band or mark, so its chart ends at the 'Population' axis title. WWF, Dallas ('SOURCE:') and Catalyst (`leadIn: ''`) state no `source` block, and CFPB sets neither a kicker nor a source. RADx Up and TASO leave their logos out of `credit.image`. The figure-number cards also pass no `label`, so the kickers for Cato, RADx Up and Urban are never seen, though they draw correctly when rendered directly.",
+      "proposal": "Fill in the house themes with the vocabulary that exists: DHL's band and `image` furniture; `source` blocks for WWF, Dallas, Catalyst and CFPB, plus a `type.kicker` for CFPB; `source.credit.image` for RADx Up and TASO. Then have the figure-number and source-line probes pass `label: 'Figure 1'` and a source, so the cards show what the theme states.",
+      "examples": [
+        {
+          "house": "dhl",
+          "gap": "logo",
+          "note": "Flint's panel stops at its 'Population' axis title, with no DHL mark, though `image` furniture could carry it."
+        },
+        {
+          "house": "wwf",
+          "gap": "source-and-logo",
+          "note": "The panda now sits above the headline, but no source or © line closes the chart because the theme states no `source`."
+        },
+        {
+          "house": "cato",
+          "gap": "figure-number",
+          "note": "The panel opens on the bold title, with no 'FIGURE 2', only because the probe passes no `label`."
+        }
+      ]
+    },
+    {
+      "id": "source-line-dressing",
+      "title": "The source line can't take a strip, link ink, an underline or a place under the headline",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "sunlight",
+        "hdx",
+        "uswds",
+        "cato"
+      ],
+      "problem": "Sunlight sets its source on a darker #E5E2E0 strip under a 4/4 dashed rule. Flint draws a solid #CDCDC9 rule with nothing behind the line. HDX puts 'DATA | 28 SEP 2020 | source' in the deck position with DATA in accent blue, but the theme can only type it into `subtitle`, so the whole strip is grey. USWDS wants the source underlined in link blue #005EA2 with an external-link glyph, and Cato wants 'Source' bold and underlined; both print plain.",
+      "proposal": "Extend `ThemeSource` with `band: { fill, padding }`, `link: { color, underline, icon: 'external' | 'none' }`, `leadInDecoration: 'underline'` and `leadInColor`, and with `position: 'footer' | 'underTitle'` plus `separator`, so HDX can use `chart_spec.source.date` with a `dateFormat`. Sunlight can already move its rule to `source.rule.dash: [4, 4]`.",
+      "examples": [
+        {
+          "house": "sunlight",
+          "gap": "source-line",
+          "note": "'Source: U.S. Census Bureau' under a solid rule, with no dash and no darker strip behind it."
+        },
+        {
+          "house": "hdx",
+          "gap": "data-strip",
+          "note": "The DATA strip is one grey subtitle string, with no blue lead-in."
+        },
+        {
+          "house": "uswds",
+          "gap": "source-link",
+          "note": "'Source: U.S. Census Bureau' in body ink: not underlined, not blue, and with no external-link icon."
+        }
+      ]
+    },
+    {
+      "id": "footer-marks-need-a-source",
+      "title": "House credits and footer marks hang on the source line and vanish without one",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": [
+        "unhcr",
+        "sprout-social",
+        "radx-up",
+        "dallas-morning-news"
+      ],
+      "problem": "UNHCR wants '© UNHCR, The UN Refugee Agency' on every web chart. As `source.credit` (nextLine) it prints under a given source but disappears on all ten gallery tiles and the signature card, which give none. Every Sprout Social export carries a logo bottom-left and a URL bottom-right inside a 1px grey border, with or without a source. `image`/`text` furniture lives only in header zones and there is no border, so nothing is drawn. RADx Up's logo sits on the last Source/Notes baseline, and Dallas's staff credit sits outside the box's bottom-right corner; neither placement exists.",
+      "proposal": "Add a `footer` `FurnitureZone` for `text` and `image` furniture, with `align: 'start' | 'end'` and `baseline: 'lastLine'`, drawn whether or not a source is given. Add `source.credit.show: 'always' | 'withSource'`, `layout.border: { color, width }`, and a credit `placement: 'outsideEnd'` with its own `type`.",
+      "examples": [
+        {
+          "house": "unhcr",
+          "gap": "source-copyright",
+          "note": "The © line prints under 'Source: …' here only because the card gives a source."
+        },
+        {
+          "house": "unhcr",
+          "chart": "population",
+          "note": "No source is given, so the © line the guide asks for on every web chart is gone too."
+        },
+        {
+          "house": "sprout-social",
+          "chart": "us-unemployment",
+          "note": "A bare export: no logo bottom-left, no URL bottom-right, no grey border."
+        }
+      ]
+    },
+    {
+      "id": "wordmark-runs-and-tracking",
+      "title": "Wordmarks and figure labels are one run in one ink, with no letter-spacing",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "london-city-intelligence",
+        "urban-institute",
+        "sonos",
+        "monash-climate"
+      ],
+      "problem": "London's CITY INTELLIGENCE now prints level with the source, but the whole word is bold where the guide sets only CITY bold. Urban's tagline wants 'URBAN' in cyan and 'INSTITUTE' in black, bold 9px with 0.5pt tracking. SONOS heads every tile but is set solid where the guide tracks it wide, and Monash's 'FIGURE 6.' is in letter-spaced capitals. `credit.text` and furniture `text` are one run in one ink, `TypeRole` has no tracking, and only a `credit.image` SVG can stand in.",
+      "proposal": "Add `TypeRole.letterSpacing`, read by furniture `type`, `type.kicker` and the credit, and `runs: [{ text, weight?, color? }]` on `source.credit` and on `text` furniture.",
+      "examples": [
+        {
+          "house": "london-city-intelligence",
+          "gap": "source-wordmark",
+          "note": "CITY INTELLIGENCE at the right of the source line is all bold; only CITY should be."
+        },
+        {
+          "house": "sonos",
+          "gap": "wordmark",
+          "note": "The 'SONOS' line above the headline is set solid black, not wide-tracked."
+        }
+      ]
+    },
+    {
+      "id": "top-furniture-floats",
+      "title": "Top bar and tab drift away from the headline on line, area and scatter charts",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "unhcr",
+        "economist"
+      ],
+      "problem": "UNHCR sets the 0.5pt blue bar, 'Figure 1' and the title as one tight block (p16), and the Economist puts the headline straight under its 5pt tab. Flint pins `canvasTop` furniture to y = 0, but the title starts below a canvas top padding that grows when a flat y-axis title or right-axis headroom is reserved. UNHCR's gap is ~20px on population and the bar cards, ~40–45px on us-unemployment, ev-share, temp-anomaly, electricity-mix-area and medals-grouped, and ~80px on the signature card. The Economist's tab sits 57–60px above the headline on the signature, scatter-order and forecast-band cards, against 11–17px on bars. ONS's us-unemployment headline drops ~60px over an empty band for the same reason.",
+      "proposal": "Reserve flat-axis-title and right-axis headroom between the title block and the plot, not in the canvas's top padding. Or anchor `canvasTop` furniture a fixed ~10–16px above the title block's top (a kicker line's height when a `label` is given).",
+      "examples": [
+        {
+          "house": "unhcr",
+          "chart": "us-unemployment",
+          "note": "~45px of blank between the blue top bar and the headline, against ~20px on population."
+        },
+        {
+          "house": "economist",
+          "gap": "top-rule",
+          "note": "The red tab on the canvas top edge: compare its distance to the headline with the 11–17px the bar charts keep (line and scatter cards leave ~60px)."
+        }
+      ]
+    },
+    {
+      "id": "beside-title-logo-jumps",
+      "title": "The logo leaves the headline's line when the headline is long",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": [
+        "sunlight"
+      ],
+      "problem": "Sunlight's logo stands top-right, across from the title, 22px from the right edge (p2, p6, p7). On the brand-mark card it does. On electricity-stacked and browser-pie, F3's fallback moves it to its own row above the headline, pushing the headline ~40px down and leaving an empty band at top left. On us-unemployment, ev-share, gapminder-bubble and population it stays beside a headline that wraps instead, and population orphans '2023 (millions)'.",
+      "proposal": "With `at: 'besideTitle'`, wrap the headline in the width that is left rather than moving the image to an `aboveTitle` row. Or let the theme choose with a furniture `fallback: 'wrapTitle' | 'aboveTitle'`.",
+      "examples": [
+        {
+          "house": "sunlight",
+          "gap": "brand-mark",
+          "note": "The intended layout: the logo box level with the headline at its end, with the headline fitted to the width left."
+        },
+        {
+          "house": "sunlight",
+          "chart": "electricity-stacked",
+          "note": "The logo on its own row above the headline, with an empty band at top left."
+        }
+      ]
+    },
+    {
+      "id": "smaller-furniture-issues",
+      "title": "Smaller issues: per-side frame rules, gradient title lead, page-level headline, header weight",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": [
+        "morningstar",
+        "metlife",
+        "taso",
+        "wwf",
+        "bbc-audiences"
+      ],
+      "problem": "Morningstar closes the top and base of the plot, label column and key column with black rules at the highest and lowest values. Flint draws one header rule under the headline across all three, ~10–13px above the top gridline, and nothing at the base, because `structure.frame` is all-or-nothing. MetLife leads its card title with a 46px blue→green gradient rule, and TASO's report headline sits on the page outside the putty panel; neither can be stated. Two more are layout and theme issues: WWF's panda, two-line headline and deck push the temp-anomaly plot down to y≈165 of 340, and BBC Audiences sets its footer at 13px, as large as the deck.",
+      "proposal": "Add per-side `structure.frame: { top, bottom, left, right }` with `span: 'plot' | 'plotAndColumns'`, a furniture `kind: 'titleLead'` whose `color` accepts `{ gradient: [from, to] }`, and `layout.titleBlock.surface: 'page' | 'canvas'`. BBC Audiences should state a smaller `type.footnote`.",
+      "examples": [
+        {
+          "house": "morningstar",
+          "chart": "us-unemployment",
+          "note": "One header rule runs from the headline's start to the plot's right edge ~13px above the top gridline; the plot has no top or base rule of its own."
+        },
+        {
+          "house": "metlife",
+          "gap": "card-rule",
+          "note": "No gradient rule before the title, and no card."
+        },
+        {
+          "house": "taso",
+          "gap": "report-title",
+          "note": "'Figure 2: …' is set in plain black serif inside the putty canvas rather than on the page above it."
+        }
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "notes lines",
+      "need": "'Note:'/'Notes:' lines above or below the source (bold, italic or asterisked lead-ins), or a footnote at the source line's end.",
+      "proposal": "chart_spec.notes: string[] with source.notes: { leadIn, leadInWeight, leadInStyle, prefix, position: 'beforeSource' | 'afterSource' | 'sourceEnd', gap }",
+      "houses": [
+        "unhcr",
+        "catalyst-california",
+        "urban-institute",
+        "usaid-oha",
+        "economist",
+        "dallas-morning-news",
+        "cato",
+        "radx-up",
+        "taso",
+        "human-managed",
+        "cfpb"
+      ]
+    },
+    {
+      "term": "captions and meta lines",
+      "need": "CFPB's labelled 'Date published' / 'Download' lines in a set order, Opower's grey centred period caption, and Monash's 'FIGURE 6.' italic caption under the chart.",
+      "proposal": "chart_spec.caption and chart_spec.meta: [{ label, text, href? }] with source.order and source.captionAlign",
+      "houses": [
+        "cfpb",
+        "opower",
+        "monash-climate"
+      ]
+    },
+    {
+      "term": "letter-spacing",
+      "need": "Tracked wordmarks and figure labels (URBAN INSTITUTE at 0.5pt, SONOS, 'FIGURE 6.').",
+      "proposal": "TypeRole.letterSpacing",
+      "houses": [
+        "urban-institute",
+        "sonos",
+        "monash-climate"
+      ]
+    },
+    {
+      "term": "source-line dressing",
+      "need": "A tinted strip behind the source (Sunlight #E5E2E0), link ink with an external-link icon (USWDS #005EA2), an underlined lead-in (Cato).",
+      "proposal": "source.band: { fill, padding }; source.link: { color, underline, icon }; source.leadInDecoration: 'underline'",
+      "houses": [
+        "sunlight",
+        "uswds",
+        "cato"
+      ]
+    },
+    {
+      "term": "footer furniture",
+      "need": "A logo or URL at the footer's corners whatever the source (Sprout Social), a logo on the last Source/Notes baseline (RADx Up), a staff credit outside the box's bottom-right corner (Dallas), and an export border.",
+      "proposal": "FurnitureZone 'footer' with align start/end and baseline 'lastLine'; source.credit.placement 'outsideEnd' with its own type; layout.border: { color, width }",
+      "houses": [
+        "sprout-social",
+        "radx-up",
+        "dallas-morning-news"
+      ]
+    },
+    {
+      "term": "credit runs",
+      "need": "A credit or wordmark in two weights or inks (CITY bold, INTELLIGENCE regular; URBAN cyan, INSTITUTE black).",
+      "proposal": "source.credit.runs and text-furniture runs: [{ text, weight?, color? }]",
+      "houses": [
+        "london-city-intelligence",
+        "urban-institute"
+      ]
+    },
+    {
+      "term": "credit without a source",
+      "need": "The house credit (© UNHCR line, sproutsocial.com) on every chart, whether or not it names a source.",
+      "proposal": "source.credit.show: 'always' | 'withSource'",
+      "houses": [
+        "unhcr",
+        "sprout-social"
+      ]
+    },
+    {
+      "term": "export-only furniture",
+      "need": "Brand furniture drawn only when the chart leaves the app (Mayo's blue band with the shield) or only on the web (TASO's logo).",
+      "proposal": "furniture[].when: 'always' | 'export' | 'web'",
+      "houses": [
+        "mayo-clinic",
+        "taso"
+      ]
+    },
+    {
+      "term": "source under the headline",
+      "need": "'DATA | 28 SEP 2020 | Source' in the deck position, the lead-in in accent blue, pipe-separated, the date as DD MON YYYY in capitals.",
+      "proposal": "source.position: 'footer' | 'underTitle', source.leadInColor, source.separator, chart_spec.source.date with source.dateFormat",
+      "houses": [
+        "hdx"
+      ]
+    },
+    {
+      "term": "per-side frame rules",
+      "need": "Black rules at the top and base of the plot, label column and key column, aligned to the highest and lowest values, with no sides.",
+      "proposal": "structure.frame: { top, bottom, left, right } each a RuleSpec, with span: 'plot' | 'plotAndColumns'",
+      "houses": [
+        "morningstar"
+      ]
+    },
+    {
+      "term": "gradient title-lead rule",
+      "need": "A 46px blue→green rule inline before the card title.",
+      "proposal": "furniture kind 'titleLead' with color accepting { gradient: [from, to] }",
+      "houses": [
+        "metlife"
+      ]
+    },
+    {
+      "term": "title outside the surface",
+      "need": "In reports, the bold blue serif 'Figure 2: …' sits on the page, and the putty panel starts at the subtitle.",
+      "proposal": "layout.titleBlock.surface: 'page' | 'canvas'",
+      "houses": [
+        "taso"
+      ]
+    }
+  ]
+}

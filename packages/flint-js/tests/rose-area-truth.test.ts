@@ -36,6 +36,12 @@ describe('Vega-Lite Rose chart area-truth', () => {
         const enc = (spec.layer?.[0] ?? spec).encoding;
         expect(enc.radius.scale.type).toBe('sqrt');
     });
+
+    it('does not stack a wedge coloured by its own category', () => {
+        const input = simpleInput();
+        const spec: any = assembleVegaLite({ ...input, chart_spec: { ...input.chart_spec, encodings: { ...input.chart_spec.encodings, color: { field: 'key' } } } });
+        expect((spec.layer?.[0] ?? spec).encoding.radius.stack).toBeUndefined();
+    });
 });
 
 describe('ECharts Rose chart area-truth', () => {

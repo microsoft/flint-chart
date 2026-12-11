@@ -119,6 +119,42 @@
   white-space: nowrap;
 }
 
+.dev-nav-column {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* Topics side by side, wrapping onto another row past the panel's width; the panel scrolls if the window is short. */
+.dev-nav-dropdown-columns {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px 4px;
+  width: max-content;
+  max-width: min(960px, calc(100vw - 32px));
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+}
+
+/* A topic's links run down a few rows, then into the next column. */
+.dev-nav-column-links {
+  display: grid;
+  grid-auto-flow: column;
+  gap: 2px 6px;
+}
+
+.dev-nav-dropdown-columns .dev-nav-column {
+  padding-left: 4px;
+  border-left: 1px solid rgba(0, 0, 0, 0.07);
+}
+
+.dev-nav-dropdown-columns .dev-nav-heading {
+  margin-top: 0;
+  padding-top: 2px;
+  border-top: none;
+}
+
 .dev-nav-heading {
   margin-top: 6px;
   padding: 8px 10px 2px;
@@ -260,3 +296,22 @@
 .fc-probe .cf-stage { padding: 12px 16px; }
 .fc-probe .cf-probe-event { border-radius: 0 0 8px 8px; }
 .fc-error { margin: 0; color: #b42318; font-size: 12px; white-space: pre-wrap; }
+
+/* Debug gym: folded entries draw their own disclosure arrow. */
+.gym-entry-summary::-webkit-details-marker { display: none; }
+
+/* A row still being worked out: a small turning ring. */
+.dev-spinner {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: 2px solid #c7ccd3;
+  border-top-color: #2f6fdb;
+  border-radius: 50%;
+  animation: dev-spin 0.8s linear infinite;
+  vertical-align: middle;
+}
+
+@keyframes dev-spin {
+  to { transform: rotate(360deg); }
+}

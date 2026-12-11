@@ -1,0 +1,213 @@
+{
+  "id": "airbnb-visx",
+  "date": "2026-12-01",
+  "verdict": "As the XYChart light theme it reads close: Open Color series order, a 2px near-black rule along the bottom and a 1px grey one up the left on every chart, light grey grid, thin tick numbers under bold 12px axis titles, keys in a row on top. What gives it away is clumsy label fitting: '188…', 'Germa…' and 'United Stat…' are cut with ellipses. And the visx look people know, the gradient gallery cards with no axes, is still out of reach.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Unchanged: Flint draws a white XYChart column chart with axes, bold 'Frequency (%)'/'Letter' titles and '<Shape.Bar />' as a deck. There is still no gradient surface, no container radius, and no way to drop an axis's labels as well as its line. The caption could now be stated (`titleBlock.position: 'bottom'`, `anchor: 'middle'`, a monospace deck family), but the theme does not state it."
+    },
+    {
+      "id": "axis-by-side",
+      "status": "closed",
+      "note": "Population card and the population tile: 2px #212529 rule along the bottom and a 1px grey rule up the left, on horizontal bars as on columns (us-unemployment, medals-grouped). Left over from the probe: Flint compacts the ruler to 500M/1B/1.5B and drops '(m)' from the title, where the expected reads 500 1,000 1,500 under 'Population (m)'."
+    },
+    {
+      "id": "thin-tick-labels",
+      "status": "improved",
+      "note": "Tick numbers are now light grey at 200 weight, and next to the expected panel they read alike. Still missing: the 0.4px letter-spacing (`TypeRole` has no tracking field). The key labels are drawn smaller than the expected panel's 14px (see new gap)."
+    },
+    {
+      "id": "tooltip-card",
+      "status": "open",
+      "note": "Unchanged: no pinned card, and `interaction` has no tooltip paint (fill, text, radius, shadow). On this card Flint's ruler runs 3–10, so the 2px dark rule sits at 3 where the expected panel's sits at 0."
+    },
+    {
+      "id": "dark-theme",
+      "status": "open",
+      "note": "Unchanged: only the light inks can be drawn. `variants` still may not vary `ink`, and there are no ink modes."
+    },
+    {
+      "id": "gradient-area",
+      "status": "closed",
+      "note": "The lone area now fades from dark cyan at the top to near-clear at the baseline, as `geometry.area.fill: 'fade'` states. The gallery card's crisp white edge along the top is missing; `geometry.area.edge` exists but is not set. The mint card and white ink belong to `signature`. Stacked areas stay solid (electricity-mix-area), as the theme note says, so the gallery's warm stacked gradients remain undrawn."
+    },
+    {
+      "id": "pattern-fills",
+      "status": "improved",
+      "note": "No panel on this card, so this is judged from the theme file and types.ts. `marks.redundantChannels: ['texture']` with `marks.texture` now exists and is drawn as SVG patterns; the house leaves it off. `TexturePattern` has no 'wave' or custom path, which the visx Patterns card shows."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "ellipsis-on-short-labels",
+      "title": "Short category names cut to 3 characters with an ellipsis",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "label-truncation",
+      "rule": "Category ticks name their band (XYChart band axis, 11px labels); `labels.fit.minChars` defaults to 4: 'a cut that keeps fewer is not taken'. A sequence should skip before cutting.",
+      "current": "temp-anomaly: every decade reads '188…', '190…', '192…' … '202…', unreadable. electricity-stacked: 'Germa…' cut while 'United States' beside it wraps to two lines. medals-grouped: 'United Stat…'.",
+      "expected": "Decades whole, every other one if they do not fit ('1880s 1920s 1960s …'), or turned; country names wrapped like 'United / States'.",
+      "proposal": "Honour `minChars` (never keep 3 of 5), and try `skip` for sequences and `wrap` for names before trimming, even under `truncation: 'ellipsis'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "key-labels-shrink",
+      "title": "Key labels drawn at tick size, not the stated 14px",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "label-shrink",
+      "rule": "The barstack demo's legend row uses 14px labels; stated as `type.keyLabel.size: 14`.",
+      "current": "thin-tick-labels card: 'Norway China Germany' visibly smaller than the expected panel's 14px. In the tiles (ev-share, medals-grouped, electricity-stacked, gapminder-bubble), key text is no bigger than the 11px tick labels.",
+      "expected": "Key labels a clear step above the tick labels, at 14px.",
+      "proposal": "Draw a stated `keyLabel.size` as stated, or report the reduction on `_theme.report`.",
+      "charts": [
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "normalised-area-raw-unit",
+      "title": "100%-stacked area keeps 'Generation (TWh)' as its axis title",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "Axis titles name what the ruler measures (XYChart's bold 12px titles).",
+      "current": "electricity-mix-area: the bold rotated title 'Generation (TWh)' stands beside a 0%–100% ruler.",
+      "expected": "'Share of generation (%)', or 'Share', beside the percentage ruler.",
+      "proposal": "When the stack is normalised, swap the field's unit for % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pie-title-centred",
+      "title": "The pie's headline and key are centred though titles anchor left",
+      "kind": "realization",
+      "severity": "low",
+      "rule": "Stated as `layout.titleBlock.anchor: 'start'`; every other tile starts its headline at the content's left edge.",
+      "current": "browser-pie: 'Desktop browser market share, 2024' centred over the card, with the key centred under it in two rows (3 + 2).",
+      "expected": "Headline flush left as on the bar and line tiles; key in one row.",
+      "proposal": "Honour `titleBlock.anchor` on arc charts.",
+      "charts": [
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "gradient surface and card container",
+      "need": "The chart filled edge to edge with a vertical gradient (teal #17EAD9 → blue #6078EA) inside a 14px-radius card.",
+      "proposal": "ink.surface.canvas: { gradient: [from, to], angle } plus layout.container: { radius }",
+      "probe": "card-container"
+    },
+    {
+      "term": "axis-less chart",
+      "need": "No axis at all, labels included: the gallery cards draw only the marks.",
+      "proposal": "structure.axis.<role>.labels: 'omit' (AxisRole has line, ticks and grid presence but none for labels)",
+      "probe": "signature"
+    },
+    {
+      "term": "letter-spacing",
+      "need": "0.4px tracking on tick labels and axis titles (baseTickLabel, defaultLabelStyles).",
+      "proposal": "TypeRole.tracking: number (px or em)",
+      "probe": "type-case"
+    },
+    {
+      "term": "tooltip paint",
+      "need": "White card, #666 text, 14px, 3px radius, 0 1px 2px rgba(33,33,33,.2) shadow.",
+      "proposal": "interaction.tooltip: { fill, text, radius, shadow, padding }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "dark ink mode",
+      "need": "#222 background with lighter steps of the same Open Color hues (#3BC9DB, #C3FAE8, #FFEC99 …).",
+      "proposal": "ink.modes: { dark: Partial<ThemeInk> }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "stacked-area gradients",
+      "need": "Each stacked band fading through its own warm gradient (gallery 'Stacked Areas').",
+      "proposal": "geometry.area.fill: 'fade' with stacked: 'fade' | 'solid'",
+      "probe": "gradient-fill"
+    },
+    {
+      "term": "wave and custom textures",
+      "need": "@visx/pattern's wave and path patterns beside lines, hatch and circles.",
+      "proposal": "TexturePattern: add 'wave' and { path: string }",
+      "probe": "pattern-fill"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels cut to '188…' … '202…'.",
+        "The 2px dark rule stands at −0.4; zero, where the bars start, is only a grey gridline.",
+        "Headline wraps after 'decade', leaving '(°C vs 1951–1980)' alone."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key text at about tick size, smaller than the stated 14px."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Axis title 'Population' without the unit; the headline carries '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'United Stat…' cut.",
+        "Gold in dark cyan and Bronze in gold yellow: the palette's third ink reads as the wrong medal."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "'Germa…' cut while 'United States' wraps, on the same axis."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' beside a 0%–100% ruler.",
+        "Headline wraps after 'source,' leaving '1990–2020 (share)' on line two."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Log x axis labels only 10,000 and 100,000.",
+        "Headline wraps, leaving 'per capita (2018)' on line two.",
+        "The 2px dark rule along the floor at 50 reads as a base the scale does not have.",
+        "Dots at x ≈ 2K and > 100K sit on the plot's left and right edges."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred; key wraps to a second row after three entries."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Gradient key starts below 0 but its first label is '0', a third of the way in; the near-white end has no label."
+      ]
+    }
+  ]
+}

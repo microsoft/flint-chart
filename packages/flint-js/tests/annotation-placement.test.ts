@@ -7,6 +7,7 @@ import {
     leaderSegments,
     noteSize,
     noteStyle,
+    noteWrapWidths,
     overlapArea,
     placeNote,
     segmentCrossesBox,
@@ -227,6 +228,22 @@ describe('a note with empty text', () => {
         expect(balanceNote('short', 140, measure)).toEqual(['short']);
         expect(balanceNote('first line here\nand a second one that runs on and on', 120, measure))
             .toEqual(['first line here', 'and a second one', 'that runs on and on']);
+    });
+
+    it('breaks Chinese and Japanese after their punctuation and between characters, never inside other script', () => {
+        const measure = (text: string) => [...text].reduce((sum, ch) => sum + (/[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 12 : 6), 0);
+        // No spaces: the full-width comma ends a phrase, and `2025年8月` stays whole.
+        expect(balanceNote('$3.59，2025年8月', 60, measure)).toEqual(['$3.59，', '2025年8月']);
+        expect(wrapNote('涨幅最大的商品是鸡蛋', 60, measure)).toEqual(['涨幅最大的', '商品是鸡蛋']);
+        // Closing punctuation never begins a line.
+        expect(wrapNote('鸡蛋涨了。牛肉', 48, measure)[1]).not.toMatch(/^。/);
+    });
+
+    it('offers a short note two lines at a phrase end, and one line where it has none', () => {
+        const measure = (text: string) => [...text].reduce((sum, ch) => sum + (/[\u3000-\u9fff\uff00-\uffef]/.test(ch) ? 12 : 6), 0);
+        expect(noteWrapWidths('$3.59，2025年8月', measure)).toEqual([Infinity, measure('2025年8月')]);
+        expect(noteWrapWidths('peak: 6.2', measure)).toEqual([Infinity, measure('peak:')]);
+        expect(noteWrapWidths('$3.59', measure)).toEqual([Infinity]);
     });
 });
 

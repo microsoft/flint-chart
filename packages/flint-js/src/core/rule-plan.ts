@@ -28,16 +28,22 @@ export interface RulesInputs {
     views: ViewNode | undefined;
     /** The width of the block a rule closes: the views and the category labels beside them. */
     block: number;
+    /** The chart draws a title block (a headline, a deck or a figure label) for a rule below it to close. */
+    titled: boolean;
+    /** The chart draws a source line for a rule at its foot to set off. */
+    sourced: boolean;
 }
 
 /**
  * The header and footer rules a theme draws across a chart's block, each `RULE_GAP` from it, their
- * height taken from the plot. A chart that is already a concatenation, a radial chart and a faceted
- * table have no single edge to close, so they draw none.
+ * height taken from the plot. A rule divides the chart from what is above or below it, so a rule
+ * below the title is drawn only under a title block and a rule at the foot only over a source line.
+ * A chart that is already a concatenation, a radial chart and a faceted table have no single edge
+ * to close, so they draw none.
  */
 export function planRules(inputs: RulesInputs): RulesPlan | undefined {
-    const { design, structure, views, block } = inputs;
-    const rules = closingRules(design, block);
+    const { design, structure, views, block, titled, sourced } = inputs;
+    const rules = closingRules(design, block).filter((rule) => (rule.edge === 'top' ? titled : sourced));
     if (!rules.length) return undefined;
     if (views?.kind === 'concat') {
         return { refused: 'rule-not-drawn', message: 'the closing rule is not drawn — the chart is already a concatenation' };

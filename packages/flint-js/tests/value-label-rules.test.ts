@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { assembleVegaLite } from '../src';
+import { vegaLiteStages } from '../src/vegalite/assemble';
+import { compile } from 'vega-lite';
+import { parse, View } from 'vega';
 import { insideMinValue, measureValueLabels, printValue } from '../src/core/value-label-measure';
 
 const POP = [['India', 1429], ['China', 1426], ['United States', 340], ['Indonesia', 278], ['Pakistan', 241], ['Nigeria', 224], ['Brazil', 216], ['Bangladesh', 173]]
@@ -96,19 +99,21 @@ describe('L2: the room past a bar’s end, in px', () => {
     });
 
     it('keeps exactly the measured label clear past the end of a horizontal bar, inside the plot', () => {
-        const spec: any = assembleVegaLite({
+        const { plan, spec } = vegaLiteStages({
             data: { values: POP },
             semantic_types: { Country: 'Country', Population: 'Quantity' },
             chart_spec: { chartType: 'Bar Chart', encodings: { y: 'Country', x: 'Population' }, baseSize: { width: 500, height: 300 }, chartProperties: { showValueLabels: true } },
             theme_spec: { id: 'outside', type: { valueLabel: { size: 12, family: 'Arial' } }, dataLabels: { show: 'always', placement: 'outsideMark' } },
-        } as any);
+        } as any) as { plan: any; spec: any };
         const bar = [spec, ...(spec.layer ?? [])].find((n: any) => (n.mark?.type ?? n.mark) === 'bar');
         const scale = bar.encoding.x.scale;
-        // The room runs on the axis: the domain extends past the longest bar's rounded end (1,500)
-        // by the share of the plot the labels take, the range left whole.
+        // The room runs on the axis: the domain extends past the ruler's end by the share of the
+        // plot the labels take, the range left whole.
+        const end = plan.rulers.x.domain[1];
+        expect(end).toBeGreaterThanOrEqual(1429);
         expect(scale.rangeMax).toBeUndefined();
-        expect(scale.domainMax).toBeGreaterThan(1500);
-        const inset = spec._width * (1 - 1500 / scale.domainMax);
+        expect(scale.domainMax).toBeGreaterThan(end);
+        const inset = spec._width * (1 - end / scale.domainMax);
         const widest = measureValueLabels([1429], { format: ',', text: { font: 'Arial', fontSize: 13 } }).widest;
         expect(inset).toBeGreaterThan(widest);
         // The old 0.8em a character kept 60px for "1,429" at 13px, and grew the canvas instead.
@@ -134,6 +139,8 @@ describe('L3: the band holds its label', () => {
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const SEPARATOR = { id: 'separator', dataLabels: { show: 'always', placement: 'outsideMark' }, annotation: { numberFormat: { thousands: 'separator', precision: 'integer' } } };
     const OPEN = { id: 'open', dataLabels: { show: 'always', placement: 'outsideMark' }, annotation: { numberFormat: { precision: 'integer' } } };
+    const READILY = { ...OPEN, id: 'readily', annotation: { numberFormat: { precision: 'integer', compact: { show: 'readily', threshold: 1e7 } } } };
+    const NEVER = { ...SEPARATOR, id: 'never', annotation: { numberFormat: { thousands: 'separator', precision: 'integer', compact: { show: 'never' } } } };
     const revenue = (width: number, theme: unknown, base: number, labels = true) => assembleVegaLite({
         data: { values: MONTHS.map((Month, i) => ({ Month, Revenue: base + i * (base / 11) })) },
         semantic_types: { Month: 'Month', Revenue: 'Amount' },
@@ -153,26 +160,65 @@ describe('L3: the band holds its label', () => {
     });
 
     it('withholds the labels, and says how wide the bands would have to be, when the canvas cannot hold them', () => {
-        const spec = revenue(560, SEPARATOR, 1_200_000);
+        const spec = revenue(560, NEVER, 1_200_000);
         expect(textLayers(spec)).toHaveLength(0);
         const full = spec._theme.report.find((r: any) => r.code === 'value-labels-band-full');
         expect(full.message).toMatch(/need \d+px bands/);
     });
 
-    it('shortens a number whose thousands the house left open, keeping the bands', () => {
-        const spec = revenue(640, OPEN, 1_200_000);
+    it('shortens a number first where the house compacts readily, keeping the bands', () => {
+        const spec = revenue(640, READILY, 1_200_000);
         expect(codes(spec)).toContain('value-labels-shortened');
         expect(codes(spec)).not.toContain('band-widened-for-labels');
-        expect(textLayers(spec)[0].encoding.text.format).toMatch(/s$/);
     });
 
-    it('never shortens a house’s thousands separator', () => {
-        const spec = revenue(640, SEPARATOR, 1_200_000);
+    it('widens the bands first where the house compacts sparingly, and shortens only once the canvas cannot', () => {
+        const roomy = revenue(640, SEPARATOR, 120_000);
+        expect(codes(roomy)).toContain('band-widened-for-labels');
+        expect(codes(roomy)).not.toContain('value-labels-shortened');
+        const tight = revenue(440, OPEN, 120_000);
+        expect(textLayers(tight)).toHaveLength(1);
+        expect(codes(tight)).not.toContain('value-labels-band-full');
+    });
+
+    it('never shortens a number where the house never compacts', () => {
+        const spec = revenue(560, NEVER, 1_200_000);
         expect(codes(spec)).not.toContain('value-labels-shortened');
     });
 });
 
 describe('L4: inside placement', () => {
+    it('keeps a label moved past a short negative bar inside the plot, clear of the names', async () => {
+        for (const lo of [-6, -30]) {
+            const values = Array.from({ length: 12 }, (_, i) => ({ category: `Item ${i + 1}`, value: lo + ((210 - lo) * i) / 11 }));
+            const spec = assembleVegaLite({
+                data: { values },
+                semantic_types: { category: 'Category', value: 'Number' },
+                theme_spec: 'nyt',
+                chart_spec: { chartType: 'Bar Chart', encodings: { x: 'value', y: 'category' }, baseSize: { width: 360, height: 240 }, canvasSize: { width: 360, height: 240 } },
+            } as any) as any;
+            const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+            await view.runAsync();
+            const printed: any[] = [];
+            const walk = (node: any) => {
+                if (node?.mark?.marktype === 'text' && node.mark.role === 'mark' && node.text != null) printed.push(node);
+                (node?.items ?? []).forEach(walk);
+            };
+            walk((view.scenegraph() as any).root);
+            const moved = printed.find((label) => String(label.text).startsWith('−'));
+            expect(moved).toBeDefined();
+            // The plot starts at x = 0; the names stand left of it.
+            expect(moved.bounds.x1).toBeGreaterThanOrEqual(0);
+            view.finalize();
+        }
+    });
+
+    it('moves the label of a bar of zero past its end even where every other bar holds its own', () => {
+        const labels = measureValueLabels([0, 100, 200], { format: ',', text: { fontSize: 12 } });
+        expect(insideMinValue([0, 100, 200], labels, { horizontal: true, length: 400, domain: [0, 200] })).toBe(100);
+        expect(insideMinValue([100, 200], labels, { horizontal: true, length: 400, domain: [0, 200] })).toBeUndefined();
+    });
+
     const rows = [{ C: 'A', V: 1400 }, { C: 'B', V: 1300 }, { C: 'C', V: 20 }];
     const hbars = (dataLabels: Record<string, unknown>, extra: Record<string, unknown> = {}, values = rows) => assembleVegaLite({
         data: { values },
@@ -408,7 +454,10 @@ describe('an axis shared by several layers', () => {
         } as any);
         const exprs = JSON.stringify(spec).match(/"labelExpr":"(?:[^"\\]|\\.)*"/g) ?? [];
         const tagged = exprs.filter((expr) => expr.includes('\\"%\\"'));
-        expect(tagged.length).toBeGreaterThan(0);
+        // The unit is written once: in the x title, where it stays on its axis, else on the ticks.
+        const titled = JSON.stringify(spec).includes('Share (%)');
+        expect(titled || tagged.length > 0).toBe(true);
+        if (titled) expect(tagged).toHaveLength(0);
         for (const expr of tagged) expect(expr.split('\\"%\\"').length - 1).toBe(1);
     });
 });

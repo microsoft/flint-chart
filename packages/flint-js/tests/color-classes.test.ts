@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { compile } from 'vega-lite';
 import { parse, View } from 'vega';
 import { assembleECharts, assembleVegaLite } from '../src';
-import { classColors, MAX_CLASSES_PER_SIDE, roundColorClasses } from '../src/core/color-controls';
+import { classColors, MAX_CLASSES_PER_SIDE, roundColorClasses, skewedColorClasses } from '../src/core/color-controls';
 
 /**
  * A stepped colour scale is cut at round values: the step is round, a diverging field's pivot is a
@@ -187,5 +187,104 @@ describe('an upright stepped key', () => {
         // Vega-Lite drops a binned key's own length; the config carries the one the plan gave it.
         expect(stepped.spec.config.legend.gradientLength).toBe(stepped.spec.encoding.color.legend.gradientLength);
         expect(stepped.height).toBeLessThanOrEqual(ramp.height + 2);
+    });
+});
+
+/**
+ * A diverging scale sized by its farthest value washes out when a few values lie far out: one change
+ * at −6.7 among 79 within ±0.34 leaves every other cell the pale middle. Where the farthest is more
+ * than three times the 95th-percentile distance from the pivot, the default classes the ramp at
+ * quantiles of that distance, mirrored about the pivot.
+ */
+describe('skewed diverging colour', () => {
+    const spread = (n: number, lo: number, hi: number) => Array.from({ length: n }, (_, i) => Math.round((lo + ((hi - lo) * i) / (n - 1)) * 1000) / 1000);
+    const cells = (values: number[]) => values.map((v, i) => ({ col: `c${i % 10}`, row: `r${Math.floor(i / 10)}`, v }));
+    const skewHeatmap = (values: number[], color: Record<string, unknown> = {}, backend = assembleVegaLite): any => backend({
+        data: { values: cells(values) },
+        semantic_types: { col: 'Category', row: 'Category', v: 'Profit' },
+        chart_spec: { chartType: 'Heatmap', encodings: { x: 'col', y: 'row', color: { field: 'v', ...color } } },
+    } as any);
+    const rectColor = (spec: any): any => {
+        const found: any[] = [];
+        const walk = (n: any) => {
+            if (!n || typeof n !== 'object') return;
+            const mark = typeof n.mark === 'string' ? n.mark : n.mark?.type;
+            if (mark && mark !== 'text' && n.encoding?.color?.field === 'v') found.push(n.encoding.color);
+            for (const k of ['layer', 'concat', 'hconcat', 'vconcat']) (n[k] ?? []).forEach(walk);
+            if (n.spec) walk(n.spec);
+        };
+        walk(spec);
+        return found[0];
+    };
+    /** The colour a threshold scale gives a value. */
+    const classOf = (scale: any, value: number) => scale.range[scale.domain.filter((b: number) => value >= b).length];
+
+    it('classes a ramp one far value would wash out, so small and middling values differ', () => {
+        const spec = skewHeatmap([...spread(40, -1, 1), 10]);
+        const color = rectColor(spec);
+        expect(color.scale.type).toBe('threshold');
+        expect(color.scale.domain).toHaveLength(6);
+        expect(classOf(color.scale, 0.1)).not.toBe(classOf(color.scale, 0.5));
+        expect(classOf(color.scale, 10)).toBe(color.scale.range[color.scale.range.length - 1]);
+        // Equal distances from the pivot read as equally strong.
+        const index = (v: number) => color.scale.range.indexOf(classOf(color.scale, v));
+        expect(index(-0.5) + index(0.5)).toBe(color.scale.range.length - 1);
+        expect(spec._warnings?.some((w: any) => w.code === 'color-classed-skewed')).toBe(true);
+    });
+
+    it('takes three classes a side by default, as many as the bins ask for on skewed data', () => {
+        const values = [...spread(200, -1, 1), 10];
+        expect(skewedColorClasses(values, 0)!.breaks).toHaveLength(6);
+        const nine = rectColor(skewHeatmap(values, { bins: 9 }));
+        expect(nine.scale.type).toBe('threshold');
+        expect(nine.scale.domain).toHaveLength(8);
+        expect(nine.scale.domain.slice(0, 4).map((b: number) => -b).reverse()).toEqual(nine.scale.domain.slice(4));
+    });
+
+    it('takes fewer classes for few values', () => {
+        expect(skewedColorClasses([...spread(19, -1, 1), 10], 0, 9)!.breaks).toHaveLength(4);
+    });
+
+    it('rounds bunched breaks to as many figures as keep them apart', () => {
+        const values = [...spread(30, 0.03, 0.04).flatMap((v) => [v, -v]), 10];
+        const { breaks } = skewedColorClasses(values, 0)!;
+        expect(breaks).toHaveLength(6);
+        for (let i = 1; i < breaks.length; i++) expect(breaks[i]).toBeGreaterThan(breaks[i - 1]);
+    });
+
+    it('mirrors the breaks about a pivot other than zero', () => {
+        const { breaks } = skewedColorClasses([...spread(40, 99, 101), 110], 100)!;
+        expect(breaks.map((b) => Math.round((200 - b) * 1e9) / 1e9).reverse()).toEqual(breaks);
+        expect(breaks[2]).toBeLessThan(100);
+        expect(breaks[3]).toBeGreaterThan(100);
+    });
+
+    it('leaves evenly spread values, few values and an explicit domain or bins continuous', () => {
+        expect(skewedColorClasses(spread(41, -20, 20), 0)).toBeUndefined();
+        const even = rectColor(skewHeatmap(spread(41, -20, 20)));
+        expect(even.scale.type).toBeUndefined();
+        expect(even.scale.domain).toEqual([-20, 20]);
+        expect(skewedColorClasses([...spread(8, -1, 1), 10], 0)).toBeUndefined();
+        const skewed = [...spread(40, -1, 1), 10];
+        expect(rectColor(skewHeatmap(skewed, { domain: [-10, 10] })).scale.domain).toEqual([-10, 10]);
+        expect(rectColor(skewHeatmap(skewed, { bins: 0 })).scale.type).toBeUndefined();
+    });
+
+    it('prints the numbers on each class in an ink that reads on it', () => {
+        const spec = assembleVegaLite({
+            data: { values: cells([...spread(40, -1, 1), 10]) },
+            semantic_types: { col: 'Category', row: 'Category', v: 'Profit' },
+            chart_spec: { chartType: 'Heatmap', encodings: { x: 'col', y: 'row', color: 'v' }, chartProperties: { showTextLabels: true } },
+        } as any);
+        const text = spec.layer.find((l: any) => l.mark?.type === 'text');
+        expect(text.encoding.color.scale.domain).toEqual(rectColor(spec).scale.domain);
+        expect(spec.resolve.scale.color).toBe('independent');
+    });
+
+    it('classes an ECharts colour map the same way', () => {
+        const option = skewHeatmap([...spread(40, -1, 1), 10], {}, assembleECharts as any);
+        const vm = [option.visualMap].flat()[0];
+        expect(vm.type).toBe('piecewise');
+        expect(vm.pieces).toHaveLength(7);
     });
 });

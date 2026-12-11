@@ -75,6 +75,7 @@ import {
 import { calendarLabels } from './calendar-labels';
 import { planBandDodge } from './band-dodge';
 import { naturalAspectRange, shapeDivergence, widenRange, FALLBACK_WIDEN, type AspectRange } from './natural-shape';
+import { askedBounds } from './plot-shape';
 
 // ---------------------------------------------------------------------------
 // Short discrete axis labels (align with echarts/templates/bar.ts)
@@ -302,6 +303,7 @@ export function planBandLabels(
                 wrapAt: (fontSize: number, stretch: boolean) => fitAt(fontSize, stretch, false),
                 steps: sequence,
                 ...(options.sequence ? { sequence: options.sequence } : {}),
+                ...(assembleOptions.locale ? { locale: assembleOptions.locale } : {}),
                 noTrim: options.noLimit === true,
                 thresholds: labelFitThresholds(options.fit, layout.subplotHeight),
             };
@@ -383,18 +385,35 @@ export function planBandLabels(
         // wrap there, whole on two lines where they can be, the second line cut where they cannot;
         // where the rows hold one line, the name is cut on it. Any theme, codes apart.
         const widthOf = options.measure?.(fontSize) ?? ((text: string) => text.length * fontSize * APPROX_CHAR_WIDTH_RATIO);
-        const cap = options.rowCodes ? undefined : adaptiveRowNameCap(shown.map(widthOf), layout.subplotWidth, fontSize);
         const widest = fit ? Math.max(...fit.lines.flat().map(widthOf)) : Math.max(...shown.map(widthOf));
         let cut = false;
-        if (cap !== undefined && widest > cap + 1) {
-            const capped = fitAt(fontSize, false, false, cap);
-            if (!capped) {
-                Object.assign(sizing, { fontSize, labelAngle: 0, labelAlign: 'right', labelBaseline: 'middle', labelLimit: Math.floor(cap), labelCut: true,
-                    labelValues: undefined, labelLines: undefined, labelLineHeight: undefined });
-                continue;
+        let cap: number | undefined;
+        if (!options.rowCodes) {
+            const baseSoft = rowNameCap(layout.subplotWidth, fontSize);
+            const ceiling = Math.max(baseSoft, layout.subplotWidth - ROW_NAME_TICK_ROOM);
+            const explicitFloor = options.fit?.rowLimit !== undefined ? ownGutter : undefined;
+            const softFloor = explicitFloor !== undefined ? Math.min(ceiling, Math.max(baseSoft, explicitFloor)) : baseSoft;
+            // Where every name wraps whole within the tolerant cap, no truncation is needed: keep the wrap.
+            const wrappedAtSoft = widest > softFloor + 1 ? fitAt(fontSize, false, false, softFloor) : null;
+            const wrapsWhole = Boolean(wrappedAtSoft && wrappedAtSoft.lines.every((row) => row.length <= 2 && row.every((line) => widthOf(line) <= wrappedAtSoft.width + 1)));
+            if (wrapsWhole && wrappedAtSoft) {
+                fit = wrappedAtSoft;
+            } else {
+                cap = adaptiveRowNameCap(shown.map(widthOf), layout.subplotWidth, fontSize, {
+                    ...(options.noLimit ? { noLimit: true } : {}),
+                    ...(explicitFloor !== undefined ? { floor: explicitFloor } : {}),
+                });
+                if (widest > cap + 1) {
+                    const capped = fitAt(fontSize, false, false, cap);
+                    if (!capped) {
+                        Object.assign(sizing, { fontSize, labelAngle: 0, labelAlign: 'right', labelBaseline: 'middle', labelLimit: Math.floor(cap), labelCut: true,
+                            labelValues: undefined, labelLines: undefined, labelLineHeight: undefined });
+                        continue;
+                    }
+                    fit = capped;
+                    cut = !capped.lines.every((row) => row.length <= 2 && row.every((line) => widthOf(line) <= capped.width + 1));
+                }
             }
-            fit = capped;
-            cut = !capped.lines.every((row) => row.length <= 2 && row.every((line) => widthOf(line) <= capped.width + 1));
         }
         if (!fit) continue;
         layout.yStep = fit.step;
@@ -423,31 +442,84 @@ export function rowNameCap(plotWidth: number, fontSize: number): number {
 const ROW_NAME_CAP_EM = 12;
 
 /**
- * The cap the names down y are held to, from how they run: where only a few pass the tolerant cap,
- * those few are cut there; where many do, cutting them all would gut the chart, so the cap rises
- * toward the width the names past it run to on average — the longest of them still cut — never past
- * the names taking half the chart. How far it rises eases in with the share of names past it, from a
- * tenth to two-fifths, so no one name tips it.
+ * The cap the names down y are held to, weighing the cost to the plot against the benefit of
+ * truncating. Widening past the tolerant `soft` cap shrinks the plot (cheap while the plot stays
+ * comfortably wide and the extra room is modest; steep once the plot approaches its comfort floor
+ * or half the chart). Cutting pays a per-label step cost plus the share of text lost (weighted
+ * higher when `noLimit` / `truncation: "never"`). Near-misses on roomy plots are absorbed, huge
+ * outliers are still cut, and mixed lists rescue the near-misses while cutting the outliers.
  */
-export function adaptiveRowNameCap(widths: number[], plotWidth: number, fontSize: number): number {
-    const soft = rowNameCap(plotWidth, fontSize);
+export function adaptiveRowNameCap(
+    widths: number[],
+    plotWidth: number,
+    fontSize: number,
+    options?: { noLimit?: boolean; floor?: number },
+): number {
+    const baseSoft = rowNameCap(plotWidth, fontSize);
+    const ceiling = Math.max(baseSoft, plotWidth - ROW_NAME_TICK_ROOM);
+    const soft = options?.floor !== undefined ? Math.min(ceiling, Math.max(baseSoft, options.floor)) : baseSoft;
     if (!widths.length) return soft;
-    const ceiling = Math.max(soft, plotWidth - ROW_NAME_TICK_ROOM);
-    const long = widths.filter((width) => width > soft).map((width) => Math.min(width, ceiling));
-    if (!long.length) return soft;
-    const runTo = long.reduce((sum, width) => sum + width, 0) / long.length;
-    const lift = smoothstep((long.length / widths.length - ROW_NAME_FEW) / (ROW_NAME_MANY - ROW_NAME_FEW));
-    return Math.min(ceiling, soft + (runTo - soft) * lift);
-}
-/** The shares of names past the tolerant cap the raised cap eases in between. */
-const ROW_NAME_FEW = 0.1;
-const ROW_NAME_MANY = 0.4;
+    const maxWidth = Math.max(...widths);
+    if (maxWidth <= soft) return soft;
 
-/** 0 at or below 0, 1 at or above 1, an S-curve between: a rule that eases in rather than steps. */
-function smoothstep(t: number): number {
-    const x = Math.min(1, Math.max(0, t));
-    return x * x * (3 - 2 * x);
+    // Candidate caps: soft, every distinct label width in (soft, ceiling), interior steps for all-long
+    // lists where every label exceeds the ceiling, and the ceiling itself.
+    const candidates: number[] = [soft, ceiling];
+    for (const width of widths) {
+        if (width > soft && width < ceiling) candidates.push(width);
+    }
+    if (ceiling > soft + 1) {
+        for (let step = 1; step < ROW_NAME_INTERIOR_STEPS; step++) {
+            candidates.push(soft + ((ceiling - soft) * step) / ROW_NAME_INTERIOR_STEPS);
+        }
+    }
+    candidates.sort((a, b) => a - b);
+
+    const n = widths.length;
+    const cutWeight = options?.noLimit ? ROW_NAME_NO_LIMIT_WEIGHT : 1;
+
+    const plotCost = (cap: number) => {
+        const extra = Math.max(0, cap - soft);
+        if (extra <= 0) return 0;
+        const share = extra / Math.max(1, plotWidth);
+        const remaining = plotWidth - extra;
+        const squeeze = remaining < ROW_NAME_PLOT_COMFORT ? (ROW_NAME_PLOT_COMFORT - remaining) / ROW_NAME_PLOT_COMFORT : 0;
+        return (share / ROW_NAME_EXTRA_SCALE) ** 2 + ROW_NAME_SQUEEZE_WEIGHT * squeeze ** 2;
+    };
+
+    const cutCost = (cap: number) => {
+        let count = 0;
+        let loss = 0;
+        for (const width of widths) {
+            if (width > cap + 0.5) {
+                count++;
+                loss += Math.min(2, (width - cap) / Math.max(1, soft));
+            }
+        }
+        if (count === 0) return 0;
+        return cutWeight * (ROW_NAME_CUT_BASE + ROW_NAME_CUT_SHARE * (count / n) + ROW_NAME_CUT_LOSS * (loss / n));
+    };
+
+    let bestCap = soft;
+    let bestCost = Infinity;
+    for (const candidate of candidates) {
+        const cost = plotCost(candidate) + cutCost(candidate);
+        if (cost < bestCost - 1e-9) {
+            bestCost = cost;
+            bestCap = candidate;
+        }
+    }
+    return bestCap;
 }
+/** A plot at or above this width has spare room to absorb modest row-name near-misses. */
+export const ROW_NAME_PLOT_COMFORT = 240;
+const ROW_NAME_EXTRA_SCALE = 0.2;
+const ROW_NAME_SQUEEZE_WEIGHT = 4;
+const ROW_NAME_CUT_BASE = 0.08;
+const ROW_NAME_CUT_SHARE = 1.4;
+const ROW_NAME_CUT_LOSS = 1.5;
+const ROW_NAME_NO_LIMIT_WEIGHT = 1.35;
+const ROW_NAME_INTERIOR_STEPS = 4;
 /**
  * Names at two-fifths of the chart are two-thirds of its plot's width; the cap stands a little
  * inside that, as the canvas fit judges it, their tick and its gap apart.
@@ -730,12 +802,13 @@ export function computeLayout(
         ? Math.max(defaultStepSize, SPARSE_FIT_BAND_CEILING)
         : Math.round(maxBandSize * Math.max(1, sizeRatio));
 
-    // Names on their own line above each bar take a band of their own: the y band starts at twice
-    // the house band and never goes under twice the least step, by the same stretch.
-    const rowScale = Math.max(1, options.rowNamesAbove?.scale ?? 1);
-    const yDefaultStep = Math.round(defaultStepSize * rowScale);
-    const yMinStep = Math.max(Math.round(minStepVal * rowScale), options.rowNamesAbove?.minStep ?? 0);
-    const yMaxStep = Math.round(maxStepSize * rowScale);
+    // Names on their own line above each bar add that line to each y band: the band is the house
+    // band and the name's room, so a band never holds more air for its name than the line it takes.
+    const rowNamesAbove = Boolean(options.rowNamesAbove);
+    const rowRoom = options.rowNamesAbove?.room ?? 0;
+    const yDefaultStep = defaultStepSize + rowRoom;
+    const yMinStep = Math.max(minStepVal + rowRoom, options.rowNamesAbove?.minStep ?? 0);
+    const yMaxStep = maxStepSize + rowRoom;
 
     const nominalCount: Record<string, number> = {
         x: 0, y: 0, column: 0, row: 0, group: 0,
@@ -854,6 +927,10 @@ export function computeLayout(
         if (nominalCount.column > 0) facetCols = nominalCount.column;
         if (nominalCount.row > 0) facetRows = nominalCount.row;
     }
+    // How small a plot is, for its type: a small-multiple panel by its shorter side; a single view by
+    // its area (the side of a square as large), so a wide, short plot — a slide's strip — is not read
+    // as a small one, while a small card still is.
+    const panelSide = (width: number, height: number) => (facetCols * facetRows > 1 ? Math.min(width, height) : Math.sqrt(width * height));
 
     // --- Facet subplot sizing ---
     // Log-scale axes need more room so the minor grid lines (1,2,3…9 per
@@ -908,6 +985,8 @@ export function computeLayout(
     const xIsContinuousNonBanded = xTotalNominalCount === 0 && xContinuousAsDiscrete === 0;
     const yIsContinuousNonBanded = yTotalNominalCount === 0 && yContinuousAsDiscrete === 0;
     const bothContinuousNonBanded = xIsContinuousNonBanded && yIsContinuousNonBanded;
+    let idealAspect: number | undefined;
+    let lockAspect = false;
 
     if (facetAspectRatioResistance > 0 && !bothContinuousNonBanded
         && (facetCols > 1 || facetRows > 1)) {
@@ -1057,11 +1136,26 @@ export function computeLayout(
                 const rawW = perSubplotCanvasW * idealResult.rawStretchX;
                 const rawH = perSubplotCanvasH * idealResult.rawStretchY;
 
-                if (useBanking) {
+                if (options.equalAxes && !isConnected) {
+                    const xSpan = xDomain[1] - xDomain[0];
+                    const ySpan = yDomain[1] - yDomain[0];
+                    const equalAR = xSpan > 0 && ySpan > 0 ? Math.min(3, Math.max(1 / 3, xSpan / ySpan)) : 1;
+                    idealAspect = equalAR;
+                    lockAspect = true;
+                    const rawArea = rawW * rawH;
+                    const maxArea = perSubplotCanvasW * perSubplotCanvasH * Math.max(maxStretchX, maxStretchY);
+                    const area = Math.min(rawArea, maxArea);
+                    idealW = Math.sqrt(area * equalAR);
+                    idealH = Math.sqrt(area / equalAR);
+                } else if (useBanking) {
                     // ── Step 1: Decide AR ──────────────────────────────
                     // Blend gas-pressure AR (which axis is more crowded)
                     // with banking AR (perceptual slope optimization).
+                    // Facet fields first, so banking reads slopes within each panel, not across panels.
                     const seriesFields: string[] = [];
+                    for (const field of [channelSemantics.column?.field, channelSemantics.row?.field]) {
+                        if (field && !seriesFields.includes(field)) seriesFields.push(field);
+                    }
                     const colorField = channelSemantics.color?.field;
                     const detailField = channelSemantics.detail?.field;
                     if (colorField) seriesFields.push(colorField);
@@ -1088,6 +1182,7 @@ export function computeLayout(
                         xNumeric, yNumeric, xDomain, yDomain,
                         perPointSeriesKeys, isConnected,
                     );
+                    idealAspect = bankingAR;
 
                     // ── Step 2: Blend AR + distribute area ────────────
                     // Gas pressure knows which axis is crowded (per-axis
@@ -1328,7 +1423,7 @@ export function computeLayout(
         const share = Math.max(0, Math.min(1, tuning.share ?? SPARSE_FILL_SHARE));
         const room = options.bandStepFitCapacityX ?? defaultChartWidth;
         // The drawing, not the plot, fills the share: the value labels beside it come out of the room.
-        const tick = computeFontSizing(Math.min(subplotWidth, subplotHeight), { baseLabelFontSize: options.baseLabelFontSize, baseTitleFontSize: options.baseTitleFontSize }).tickBase;
+        const tick = computeFontSizing(panelSide(subplotWidth, subplotHeight), { baseLabelFontSize: options.baseLabelFontSize, baseTitleFontSize: options.baseTitleFontSize }).tickBase;
         const gutter = VALUE_LABEL_CHARS[1] * tick * APPROX_CHAR_WIDTH_RATIO + TICK_ROOM;
         const grouped = xIsDiscrete && xHasGrouping;
         const bands = grouped ? nominalCount.x : xTotalNominalCount;
@@ -1389,7 +1484,7 @@ export function computeLayout(
     let rowNamesAboveFit: boolean | undefined;
     if (yTotalNominalCount > 0) {
         const divisor = yStepUnit === 'group' ? nominalCount.y : yTotalNominalCount;
-        if (rowScale > 1) rowNamesAboveFit = Math.floor(maxSubplotH / divisor) >= yMinStep;
+        if (rowNamesAbove) rowNamesAboveFit = Math.floor(maxSubplotH / divisor) >= yMinStep;
         const cap = Math.max(yStepUnit === 'group' ? minStepVal : yMinStep, Math.floor(maxSubplotH / divisor));
         if (yStepSize > cap) { yStepSize = cap; stage('yStep', 'stretch budget', cap, { budget: r1(maxSubplotH), bands: divisor, stretchCap: r1(maxStretchY), allowance: fixH }, budgetNote); }
     }
@@ -1571,12 +1666,12 @@ export function computeLayout(
             type Sizes = { w: number; h: number; xStep: number; yStep: number };
             const xStats = xBands ? computeDiscreteLabelStats(channelSemantics.x?.field, table) : null;
             // Names standing above their bars take no room beside the plot.
-            const yStats = yBands && rowScale === 1 ? computeDiscreteLabelStats(channelSemantics.y?.field, table) : null;
+            const yStats = yBands && !rowNamesAbove ? computeDiscreteLabelStats(channelSemantics.y?.field, table) : null;
             const plotW = (z: Sizes) => (xBands ? z.xStep * xBands : z.w);
             const plotH = (z: Sizes) => (yBands ? z.yStep * yBands : z.h);
             const gridW = (z: Sizes) => facetCols * plotW(z) + (facetCols - 1) * gapX;
             const gridH = (z: Sizes) => facetRows * plotH(z) + (facetRows - 1) * gapY;
-            const fontsOf = (z: Sizes) => computeFontSizing(Math.min(plotW(z), plotH(z)), { baseLabelFontSize: options.baseLabelFontSize, baseTitleFontSize: options.baseTitleFontSize });
+            const fontsOf = (z: Sizes) => computeFontSizing(panelSide(plotW(z), plotH(z)), { baseLabelFontSize: options.baseLabelFontSize, baseTitleFontSize: options.baseTitleFontSize });
             const nameFont = (step: number, z: Sizes) => computeLabelSizing(step, true, { baseFont: fontsOf(z).tickBase, minFont: 6 });
             const px = (chars: number, font: number) => chars * font * APPROX_CHAR_WIDTH_RATIO;
             const titleLine = (z: Sizes) => fontsOf(z).titleFontSize * 1.25 + 4;
@@ -1611,7 +1706,7 @@ export function computeLayout(
             const off = (z: Sizes, range: AspectRange) => Math.abs(Math.log(shapeDivergence(shapeOf(z), range))) > 0.01;
             const panel = (total: number, n: number, gap: number) => (total - (n - 1) * gap) / n;
             const stepCeiling = (bands: number, budget: number, rows = false) => Math.min(Math.floor(budget / bands),
-                rows ? Math.max(yMaxStep, Math.round(yDefaultStep * BALANCE_STEP_GROWTH)) : Math.max(maxStepSize, Math.round(defaultStepSize * BALANCE_STEP_GROWTH)));
+                Math.max(maxStepSize, Math.round(defaultStepSize * BALANCE_STEP_GROWTH)) + (rows ? rowRoom : 0));
             const floorW = Math.max(Math.round(defaultChartWidth * BALANCE_SIDE_FLOOR / facetCols), minContinuousSizeX);
             const floorH = Math.max(Math.round(defaultChartHeight * BALANCE_SIDE_FLOOR / facetRows), minContinuousSizeY);
             // The least edit by the free sides that brings the shape to the range's nearer end.
@@ -1670,6 +1765,74 @@ export function computeLayout(
         }
     }
 
+    // --- Aspect-ratio preservation ---
+    // Keep explicit `equalAxes` plots locked to equal data units, and prevent furniture refits
+    // (`contain` / `plotSpace`) from warping banked continuous plots far past their ideal AR.
+    if (idealAspect !== undefined && !pinnedPlot && facetCols === 1 && facetRows === 1 && xIsContinuousNonBanded && yIsContinuousNonBanded) {
+        const SOFT_AR_MARGIN = 1.15;
+        const refitted = Boolean(options.canvasTreatment?.contain || options.canvasTreatment?.plotSpace);
+        if (lockAspect) {
+            const lockedW = Math.min(subplotWidth, subplotHeight * idealAspect);
+            const nextW = Math.max(minContinuousSizeX, Math.round(lockedW));
+            const nextH = Math.max(minContinuousSizeY, Math.round(lockedW / idealAspect));
+            if (nextW !== subplotWidth) { subplotWidth = nextW; stage('width', 'equal axes', subplotWidth, { aspect: r1(idealAspect) }, 'equal axes lock the plot to equal pixels per data unit'); }
+            if (nextH !== subplotHeight) { subplotHeight = nextH; stage('height', 'equal axes', subplotHeight, { aspect: r1(idealAspect) }, 'equal axes lock the plot to equal pixels per data unit'); }
+        } else if (refitted) {
+            // Respect both the banked ideal AR and the user's original box aspect (e.g. a deliberate 4:1 strip),
+            // while stopping furniture refits from pushing the plot far outside that band.
+            const baseAR = options.boxAspect ?? (defaultChartWidth / Math.max(1, defaultChartHeight));
+            const currentAR = subplotWidth / Math.max(1, subplotHeight);
+            const maxAR = Math.max(idealAspect, baseAR) * SOFT_AR_MARGIN;
+            const minAR = Math.min(idealAspect, baseAR) / SOFT_AR_MARGIN;
+            if (currentAR > maxAR) {
+                const nextW = Math.max(minContinuousSizeX, Math.round(subplotHeight * maxAR));
+                if (nextW !== subplotWidth) { subplotWidth = nextW; stage('width', 'aspect guard', subplotWidth, { idealAspect: r1(idealAspect), baseAR: r1(baseAR), maxAR: r1(maxAR) }, 'holds the plot within its banked-to-canvas aspect band after furniture refit'); }
+            } else if (currentAR < minAR) {
+                const nextH = Math.max(minContinuousSizeY, Math.round(subplotWidth / minAR));
+                if (nextH !== subplotHeight) { subplotHeight = nextH; stage('height', 'aspect guard', subplotHeight, { idealAspect: r1(idealAspect), baseAR: r1(baseAR), minAR: r1(minAR) }, 'holds the plot within its banked-to-canvas aspect band after furniture refit'); }
+            }
+        }
+    }
+
+    // --- Stated plot shape, and the search's hold ---
+    // A range the plot is held in by its free sides: a continuous side too long shrinks to it. The range
+    // the author or house states (`plotAspect`) may also grow a continuous side toward it, within the
+    // stretch cap, where the long side is set by its bands; the first-layout search's hold (`shapeHold`)
+    // only shrinks, leaving the room it frees unused: a continuous side, or bands the room widened, back
+    // toward their step in the first layout and never under it. `equalAxes` keeps its lock.
+    const statedShape = askedBounds(options.plotAspect);
+    const holdShape = (bounds: { lo: number; hi: number; xStep?: number; yStep?: number }, grows: boolean, rule: string, note: string) => {
+        const xFree = xIsContinuousNonBanded, yFree = yIsContinuousNonBanded;
+        const bandsOf = (total: number, unit: string | undefined, groups: number) => (unit === 'group' ? groups : total);
+        const xBands = xFree || xContinuousAsDiscrete > 0 ? 0 : bandsOf(xTotalNominalCount, xStepUnit, nominalCount.x);
+        const yBands = yFree || yContinuousAsDiscrete > 0 ? 0 : bandsOf(yTotalNominalCount, yStepUnit, nominalCount.y);
+        const xLength = xBands ? xStepSize * xBands : subplotWidth;
+        const yLength = yBands ? yStepSize * yBands : subplotHeight;
+        if (!(xLength > 0) || !(yLength > 0)) return;
+        const ratio = xLength / yLength;
+        const read = { ratio: r1(ratio), min: r1(bounds.lo), max: bounds.hi === Infinity ? 'open' : r1(bounds.hi) };
+        // Bands the room widened past their first layout's step go back toward it, never under it.
+        const restep = (step: number, first: number | undefined, length: number, bands: number) => (first !== undefined && step > first
+            ? Math.max(first, Math.floor(length / bands)) : step);
+        if (ratio > bounds.hi) {
+            if (xFree) subplotWidth = Math.max(minContinuousSizeX, Math.round(yLength * bounds.hi));
+            else if (grows && yFree) subplotHeight = Math.min(Math.round(maxSubplotH), Math.max(subplotHeight, Math.ceil(xLength / bounds.hi)));
+            else if (xBands) xStepSize = restep(xStepSize, bounds.xStep, yLength * bounds.hi, xBands);
+        } else if (ratio < bounds.lo) {
+            if (yFree) subplotHeight = Math.max(minContinuousSizeY, Math.round(xLength / bounds.lo));
+            else if (grows && xFree) subplotWidth = Math.min(Math.round(maxSubplotW), Math.max(subplotWidth, Math.ceil(yLength * bounds.lo)));
+            else if (yBands) yStepSize = restep(yStepSize, bounds.yStep, xLength / bounds.lo, yBands);
+        }
+        if (subplotWidth !== xLength && xFree) stage('width', rule, subplotWidth, read, note);
+        if (subplotHeight !== yLength && yFree) stage('height', rule, subplotHeight, read, note);
+        if (xBands && xStepSize * xBands !== xLength) stage('xStep', rule, xStepSize, read, note);
+        if (yBands && yStepSize * yBands !== yLength) stage('yStep', rule, yStepSize, read, note);
+    };
+    if (!pinnedPlot && !lockAspect) {
+        if (statedShape) holdShape(statedShape, true, 'stated shape', 'held inside the plot shape the author or house states, by the plot\'s free sides');
+        else if (options.shapeHold) holdShape(options.shapeHold, false, 'shape hold', 'laid out again for its measured furniture, the plot keeps the shape of its first layout or its base; the room it frees is left unused');
+    }
+
     // --- Pinned plot ---
     // A pinned plot keeps its size; the steps stay as the rows decide them, so planning the
     // same rows again into the same plot gives the same layout.
@@ -1687,12 +1850,16 @@ export function computeLayout(
     // — and rotate when bands are narrow) rather than staying at the full
     // continuous base font. Otherwise dense date/number bands render oversized
     // labels that feel too large for their band and crowd together.
-    const xHasDiscreteItems = !declaration.binnedAxes?.x && (xTotalNominalCount > 0 || xContinuousAsDiscrete > 0);
+    // Dates or numbers along x are drawn as a ruler, flat and thinned to the ticks that fit (see
+    // planAxisLabels), not one name per band: the band's width does not size them, and they must not
+    // pull the value axis down with them when the tick sizes are unified below.
+    const xRuler = xTotalNominalCount === 0 && (effectiveTypes.x === 'temporal' || effectiveTypes.x === 'quantitative');
+    const xHasDiscreteItems = !declaration.binnedAxes?.x && !xRuler && (xTotalNominalCount > 0 || xContinuousAsDiscrete > 0);
     const yHasDiscreteItems = !declaration.binnedAxes?.y && (yTotalNominalCount > 0 || yContinuousAsDiscrete > 0);
     // Canvas-adaptive fonts: descend the tick ladder from the backend's native
-    // base, and derive header/legend sizes. Scaled by the (sub)plot's smaller
-    // dimension so small multiples shrink and large single views grow subtly.
-    const fontSizing = computeFontSizing(Math.min(subplotWidth, subplotHeight), {
+    // base, and derive header/legend sizes. Small-multiple panels shrink with
+    // their smaller side, a single view only where its area is small.
+    const fontSizing = computeFontSizing(panelSide(subplotWidth, subplotHeight), {
         baseLabelFontSize: options.baseLabelFontSize,
         baseTitleFontSize: options.baseTitleFontSize,
     });
@@ -1801,6 +1968,7 @@ export function computeLayout(
         xStep: xStepSize,
         yStep: yStepSize,
         ...(rowNamesAboveFit !== undefined ? { rowNamesAboveFit } : {}),
+        ...(idealAspect !== undefined ? { idealAspect } : {}),
         xStepUnit,
         yStepUnit,
         xStepFitted,
@@ -1813,6 +1981,7 @@ export function computeLayout(
         yLabel,
         titleFontSize: fontSizing.titleFontSize,
         legendFontSize: fontSizing.legendFontSize,
+        tickBase: fontSizing.tickBase,
         stepPadding: stepPaddingVal,
         facet: (facetCols > 1 || facetRows > 1) ? {
             columns: facetCols,

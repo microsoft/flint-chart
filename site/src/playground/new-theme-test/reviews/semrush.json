@@ -1,0 +1,268 @@
+{
+  "id": "semrush",
+  "date": "2026-12-01",
+  "verdict": "The static plot now reads as Intergalactic: the near-black-first palette, 3px straight lines, dim horizontal guides, abbreviated M ticks, reserved greys for 'Other', and the key above the plot on most charts. What gives it away is everything around and on the plot: no card, info icon or period tabs, stroke swatches instead of checkboxes, and rotated axis titles and key titles the system leaves out.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "y ticks are now 0, 50M, 100M, and the key sits on top. Still off: a rotated 'Visits' title, and only three guides where the specimen has 0/25M/50M/75M/100M. x reads 'January 2024  9  17  24' (see date-ticks). The key's swatches are line stubs, and it starts at ~x=218, left of neither the headline (x≈103) nor the plot (x≈200). There is no card, info icon, divider or period tabs."
+    },
+    {
+      "id": "card-container",
+      "status": "open",
+      "note": "Unchanged. Every gallery chart and gap card draws on a bare canvas, and types.ts has no container, header divider, trailing icon or toolbar slot."
+    },
+    {
+      "id": "checkbox-legend",
+      "status": "open",
+      "note": "Today's card has no chart panel (text only), so this is judged from the gallery and types.ts. `legend.swatch` now takes `square`/`circle`/`line`, so the static form, circles, could be stated, but the theme leaves it at `auto`: lines are keyed with strokes (signature, ev-share), bars with squares (medals-grouped). There is still no checkbox swatch or unchecked state."
+    },
+    {
+      "id": "tooltip",
+      "status": "open",
+      "note": "The Flint panel is a bare line, as before. `ThemeInteraction` still holds only `tooltipFormat`, `selectionBoundary` and `highlight`; there is nothing for surface, shadow, the per-series rows, the footer or a hover guide line."
+    },
+    {
+      "id": "legend-hover",
+      "status": "open",
+      "note": "All four lines at full ink in the Flint panel. ThemeSpec has no context opacity for hover or legend focus."
+    },
+    {
+      "id": "date-ticks",
+      "status": "open",
+      "note": "Changed but not fixed: the axis now reads 'January 2024  9  17  24'. That is fewer labels, at steps of 8, 8 and 7 days. Day numbers still lack their month, and the first tick is a month name with the year rather than 'Jan 1'. types.ts still has no date-label vocabulary beyond `timeContext`."
+    },
+    {
+      "id": "reserved-greys",
+      "status": "improved",
+      "note": "'Other' is now pale #BBC6CD and the ring runs in data order (Chrome, Safari, Edge, Firefox, Other) with white cuts between slices, in both the card and browser-pie. Still missing: the bold 24px metric in the hole, which has no donut or theme option (`type.display` styles KPI tiles only)."
+    },
+    {
+      "id": "abbreviated-ticks",
+      "status": "closed",
+      "note": "Signature card and line charts: 0, 50M, 100M; population 0, 500, 1,000, 1,500. The step is coarser than the specimen's 25M because the house states `tickDensity: 'sparse'`; `guides: { min: 3, max: 5 }` would state the guide's '3–5 lines' directly."
+    },
+    {
+      "id": "legend-placement",
+      "status": "improved",
+      "note": "temp-anomaly, ev-share, medals-grouped, electricity-stacked, electricity-mix-area and temp-heatmap now carry the key above the plot, starting near the plot's left edge. browser-pie and gapminder-bubble still put it at the right as a vertical list; on gapminder-bubble it takes ~130px of a 490px card's width."
+    },
+    {
+      "id": "missing-data",
+      "status": "open",
+      "note": "No gallery chart has gaps. types.ts still has no gap style for lines (dashed bridge, break) and no semantic marker for missing rows."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "axis-titles-restated",
+      "title": "Rotated measure titles the system leaves out",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "'Axis titles usually omitted; add labels only if the chart name isn't sufficient'. heading.png and tooltip-scheme.png show bare 0/25M/50M ticks with no title.",
+      "current": "Every chart with a value axis keeps a rotated grey title: 'Unemployment (%)', 'EV share (%)' and 'Anomaly (°C)' each repeat their headline's unit. Also 'Count' (medals-grouped), 'Share' (electricity-stacked), 'Visits' (signature), 'Population' under the bars (population). The house states `axisTitles: 'whenAmbiguous'`, which treats any bare number ruler as ambiguous.",
+      "expected": "No axis titles where the headline names the measure; elsewhere the measure goes in the card description.",
+      "proposal": "House: `annotation.axisTitles: 'omit'` (moves a needed title into the deck unless named). Flint: let `whenAmbiguous` count the headline as naming the measure.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "ev-share",
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "key-titles-shown",
+      "title": "Keys carry bold grey titles the guide never shows",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-title",
+      "rule": "Legend 'title: not shown'. Specimens key with checkbox + label only ('Label', 'Label 1 • English').",
+      "current": "'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' and 'Population (M)' (gapminder-bubble), and 'Temp (°C)' (temp-heatmap) each open their key in bold grey. `legend.title` offers only 'whenAmbiguous' and 'always'.",
+      "expected": "Swatch + label rows with no title.",
+      "proposal": "`legend.title: 'never'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "decade-labels-cut",
+      "title": "Decade labels cut to three digits instead of thinned",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "label-fit",
+      "rule": "Rounded, readable tick labels at an even step (Jan 1, Jan 5 …).",
+      "current": "temp-anomaly: '188…', '190…', '192…' … '202…'. `labels.truncation: 'ellipsis'` cuts a 5-character sequence label to 3, below the default `fit.minChars` of 4, rather than taking the sequence path's `skip`.",
+      "expected": "1880s 1920s 1960s 2000s (every other decade), whole.",
+      "proposal": "Never cut a sequence label below `minChars`; prefer `skip` for decades and years before trimming.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "pie-not-donut",
+      "title": "Full pie where the system draws donuts only",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "pie-rules",
+      "rule": "'Donut only; clockwise; 1px gap between segments; ring thickness 6/20/30px at 24/80/180px'.",
+      "current": "browser-pie: a solid pie with a right-hand key. The house sets the hole only through `chartDefaults['Donut Chart'].innerRadius`, so a Pie Chart keeps no hole.",
+      "expected": "A ring ~30px thick (hole ≈0.67 of the radius) with the key beside it.",
+      "proposal": "House: `geometry.arc.hole: 0.67` in place of the chartDefaults entry.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw unit in its axis title",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Rounded values with their unit on each tick; titles only where needed.",
+      "current": "electricity-mix-area: rotated 'Generation (TWh)' beside a 0% / 50% / 100% ruler.",
+      "expected": "No title, or 'Share of generation'; ticks 0% 50% 100%.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "card container",
+      "need": "Bordered, rounded card with Card.Title, an info icon, a header divider and period tabs beside the key.",
+      "proposal": "layout.container: { border, radius, padding, header: { divider, trailingIcon }, toolbar }",
+      "probe": "card-container"
+    },
+    {
+      "term": "checkbox key",
+      "need": "Rounded coloured squares with a white tick, unchecked state greyed.",
+      "proposal": "legend.swatch: 'checkbox' with legend.uncheckedInk",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "tooltip paint and layout",
+      "need": "White card, 12px padding, soft shadow, grey date header, one row per series with right-aligned values, footer note; a vertical hover guide line.",
+      "proposal": "interaction.tooltip: { surface, radius, shadow, padding, rows: 'allSeries', valueAlign: 'end', footer } and interaction.guideLine: { color, width }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "focus fade",
+      "need": "Hover on a key item fades other series to 30%.",
+      "proposal": "interaction.focus: { contextOpacity: 0.3, fadeKey: true }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "date tick text",
+      "need": "'Jan 1, Jan 5 …' at an even calendar step, the month on every tick.",
+      "proposal": "annotation.dateLabels: { day: 'MMM d', repeatMonth: true }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "missing-data line style",
+      "need": "A dashed bridge across missing periods; a lone point as a dot with a dashed grey line.",
+      "proposal": "geometry.line.gap: 'dashed' | 'break' | 'bridge' with a missing-row marker in semantic_types",
+      "probe": "missing-data"
+    },
+    {
+      "term": "no key titles",
+      "need": "Keys as swatch + label only.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-title"
+    },
+    {
+      "term": "donut centre metric",
+      "need": "A bold 24px total in the hole with a 12px secondary caption.",
+      "proposal": "geometry.arc.centre: { show: 'total', type: 'display' }",
+      "probe": "pie-rules"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Only 0/5/10 on y."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decades cut to '188…' etc.",
+        "Key title 'Direction'.",
+        "Ruler padded to −0.5 and 1.5; '1' mixed among 0.5-step decimals.",
+        "'Below average' takes palette colour 1, near-black #191D21, so cool decades read as the heaviest ink.",
+        "Decade labels visibly smaller than the y ticks."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key starts at ~x=135, between the headline's left edge (x≈73) and the plot's (x≈118).",
+        "x labels 2018 2020 2022; the lines run on to an unlabelled 2023.",
+        "Rotated 'EV share (%)' restates the headline."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "'Population' title under the axis restates the headline.",
+        "Value axis sits ~20px below the last bar, leaving an empty band above it."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Rotated 'Count' is the field name.",
+        "Square swatches; the guide's static key uses circles.",
+        "Country names visibly smaller than the 12px y ticks."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Key title 'Source'.",
+        "Only 0, 50, 100 on the share axis."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' beside a 0%–100% ruler.",
+        "Headline wraps after 'source,'.",
+        "'Other' correctly takes the reserved grey #BBC6CD; key swatches are circles here but strokes on the line charts."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Key at the right, vertical, titled 'Continent' and 'Population (M)'.",
+        "Smallest bubbles (Europe near-black, far right) ~2–3px, far under the guide's 8px dot.",
+        "Two log x labels only."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie, not a donut.",
+        "Key at the right as a vertical list rather than top-left."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key title 'Temp (°C)'; the coldest end of the ramp (≈−9) is unlabelled."
+      ]
+    }
+  ]
+}

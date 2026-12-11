@@ -34,6 +34,7 @@ Homepage = "https://github.com/microsoft/flint-chart"
 Repository = "https://github.com/microsoft/flint-chart"
 
 [project.optional-dependencies]
+locale = ["babel>=2.12"]
 test = ["pytest>=7"]
 dev = ["pytest>=7", "ruff>=0.4"]
 

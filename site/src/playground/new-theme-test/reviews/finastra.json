@@ -1,0 +1,237 @@
+{
+  "id": "finastra",
+  "date": "2026-12-01",
+  "verdict": "Pies and donuts are close to the FDS component now: data order from twelve o'clock, grey 'Other' closing the ring, white cuts, light-weight percentages inside the ring. Every other chart reads as a violet Material default, though. What most gives it away is that the house's on-by-default data labels never reach bars, columns or cells, and even vanish from a six-slice donut.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Signature card: wedges now in data order from twelve o'clock (Card violet first, Other grey last), white cuts, key centred below. Still off: no percentages at all on this six-slice donut (the five-slice browser pie does get them); the hole is ~38% of the radius against Apex's 65% (`geometry.arc.hole` exists but the theme does not set it); the key wraps 3 + 3 where the expected panel holds one row; whole percents elsewhere where Apex prints one decimal."
+    },
+    {
+      "id": "other-grey",
+      "status": "closed",
+      "note": "Card: Other in #E5E5E5 closing the ring and in the key; Chrome, Safari, Edge, Firefox take the first four slots. Labels are whole percents ('65%', '5%'), not '65.0%', and '12%' is white on pink, both covered elsewhere."
+    },
+    {
+      "id": "focus-gradient",
+      "status": "open",
+      "note": "Card: every bar violet, as before; the context grey and gradient still cannot be stated (`marks.gradient` covers area fades and line washes only). The value labels the old panel drew are gone too (see labels-on-by-default-missing). The axis now reads 0, 500M, 1B, 1.5B under 'Population' while the deck says 'Population, millions', so the unit is stated twice and in two scales."
+    },
+    {
+      "id": "monochrome-semantic",
+      "status": "open",
+      "note": "Card: the four delay bands are still violet, pink, orange, yellow against the expected four green tints. `ink.series.status` names one ink per state; no tint set can be derived from it. The key has also gained a 'Settlement' heading the Apex key does not have."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Card: Flint keeps the light donut with white cuts beside the #242424 expected panel with #917EE0/#E453BF and dark cuts. Still one set of inks only."
+    },
+    {
+      "id": "slice-order",
+      "status": "closed",
+      "note": "Card: Card (violet) at twelve o'clock, then Wire, ACH, Mobile, Cheque, with Other closing the ring, matching the expected panel's order."
+    },
+    {
+      "id": "ring-labels",
+      "status": "closed",
+      "note": "Card: 46%, 31%, 15%, 8% all whole and inside the ring; 15% on orange and 8% on yellow are now black. One difference remains, filed as slot-label-ink: '31%' is white on pink where FDS prints black."
+    },
+    {
+      "id": "light-weight",
+      "status": "closed",
+      "note": "Text-only card (no panels). In the other cards and browser-pie the slice percentages and key names are visibly lighter than the headline and axis labels, so `weight: 'light'` reaches both roles."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "labels-on-by-default-missing",
+      "title": "On-by-default data labels never reach bars, columns or cells",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "labels-replace-axis",
+      "rule": "'Data labels are on by default in 12px Roboto Light' (`hide-data-label` to disable); ApexCharts prints them inside bars while keeping the axis.",
+      "current": "The theme states `dataLabels.show: 'always'`, but population, medals-grouped, electricity-stacked, temp-anomaly and the focus-gradient card carry no value labels; the habit is tied to dropping the value axis (`measure.suppressWhenValuesPrinted`). The six-slice payments donut (signature, slice-order and dark-mode cards) has no percentages either, while the four- and five-slice donuts do: the documented pie limit of five slices overrides the house's 'always'. temp-heatmap prints nothing in its 72 cells.",
+      "expected": "Values inside bars and columns (light, contrast ink) with the axis kept, and a percentage in every donut segment, as Apex draws them.",
+      "proposal": "`dataLabels.withAxis: 'keep' | 'drop'` so a house can print values and keep its ruler; let `show: 'always'` override the five-slice pie limit; check why heatmap cells skip it.",
+      "charts": [
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "temp-anomaly",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "slot-label-ink",
+      "title": "Label ink is computed from contrast, not taken from the house's per-slot array",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "value-label-placement",
+      "rule": "`categoricalLabelColor: ['#FFFFFF', '#000000', '#000000', '#000000', '#000000', '#000000']`: white only on violet, black on every lighter slot.",
+      "current": "browser-pie and the other-grey card: '12%' white on Safari's pink; the ring-labels card: '31%' white on pink. `contrastWithMark` picks white there, and `categoricalText` is the ink for text written in the series colour, not for text on the mark.",
+      "expected": "Black '12%' on pink; white only on violet.",
+      "proposal": "`ink.series.categoricalOnMark: string[]` parallel to `categorical`, read when `dataLabels.inkMode: 'byPalette'`.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "headline-wraps-early",
+      "title": "Headlines wrap at half the card's width",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "Product-UI cards: the chart fills its container (width 100%), headline on one line where it fits.",
+      "current": "temp-anomaly breaks after 'decade', electricity-stacked after 'by', electricity-mix-area after 'source,' and gapminder-bubble after 'income'. Each canvas sits centred with ~80–100px empty on both sides of a 490px card, so the plot (and the gapminder scatter, ~250px wide) is narrower than it need be.",
+      "expected": "One-line headlines, the canvas taking the card width.",
+      "proposal": "Fit the canvas to the host width before wrapping the title; wrap the headline against the canvas, not the plot.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-wraps-with-room",
+      "title": "Bottom key breaks into two rows while the row has room",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend at the bottom, centred, items 8px apart in one row (`itemMargin: { horizontal: 8 }`).",
+      "current": "browser-pie: 'Chrome Safari Edge' over 'Firefox Other'; electricity-mix-area: 3 + 3 entries. Both rows are narrower than the plot above them.",
+      "expected": "One centred row of five (or six) entries.",
+      "proposal": "Wrap a bottom key against the canvas width, not a column count.",
+      "charts": [
+        "browser-pie",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "key-titled",
+      "title": "Keys carry a heading the FDS legend does not have",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Apex legend: markers and names only, with no title (the theme notes call it 'a bottom, centred, untitled legend').",
+      "current": "'Direction', 'Source' and 'Continent'/'Population (M)' headings print inline before the entries (temp-anomaly, electricity-stacked, gapminder-bubble), and 'Settlement' heads the donut key in the monochrome-semantic and ring-labels cards. `legend.title` has no `never`.",
+      "expected": "Untitled colour keys.",
+      "proposal": "`legend.title: 'never'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "focus gradient with context grey",
+      "need": "The subject filled #1379C4 → #694ED6 (or #C34DD5 → #F04E98), everything else #E5E5E5.",
+      "proposal": "ink.series.focus: { fill: { gradient: [from, to] }, context: '#E5E5E5' } read by a chart-spec emphasis",
+      "probe": "gradient-fill"
+    },
+    {
+      "term": "status tints",
+      "need": "A categorical set made of tints of one status ink (green #008744 shaded to light at 0.65) for an all-positive breakdown.",
+      "proposal": "ink.series.statusTints: { shadeTo: 'light', intensity: 0.65 }",
+      "probe": "monochrome-palette"
+    },
+    {
+      "term": "per-slot label ink",
+      "need": "A fixed text colour for labels on each palette slot (white on violet, black elsewhere).",
+      "proposal": "ink.series.categoricalOnMark: string[] (and the same for sequential steps)",
+      "probe": "value-label-placement"
+    },
+    {
+      "term": "labels with the axis kept",
+      "need": "Values printed on every bar while the value axis stays.",
+      "proposal": "dataLabels.withAxis: 'keep' | 'drop'",
+      "probe": "labels-replace-axis"
+    },
+    {
+      "term": "untitled key",
+      "need": "Colour keys never titled.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "dark mode",
+      "need": "On a dark host: #242424 surface, #917EE0 / #E453BF, dark separators, white key text.",
+      "proposal": "ink.modes.dark: Partial<ThemeInk>",
+      "probe": "dark-mode"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "No value labels; all bars violet.",
+        "Gridlines in rgba(0,0,0,0.12) at hairline are close to invisible."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline breaks after 'decade' with room to spare.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Key headed 'Direction'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "'United States' wraps to two lines under its group.",
+        "Y title 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline breaks after 'by'.",
+        "Nuclear (violet, colour 1) stacks on top.",
+        "Y title 'Share' over 0–100 with no %."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "The '0' y label sits on the 2018 corner, crowding the first x label.",
+        "United States in #FFD100 is a faint line on white."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Title 'Generation (TWh)' over a 0%–100% share axis.",
+        "Headline breaks after 'source,'; key wraps 3 + 3."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Whole percents; Apex prints one decimal (`numberFormat.precision: 'one'` would state it).",
+        "'12%' white on pink.",
+        "Key wraps to two rows."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Scatter squeezed to ~250px wide in a 490px card; headline wraps.",
+        "Log x axis labels only 10,000 and 100,000.",
+        "Two stacked keys with inline headings take ~60px under the plot."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "No values in cells despite `dataLabels.show: 'always'`.",
+        "Axis labels render visibly larger here (~13px) than on the other tiles."
+      ]
+    }
+  ]
+}

@@ -405,10 +405,11 @@ def resolve_canonical_order(
     semantic_type: str,
     annotation: dict[str, Any],
     values: list[Any],
+    locale: Any = None,
 ) -> Optional[list[str]]:
     if annotation.get("sortOrder") and len(annotation["sortOrder"]) > 0:
         return annotation["sortOrder"]
-    return infer_ordinal_sort_order(semantic_type, values)
+    return infer_ordinal_sort_order(semantic_type, values, locale)
 
 
 def resolve_cyclic(semantic_type: str) -> bool:
@@ -563,6 +564,7 @@ def resolve_field_semantics(
     input_value: Any,
     field_name: str,
     values: list[Any],
+    locale: Any = None,
 ) -> dict[str, Any]:
     annotation = normalize_annotation(input_value)
     semantic_type = annotation["semanticType"]
@@ -580,7 +582,7 @@ def resolve_field_semantics(
     zero_class = resolve_zero_class_from_annotation(semantic_type, annotation.get("intrinsicDomain"))
     scale_type = resolve_scale_type(semantic_type, numeric_values)
     domain_constraint = resolve_domain_constraint(semantic_type, annotation, values)
-    canonical_order = resolve_canonical_order(semantic_type, annotation, values)
+    canonical_order = resolve_canonical_order(semantic_type, annotation, values, locale)
     cyclic = resolve_cyclic(semantic_type)
     binning_suggested = resolve_binning_suggested(semantic_type, annotation.get("intrinsicDomain"))
     sort_direction = resolve_sort_direction(semantic_type)

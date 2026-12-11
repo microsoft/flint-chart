@@ -147,7 +147,7 @@ Each T2 maps to exactly one T1. The inventory keeps only types that **change com
 | `Physical` | Quantity, Temperature |
 | `Proportion` | Percentage |
 | `SignedMeasure` | Profit, PercentageChange, Sentiment, Correlation |
-| `GenericMeasure` | Count, Number |
+| `GenericMeasure` | Count, Number, IndexNumber |
 | `Rank` | Rank |
 | `Score` | Score, Rating |
 | `Index` | Index |
@@ -191,7 +191,7 @@ Measure ──────┬── Amount ────────────�
               ├── Physical ─────────── Quantity, Temperature
               ├── Proportion ────────── Percentage
               ├── SignedMeasure ─────── Profit, PercentageChange, Sentiment, Correlation
-              └── GenericMeasure ────── Count, Number
+              └── GenericMeasure ────── Count, Number, IndexNumber
 
 Discrete ─────┬── Rank ─────────────── Rank
               ├── Score ────────────── Score, Rating

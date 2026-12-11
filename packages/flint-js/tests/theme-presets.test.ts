@@ -302,7 +302,7 @@ describe('cartoon mark character', () => {
         expect(baseline).toBeUndefined();
 
         // The band axis Vega already draws is simply drawn last.
-        const bar = spec.layer?.find((l: any) => markTypeOf(l.mark) === 'bar');
+        const bar = spec.layer?.find((l: any) => markTypeOf(l.mark) === 'bar') ?? spec;
         expect(bar.mark.stroke).toBe('#f4f1ea');
         expect(bar.encoding.y.axis.zindex).toBe(1);
         // The measure axis carries the grid, so it must stay behind the bars.
@@ -739,7 +739,7 @@ describe('theme annotation.unitsInAxisTitle', () => {
 
     function yTitle(spec: any): unknown {
         const node = spec.layer?.find((l: any) => l.encoding?.y) ?? spec;
-        return node.encoding?.y?.axis?.title;
+        return node.encoding?.y?.axis?.title ?? node.encoding?.y?.title;
     }
 
     it('states the unit in the title where the house keeps titles', () => {
@@ -749,9 +749,11 @@ describe('theme annotation.unitsInAxisTitle', () => {
         expect(yTitle(spec)).toBe('Sales (kg)');
     });
 
-    it('leaves the title alone where the house has no such rule', () => {
-        const spec = withUnit(theme({ annotation: { axisTitles: 'always' } }));
-        expect(yTitle(spec)).not.toBe('Sales (kg)');
+    it('states a measurement unit in the title the house keeps, asked or not, and leaves the ticks bare', () => {
+        const spec = withUnit(theme({ annotation: { axisTitles: 'always', unit: 'everyTick' } }));
+        expect(yTitle(spec)).toBe('Sales (kg)');
+        const node = spec.layer?.find((l: any) => l.encoding?.y) ?? spec;
+        expect(node.encoding?.y?.axis?.labelExpr ?? '').not.toContain('kg');
     });
 
     it.each(['lastTick', 'everyTick'] as const)('does not duplicate formatted currency with %s units', async (unit) => {
@@ -1055,7 +1057,7 @@ describe('stems and the labels above them', () => {
     const lollipop = (themeSpec: ThemeSpec) => assembleVegaLite({
         data: { values: CO2 },
         semantic_types: { Country: 'Country', Tonnes: 'Quantity' },
-        chart_spec: { chartType: 'Lollipop Chart', encodings: { x: 'Country', y: 'Tonnes' } },
+        chart_spec: { chartType: 'Lollipop Chart', encodings: { x: 'Country', y: 'Tonnes' }, chartProperties: { showValueLabels: true } },
         theme_spec: themeSpec,
     } as any) as any;
 
@@ -1991,7 +1993,7 @@ describe('status ink needs categories that carry a sign', () => {
             theme_spec: 'nyt',
             chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'Temperature', y: 'Precipitation', color: 'City' } },
         } as any);
-        const range: string[] = vl.encoding.color.scale.range;
+        const range: string[] = (vl.encoding ?? vl.layer.find((l: any) => l.encoding?.color)?.encoding).color.scale.range;
         expect(new Set(range.slice(0, rows.length)).size).toBe(rows.length);
     });
 });
@@ -2039,7 +2041,7 @@ describe('a value-sorted bar chart keeps its order when the house prints the val
         const spec: any = assembleVegaLite({
             data: { values },
             semantic_types: { Category: 'Category', Change: { semanticType: 'Amount', unit: 'USD' } },
-            chart_spec: { chartType: 'Bar Chart', encodings: { y: { field: 'Category', sortBy: 'x', sortOrder: 'descending' }, x: { field: 'Change' } } },
+            chart_spec: { chartType: 'Bar Chart', encodings: { y: { field: 'Category', sortBy: 'x', sortOrder: 'descending' }, x: { field: 'Change' } }, chartProperties: { showValueLabels: true } },
             theme_spec: 'economist',
         } as any);
         const layers = (spec.layer ?? [spec]).filter((unit: any) => unit.encoding?.y?.field === 'Category');

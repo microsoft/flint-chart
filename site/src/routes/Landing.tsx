@@ -191,27 +191,29 @@ export function Landing() {
           <h2 style={newsHeadingStyle}>{t('landing.news.title')}</h2>
           <div style={newsListStyle}>
             {([
-              { key: 'release110', href: `${GITHUB_REPO}/releases/tag/1.1`, linkLabel: 'v1.1' },
-              { key: 'release100', to: '/interactions', linkLabel: 'Interactive', video: 'https://youtu.be/JAJy7ToczMs' },
-              { key: 'release051', href: `${GITHUB_REPO}/blob/main/CHANGELOG.md`, linkLabel: 'Changelog' },
-              { key: 'release050', href: `${GITHUB_REPO}/releases/tag/0.5`, linkLabel: 'v0.5.0' },
-            ] as { key: string; href?: string; to?: string; linkLabel: string; video?: string }[]).map((update) => (
+              { key: 'release120', version: 'v1.2', href: `${GITHUB_REPO}/releases/tag/1.2`, linkLabel: t('landing.news.releaseNotes') },
+              { key: 'release110', version: 'v1.1', href: `${GITHUB_REPO}/releases/tag/1.1`, linkLabel: t('landing.news.releaseNotes') },
+              { key: 'release100', version: 'v1.0', to: '/interactions', linkLabel: t('landing.news.demo'), video: 'https://youtu.be/JAJy7ToczMs' },
+              { key: 'release050', version: 'v0.5', href: `${GITHUB_REPO}/releases/tag/0.5`, linkLabel: t('landing.news.releaseNotes') },
+            ] as { key: string; version: string; href?: string; to?: string; linkLabel: string; video?: string }[]).map((update) => (
               <article className="landing-news-item" style={newsItemStyle} key={update.key}>
-                <time style={newsDateStyle} dateTime={t(`landing.news.${update.key}.dateTime`)}>
-                  {t(`landing.news.${update.key}.date`)}
-                </time>
+                <span style={newsDateStyle}>
+                  <strong style={newsVersionStyle}>{update.version}</strong>{' '}
+                  (<time dateTime={t(`landing.news.${update.key}.dateTime`)}>{t(`landing.news.${update.key}.date`)}</time>)
+                </span>
                 <p style={newsTextStyle}>{t(`landing.news.${update.key}.text`)}</p>
                 <span style={newsLinksStyle}>
                 {update.video && (
                   <a
                     className="site-text-link"
-                    style={{ ...newsLinkStyle, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    style={{ ...newsLinkStyle, display: 'inline-flex', alignItems: 'baseline', gap: 4 }}
                     href={update.video}
                     target="_blank"
                     rel="noreferrer"
                     aria-label={t('landing.news.watchVideo')}
                   >
-                    <YouTubeIcon />
+                    {/* The link takes its text's baseline, so it lines up with the links beside it; the icon centres on the text. */}
+                    <span style={{ display: 'inline-flex', alignSelf: 'center' }}><YouTubeIcon /></span>
                     {t('landing.news.video')}
                   </a>
                 )}
@@ -1804,8 +1806,8 @@ const tryItPromptColStyle: CSSProperties = {
 const newsSectionStyle: CSSProperties = {
   ...sectionStyle,
   display: 'grid',
-  gridTemplateColumns: '110px minmax(0, 1fr)',
-  gap: 24,
+  gridTemplateColumns: 'minmax(0, 1fr)',
+  gap: 10,
   paddingTop: 28,
   paddingBottom: 28,
   borderTop: `1px solid ${HAIRLINE}`,
@@ -1825,7 +1827,7 @@ const newsListStyle: CSSProperties = {
 
 const newsItemStyle: CSSProperties = {
   display: 'grid',
-  gridTemplateColumns: '112px minmax(0, 1fr) auto',
+  gridTemplateColumns: '132px minmax(0, 1fr) auto',
   gap: 16,
   padding: '2px 0',
 };
@@ -1835,6 +1837,12 @@ const newsDateStyle: CSSProperties = {
   fontSize: 12.5,
   lineHeight: 1.6,
   fontVariantNumeric: 'tabular-nums',
+  whiteSpace: 'nowrap',
+};
+
+const newsVersionStyle: CSSProperties = {
+  color: siteTheme.text,
+  fontWeight: 600,
 };
 
 const newsTextStyle: CSSProperties = {
@@ -2243,7 +2251,7 @@ const landingInteractiveStyles = `
       padding: 7px 0 !important;
     }
 
-    .landing-news-item time {
+    .landing-news-item > span:first-child {
       grid-column: 1;
     }
 

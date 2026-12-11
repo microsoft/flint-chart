@@ -1,0 +1,226 @@
+{
+  "id": "unhcr",
+  "date": "2026-12-01",
+  "verdict": "Reads as UNHCR on most charts: Lato, a bold black headline, the flat grey y title over the labels, light grey value grid, a black baseline, the fixed population-type colours, the blue top bar on the canvas edge, and 'Source:' then '© UNHCR, The UN Refugee Agency' bottom-left. What gives it away is the space around that: keys at the right with a title where the guide puts them top-left with none, the top bar floating 40–80px above the headline on line charts, and no © line on any chart that gives no source.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "IDPs are now green and Refugees blue (field colours); the blue bar sits on the canvas top, not under the title. Still: the headline wraps to 'to / UNHCR | 1990-2020'; ~80px of blank between bar and headline; end labels in the fill inks (IDPs rgb(43,164,116), not AAA #1F5741); y title 'People (million)' (field name); no small ticks on the baseline; and this card prints no Source/© lines."
+    },
+    {
+      "id": "source-copyright",
+      "status": "closed",
+      "note": "Source-copyright card: 'Source: UNHCR Refugee Data Finder' then '© UNHCR, The UN Refugee Agency' on the next line, bottom-left, small grey Lato, matching p23. The optional 'Note:' line still has no chart-spec slot (see vocabulary)."
+    },
+    {
+      "id": "labels-replace-axis",
+      "status": "closed",
+      "note": "Labelled card matches p23 right: no value axis or gridlines, 'People (million)' as a deck under the headline, fixed two-decimal labels just past the bars (2.60, 1.10, 0.84)."
+    },
+    {
+      "id": "population-type-colours",
+      "status": "closed",
+      "note": "IDPs green, Refugees blue, Stateless yellow, Asylum-seekers cyan, Venezuelans red, and the redundant key is gone. Done through the field's `semantic_types[…].colors`, so each chart must annotate it; the theme still has no house value→colour map. 'Venezuelans displaced abroad' wraps to two lines where p23-style labels fit on one."
+    },
+    {
+      "id": "top-bar-figure",
+      "status": "improved",
+      "note": "The blue 0.5pt rule now runs across the top of the canvas in every chart (sampled #0072BC), as on p16. 'Figure 1' is not drawn on this card because its chart passes no `label`; `chart_spec.label` and `type.kicker` (9pt blue) exist, so it can't be judged here. The gap from bar to headline varies by chart (new gap)."
+    },
+    {
+      "id": "series-text-ink",
+      "status": "improved",
+      "note": "End labels are now darkened to ~3:1 against white ('China' rgb(179,139,45), 'United States' rgb(76,151,177), 'Gas' rgb(181,142,50)), so they're legible. They are not the house's AAA variants (#684D0B, #0B5269): the theme file only uses TEXT_INK in the hand-made panel and never states `ink.series.categoricalText`, which types.ts now offers."
+    },
+    {
+      "id": "pie-labels",
+      "status": "open",
+      "note": "Unchanged: a two-row key over the pie, no names or shares beside the slices. Chrome starts at 12 o'clock as asked. `variants` on `isPartToWhole` could set `dataLabels.show`, but no placement names the category and value outside the rim."
+    },
+    {
+      "id": "footer-copyright-brand",
+      "status": "improved",
+      "note": "Text-only card; judged from the theme and other cards. The © line is now house furniture (`source.credit`, placement nextLine) and prints under any given source. On charts with no source (all ten gallery tiles, the signature) it vanishes with the source line, though the guide recommends it on every web chart."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "keys-right-with-titles",
+      "title": "Colour keys fall to the right with a title instead of top-left untitled",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Legend at the top-left, under the subtitle and above the y title, no title, small squares (p16 anatomy; p21 area chart; unhcrthemes `legend.position = \"top\"`, `legend.title = element_blank()`).",
+      "current": "temp-anomaly and electricity-stacked put the key right of the plot under a small grey 'Direction' / 'Source' title; gapminder-bubble and temp-heatmap put theirs top-left but titled ('Continent', 'Temp (°C)'), and gapminder's size key stands at the right. medals-grouped and browser-pie draw it as asked (top-left, no title). The theme states `placement: ['seriesEnd', 'top']`, `align: 'start'`.",
+      "expected": "Keys in a row top-left under the deck, no titles.",
+      "proposal": "Honour `top` before falling back to `right` when `seriesEnd` cannot apply (bars); add `legend.title: 'never'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "top-bar-floats",
+      "title": "Top bar floats far above the headline on line and area charts",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "brand-rule",
+      "rule": "p16: the 0.5pt top bar, then 'Figure 1' just under it, then the title, one tight block.",
+      "current": "The gap from bar to headline cap is ~20px on population and the bar cards, ~40–45px on us-unemployment, ev-share, temp-anomaly, electricity-mix-area and medals-grouped, and ~80px in the signature and series-text-ink cards.",
+      "expected": "The same tight gap (~10–15px, or a kicker line's height) on every chart.",
+      "proposal": "Anchor `at: 'canvasTop'` furniture to the title block's top rather than the canvas edge whose padding grows with flat-axis-title headroom.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "temp-anomaly",
+        "electricity-mix-area",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "area-end-labels-bold",
+      "title": "Area end labels bold where line end labels are regular",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "value-label-placement",
+      "rule": "All labels Regular 8pt (p16); the p21 end labels 'IDPs', 'Refugees' are regular.",
+      "current": "electricity-mix-area: 'Coal', 'Gas', 'Hydro' … are bold beside the stack; ev-share and the signature set 'Norway', 'IDPs' in regular.",
+      "expected": "Regular weight, series' text ink, for every series-end name.",
+      "proposal": "Draw area series-end names in `type.keyLabel` / `valueLabel` weight as lines do.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pipe-period-wraps",
+      "title": "Headline wraps and strands the '| period' on line two",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Short sentence-case title with the period after a pipe, one line ('Number of refugees and IDPs of concern to UNHCR | 1990-2020', p21).",
+      "current": "Signature card wraps after 'to', leaving 'UNHCR | 1990-2020' on line two, though the plot below is ~70px wider than the first line; temp-anomaly and electricity-mix-area wrap similarly.",
+      "expected": "One line at the plot width, or a break before the pipe that keeps '| 1990-2020' with its title.",
+      "proposal": "Wrap headlines to the plot's full width, and treat ' | ' as a preferred break.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "note line",
+      "need": "An optional 'Note: …' line above 'Source:' in 7pt 85% black (p16).",
+      "proposal": "chart_spec.notes[] with source.noteLeadIn: 'Note:' drawn before the source",
+      "probe": "source-line"
+    },
+    {
+      "term": "credit without a source",
+      "need": "'© UNHCR, The UN Refugee Agency' on every web chart, whether or not the chart names a source.",
+      "proposal": "source.credit.show: 'always' | 'withSource'",
+      "probe": "brand-mark"
+    },
+    {
+      "term": "no key title",
+      "need": "Keys never carry their field name; `legend.title` offers whenAmbiguous/always only.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "house category colours",
+      "need": "Population types, regions and gender keep fixed colours in every chart, stated once by the house rather than per chart.",
+      "proposal": "ink.series.vocabularies: { populationType: { Refugees: '#0072BC', IDPs: '#32C189', … } } consulted by field semantic type",
+      "probe": "semantic-category-colors"
+    },
+    {
+      "term": "category limit",
+      "need": "At most six categories per chart; past that, group into 'Other'.",
+      "proposal": "chartPolicy.maxCategories: 6 (report, or fold the rest into `roles.other`)",
+      "probe": "chart-type-policy"
+    },
+    {
+      "term": "pie slice labels",
+      "need": "Each slice named with its share outside the rim ('Chrome 65%'), no key.",
+      "proposal": "dataLabels.placement: 'outsideRim' with dataLabels.content: 'nameAndValue'",
+      "probe": "pie-rules"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "~45px blank between the top bar and the headline.",
+        "Flat 'Unemployment (%)' title repeats the headline's '(%)'.",
+        "No small ticks on the baseline (p21 has them at each labelled year)."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Key at the right with a 'Direction' title; key labels ~7px against the stated 11px.",
+        "Headline wraps, putting '(°C vs 1951–1980)' alone on line two.",
+        "Ticks mix decimals: '1.2', '1', '0.8'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "'China' and 'United States' darkened only to ~3:1, not the AAA inks.",
+        "x labels 2019 and 2021 with no readings."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "'Population' axis title repeats the headline's subject; p23 writes 'Number of people (million)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Category labels ~7px ('United States' barely legible) against the stated 11px.",
+        "Flat 'Count' title is a field name; the guide writes a measure with its unit."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key at the right with a 'Source' title, which reads like the source line.",
+        "'United States' wraps to two lines while the others are one."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Flat title 'Generation (TWh)' over a 0%–100% share ruler.",
+        "'%' on every tick; p16 keeps the unit in the y title.",
+        "Series names bold."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "'Continent' key title; size key at the right, ~30px from the plot.",
+        "Log x axis labels only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred over the pie, unlike every other tile's left-aligned headline.",
+        "Key wraps after three entries into two rows; no slice labels."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline set ~18px here against ~14px on the other tiles.",
+        "Key titled 'Temp (°C)', repeating the headline's '(°C)'.",
+        "'−10' and '0' crowd each other at the left of the key."
+      ]
+    }
+  ]
+}

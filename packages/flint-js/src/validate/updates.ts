@@ -3,7 +3,7 @@
 
 import type { ChartAssemblyInput, ChartWarning } from '../core/types';
 import type { SemanticAnnotation } from '../core/field-semantics';
-import { CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, isDeprecatedUpdateOp, type ChartOverlaySpec, type ChartUpdate, type ChartUpdateOp, type RegionAnnotationSpec, type UpdateTarget } from '../core/interaction-contracts';
+import { CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, isDeprecatedUpdateOp, type ChartOverlaySpec, type ChartUpdate, type ChartUpdateOp, type ReferenceAnnotationSpec, type RegionAnnotationSpec, type UpdateTarget } from '../core/interaction-contracts';
 import { temporalFieldValue } from '../core/resolve-semantics';
 import { isWhereSelector, selectorConditions, selectorRowTest, selectorText, type RowComparison } from '../core/target-selector';
 import { geoOverlayChannels, isGeoOverlay, overlayChannels } from '../vegalite/interactions/presentation/overlay-channels';
@@ -59,18 +59,37 @@ interface Chart {
 /** The fields text marks print in an assembled Vega-Lite spec, at any depth. */
 function printedFieldsOf(spec: unknown): string[] {
     const fields = new Set<string>();
+    const texts: string[] = [];
+    // A label printed from a computed field — a value with its unit, `+208%` — prints the fields its
+    // expression reads.
+    const computed = new Map<string, string>();
     const visit = (node: unknown): void => {
         if (!node || typeof node !== 'object') return;
         const record = node as Record<string, any>;
+        for (const step of Array.isArray(record.transform) ? record.transform : []) {
+            if (typeof step?.calculate === 'string' && typeof step.as === 'string') computed.set(step.as, step.calculate);
+        }
         const mark = typeof record.mark === 'string' ? record.mark : record.mark?.type;
         const field = record.encoding?.text?.field;
-        if (mark === 'text' && typeof field === 'string') fields.add(field);
+        if (mark === 'text' && typeof field === 'string') texts.push(field);
         for (const key of ['layer', 'vconcat', 'hconcat', 'concat'] as const) {
             if (Array.isArray(record[key])) record[key].forEach(visit);
         }
         if (record.spec) visit(record.spec);
     };
     visit(spec);
+    const read = (field: string, seen: Set<string>): void => {
+        const expr = computed.get(field);
+        if (expr === undefined || seen.has(field)) {
+            fields.add(field);
+            return;
+        }
+        seen.add(field);
+        for (const [, quoted, single, bare] of expr.matchAll(/datum\[\s*"([^"]+)"\s*\]|datum\[\s*'([^']+)'\s*\]|datum\.([A-Za-z_$][\w$]*)/g)) {
+            read(quoted ?? single ?? bare, seen);
+        }
+    };
+    for (const field of texts) read(field, new Set());
     return [...fields];
 }
 
@@ -103,7 +122,7 @@ function repeatedValue(chart: Chart, op: Extract<ChartUpdateOp, { op: 'annotate-
         const repeated = stated.find(({ value, decimals }) => printed.some((shown) => Math.abs(shown - value) < 0.5 * 10 ** -decimals));
         if (repeated) {
             return `the note repeats ${field} ${cell(repeated.value)}, which the chart already prints on the mark. `
-                + 'Say what the chart does not: why the mark stands out, what changed, how it compares.';
+                + 'Say what the chart does not (why the mark stands out, what changed, how it compares), or set text "" to point with the highlight alone.';
         }
     }
     return undefined;
@@ -304,6 +323,18 @@ function regionProblem(chart: Chart, value: RegionAnnotationSpec): string | unde
     return undefined;
 }
 
+/** Why a reference line cannot be drawn: no axis, or both axes, or a value off it. */
+function referenceProblem(chart: Chart, value: ReferenceAnnotationSpec): string | undefined {
+    const axes = chart.semantics.axisFields ?? {};
+    const named = (['x', 'y'] as const).filter((axis) => value[axis] !== undefined);
+    if (named.length !== 1) return 'a reference line marks one value: give `y` (a line across the plot) or `x` (a line up it), not both.';
+    const axis = named[0];
+    const field = axes[axis];
+    if (!field) return `the chart has no ${axis} axis; a reference line marks a value of ${(['x', 'y'] as const).filter((other) => axes[other]).join(' or ') || 'an axis'}.`;
+    if (!onAxis(chart, axis, value[axis])) return `${cell(value[axis])} is not a value of the ${axis} axis (${field.field}, ${field.type}).`;
+    return undefined;
+}
+
 function checkOp(chart: Chart, op: ChartUpdateOp): UpdateOpCheck {
     const result = (text: string, reason?: string): UpdateOpCheck =>
         reason ? { op: op.op, text, ok: false, reason } : { op: op.op, text, ok: true };
@@ -327,6 +358,12 @@ function checkOp(chart: Chart, op: ChartUpdateOp): UpdateOpCheck {
         case 'annotate-region': {
             if (op.value === null) return result(`removes region "${op.name}"`);
             return result(regionText(op.name, op.value), regionProblem(chart, op.value));
+        }
+        case 'annotate-reference': {
+            if (op.value === null) return result(`removes reference line "${op.name}"`);
+            const axis = op.value.y !== undefined ? 'y' : 'x';
+            const caption = op.value.text !== undefined ? `, labelled "${op.value.text}"` : '';
+            return result(`reference line "${op.name}" at ${axis} ${cell(op.value[axis])}${caption}`, referenceProblem(chart, op.value));
         }
         case 'annotate-enclosure': {
             if (op.value === null) return result(`removes enclosure "${op.name}"`);
@@ -415,6 +452,13 @@ const OP_SHAPES = {
             value: (v: unknown) => v === null || (isObject(v)
                 && (Array.isArray(v.x) || Array.isArray(v.y) || Array.isArray(v.longitude) || Array.isArray(v.latitude))
                 && (['x', 'y', 'longitude', 'latitude'] as const).every((axis) => v[axis] === undefined || Array.isArray(v[axis]))),
+        },
+    },
+    'annotate-reference': {
+        shape: "{ op, name, value: { y?: value, x?: value, text?, style?: 'dashed' | 'solid', color? } | null }",
+        fields: {
+            name: isName,
+            value: (v: unknown) => v === null || (isObject(v) && (v.y !== undefined) !== (v.x !== undefined)),
         },
     },
     'annotate-enclosure': {

@@ -429,7 +429,7 @@ const morningstar: StyleGuideTheme = {
       severity: 'medium',
       probe: 'brand-rule',
       rule: 'Plot, y-label column and legend column each bounded by a solid black rule at the top and at the base; no box.',
-      current: '`structure.frame` is all four sides or none, so the top rule is stated as `furniture: headerRule`. Flint draws that rule under the title block, across the plot width only; the y-label column and legend column get none.',
+      current: '`structure.frame` is all four sides or none, so the top rule is stated as `furniture: headerRule`. Flint draws that rule under the title block, one line across the y-label column, plot and legend together, rather than at the top of the highest value; there is no matching rule at the base.',
       expected: 'Three aligned top rules (column, plot, legend) at the height of the highest value, matched by three at the base.',
       proposal: '`structure.frame: { top, bottom, left, right }` per side, and a `furniture.headerRule` anchored to the chart top that spans label and legend columns.',
     },

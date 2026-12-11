@@ -1,0 +1,246 @@
+{
+  "id": "sonos",
+  "date": "2026-12-01",
+  "verdict": "The coral/teal/ultramarine inks, the big bold headline under a SONOS line and the dotted value grid read as Sonos, but the charts are ordinary boxed charts, not full-bleed hero graphics. What most gives it away is a glitch: the white increment rules meant for the stacked area also run through the middle of every bar and cut every line.",
+  "likeness": 2,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Right now: white increment rules through the stack every 5 years, stopping at its top; round key swatches; the SONOS line over the headline; the stacking order (blue base, red top); flat inks; the deck as written. Still a boxed chart: a 0–25,000 dotted ruler with an empty band above the 20,000 peak; a rotated 'Generation (TWh)' title under `axisTitles: omit`; years in regular black under the plot, not bold white inside the blue band; no ringed vertex markers or values; the key a 'Source' row under the deck, not round entries top-right."
+    },
+    {
+      "id": "wordmark",
+      "status": "improved",
+      "note": "Wordmark card and every tile: 'SONOS' heads the chart as `text` furniture above the headline. It is set solid in black weight; the guide's wordmark (spreads 52, 69, p104) is wide-tracked, and `TypeRole` has no letter-spacing. The chart-type name ('Bar chart / hero data') beside the wordmark is still missing; `type.kicker` sits above the title, not beside the mark. Flint's panel also draws a white line through every bar and a '0 500M 1B 1.5B' axis titled 'Population'."
+    },
+    {
+      "id": "round-key",
+      "status": "improved",
+      "note": "Area, line, scatter and pie keys now use round swatches (signature, ev-share, gapminder-bubble, browser-pie). Bar keys stay square: round-key card (Gold/Silver/Bronze), medals-grouped, temp-anomaly, electricity-stacked, label-and-value. `legend.swatch: 'circle'` now exists, but the theme doesn't state it. The card's key does sit under the deck, left-aligned."
+    },
+    {
+      "id": "label-and-value",
+      "status": "regressed",
+      "note": "The bold white shares (65, 12, 12, 6) that used to sit inside the sections are gone; today's bar has no values. Names are only in a square-swatch 'Browser' key above, the deck reads 'Share (%)', and a white hairline runs along the bar's middle (see new gap). Two-role labels, corner placement and size-by-area still can't be stated."
+    },
+    {
+      "id": "reversed",
+      "status": "open",
+      "note": "Flint panel: the white chart only. A coral area with white 5-year rules, a rotated 'Unemployment (%)' title, and no vertex markers although `geometry.point.presence` is `full`. `variants` still may not vary `ink`, so the black version can't be stated."
+    },
+    {
+      "id": "patterns",
+      "status": "improved",
+      "note": "The card has no panels; judged from the theme, types.ts and the gallery. `marks.texture.patterns` can now name a house sequence ('diagonal' for hatch, 'dots' for dotted), but there is no 'waves', and nothing says 'pattern before another colour'. The theme states no texture, so electricity-mix-area's fifth and sixth series are tints ('Wind & solar' pale red, 'Other' pale teal)."
+    },
+    {
+      "id": "axis-weights",
+      "status": "improved",
+      "note": "The card has no panels; judged from the signature card and gallery tiles. White increment rules over the data can now be stated (`grid.category.layer: 'front'`) and are drawn through the areas (signature, electricity-mix-area). The same rule also cuts bars and lines (new gap). Bold x labels, Regular y labels and labels reversed out over data still can't be stated: there is one `type.axisLabel`, and `AxisRole` has no label type."
+    },
+    {
+      "id": "hero-forms",
+      "status": "open",
+      "note": "The card has no panels; judged from the theme and the template list. There is still no fan, stacked-radial or packed-bubble template and no chart-type policy. Treemap, Sunburst and Rose templates exist, but the gallery draws only standard forms."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "front-grid-cuts-marks",
+      "title": "White increment rules slice every bar and break every line",
+      "kind": "visual-quality",
+      "severity": "high",
+      "probe": "gridline-style",
+      "rule": "'White vertical line markers for each increment of the horizontal axis stretching to the highest value', on the stacked area graph (spread 69). Bar and line spreads have no such rules; the large stacked bar has 'no gap between sections'.",
+      "current": "The category grid is drawn white in front of every mark. population and the wordmark card: a white line along the middle of every bar. temp-anomaly: down every bar. medals-grouped and the round-key card: through each group's middle (Silver) bar. electricity-stacked: through every column; label-and-value: along the Desktop bar. Lines show small breaks at the rules: us-unemployment at 2005, 2010 and 2015, ev-share at every year.",
+      "expected": "Increment rules on areas only, stopping at the top of the stack; bars and lines untouched.",
+      "proposal": "Flint: draw a front category grid only through stacked areas, never at band centres or across line strokes. House now: `variants: [{ when: { hasBandedAxis: true }, then: { structure: { grid: { category: 'omit' } } }, because: 'rules are for areas' }]`.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "ev-share",
+        "population",
+        "medals-grouped",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "key-drifts-right",
+      "title": "Key stated on top falls back to the right on most charts",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "'Legend … with circular swatches aligned underneath the title' (spread 52), or top-right inside the area graph (spread 69). The theme states `legend.placement: ['top']`, left-aligned.",
+      "current": "Top only on bars and the heatmap (medals-grouped, temp-anomaly, temp-heatmap). ev-share, electricity-stacked, electricity-mix-area, gapminder-bubble and browser-pie stand their keys in a column right of the plot, narrowing it by ~110px.",
+      "expected": "A row of round swatches under the deck on every chart.",
+      "proposal": "Honour a single stated placement; wrap the row (as on bars) before falling back to `right`.",
+      "charts": [
+        "ev-share",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "omitted-axis-titles-drawn",
+      "title": "Axis titles print although the theme omits them",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "Axis titles are usually omitted; the large chart title names the measure. The theme states `annotation.axisTitles: 'omit'`.",
+      "current": "Rotated 'Generation (TWh)' (signature), 'Unemployment (%)' (reversed card) and 'Count' (round-key card), all beside a deck. 'Population' under the wordmark card's ruler; 'GDP per capita' under gapminder-bubble.",
+      "expected": "No axis titles; at most the unit in the deck.",
+      "proposal": "Apply `axisTitles: 'omit'` to every axis, including when the author wrote a deck.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "headline-wraps-tiles",
+      "title": "The 26px headline wraps on most tiles and crowds the plot",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Huge bold 'Chart title' set inside the graphic, aligned to the start of the bars or the outermost axis (spreads 52, 69); the graphic keeps most of the page.",
+      "current": "Six of ten tiles break the headline in two (us-unemployment, temp-anomaly, electricity-stacked, electricity-mix-area, gapminder-bubble, browser-pie), as does the round-key card. With the SONOS line and deck, the title block takes ~110 of a ~340px tile. Breaks leave short tails ('2000–2023 (%)', 'share, 2024').",
+      "expected": "Headline scaled to hold one or two balanced lines, the plot keeping most of the height.",
+      "proposal": "`type.headline.size` as a range ({ max: 26, min: 18 }) fitted to the width, with balanced breaks.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "per-axis label type",
+      "need": "x increments in Bold, y labels in Regular.",
+      "proposal": "structure.axis.categorical.label / structure.axis.measure.label: TypeRole",
+      "probe": "type-weight-scale"
+    },
+    {
+      "term": "labels reversed out inside the data",
+      "need": "x labels inside the bottom band in white, to the right of their marker except the last, which aligns left.",
+      "proposal": "structure.axis.categorical.labelPosition: 'insidePlot' with labelInk: 'contrastWithMark' and lastLabelAlign: 'end'",
+      "probe": "axis-label-alignment"
+    },
+    {
+      "term": "vertex markers on areas",
+      "need": "Coloured dots with a white ring at every area vertex, each with a small bold value.",
+      "proposal": "geometry.area.vertices: { presence, size, halo, valueLabel } (`geometry.point.presence` covers lines only)",
+      "probe": "value-label-placement"
+    },
+    {
+      "term": "label + value pair",
+      "need": "Name in Regular above the value in Bold, at a section's bottom-left, the value sized to its section.",
+      "proposal": "dataLabels.content: ['label','value'], dataLabels.placement: 'cornerBottomStart', dataLabels.sizeBy: 'markArea'",
+      "probe": "value-label-placement"
+    },
+    {
+      "term": "letter-spacing",
+      "need": "The wide-tracked SONOS wordmark (and tracked headers) as text furniture.",
+      "proposal": "TypeRole.letterSpacing (em)",
+      "probe": "type-case"
+    },
+    {
+      "term": "pattern before tint",
+      "need": "Past the core set: hatch, dots, then waves on the base colours before any tint.",
+      "proposal": "TexturePattern 'waves' and ink.series.exhaustion: 'pattern' | 'tint'",
+      "probe": "pattern-fill"
+    },
+    {
+      "term": "reversed version",
+      "need": "The same chart on black: white type and gridlines, same coral, white-ringed markers.",
+      "proposal": "modes.dark: { ink } (variants may not vary ink)",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "chart-type policy",
+      "need": "Prefer hero forms; no stacked bars over six sets; fan/radial not for precise comparison.",
+      "proposal": "chartPolicy: { preferred, discouraged, maxSeries: { stackedBar: 6 } }",
+      "probe": "chart-type-policy"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "White category rules break the line at 2005, 2010 and 2015.",
+        "No vertex dots on this line, while ev-share has them at every year.",
+        "Headline wraps, leaving '2000–2023 (%)' on line two; deck 'Unemployment (%)' repeats it."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "White line down the middle of every bar.",
+        "Below-average bars in coral, the house's lead colour; above-average in teal.",
+        "Ticks mix decimals: 1.2, 1, 0.8.",
+        "Headline wraps after 'by'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key in a column on the right despite `placement: ['top']`.",
+        "White year rules nick all four lines, including at the unmarked 2019 and 2021; vertex dots appear only at 2018, 2020, 2022 and 2023."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "White line along the middle of all ten bars.",
+        "Deck 'Population' only restates the field."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Each group's middle (Silver) bar is split by a white line.",
+        "Square key swatches; deck 'Count'."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "White line through the centre of every column.",
+        "Key on the right with a 'Source' heading; headline wraps after 'mix'; 'United States' wraps under its column."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share ruler.",
+        "Fifth and sixth series are tints ('Wind & solar' pale red, 'Other' pale teal) where the guide asks for patterns first.",
+        "Key on the right, 'Wind & solar' wrapping."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "x axis labels only 10,000 and 100,000, plus a 'GDP per capita' title.",
+        "Keys on the right; headline wraps."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key on the right, not under the title; headline wraps after 'market'.",
+        "Shares are bold numbers only; the guide pairs a Regular name with the Bold value on the slice."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'.",
+        "The blue ramp's light end (Moscow, winter) is a grey-lilac near #D5D4EE, close to the cell gaps."
+      ]
+    }
+  ]
+}

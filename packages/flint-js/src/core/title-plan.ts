@@ -3,6 +3,7 @@ import type { ChartStructure } from './structure';
 import type { DesignDecisions } from './theme/types';
 import { applyTextCase } from './text-case';
 import { trailingParenthetical } from './trailing-parenthetical';
+import { titleNamesUnit } from './field-semantics';
 import { tableTextMeasurer } from './text-width';
 import { canvasContentWidth, fitDeckText, fitHeadlineText, plotHeightAfter, textPx, titleMeasures } from './title-fit';
 import type { LayoutResult } from './types';
@@ -76,7 +77,8 @@ function printedAxisTitles(inputs: TitlePlanInputs): Record<'x' | 'y', string[]>
         if (!axis.title.show) out[channel] = [];
         else if (axis.title.unit) {
             const unit = axis.title.unit;
-            out[channel] = out[channel].map((title) => (title.includes(`(${unit})`) ? title : `${title} (${unit})`));
+            // A blank title stays blank: a lone `($)` names nothing.
+            out[channel] = out[channel].map((title) => (titleNamesUnit(title, unit) || !title.trim() ? title : `${title} (${unit})`));
         }
     }
     return out;
@@ -99,26 +101,135 @@ export function alreadyNamed(title: string, said: string, tickUnit?: string): bo
 }
 
 /** The unit an axis prints on its ticks, if it prints one. */
-export function tickUnitOf(axis: { unit?: { text: string; where: string } } | undefined): string | undefined {
-    return axis?.unit && axis.unit.where !== 'never' ? axis.unit.text : undefined;
+export function tickUnitOf(axis: { unit?: { text: string; where: string; unlessTitled?: boolean } } | undefined): string | undefined {
+    // A unit the ticks carry only when untitled is the title's to say.
+    return axis?.unit && axis.unit.where !== 'never' && !axis.unit.unlessTitled ? axis.unit.text : undefined;
 }
 
-/** The deck the theme writes: the author's, then each axis title it keeps in the deck, named by axis when both are. */
+/** Whether an axis draws anything at all: its labels, its rule, its ticks or its grid. */
+function axisDrawn(axis: DesignDecisions['axes']['x']): boolean {
+    return !axis || axis.label.show !== false || axis.domain.show || axis.ticks.show || axis.grid.show;
+}
+
+/** A title written as a column name (`yoy_change`, `unitPrice`), which reads as code in a deck. */
+function codeLike(title: string): boolean {
+    const bare = trailingParenthetical(title)?.before ?? title;
+    return /_/.test(bare) || /[a-z][A-Z]/.test(bare);
+}
+
+/**
+ * Where each axis title the house moves into the deck goes, once its text is known. A fixed rule:
+ *
+ * - The author wrote a deck: it is the author's, and nothing is appended to it. A drawn axis keeps
+ *   its title; an axis that is not drawn (its values printed on the marks) drops it, and only its
+ *   unit goes after the deck where nothing else on the chart states it (`deckUnitOnly`).
+ * - No deck: one title becomes it — the measure's, y where both axes measure. It stays on a drawn
+ *   axis where it reads as a column name or runs past one line of `room`. Other titles stay on their
+ *   axes where these are drawn, and are dropped where not: only one axis is ever named in the deck,
+ *   so a deck never names axes by letter ("X: …; Y: …").
+ *
+ * The author decides the rest: a title they do not want is hidden on its encoding, and one they
+ * want in the deck they write there.
+ */
+export function settleDeckTitles(
+    axes: DesignDecisions['axes'],
+    titles: Record<'x' | 'y', string | null | undefined>,
+    context: { authored?: string; room: number; fits?: (title: string) => number },
+): DesignDecisions['axes'] {
+    const moving = (['x', 'y'] as const).filter((channel) => {
+        const title = axes[channel]?.title;
+        return title?.show && title.placement === 'subtitle' && typeof titles[channel] === 'string' && titles[channel]!.trim();
+    });
+    if (!moving.length) return axes;
+    const authored = Boolean(context.authored?.trim());
+    const measures = moving.filter((channel) => axes[channel]!.role === 'measure');
+    const chosen = measures.includes('y') ? 'y' : measures[0] ?? (moving.includes('y') ? 'y' : moving[0]);
+    const out = { ...axes };
+    for (const channel of moving) {
+        const axis = axes[channel]!;
+        const title = titles[channel]!;
+        const drawn = axisDrawn(axis);
+        const onAxis = authored ? drawn
+            : channel !== chosen ? drawn
+                : drawn && (codeLike(title) || (context.fits ? context.fits(title) > context.room : false));
+        if (onAxis) {
+            const { placement: _placement, unlessNamed: _unlessNamed, axisPlacement, ...rest } = axis.title;
+            out[channel] = { ...axis, title: { ...rest, ...(axisPlacement ? { placement: axisPlacement } : {}) } };
+        } else if (authored) {
+            out[channel] = { ...axis, title: { ...axis.title, deckUnitOnly: true } };
+        } else if (channel !== chosen) {
+            out[channel] = { ...axis, title: { ...axis.title, show: false } };
+        }
+    }
+    return out;
+}
+
+/**
+ * What an axis title the house moves into the deck adds to it: the whole title, its unit alone, or
+ * nothing. Nothing where the headline or deck already says it word for word (where the house asks
+ * that be checked); a unit alone where the axis was settled to carry only its unit, and nothing
+ * else on the chart — its ticks, its printed values, the author's deck — states it.
+ */
+export function deckShare(
+    title: string, channel: 'x' | 'y', design: DesignDecisions, said: { headline?: string; authored?: string },
+): { title: string } | { unit: string } | undefined {
+    const axis = design.axes[channel];
+    if (axis?.title.placement !== 'subtitle') return undefined;
+    if (axis.title.deckUnitOnly) {
+        const unit = (trailingParenthetical(title)?.inner ?? axis.title.unit)?.trim();
+        if (!unit) return undefined;
+        const lower = unit.toLowerCase();
+        const labels = design.dataLabels;
+        const shown = [tickUnitOf(axis), labels.show ? labels.unit : undefined,
+            labels.show && unit === '%' && /%$/.test(labels.format ?? '') ? '%' : undefined];
+        if (shown.some((u) => u?.trim().toLowerCase() === lower)) return undefined;
+        const words = (said.authored ?? '').toLowerCase().split(/[^\p{L}\p{N}%$€£°]+/u);
+        return words.includes(lower) ? undefined : { unit };
+    }
+    const unlessNamed = axis.title.unlessNamed;
+    const named = [unlessNamed === 'deck' ? undefined : said.headline, said.authored].filter(Boolean).join(' ');
+    if (unlessNamed && alreadyNamed(title, named, tickUnitOf(axis))) return undefined;
+    return { title };
+}
+
+/**
+ * The deck the theme writes from the author's and what each axis adds: a unit alone goes after the
+ * author's deck in brackets; whole titles follow it, named by axis when both axes add one.
+ */
+export function composeDeck(
+    authored: string | undefined, shares: Partial<Record<'x' | 'y', Array<ReturnType<typeof deckShare>>>>,
+): string | undefined {
+    const units = new Set<string>();
+    const titles: Array<['x' | 'y', string[]]> = [];
+    for (const channel of ['x', 'y'] as const) {
+        const own = new Set<string>();
+        for (const share of shares[channel] ?? []) {
+            if (share && 'unit' in share) units.add(share.unit);
+            else if (share) own.add(share.title);
+        }
+        if (own.size) titles.push([channel, [...own]]);
+    }
+    if (!titles.length && !units.size) return authored;
+    const base = authored && units.size ? `${authored} (${[...units].join(', ')})` : authored;
+    const labels = titles.map(([channel, names]) => `${titles.length > 1 ? `${channel.toUpperCase()}: ` : ''}${names.join(', ')}`);
+    return [base ?? '', ...labels].filter(Boolean).join('; ');
+}
+
+/** The deck the theme writes: the author's, then what each axis title it keeps in the deck adds to it. */
 function deckText(inputs: TitlePlanInputs): string | undefined {
     const authored = inputs.title?.subtitle?.join(' ');
     if (!inputs.themed) return authored;
     const printed = printedAxisTitles(inputs);
+    const said = { headline: inputs.title?.text, authored };
+    const shares: Partial<Record<'x' | 'y', Array<ReturnType<typeof deckShare>>>> = {};
     for (const channel of ['x', 'y'] as const) {
-        const unlessNamed = inputs.design.axes[channel]?.title.unlessNamed;
-        if (!unlessNamed) continue;
-        const said = (unlessNamed === 'deck' ? [authored] : [inputs.title?.text, authored]).filter(Boolean).join(' ');
-        printed[channel] = printed[channel].filter((title) => !alreadyNamed(title, said, tickUnitOf(inputs.design.axes[channel])));
+        // A unit nothing else on the chart carries goes after the author's deck.
+        const unitInDeck = inputs.design.axes[channel]?.unitInDeck;
+        if (unitInDeck) shares[channel] = [{ unit: unitInDeck }];
+        if (inputs.design.axes[channel]?.title.placement !== 'subtitle') continue;
+        shares[channel] = [...(shares[channel] ?? []), ...[...new Set(printed[channel])].map((title) => deckShare(title, channel, inputs.design, said))];
     }
-    const moved = (['x', 'y'] as const)
-        .filter((channel) => inputs.design.axes[channel]?.title.placement === 'subtitle' && printed[channel].length > 0);
-    if (!moved.length) return authored;
-    const labels = moved.map((channel) => `${moved.length > 1 ? `${channel.toUpperCase()}: ` : ''}${[...new Set(printed[channel])].join(', ')}`);
-    return [authored ?? '', ...labels].filter(Boolean).join('; ');
+    return composeDeck(authored, shares);
 }
 
 /** The category labels beside the plot: as wide as the longest name, its padding and its tick. */

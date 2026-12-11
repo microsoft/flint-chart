@@ -10,6 +10,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { compile } from 'vega-lite';
+import { parse, View } from 'vega';
 import { assembleVegaLite, assemblePlotly, getChartOptions } from '../src';
 
 const REGIONS = ['N', 'S', 'E', 'W', 'C', 'Co', 'NE', 'SW'];
@@ -80,4 +82,93 @@ describe('facetColumns property', () => {
     expect(plotlyColumnCount(assemblePlotly(makeInput(2)))).toBe(2);
     expect(plotlyColumnCount(assemblePlotly(makeInput(3)))).toBe(3);
   });
+
+  it.each([false, true])('keeps start and end labels inside real panels (string ticks: %s)', async (stringTicks) => {
+    for (const { panels, width } of [{ panels: 11, width: 932 }, { panels: 12, width: 932 }, { panels: 11, width: 600 }]) {
+      const spec = assembleVegaLite({
+        data: {
+          values: Array.from({ length: panels }, (_, panel) =>
+            Array.from({ length: 241 }, (_, month) => ({
+              item: `Item ${panel}`,
+              date: new Date(Date.UTC(2005, 7 + month)).toISOString().slice(0, 10),
+              value: month + panel,
+            }))).flat(),
+        },
+        semantic_types: { item: 'Category', date: 'Date', value: 'Number' },
+        chart_spec: {
+          chartType: 'Line Chart',
+          encodings: { x: 'date', y: 'value', column: 'item' },
+          baseSize: { width, height: 553 },
+          canvasSize: { width, height: 553 },
+          chartProperties: { facetColumns: 4, showPoints: false },
+        },
+        field_display_names: { item: ' ', date: ' ', value: ' ' },
+        theme_spec: { extends: 'nyt', type: { axisLabel: { size: 12 } }, legend: { show: 'never' } },
+      });
+      const compiled: any = compile(spec).spec;
+      if (stringTicks) {
+        const visit = (group: any): void => {
+          for (const axis of group.axes ?? []) {
+            const text = axis.encode?.labels?.update?.text;
+            if (axis.scale !== 'x' || typeof text?.signal !== 'string') continue;
+            // A host may transport Date values as ISO strings rather than Date objects.
+            text.signal = text.signal.replaceAll('datum.value', 'utcFormat(datum.value, "%Y-%m-%dT%H:%M:%S.%LZ")');
+          }
+          for (const child of group.marks ?? []) if (child.type === 'group') visit(child);
+        };
+        visit(compiled);
+      }
+      const view = new View(parse(compiled), { renderer: 'none' });
+      try {
+        await view.runAsync();
+        const footers: any[][] = [];
+        const visit = (item: any, labels?: any[]): void => {
+          if (item.mark?.role === 'column-footer') {
+            labels = [];
+            footers.push(labels);
+          }
+          if (labels && item.mark?.role === 'axis-label' && item.opacity !== 0 && item.text) labels.push(item);
+          for (const child of item.items ?? []) visit(child, labels);
+        };
+        visit((view.scenegraph() as any).root);
+        expect(footers).toHaveLength(4);
+        for (const labels of footers.slice(0, panels === 11 ? 3 : 4)) {
+          expect(labels[0].text).toBe('2005');
+          expect(labels.at(-1).text).toBe('2025');
+          expect(Number(labels[0].datum.value)).toBe(Date.UTC(2005, 7, 1));
+          expect(Number(labels.at(-1).datum.value)).toBe(Date.UTC(2025, 7, 1));
+          expect(labels.length).toBeGreaterThanOrEqual(2);
+          expect(labels[0].bounds.x1).toBeGreaterThanOrEqual(0);
+          expect(labels.at(-1).bounds.x2).toBeLessThanOrEqual(view.signal('child_width'));
+          for (let index = 1; index < labels.length; index++) {
+            expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(2);
+          }
+        }
+        if (panels === 11) expect(footers[3]).toEqual([]);
+      } finally {
+        view.finalize();
+      }
+    }
+  });
+
+});
+
+describe('the shape of a faceted line chart', () => {
+    it('banks each panel on its own slopes, not on jumps from one panel to the next', async () => {
+        const { vegaLiteStages } = await import('../src/vegalite/assemble');
+        // Twelve rising lines, each in its own panel; across panels, the values at one date sit far apart.
+        const values = Array.from({ length: 12 }, (_, panel) => Array.from({ length: 241 }, (_, month) => ({
+            item: `Item ${panel}`,
+            date: new Date(Date.UTC(2005, 7 + month)).toISOString().slice(0, 10),
+            change: month * (0.15 + (12 - panel) * 0.06) + Math.sin(month / 6) * (panel + 1),
+        }))).flat();
+        const { plan } = vegaLiteStages({
+            data: { values },
+            semantic_types: { item: 'Category', date: 'Date', change: 'Quantity' },
+            chart_spec: { chartType: 'Line Chart', encodings: { x: 'date', y: 'change', column: 'item' }, baseSize: { width: 932, height: 553 }, chartProperties: { facetColumns: 4 } },
+        } as any);
+        const { subplotWidth, subplotHeight } = plan.layout as any;
+        // Read as one series, the jumps banked every panel to the 3:1 cap (213 × 74 of a 156 px row).
+        expect(subplotWidth / subplotHeight).toBeLessThan(2);
+    });
 });
