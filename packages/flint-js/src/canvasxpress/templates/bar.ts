@@ -11,6 +11,8 @@
 
 import { ChartTemplateDef } from '../../core/types';
 import { crowdedCalendarLabels } from '../../core/calendar-labels';
+import { makeCartesianPivot } from '../../core/pivot';
+import { makeSortAction } from '../../core/encoding-actions';
 import { buildYMatrix, buildPanelMatrix, resolveMatrixReduce } from '../spec';
 import {
     encodingField, categoryOrder, extractCategories, facetBinding, facetConfig, zeroBaseline, CX_PALETTE,
@@ -416,7 +418,12 @@ export const cxBarChartDef: ChartTemplateDef = {
     // Plain Bar Chart: stacks when a colour channel yields multiple series
     // (Vega-Lite's default), otherwise a single-series bar.
     instantiate: buildBarInstantiate('auto'),
-    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],
+    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],    encodingActions: [makeSortAction()],
+    pivot: makeCartesianPivot({
+        transpose: [['x', 'y']],
+        permute: [['x', 'y', 'color']],
+        shift: ['color', 'column', 'row'],
+    }),
 };
 
 export const cxStackedBarChartDef: ChartTemplateDef = {
@@ -426,7 +433,12 @@ export const cxStackedBarChartDef: ChartTemplateDef = {
     markCognitiveChannel: 'length',
     declareLayoutMode: barLayoutMode,
     instantiate: buildBarInstantiate('Stacked'),
-    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],
+    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],    encodingActions: [makeSortAction()],
+    pivot: makeCartesianPivot({
+        transpose: [['x', 'y']],
+        permute: [['x', 'y', 'color']],
+        shift: ['color', 'group', 'column', 'row'],
+    }),
 };
 
 export const cxGroupedBarChartDef: ChartTemplateDef = {
@@ -436,5 +448,10 @@ export const cxGroupedBarChartDef: ChartTemplateDef = {
     markCognitiveChannel: 'length',
     declareLayoutMode: barLayoutMode,
     instantiate: buildBarInstantiate('Bar'),
-    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],
+    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],    encodingActions: [makeSortAction()],
+    pivot: makeCartesianPivot({
+        transpose: [['x', 'y']],
+        permute: [['x', 'y', 'color']],
+        shift: ['color', 'group', 'column', 'row'],
+    }),
 };

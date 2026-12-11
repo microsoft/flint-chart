@@ -190,3 +190,45 @@ describe('CanvasXpress: title block and value labels', () => {
       .toMatchObject({ style: 'percent' });
   });
 });
+
+describe('CanvasXpress frame and bar actions', () => {
+    const rows = [{ c: 'A', n: 5 }, { c: 'B', n: 9 }, { c: 'C', n: 2 }, { c: 'D', n: 7 }];
+    const bar = (chart_spec: Record<string, unknown>) => assembleCanvasXpress({
+        data: { values: rows }, semantic_types: {},
+        chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'c' }, y: { field: 'n' } }, ...chart_spec },
+    } as any) as any;
+
+    it('pins the planned plot and sizes the canvas around it', () => {
+        const spec = bar({});
+        const { setPlotLeft, setPlotTop, setPlotX, setPlotY } = spec.config;
+        expect(setPlotX).toBeGreaterThan(0);
+        expect(spec._width).toBeGreaterThan(setPlotLeft + setPlotX);
+        expect(spec._height).toBeGreaterThan(setPlotTop + setPlotY);
+        const titled = bar({ title: 'A headline' });
+        expect(titled.config.setPlotX).toBe(setPlotX);
+        expect(titled.config.setPlotTop).toBeGreaterThan(setPlotTop);
+    });
+
+    it('cuts an axis title to its axis', () => {
+        const long = 'Annual recurring revenue in United States dollars per fiscal year, restated';
+        const spec = assembleCanvasXpress({
+            data: { values: rows.map((row) => ({ c: row.c, [long]: row.n })) }, semantic_types: {},
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'c' }, y: { field: long } } },
+        } as any) as any;
+        expect(spec.config.xAxisTitle.endsWith('…')).toBe(true);
+    });
+
+    it('leaves a faceted chart to the engine', () => {
+        const spec = assembleCanvasXpress({
+            data: { values: rows.flatMap((row) => ['p', 'q'].map((f) => ({ ...row, f }))) }, semantic_types: {},
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'c' }, y: { field: 'n' }, column: { field: 'f' } } },
+        } as any) as any;
+        expect(spec.config.setPlotX).toBeUndefined();
+    });
+
+    it('sorts bars by value and offers the flip', () => {
+        expect(bar({ chartProperties: { sort: 'value-desc' } }).data.y.smps).toEqual(['B', 'D', 'A', 'C']);
+        expect(bar({})._transform.arrange.ids).toContain('flip:x-y');
+        expect(bar({ chartProperties: { arrange: 'flip:x-y' } }).config.graphOrientation).toBe('horizontal');
+    });
+});
