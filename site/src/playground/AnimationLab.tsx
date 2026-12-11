@@ -309,8 +309,8 @@ export function AnimationLab({ view }: { view: Exclude<AnimationView, 'design'> 
         <Section title="One chart becomes another, element by element" note="Marks that name the same element in both charts morph into each other, matched edge to edge by the role each edge plays: a bar's length becomes a wedge's sweep, its base the wedge's first edge. Between a cartesian and a polar chart the change runs in two stages, each as long as the duration: gather into the polar chart laid out straight, then curl into it. Press Tour to step through each case.">
           <MorphCases {...shared} />
         </Section>
-        <Section title="States dissolve into votes, votes regroup into bars" note="The 2026 U.S. Senate results in five charts. Marks pair by state: a state splits into its vote dots, the dots travel between a map and columns, and a state's dots gather into its party's segment. This case sets its own speed, since a dissolve needs longer than an update.">
-          <SenateMorphLab embedded renderer={renderer} />
+        <Section title="States dissolve into votes, votes regroup into bars" note="The 2026 U.S. Senate results in five charts. Marks pair by state: a state splits into its vote dots, the dots travel between a map and columns, and a state's dots gather into its party's segment. Each stage takes the page's duration, so pick 1200 ms to follow a dissolve.">
+          <SenateMorphLab embedded {...shared} />
         </Section>
         </>
       )}

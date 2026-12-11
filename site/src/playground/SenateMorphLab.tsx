@@ -115,13 +115,14 @@ function pairing(from: View, to: View): { rule: string; detail: string } {
 }
 
 /** The 2026 Senate results as a map, vote dots and bars, switched by setInput so marks dissolve and regroup by state. */
-export function SenateMorphLab({ embedded = false, renderer = 'svg' }: { embedded?: boolean; renderer?: 'svg' | 'canvas' } = {}) {
+export function SenateMorphLab({ embedded = false, renderer = 'svg', duration: pageDuration }: { embedded?: boolean; renderer?: 'svg' | 'canvas'; duration?: number } = {}) {
   const mount = useRef<HTMLDivElement>(null);
   const surface = useRef<InteractiveChartSurface | null>(null);
   const [current, setCurrent] = useState<ViewId>('map');
   const [previous, setPrevious] = useState<ViewId>('map');
   const [busy, setBusy] = useState(false);
-  const [duration, setDuration] = useState(1400);
+  const [speed, setSpeed] = useState(1400);
+  const duration = pageDuration ?? speed;
   const shown = useRef<ViewId>('map');
 
   useEffect(() => {
@@ -187,14 +188,16 @@ export function SenateMorphLab({ embedded = false, renderer = 'svg' }: { embedde
           ))}
         </div>
         <button type="button" className="sm-tour" disabled={busy} onClick={() => void run(['dots', 'columns', 'bars', 'margin', 'map'])}>Play the tour</button>
-        <label className="sm-speed">
-          Speed
-          <select value={duration} onChange={(event) => setDuration(Number(event.target.value))}>
-            <option value={700}>Fast</option>
-            <option value={1400}>Normal</option>
-            <option value={3000}>Slow</option>
-          </select>
-        </label>
+        {pageDuration === undefined && (
+          <label className="sm-speed">
+            Speed
+            <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
+              <option value={700}>Fast</option>
+              <option value={1400}>Normal</option>
+              <option value={3000}>Slow</option>
+            </select>
+          </label>
+        )}
       </div>
       <div className="sm-body">
         <div className="sm-stage">
