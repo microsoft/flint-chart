@@ -456,7 +456,7 @@ function instantiateVegaLite(
         plot: plan.plot,
         ...(plan.laidOutViews ? { views: plan.laidOutViews } : {}),
         table: values,
-        fullTable: convertedData,
+        fullTable: plan.rowsInView,
         resolvedEncodings,
         encodings,
         chartProperties,

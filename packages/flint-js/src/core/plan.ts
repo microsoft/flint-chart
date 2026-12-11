@@ -142,6 +142,8 @@ export interface LayoutPlan {
     facetGrid: ReturnType<typeof computeChannelBudgets>['facetGrid'];
     /** The rows that fit, after overflow truncation. */
     rows: any[];
+    /** The rows the plan was made for, before overflow truncation. */
+    rowsInView: any[];
     nominalCounts: OverflowResult['nominalCounts'];
     viewports: OverflowResult['viewports'];
     warnings: ChartWarning[];
@@ -2581,6 +2583,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             : {}),
     };
     const values = overflowResult.filteredData;
+    const rowsInView = context.rows ?? convertedData;
     const nominalCounts = overflowResult.nominalCounts;
     const treatment = prepared.options.canvasTreatment;
 
@@ -2654,7 +2657,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         channelSemantics,
         encodings,
         table: values,
-        fullTable: convertedData,
+        fullTable: rowsInView,
         semanticTypes: context.semanticTypes,
         chartProperties,
         measureText: familyMeasure(measureText, theme ? themeBodyFamily(theme) ?? 'sans-serif' : 'sans-serif'),
@@ -2706,7 +2709,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         resolvedTypes: declaration.resolvedTypes as Record<string, string> | undefined,
         table: values,
         data,
-        fullTable: convertedData,
+        fullTable: rowsInView,
         chartProperties,
         templateMarkType,
         channels: template.channels,
@@ -3351,6 +3354,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         options: effectiveOptions,
         facetGrid: facetGridResult,
         rows: values,
+        rowsInView,
         nominalCounts,
         viewports: overflowResult.viewports,
         warnings: [...overflowResult.warnings, ...unitWarnings],
