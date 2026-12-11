@@ -53,6 +53,7 @@ export function OpeningTour({ duration, renderer }: Shared) {
   const interactions = useMemo(() => [clickHighlight(), dragReorder()], []);
   const [step, setStep] = useState(-1);
   const playing = useRef(false);
+  const run = useRef(0);
   const steps: TourStep[] = useMemo(() => {
     const latest = nationRows(2024);
     const asia = nationRows(2024, 'Asia');
@@ -71,16 +72,17 @@ export function OpeningTour({ duration, renderer }: Shared) {
     ];
   }, [lollipop]);
   const reset = async (surface: InteractiveChartSurface) => {
+    for (const id of ['data', 'order', 'focus']) await surface.clearUpdate(id, { transition: false });
     await surface.setInput(input);
-    for (const id of ['data', 'order', 'focus']) await surface.clearUpdate(id);
     setStep(-1);
   };
   const play = async (surface: InteractiveChartSurface) => {
     if (playing.current) return;
     playing.current = true;
+    const mine = ++run.current;
     await reset(surface);
     await wait(500);
-    for (let at = 0; at < steps.length; at += 1) {
+    for (let at = 0; at < steps.length && mine === run.current; at += 1) {
       setStep(at);
       await steps[at]!.run(surface);
       await wait(Math.max(900, duration * 3));
@@ -101,7 +103,7 @@ export function OpeningTour({ duration, renderer }: Shared) {
       controls={(surface) => (
         <>
           <button type="button" onClick={() => void play(surface)}>Play</button>
-          <button type="button" onClick={() => void reset(surface)}>Reset</button>
+          <button type="button" onClick={() => { run.current += 1; void reset(surface); }}>Reset</button>
           <ol className="ua-steps-list">
             {steps.map((entry, at) => <li key={entry.label} data-active={at === step}>{entry.label}</li>)}
           </ol>

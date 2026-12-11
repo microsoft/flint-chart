@@ -87,8 +87,8 @@ const HEADINGS: Record<Exclude<AnimationView, 'design'>, { title: string; lede: 
   },
 };
 
-export function AnimationLab({ view }: { view: Exclude<AnimationView, 'design'> }) {
-  const [duration, setDuration] = useState(300);
+export function AnimationLab({ view, only, duration: fixedDuration }: { view: Exclude<AnimationView, 'design'>; only?: readonly string[]; duration?: number }) {
+  const [duration, setDuration] = useState(fixedDuration ?? 300);
   const [renderer, setRenderer] = useState<Renderer>('svg');
   const [galleryTheme, setGalleryTheme] = useState<string | undefined>(undefined);
 
@@ -238,6 +238,7 @@ export function AnimationLab({ view }: { view: Exclude<AnimationView, 'design'> 
     />
     ),
   };
+  if (only) return <>{pick(cases, ...only)}</>;
   const heading = HEADINGS[view];
   return (
     <div className="dev-page ov-page ua-page">

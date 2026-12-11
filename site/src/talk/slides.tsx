@@ -22,7 +22,7 @@ import {
 } from './parts';
 import glue from './specs/vl-final-glue.txt?raw';
 
-export interface SlideDef { id: string; kind?: 'title' | 'section' | 'statement'; section?: string; render: () => ReactNode }
+export interface SlideDef { id: string; kind?: 'title' | 'section' | 'statement' | 'full'; section?: string; render: () => ReactNode; restartCount?: boolean }
 
 const UPDATE_PROMPTS: Record<string, string> = {
   dense: 'Show all 24 games.',
