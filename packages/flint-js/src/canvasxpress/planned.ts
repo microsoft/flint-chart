@@ -14,6 +14,7 @@ import { CATEGORICAL_SCHEMES, chartValueColors, valueKey } from '../core/value-c
 import { measureDomain } from '../core/measure-domain';
 import { planKeyLayout, type KeyToLayout } from '../core/legend-layout';
 import { tableTextMeasurer } from '../core/text-width';
+import { planTitleBlock, type BackendTextStyle } from '../core/backend-frame';
 import { CanvasXpressSpec } from './spec';
 import { CX_PALETTE, extractCategories } from './templates/channel-kind';
 
@@ -129,6 +130,13 @@ export function plannedValueAxes(spec: CanvasXpressSpec, ctx: InstantiateContext
     }
     // The engine has one tooltip format, so it is written where one value axis has one.
     if (tooltips.length === 1 && config.tooltipNumberFormat === undefined) config.tooltipNumberFormat = tooltips[0];
+    if (ctx.chartProperties?.showValueLabels === true) {
+        config.showDataValues = true;
+        if (tooltips.length === 1) config.dataLabelNumberFormat = tooltips[0];
+    }
+    const color = ctx.channelSemantics.color;
+    const keyFormat = color?.type === 'quantitative' ? numberFormat(color.format) : undefined;
+    if (keyFormat && config.legendNumberFormat === undefined) config.legendNumberFormat = keyFormat;
 }
 
 /**
@@ -162,6 +170,35 @@ export function plannedBandLabels(spec: CanvasXpressSpec, layout: LayoutResult):
 
 /** The engine's default type. */
 export const CX_FONT = 'Roboto, sans-serif';
+
+const CX_TITLE = {
+    gap: 4,
+    padding: 10,
+    headline: { fontSize: 12, fontWeight: 'bold', font: CX_FONT } as BackendTextStyle,
+    deck: { fontSize: 12, fontWeight: 'normal', font: CX_FONT } as BackendTextStyle,
+};
+
+/**
+ * The headline and deck broken to the canvas width, as every backend breaks them.
+ * Returns the height the canvas adds for the block.
+ */
+export function plannedTitle(spec: CanvasXpressSpec, text: { title?: string; subtitle?: string }, width: number): number {
+    const block = planTitleBlock(text, width - 2 * CX_TITLE.padding, CX_TITLE);
+    if (!block) return 0;
+    const config = spec.config;
+    if (block.headline) {
+        config.title = block.headline.lines.join('\n');
+        config.titleFontSize = block.headline.fontSize;
+        config.titleFontStyle = 'bold';
+    }
+    if (block.deck) {
+        config.subtitle = block.deck.lines.join('\n');
+        config.subtitleFontSize = block.deck.fontSize;
+    }
+    const largest = Math.max(block.headline?.fontSize ?? 0, block.deck?.fontSize ?? 0);
+    if (typeof config.maxTextSize === 'number') config.maxTextSize = Math.max(config.maxTextSize, largest + 1);
+    return Math.ceil(block.height + CX_TITLE.padding);
+}
 
 /**
  * The key, placed as the layout places every backend's: a column beside the

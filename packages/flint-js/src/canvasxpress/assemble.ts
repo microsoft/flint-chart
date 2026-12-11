@@ -48,7 +48,9 @@ import { xLabelOverflow } from '../core/plan';
 import { tableTextMeasurer } from '../core/text-width';
 import { BACKEND_MIN_LABEL_SIZE } from '../core/backend-frame';
 import { CanvasXpressSpec } from './spec';
-import { CX_FONT, plannedBandLabels, plannedColors, plannedLegend, plannedValueAxes } from './planned';
+import {
+    CX_FONT, plannedBandLabels, plannedColors, plannedLegend, plannedTitle, plannedValueAxes,
+} from './planned';
 
 /** Config keys whose value is a field name shown as an axis title. */
 const AXIS_TITLE_KEYS = ['smpTitle', 'xAxisTitle', 'yAxisTitle', 'zAxisTitle'];
@@ -245,15 +247,20 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         plannedValueAxes(spec, ctx, template.markCognitiveChannel === 'length' || template.markCognitiveChannel === 'area');
         plannedBandLabels(spec, layout);
     }
-    if (input.chart_spec.title) spec.config.title = input.chart_spec.title;
-    if (input.chart_spec.subtitle) spec.config.subtitle = input.chart_spec.subtitle;
-
     const plot = engineLaidOut ? baseSize : plannedPlot(layout, baseSize);
     const panels = budgets.facetGrid ?? { columns: 1, rows: 1 };
     const key = plannedLegend(spec, ctx, plot, engineLaidOut);
     applyFieldDisplayNames(spec, input.field_display_names);
     spec._width = Math.round(Math.max(baseSize.width, plot.width * panels.columns) + key.right);
     spec._height = Math.round(Math.max(baseSize.height, plot.height * panels.rows) + key.bottom);
+
+    const titles = { title: input.chart_spec.title, subtitle: input.chart_spec.subtitle };
+    if (engineLaidOut) {
+        if (titles.title) spec.config.title = titles.title;
+        if (titles.subtitle) spec.config.subtitle = titles.subtitle;
+    } else {
+        spec._height += plannedTitle(spec, titles, spec._width);
+    }
 
     spec.graphType = spec.graphType || 'Bar';
     spec._dataLength = table.length;

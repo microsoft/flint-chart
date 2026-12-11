@@ -180,6 +180,7 @@ export const cxLineChartDef: ChartTemplateDef = {
     declareLayoutMode: lineLayoutMode,
     instantiate: buildLineInstantiate(),
     properties: [
+        { key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false },
         {
             key: 'interpolate', label: 'Curve', type: 'discrete', options: [
                 { value: undefined, label: 'Default (linear)' },

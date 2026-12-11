@@ -416,6 +416,7 @@ export const cxBarChartDef: ChartTemplateDef = {
     // Plain Bar Chart: stacks when a colour channel yields multiple series
     // (Vega-Lite's default), otherwise a single-series bar.
     instantiate: buildBarInstantiate('auto'),
+    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],
 };
 
 export const cxStackedBarChartDef: ChartTemplateDef = {
@@ -425,6 +426,7 @@ export const cxStackedBarChartDef: ChartTemplateDef = {
     markCognitiveChannel: 'length',
     declareLayoutMode: barLayoutMode,
     instantiate: buildBarInstantiate('Stacked'),
+    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],
 };
 
 export const cxGroupedBarChartDef: ChartTemplateDef = {
@@ -434,4 +436,5 @@ export const cxGroupedBarChartDef: ChartTemplateDef = {
     markCognitiveChannel: 'length',
     declareLayoutMode: barLayoutMode,
     instantiate: buildBarInstantiate('Bar'),
+    properties: [{ key: 'showValueLabels', label: 'Values', type: 'binary', defaultValue: false }],
 };

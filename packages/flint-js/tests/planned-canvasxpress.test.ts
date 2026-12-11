@@ -166,3 +166,27 @@ describe('CanvasXpress: bar variants', () => {
     expect(spec.data.y.vars).toEqual(['N', 'S']);
   });
 });
+
+describe('CanvasXpress: title block and value labels', () => {
+  it('breaks a long headline to the canvas and adds its room', () => {
+    const plain = assemble('Bar Chart', { x: 'r', y: 'price' });
+    const titled = assemble('Bar Chart', { x: 'r', y: 'price' }, {
+      title: 'A fairly long chart headline that will certainly not fit on one line at this width',
+    });
+    expect(titled.config.title.split('\n').length).toBeGreaterThan(1);
+    expect(titled.config.titleFontSize).toBeLessThan(titled.config.maxTextSize);
+    expect(titled._height).toBeGreaterThan(plain._height);
+  });
+
+  it('prints values in the field\'s format when asked', () => {
+    const spec = assemble('Bar Chart', { x: 'r', y: 'rate' }, { chartProperties: { showValueLabels: true } });
+    expect(spec.config.showDataValues).toBe(true);
+    expect(spec.config.dataLabelNumberFormat).toMatchObject({ style: 'percent' });
+    expect(assemble('Bar Chart', { x: 'r', y: 'rate' }).config.showDataValues).toBeUndefined();
+  });
+
+  it('formats a continuous colour key as its field', () => {
+    expect(assemble('Scatter Plot', { x: 'price', y: 'price', color: 'rate' }).config.legendNumberFormat)
+      .toMatchObject({ style: 'percent' });
+  });
+});
