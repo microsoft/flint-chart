@@ -5,7 +5,8 @@
  * CanvasXpress Chord template (graphType 'Chord'). CanvasXpress-exclusive.
  *
  * Entities sit around a circle; ribbons connect pairs with width proportional to
- * the flow. Built from directed `source → target → value` rows folded into the
+ * the flow. One row per flow, the same channels as Sankey and Network: `x` = source,
+ * `y` = target, `size` = value. The rows fold into the
  * square relationship matrix the engine draws:
  *   data.y.vars = data.y.smps = [entity…]
  *   data.y.data[i][j] = flow from entity i to entity j
@@ -17,14 +18,14 @@ import { encodingField, engineLayout } from './channel-kind';
 export const cxChordDef: ChartTemplateDef = {
     chart: 'Chord Diagram',
     template: { graphType: 'Chord', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['source', 'target', 'size'],
+    channels: ['x', 'y', 'size'],
     markCognitiveChannel: 'length',
     declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;
-        const sourceField = channelSemantics.source?.field ?? encodingField((encodings as any)?.source);
-        const targetField = channelSemantics.target?.field ?? encodingField((encodings as any)?.target);
+        const sourceField = channelSemantics.x?.field ?? encodingField((encodings as any)?.x);
+        const targetField = channelSemantics.y?.field ?? encodingField((encodings as any)?.y);
         const valueField = channelSemantics.size?.field ?? encodingField((encodings as any)?.size);
         if (!sourceField || !targetField) return;
 

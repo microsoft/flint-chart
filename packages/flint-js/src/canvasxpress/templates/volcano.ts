@@ -35,7 +35,7 @@ const COLOR_KEY: Record<string, string> = {
 export const cxVolcanoDef: ChartTemplateDef = {
     chart: 'Volcano Plot',
     template: { graphType: 'Scatter2D', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'y', 'label'],
+    channels: ['x', 'y', 'text'],
     markCognitiveChannel: 'position',
     declareLayoutMode: () => ({ axisFlags: {} }),
 
@@ -45,7 +45,7 @@ export const cxVolcanoDef: ChartTemplateDef = {
         const pField = channelSemantics.y?.field;
         if (!fcField || !pField) return;
 
-        const labelField = channelSemantics.label?.field;
+        const labelField = channelSemantics.text?.field;
 
         const negLogP = '-log10(p)';
         const vars: string[] = [];

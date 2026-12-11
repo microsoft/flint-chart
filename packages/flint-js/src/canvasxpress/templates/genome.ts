@@ -10,7 +10,7 @@
  * carry an id, a colour, and one or more `[start, end]` segments:
  *   data.tracks = [{ type: 'box', name, data: [{ id, fill, outline, data: [[start,end]] }] }]
  *
- * Encodings: `label` = feature id, `x` = start, `x2` = end, `color` = the category
+ * Encodings, as a Gantt chart's: `y` = feature id, `x` = start, `x2` = end, `color` = the category
  * that picks each feature's fill from the palette.
  */
 
@@ -22,14 +22,14 @@ const PALETTE = ['rgb(31,119,180)', 'rgb(214,39,40)', 'rgb(44,160,44)', 'rgb(255
 export const cxGenomeDef: ChartTemplateDef = {
     chart: 'Genome Browser',
     template: { graphType: 'Genome', data: { tracks: [] }, config: {} },
-    channels: ['label', 'x', 'x2', 'color'],
+    channels: ['y', 'x', 'x2', 'color'],
     markCognitiveChannel: 'position',
     declareLayoutMode: engineLayout,
 
     instantiate: (spec: any, ctx) => {
         const { channelSemantics, table, encodings } = ctx;
 
-        const labelField = channelSemantics.label?.field ?? encodingField((encodings as any)?.label);
+        const labelField = channelSemantics.y?.field ?? encodingField((encodings as any)?.y);
         const startField = channelSemantics.x?.field ?? encodingField((encodings as any)?.x);
         const endField = channelSemantics.x2?.field ?? encodingField((encodings as any)?.x2);
         const colorField = channelSemantics.color?.field ?? encodingField((encodings as any)?.color);

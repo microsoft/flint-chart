@@ -543,7 +543,7 @@ export function genVolcanoTests(): TestCase[] {
         pValue: { type: Type.Number, semanticType: 'Quantity' as const, levels: [] },
     };
     const fields = [makeField('gene'), makeField('log2FC'), makeField('pValue')];
-    const encodingMap = { x: makeEncodingItem('log2FC'), y: makeEncodingItem('pValue'), label: makeEncodingItem('gene') };
+    const encodingMap = { x: makeEncodingItem('log2FC'), y: makeEncodingItem('pValue'), text: makeEncodingItem('gene') };
     return [
         {
             title: 'Differential expression (500 genes)',
@@ -893,7 +893,7 @@ export function genChordTests(): TestCase[] {
         value: { type: Type.Number, semanticType: 'Quantity' as const, levels: [] },
     };
     const encodingMap: Record<string, any> = {
-        source: makeEncodingItem('source'), target: makeEncodingItem('target'), size: makeEncodingItem('value'),
+        x: makeEncodingItem('source'), y: makeEncodingItem('target'), size: makeEncodingItem('value'),
     };
     return [{
         title: 'Migration flows between regions',
@@ -1225,7 +1225,7 @@ function genGeneTrackCase(): TestCase {
 }
 
 const genomeEncoding: Record<string, any> = {
-    label: makeEncodingItem('feature'), x: makeEncodingItem('start'), x2: makeEncodingItem('end'), color: makeEncodingItem('role'),
+    y: makeEncodingItem('feature'), x: makeEncodingItem('start'), x2: makeEncodingItem('end'), color: makeEncodingItem('role'),
 };
 
 // ─── UpSet ──────────────────────────────────────────────────────────────────
