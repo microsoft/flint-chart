@@ -1,0 +1,1364 @@
+{
+ "inks": {
+  "palette": [
+   "#118dff",
+   "#e66c37",
+   "#3bd1c7",
+   "#e044a7",
+   "#d9b300",
+   "#8764b8"
+  ],
+  "accent": "#118dff",
+  "text": "#f3f2f1",
+  "muted": "#c8c6c4",
+  "faint": "rgba(243, 242, 241, 0.45)",
+  "page": "#252423",
+  "surface": "#1b1a19",
+  "grid": "#5a5856",
+  "rule": "rgba(255, 255, 255, 0.14)",
+  "positive": "#2e7d32",
+  "negative": "#d32f2f",
+  "warning": "#a4262c",
+  "font": "'Segoe UI', system-ui, sans-serif",
+  "dark": true
+ },
+ "periods": [
+  {
+   "run": "2005-05-23",
+   "start": "2005-05-24",
+   "finish": "2005-05-31",
+   "days": 8,
+   "rentals": 1156,
+   "revenue": 4823.4399999999,
+   "customers": 520,
+   "store_1": 2694.62,
+   "store_2": 2128.82,
+   "per_rental": 4.172525951557007
+  },
+  {
+   "run": "2005-06-05",
+   "start": "2005-06-14",
+   "finish": "2005-06-21",
+   "days": 8,
+   "rentals": 2311,
+   "revenue": 9629.8899999997,
+   "customers": 590,
+   "store_1": 5148.5699999999,
+   "store_2": 4481.32,
+   "per_rental": 4.1669796624836435
+  },
+  {
+   "run": "2005-06-18",
+   "start": "2005-07-05",
+   "finish": "2005-07-12",
+   "days": 8,
+   "rentals": 3453,
+   "revenue": 14473.4699999995,
+   "customers": 597,
+   "store_1": 8181.8099999998,
+   "store_2": 6291.6599999999,
+   "per_rental": 4.191563857515059
+  },
+  {
+   "run": "2005-07-01",
+   "start": "2005-07-26",
+   "finish": "2005-08-02",
+   "days": 8,
+   "rentals": 4570,
+   "revenue": 19439.2999999992,
+   "customers": 599,
+   "store_1": 10588.2499999997,
+   "store_2": 8851.0499999998,
+   "per_rental": 4.253676148796323
+  },
+  {
+   "run": "2005-07-14",
+   "start": "2005-08-16",
+   "finish": "2005-08-23",
+   "days": 8,
+   "rentals": 4372,
+   "revenue": 18526.2799999993,
+   "customers": 599,
+   "store_1": 10101.2599999997,
+   "store_2": 8425.0199999998,
+   "per_rental": 4.237483989020883
+  },
+  {
+   "run": "2006-01-04",
+   "start": "2006-02-14",
+   "finish": "2006-02-14",
+   "days": 1,
+   "rentals": 182,
+   "revenue": 514.18,
+   "customers": 158,
+   "store_1": 283.02,
+   "store_2": 231.16,
+   "per_rental": 2.825164835164835
+  }
+ ],
+ "latest": "2005-07-14",
+ "days": [
+  {
+   "day": "2005-05-24",
+   "run": "2005-05-23",
+   "revenue": 29.92
+  },
+  {
+   "day": "2005-05-25",
+   "run": "2005-05-23",
+   "revenue": 573.63
+  },
+  {
+   "day": "2005-05-26",
+   "run": "2005-05-23",
+   "revenue": 754.26
+  },
+  {
+   "day": "2005-05-27",
+   "run": "2005-05-23",
+   "revenue": 684.34
+  },
+  {
+   "day": "2005-05-28",
+   "run": "2005-05-23",
+   "revenue": 804.04
+  },
+  {
+   "day": "2005-05-29",
+   "run": "2005-05-23",
+   "revenue": 648.46
+  },
+  {
+   "day": "2005-05-30",
+   "run": "2005-05-23",
+   "revenue": 628.42
+  },
+  {
+   "day": "2005-05-31",
+   "run": "2005-05-23",
+   "revenue": 700.37
+  },
+  {
+   "day": "2005-06-14",
+   "run": "2005-06-05",
+   "revenue": 57.84
+  },
+  {
+   "day": "2005-06-15",
+   "run": "2005-06-05",
+   "revenue": 1376.52
+  },
+  {
+   "day": "2005-06-16",
+   "run": "2005-06-05",
+   "revenue": 1349.76
+  },
+  {
+   "day": "2005-06-17",
+   "run": "2005-06-05",
+   "revenue": 1332.75
+  },
+  {
+   "day": "2005-06-18",
+   "run": "2005-06-05",
+   "revenue": 1486.56
+  },
+  {
+   "day": "2005-06-19",
+   "run": "2005-06-05",
+   "revenue": 1480.52
+  },
+  {
+   "day": "2005-06-20",
+   "run": "2005-06-05",
+   "revenue": 1384.69
+  },
+  {
+   "day": "2005-06-21",
+   "run": "2005-06-05",
+   "revenue": 1161.25
+  },
+  {
+   "day": "2005-07-05",
+   "run": "2005-06-18",
+   "revenue": 128.73
+  },
+  {
+   "day": "2005-07-06",
+   "run": "2005-06-18",
+   "revenue": 2131.96
+  },
+  {
+   "day": "2005-07-07",
+   "run": "2005-06-18",
+   "revenue": 1943.39
+  },
+  {
+   "day": "2005-07-08",
+   "run": "2005-06-18",
+   "revenue": 2210.88
+  },
+  {
+   "day": "2005-07-09",
+   "run": "2005-06-18",
+   "revenue": 2075.87
+  },
+  {
+   "day": "2005-07-10",
+   "run": "2005-06-18",
+   "revenue": 1939.2
+  },
+  {
+   "day": "2005-07-11",
+   "run": "2005-06-18",
+   "revenue": 1938.39
+  },
+  {
+   "day": "2005-07-12",
+   "run": "2005-06-18",
+   "revenue": 2105.05
+  },
+  {
+   "day": "2005-07-26",
+   "run": "2005-07-01",
+   "revenue": 160.67
+  },
+  {
+   "day": "2005-07-27",
+   "run": "2005-07-01",
+   "revenue": 2726.51
+  },
+  {
+   "day": "2005-07-28",
+   "run": "2005-07-01",
+   "revenue": 2577.8
+  },
+  {
+   "day": "2005-07-29",
+   "run": "2005-07-01",
+   "revenue": 2721.59
+  },
+  {
+   "day": "2005-07-30",
+   "run": "2005-07-01",
+   "revenue": 2840.66
+  },
+  {
+   "day": "2005-07-31",
+   "run": "2005-07-01",
+   "revenue": 2868.21
+  },
+  {
+   "day": "2005-08-01",
+   "run": "2005-07-01",
+   "revenue": 2817.29
+  },
+  {
+   "day": "2005-08-02",
+   "run": "2005-07-01",
+   "revenue": 2726.57
+  },
+  {
+   "day": "2005-08-16",
+   "run": "2005-07-14",
+   "revenue": 111.77
+  },
+  {
+   "day": "2005-08-17",
+   "run": "2005-07-14",
+   "revenue": 2457.07
+  },
+  {
+   "day": "2005-08-18",
+   "run": "2005-07-14",
+   "revenue": 2710.79
+  },
+  {
+   "day": "2005-08-19",
+   "run": "2005-07-14",
+   "revenue": 2615.72
+  },
+  {
+   "day": "2005-08-20",
+   "run": "2005-07-14",
+   "revenue": 2723.76
+  },
+  {
+   "day": "2005-08-21",
+   "run": "2005-07-14",
+   "revenue": 2809.41
+  },
+  {
+   "day": "2005-08-22",
+   "run": "2005-07-14",
+   "revenue": 2576.74
+  },
+  {
+   "day": "2005-08-23",
+   "run": "2005-07-14",
+   "revenue": 2521.02
+  },
+  {
+   "day": "2006-02-14",
+   "run": "2006-01-04",
+   "revenue": 514.18
+  }
+ ],
+ "first": "2005-05-23",
+ "peak": "2005-07-01",
+ "storeColors": [
+  "#118dff",
+  "rgb(135, 134, 133)"
+ ],
+ "films": [
+  {
+   "rating": "PG",
+   "rate": 0.99,
+   "films": 62
+  },
+  {
+   "rating": "G",
+   "rate": 4.99,
+   "films": 55
+  },
+  {
+   "rating": "NC-17",
+   "rate": 2.99,
+   "films": 66
+  },
+  {
+   "rating": "G",
+   "rate": 2.99,
+   "films": 59
+  },
+  {
+   "rating": "PG-13",
+   "rate": 4.99,
+   "films": 77
+  },
+  {
+   "rating": "PG-13",
+   "rate": 2.99,
+   "films": 74
+  },
+  {
+   "rating": "NC-17",
+   "rate": 4.99,
+   "films": 71
+  },
+  {
+   "rating": "R",
+   "rate": 0.99,
+   "films": 70
+  },
+  {
+   "rating": "PG",
+   "rate": 2.99,
+   "films": 64
+  },
+  {
+   "rating": "R",
+   "rate": 4.99,
+   "films": 65
+  },
+  {
+   "rating": "G",
+   "rate": 0.99,
+   "films": 64
+  },
+  {
+   "rating": "PG",
+   "rate": 4.99,
+   "films": 68
+  },
+  {
+   "rating": "NC-17",
+   "rate": 0.99,
+   "films": 73
+  },
+  {
+   "rating": "PG-13",
+   "rate": 0.99,
+   "films": 72
+  },
+  {
+   "rating": "R",
+   "rate": 2.99,
+   "films": 60
+  }
+ ],
+ "rates": [
+  0.99,
+  2.99,
+  4.99
+ ],
+ "flint": {
+  "sparks": [
+   {
+    "chartType": "Bar Chart",
+    "data": [
+     {
+      "start": "2005-05-24",
+      "value": 4823,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-06-14",
+      "value": 9630,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-05",
+      "value": 14473,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-26",
+      "value": 19439,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-08-16",
+      "value": 18526,
+      "tone": "Latest"
+     },
+     {
+      "start": "2006-02-14",
+      "value": 514,
+      "tone": "Earlier"
+     }
+    ],
+    "height": 84,
+    "encodings": {
+     "x": {
+      "field": "start",
+      "type": "temporal"
+     },
+     "y": "value",
+     "color": "tone"
+    },
+    "semanticTypes": {
+     "start": "Date",
+     "tone": {
+      "semanticType": "Category",
+      "colors": {
+       "Latest": "#118dff",
+       "Earlier": "rgb(109, 108, 107)"
+      }
+     }
+    },
+    "labels": {
+     "start": "",
+     "value": "",
+     "tone": ""
+    },
+    "theme": {
+     "extends": "powerbi",
+     "type": {
+      "axisLabel": {
+       "size": 12
+      },
+      "keyLabel": {
+       "size": 12
+      },
+      "valueLabel": {
+       "size": 12
+      }
+     },
+     "legend": {
+      "show": "never"
+     },
+     "annotation": {
+      "numberFormat": {
+       "compact": {
+        "show": "auto",
+        "style": "upper",
+        "threshold": 1000
+       }
+      },
+      "unit": "never",
+      "pointEmphasis": "never"
+     },
+     "dataLabels": {
+      "show": "never"
+     },
+     "structure": {
+      "grid": {
+       "measure": "omit",
+       "category": "omit"
+      },
+      "axis": {
+       "measure": {
+        "tickLabels": "endpoints"
+       },
+       "categorical": {
+        "tickLabels": "endpoints"
+       }
+      }
+     }
+    }
+   },
+   {
+    "chartType": "Bar Chart",
+    "data": [
+     {
+      "start": "2005-05-24",
+      "value": 1156,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-06-14",
+      "value": 2311,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-05",
+      "value": 3453,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-26",
+      "value": 4570,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-08-16",
+      "value": 4372,
+      "tone": "Latest"
+     },
+     {
+      "start": "2006-02-14",
+      "value": 182,
+      "tone": "Earlier"
+     }
+    ],
+    "height": 84,
+    "encodings": {
+     "x": {
+      "field": "start",
+      "type": "temporal"
+     },
+     "y": "value",
+     "color": "tone"
+    },
+    "semanticTypes": {
+     "start": "Date",
+     "tone": {
+      "semanticType": "Category",
+      "colors": {
+       "Latest": "#118dff",
+       "Earlier": "rgb(109, 108, 107)"
+      }
+     }
+    },
+    "labels": {
+     "start": "",
+     "value": "",
+     "tone": ""
+    },
+    "theme": {
+     "extends": "powerbi",
+     "type": {
+      "axisLabel": {
+       "size": 12
+      },
+      "keyLabel": {
+       "size": 12
+      },
+      "valueLabel": {
+       "size": 12
+      }
+     },
+     "legend": {
+      "show": "never"
+     },
+     "annotation": {
+      "numberFormat": {
+       "compact": {
+        "show": "auto",
+        "style": "upper",
+        "threshold": 1000
+       }
+      },
+      "unit": "never",
+      "pointEmphasis": "never"
+     },
+     "dataLabels": {
+      "show": "never"
+     },
+     "structure": {
+      "grid": {
+       "measure": "omit",
+       "category": "omit"
+      },
+      "axis": {
+       "measure": {
+        "tickLabels": "endpoints"
+       },
+       "categorical": {
+        "tickLabels": "endpoints"
+       }
+      }
+     }
+    }
+   },
+   {
+    "chartType": "Bar Chart",
+    "data": [
+     {
+      "start": "2005-05-24",
+      "value": 520,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-06-14",
+      "value": 590,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-05",
+      "value": 597,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-26",
+      "value": 599,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-08-16",
+      "value": 599,
+      "tone": "Latest"
+     },
+     {
+      "start": "2006-02-14",
+      "value": 158,
+      "tone": "Earlier"
+     }
+    ],
+    "height": 84,
+    "encodings": {
+     "x": {
+      "field": "start",
+      "type": "temporal"
+     },
+     "y": "value",
+     "color": "tone"
+    },
+    "semanticTypes": {
+     "start": "Date",
+     "tone": {
+      "semanticType": "Category",
+      "colors": {
+       "Latest": "#118dff",
+       "Earlier": "rgb(109, 108, 107)"
+      }
+     }
+    },
+    "labels": {
+     "start": "",
+     "value": "",
+     "tone": ""
+    },
+    "theme": {
+     "extends": "powerbi",
+     "type": {
+      "axisLabel": {
+       "size": 12
+      },
+      "keyLabel": {
+       "size": 12
+      },
+      "valueLabel": {
+       "size": 12
+      }
+     },
+     "legend": {
+      "show": "never"
+     },
+     "annotation": {
+      "numberFormat": {
+       "compact": {
+        "show": "auto",
+        "style": "upper",
+        "threshold": 1000
+       }
+      },
+      "unit": "never",
+      "pointEmphasis": "never"
+     },
+     "dataLabels": {
+      "show": "never"
+     },
+     "structure": {
+      "grid": {
+       "measure": "omit",
+       "category": "omit"
+      },
+      "axis": {
+       "measure": {
+        "tickLabels": "endpoints"
+       },
+       "categorical": {
+        "tickLabels": "endpoints"
+       }
+      }
+     }
+    }
+   },
+   {
+    "chartType": "Bar Chart",
+    "data": [
+     {
+      "start": "2005-05-24",
+      "value": 4.17,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-06-14",
+      "value": 4.17,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-05",
+      "value": 4.19,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-07-26",
+      "value": 4.25,
+      "tone": "Earlier"
+     },
+     {
+      "start": "2005-08-16",
+      "value": 4.24,
+      "tone": "Latest"
+     },
+     {
+      "start": "2006-02-14",
+      "value": 2.83,
+      "tone": "Earlier"
+     }
+    ],
+    "height": 84,
+    "encodings": {
+     "x": {
+      "field": "start",
+      "type": "temporal"
+     },
+     "y": "value",
+     "color": "tone"
+    },
+    "semanticTypes": {
+     "start": "Date",
+     "tone": {
+      "semanticType": "Category",
+      "colors": {
+       "Latest": "#118dff",
+       "Earlier": "rgb(109, 108, 107)"
+      }
+     }
+    },
+    "labels": {
+     "start": "",
+     "value": "",
+     "tone": ""
+    },
+    "theme": {
+     "extends": "powerbi",
+     "type": {
+      "axisLabel": {
+       "size": 12
+      },
+      "keyLabel": {
+       "size": 12
+      },
+      "valueLabel": {
+       "size": 12
+      }
+     },
+     "legend": {
+      "show": "never"
+     },
+     "annotation": {
+      "numberFormat": {
+       "compact": {
+        "show": "auto",
+        "style": "upper",
+        "threshold": 1000
+       }
+      },
+      "unit": "never",
+      "pointEmphasis": "never"
+     },
+     "dataLabels": {
+      "show": "never"
+     },
+     "structure": {
+      "grid": {
+       "measure": "omit",
+       "category": "omit"
+      },
+      "axis": {
+       "measure": {
+        "tickLabels": "endpoints"
+       },
+       "categorical": {
+        "tickLabels": "endpoints"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "daily": {
+   "chartType": "Bar Chart",
+   "data": [
+    {
+     "day": "2005-05-24",
+     "revenue": 30,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-05-25",
+     "revenue": 574,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-05-26",
+     "revenue": 754,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-05-27",
+     "revenue": 684,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-05-28",
+     "revenue": 804,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-05-29",
+     "revenue": 648,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-05-30",
+     "revenue": 628,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-05-31",
+     "revenue": 700,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-06-14",
+     "revenue": 58,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-06-15",
+     "revenue": 1377,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-06-16",
+     "revenue": 1350,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-06-17",
+     "revenue": 1333,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-06-18",
+     "revenue": 1487,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-06-19",
+     "revenue": 1481,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-06-20",
+     "revenue": 1385,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-06-21",
+     "revenue": 1161,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-05",
+     "revenue": 129,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-06",
+     "revenue": 2132,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-07",
+     "revenue": 1943,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-08",
+     "revenue": 2211,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-09",
+     "revenue": 2076,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-10",
+     "revenue": 1939,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-11",
+     "revenue": 1938,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-12",
+     "revenue": 2105,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-07-26",
+     "revenue": 161,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-07-27",
+     "revenue": 2727,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-07-28",
+     "revenue": 2578,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-07-29",
+     "revenue": 2722,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-07-30",
+     "revenue": 2841,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-07-31",
+     "revenue": 2868,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-08-01",
+     "revenue": 2817,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-08-02",
+     "revenue": 2727,
+     "tone": "Highlighted"
+    },
+    {
+     "day": "2005-08-16",
+     "revenue": 112,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-08-17",
+     "revenue": 2457,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-08-18",
+     "revenue": 2711,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-08-19",
+     "revenue": 2616,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-08-20",
+     "revenue": 2724,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-08-21",
+     "revenue": 2809,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-08-22",
+     "revenue": 2577,
+     "tone": "Other"
+    },
+    {
+     "day": "2005-08-23",
+     "revenue": 2521,
+     "tone": "Other"
+    },
+    {
+     "day": "2006-02-14",
+     "revenue": 514,
+     "tone": "Other"
+    }
+   ],
+   "height": 300,
+   "encodings": {
+    "x": {
+     "field": "day",
+     "type": "temporal"
+    },
+    "y": "revenue",
+    "color": "tone"
+   },
+   "semanticTypes": {
+    "day": "Date",
+    "revenue": {
+     "semanticType": "Amount",
+     "unit": "USD"
+    },
+    "tone": {
+     "semanticType": "Category",
+     "colors": {
+      "Highlighted": "#118dff",
+      "Other": "rgb(109, 108, 107)"
+     }
+    }
+   },
+   "labels": {
+    "day": "",
+    "revenue": "",
+    "tone": ""
+   },
+   "theme": {
+    "extends": "powerbi",
+    "type": {
+     "axisLabel": {
+      "size": 12
+     },
+     "keyLabel": {
+      "size": 12
+     },
+     "valueLabel": {
+      "size": 12
+     }
+    },
+    "legend": {
+     "show": "never"
+    },
+    "annotation": {
+     "numberFormat": {
+      "compact": {
+       "show": "auto",
+       "style": "upper",
+       "threshold": 1000
+      }
+     },
+     "unit": "never"
+    }
+   },
+   "annotations": [
+    {
+     "x": [
+      "2005-08-24",
+      "2006-02-13"
+     ],
+     "text": "No rentals recorded"
+    },
+    {
+     "at": {
+      "day": "2005-05-28"
+     },
+     "text": "$4.8K"
+    },
+    {
+     "at": {
+      "day": "2005-07-31"
+     },
+     "text": "$19.4K"
+    },
+    {
+     "at": {
+      "day": "2006-02-14"
+     },
+     "text": "$514"
+    }
+   ]
+  },
+  "stores": {
+   "chartType": "Grouped Bar Chart",
+   "data": [
+    {
+     "period": "May 24–31",
+     "store": "Store 1",
+     "revenue": 2700
+    },
+    {
+     "period": "May 24–31",
+     "store": "Store 2",
+     "revenue": 2100
+    },
+    {
+     "period": "Jun 14–21",
+     "store": "Store 1",
+     "revenue": 5100
+    },
+    {
+     "period": "Jun 14–21",
+     "store": "Store 2",
+     "revenue": 4500
+    },
+    {
+     "period": "Jul 5–12",
+     "store": "Store 1",
+     "revenue": 8200
+    },
+    {
+     "period": "Jul 5–12",
+     "store": "Store 2",
+     "revenue": 6300
+    },
+    {
+     "period": "Jul 26–Aug 2",
+     "store": "Store 1",
+     "revenue": 10600
+    },
+    {
+     "period": "Jul 26–Aug 2",
+     "store": "Store 2",
+     "revenue": 8900
+    },
+    {
+     "period": "Aug 16–23",
+     "store": "Store 1",
+     "revenue": 10100
+    },
+    {
+     "period": "Aug 16–23",
+     "store": "Store 2",
+     "revenue": 8400
+    },
+    {
+     "period": "Feb 14, 2006",
+     "store": "Store 1",
+     "revenue": 300
+    },
+    {
+     "period": "Feb 14, 2006",
+     "store": "Store 2",
+     "revenue": 200
+    }
+   ],
+   "height": "fill",
+   "encodings": {
+    "y": {
+     "field": "period",
+     "sortBy": "[\"May 24–31\",\"Jun 14–21\",\"Jul 5–12\",\"Jul 26–Aug 2\",\"Aug 16–23\",\"Feb 14, 2006\"]"
+    },
+    "x": "revenue",
+    "color": "store"
+   },
+   "semanticTypes": {
+    "revenue": {
+     "semanticType": "Amount",
+     "unit": "USD"
+    },
+    "store": {
+     "semanticType": "Category",
+     "colors": {
+      "Store 1": "#118dff",
+      "Store 2": "rgb(135, 134, 133)"
+     }
+    }
+   },
+   "labels": {
+    "period": "",
+    "revenue": "",
+    "store": ""
+   },
+   "chartProperties": {
+    "showValueLabels": true
+   },
+   "theme": {
+    "extends": "powerbi",
+    "type": {
+     "axisLabel": {
+      "size": 12
+     },
+     "keyLabel": {
+      "size": 12
+     },
+     "valueLabel": {
+      "size": 12
+     }
+    },
+    "legend": {
+     "show": "never"
+    },
+    "annotation": {
+     "numberFormat": {
+      "compact": {
+       "show": "auto",
+       "style": "upper",
+       "threshold": 1000
+      }
+     },
+     "unit": "never"
+    }
+   }
+  },
+  "films": {
+   "chartType": "Stacked Bar Chart",
+   "data": [
+    {
+     "rating": "PG",
+     "price": "$0.99",
+     "films": 62
+    },
+    {
+     "rating": "G",
+     "price": "$4.99",
+     "films": 55
+    },
+    {
+     "rating": "NC-17",
+     "price": "$2.99",
+     "films": 66
+    },
+    {
+     "rating": "G",
+     "price": "$2.99",
+     "films": 59
+    },
+    {
+     "rating": "PG-13",
+     "price": "$4.99",
+     "films": 77
+    },
+    {
+     "rating": "PG-13",
+     "price": "$2.99",
+     "films": 74
+    },
+    {
+     "rating": "NC-17",
+     "price": "$4.99",
+     "films": 71
+    },
+    {
+     "rating": "R",
+     "price": "$0.99",
+     "films": 70
+    },
+    {
+     "rating": "PG",
+     "price": "$2.99",
+     "films": 64
+    },
+    {
+     "rating": "R",
+     "price": "$4.99",
+     "films": 65
+    },
+    {
+     "rating": "G",
+     "price": "$0.99",
+     "films": 64
+    },
+    {
+     "rating": "PG",
+     "price": "$4.99",
+     "films": 68
+    },
+    {
+     "rating": "NC-17",
+     "price": "$0.99",
+     "films": 73
+    },
+    {
+     "rating": "PG-13",
+     "price": "$0.99",
+     "films": 72
+    },
+    {
+     "rating": "R",
+     "price": "$2.99",
+     "films": 60
+    }
+   ],
+   "height": "fill",
+   "encodings": {
+    "y": {
+     "field": "rating",
+     "sortBy": "[\"G\",\"PG\",\"PG-13\",\"R\",\"NC-17\"]"
+    },
+    "x": "films",
+    "color": {
+     "field": "price",
+     "sortBy": "[\"$0.99\",\"$2.99\",\"$4.99\"]"
+    }
+   },
+   "semanticTypes": {
+    "films": "Count",
+    "rating": "Category",
+    "price": {
+     "semanticType": "Category",
+     "colors": {
+      "$0.99": "rgb(153, 202, 247)",
+      "$2.99": "rgb(96, 176, 250)",
+      "$4.99": "rgb(17, 141, 255)"
+     }
+    }
+   },
+   "labels": {
+    "rating": "",
+    "films": "",
+    "price": ""
+   },
+   "chartProperties": {
+    "showValueLabels": true
+   },
+   "theme": {
+    "extends": "powerbi",
+    "type": {
+     "axisLabel": {
+      "size": 12
+     },
+     "keyLabel": {
+      "size": 12
+     },
+     "valueLabel": {
+      "size": 12
+     }
+    },
+    "legend": {
+     "show": "always",
+     "placement": [
+      "top"
+     ]
+    },
+    "annotation": {
+     "unit": "never"
+    }
+   }
+  }
+ }
+}

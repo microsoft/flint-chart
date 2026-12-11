@@ -1,0 +1,259 @@
+{
+  "id": "nzz",
+  "date": "2026-12-01",
+  "verdict": "At a glance it reads as an NZZ Q chart: bold serif headline, grey sans deck, Nacht/Aquamarin/Mandarine palette, light horizontal grid with right-aligned grey labels, a darker baseline, endpoint dots and a 'Quelle: … – Grafik: nzz.' line. What gives it away is furniture NZZ never draws: a rotated English axis title beside the values once the deck names the measure ('Internet users (%)', 'EV share (%)'), end values in black rather than the line colour, and keys that move right of the plot or start off the headline's edge.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The deck is now drawn as written, with no '; Internet users (%)' appended. Still off: a rotated 'Internet users (%)' title stands beside the axis; end values '1%' and '67%' in black, not Nacht; years in full every five (1995 … 2020) with no closing 2023; the scale stops at 70, so '67%' crowds the top gridline; the deck wraps after 'der das' although the headline runs ~200px wider; no source line in this card (no source given)."
+    },
+    {
+      "id": "stroke-key",
+      "status": "open",
+      "note": "Unchanged: Norway, China and Germany keyed by filled circles. `legend.swatch: 'line'` now exists, but it draws a horizontal stroke, not the 45° stroke the guide asks for. The key starts ~85px right of the headline's left edge, not flush with it (see new gap)."
+    },
+    {
+      "id": "highlight-tint",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme and types.ts. Nothing names the focus bar, and `ink.series` still has no per-colour light shade. A ChartUpdate `set-style` with `state: emphasized` can recede the rest, but only by opacity, which the guide forbids ('Do not use a lesser transparent shade')."
+    },
+    {
+      "id": "source-line",
+      "status": "improved",
+      "note": "'Quelle: UNO – Grafik: nzz.' now prints bottom-left in 12px grey, flush with the headline. The source is not underlined or linked: `chart_spec.source` takes `{ text, href }` but the probe gives none. The same panel prints the x ruler as '500M 1B 1.5B' under a 'Population' axis title, though the deck already says 'in millions' (new gaps)."
+    },
+    {
+      "id": "callout",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme and types.ts. ChartUpdate `annotate-text` can now place a sentence beside a mark, but the theme still has no leader style (rounded corner, 1px, hollow end dot), and the chart spec has no callout with a leader."
+    },
+    {
+      "id": "forecast-dotted",
+      "status": "open",
+      "note": "Unchanged: the projection is dashed (not dotted), and a titled 'Series: Observed / Projected' key stands right of the plot. End labels '785' and '5,800' are black, and '5,800' carries a separator against `thousands: none`. No forecast marker exists in types.ts."
+    },
+    {
+      "id": "two-digit-years",
+      "status": "open",
+      "note": "No panel; judged from the signature, german-numbers and gallery cards. Years are printed in full (2000 2005 … 2020), and the last year (2023) is never labelled. There is still no date-label vocabulary."
+    },
+    {
+      "id": "german-numbers",
+      "status": "open",
+      "note": "German-numbers card: '4.0%' and '3.6%' with decimal points and percent signs. The axis is cut at 3 and the '4.0%' label overruns the line and the '5' tick. Ticks are back to 14px. Thousands separators persist in the gallery (population '1,000 · 1,500') and forecast ('5,800', '6,000') despite `thousands: none`. Still no locale field."
+    },
+    {
+      "id": "endpoint-ink",
+      "status": "open",
+      "note": "Marked addressed (R4), but the card is unchanged in substance: 49%, 93%, 38%, 25% in black, and China's '4%' and Germany's '2%' drawn over each other at 2018. ev-share in the gallery does the same ('4' over '2'). The labels now also carry '%', which the hand-made panel and `unit: never` omit (new gap). R4 darkens series-coloured text, but these labels are never series-coloured to begin with."
+    },
+    {
+      "id": "measure-restated",
+      "status": "improved",
+      "note": "Authored decks are no longer extended ('Arbeitslosenquote, in Prozent', 'Population in millions, 2023'). The title that used to be appended now comes back as an axis title despite `axisTitles: 'omit'`: rotated 'Unemployment (%)', 'EV share (%)', 'Capacity (GW)', 'Internet users (%)' and an x title 'Population'. Gallery charts with no deck get the field name as deck ('Count', 'Share', 'Generation (TWh)')."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "axis-title-returns",
+      "title": "Axis title comes back beside the axis once the deck names the measure",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles; the subtitle carries measure and unit (every Q card in bar-charts_legend: 'in Tausend', 'Anzahl Fahrzeuge kumuliert, in Tausend').",
+      "current": "With `axisTitles: 'omit'` and an authored deck, Flint draws a rotated grey 'Internet users (%)' (signature), 'EV share (%)' (stroke-key, endpoint-ink), 'Unemployment (%)' (german-numbers), 'Capacity (GW)' (forecast) and an x title 'Population' (source-line).",
+      "expected": "No axis title at all when the deck already names the measure.",
+      "proposal": "Under `axisTitles: 'omit'`, a title the deck already covers is dropped, not moved back to the axis."
+    },
+    {
+      "id": "key-not-above-plot",
+      "title": "Keys move to the right of the plot, or start off the title's edge",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "'Align legends to the left of the chart, even with titles and subtitles … Do not put legend information below a chart' (bar-charts_legend: every key a row under the deck, flush with the headline).",
+      "current": "electricity-mix-area, browser-pie and the forecast card put the key in a column right of the plot. gapminder-bubble splits it: size key on top, colour key on the right. Where the key is on top it often starts in from the headline's edge: ~85px on the stroke-key and endpoint-ink cards, ~40px on temp-anomaly, ~35px on electricity-stacked, ~30px on medals-grouped (ev-share is flush). The theme states `placement: ['top'], align: 'start'`.",
+      "expected": "Every key a single row above the plot, starting at the headline's left edge.",
+      "proposal": "Honour `top` for areas, pies and dash keys before falling back; measure `align: start` from the title block's frame, not the plot's.",
+      "charts": [
+        "electricity-mix-area",
+        "browser-pie",
+        "gapminder-bubble",
+        "temp-anomaly",
+        "medals-grouped",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "compact-ticks-against-deck",
+      "title": "Ticks compacted to 500M/1B/1.5B under a deck that says 'in millions'",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "Large numbers are reduced and the unit stated once in the subtitle ('3,000 to 3 with \"in Tausend\" in subtitle'); bare ticks.",
+      "current": "Source-line card: deck 'Population in millions, 2023', ruler '0 500M 1B 1.5B'. The values are in millions, so 'M' and 'B' state the wrong magnitude. In the gallery the same chart prints '1,000 · 1,500' with separators despite `thousands: none`.",
+      "expected": "0 400 800 1200 1600, bare, the unit in the deck alone.",
+      "proposal": "House: `numberFormat.compact.show: 'never'`. Flint: do not compact a field whose unit is millions, and honour `thousands: 'none'` on rulers."
+    },
+    {
+      "id": "unit-on-end-values",
+      "title": "End values carry '%' although units are never written",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "unit-placement",
+      "rule": "Units in the subtitle only; end values bare ('651', '1855' in 'Stetig mehr Strassen').",
+      "current": "Signature '1%' '67%', endpoint-ink '49%' '93%', german-numbers '4.0%' '3.6%'. The theme states `unit: 'never'`, and the gallery's ev-share prints the same values bare.",
+      "expected": "1 and 67; 49 and 93; 4 and 3,6.",
+      "proposal": "Apply `annotation.unit` (and `unitPlacement: 'none'`) to point labels as to ticks."
+    },
+    {
+      "id": "deck-wraps-short",
+      "title": "Deck wraps well short of the headline's measure",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Subtitle on one line under the headline where it fits (hand-made signature: 'Anteil der Weltbevölkerung, der das Internet nutzt, in Prozent' on one line).",
+      "current": "Signature: the deck breaks after 'der das' at ~465px while the headline above runs to ~548px and the panel to ~700px. In the gallery, ev-share, gapminder-bubble, electricity-stacked, medals-grouped and us-unemployment wrap their headlines at ~340px on a 490px tile.",
+      "expected": "Deck and headline set to the width of the plot.",
+      "proposal": "Fit the title block to the plot width (or the widest of headline/plot), not a fixed share of the canvas.",
+      "charts": [
+        "ev-share",
+        "gapminder-bubble",
+        "electricity-stacked",
+        "medals-grouped",
+        "us-unemployment"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "45° line swatch",
+      "need": "A short diagonal stroke keys a line ('circles and lines at a 45 degree angle'); `legend.swatch: 'line'` is horizontal.",
+      "proposal": "legend.swatch: { line: 'diagonal' | 'stroke', fill: 'circle' | 'square' }",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "context tints per colour",
+      "need": "The rest of the data in its own colour's predefined light shade (Nacht → #a1aecc), opaque.",
+      "proposal": "ink.series.contextTints: string[] parallel to categorical, read by set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "number locale",
+      "need": "Decimal comma ('3,6'), no separator in four digits ('1500'), Swiss grouping above.",
+      "proposal": "annotation.numberFormat.locale: 'de-CH'",
+      "probe": "number-format"
+    },
+    {
+      "term": "abbreviated years",
+      "need": "'1970 78 86 94 2002 10 2017': first, last and century changes in full, the rest two-digit; or first and last only.",
+      "proposal": "annotation.dateLabels: { years: 'abbreviateRepeated' | 'endpointsOnly' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "callout leader",
+      "need": "A 1px leader running from the text and turning through a rounded corner to a dot on the mark.",
+      "proposal": "annotation.leader: { corner: 'rounded' | 'square', weight, ink, end: 'dot' | 'none' }",
+      "probe": "annotation"
+    },
+    {
+      "term": "forecast style",
+      "need": "Prognosis as a dotted continuation of the line, hatched in bars; hatching reserved for it.",
+      "proposal": "annotation.forecast: { line: 'dotted', bar: 'hatched' } with a semantic estimate status",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "end-value ink",
+      "need": "Endpoint values written in the series' colour, as series-end names are.",
+      "proposal": "annotation.pointLabelInk: 'text' | 'series'",
+      "probe": "series-text-ink"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Headline wraps after 'rate,', leaving '2000–2023 (%)' on line two on a 450px tile.",
+        "Deck 'Unemployment (%)' is the field name and restates '(%)'.",
+        "End values '4.0' and '3.6' in black; '4.0' with a trailing zero.",
+        "Years in full every five; no 2023 label at the line's end."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below/above split in Nacht and Aquamarin with a titled 'Direction' key; NZZ would keep one colour or use the Sugo↔Nacht diverging pair.",
+        "Decade labels (~10px) visibly smaller than the y labels beside them.",
+        "Headline wraps after 'by', orphaning 'decade (°C vs 1951–1980)'.",
+        "Titled key row starts ~40px right of the headline."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "'4' and '2' drawn over each other at 2018.",
+        "Circle swatches for lines.",
+        "End values in black, not the line colours.",
+        "Deck 'EV share (%)' is the field name and repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' adds nothing to the headline's '(millions)'.",
+        "'1,000 · 1,500' with separators despite `thousands: none`."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold in Nacht, Bronze in Mandarine: palette order makes Bronze the warm 'gold' colour.",
+        "Square swatches; NZZ keys bars with filled circles.",
+        "Key row starts ~30px right of the headline.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Titled 'Source' key with square swatches, starting ~37px right of the headline; NZZ keys carry no title.",
+        "Country names (~9px) smaller than the y labels; 'United States' wrapped.",
+        "Deck 'Share' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% ruler.",
+        "'%' on every tick despite `unit: never`.",
+        "Key in a column right of the plot.",
+        "'Wind & solar' wraps to two lines in the key."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Size key above (starting ~22px right of the headline), colour key right: two placements on one chart.",
+        "Deck 'Life expectancy' is the y field's name.",
+        "Log x axis labels only 10,000 and 100,000, with separators."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key in a column right of the pie, not a row above it."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline ~22px, larger than on the other tiles (this tile is not scaled down).",
+        "Gradient key '−10' and '0' labels nearly touch at its left end.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Cold cells (Moscow, Seattle winters) stay grey-lilac: the Sugo↔Nacht ramp pivots at 0 on a −10…40 scale, so the blue end is barely reached."
+      ]
+    }
+  ]
+}

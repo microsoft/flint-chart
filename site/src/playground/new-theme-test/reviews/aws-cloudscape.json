@@ -1,0 +1,263 @@
+{
+  "id": "aws-cloudscape",
+  "date": "2026-12-01",
+  "verdict": "Inside the plot it reads as Cloudscape: the chevron palette, a bold flat y title, faint #dedee3 grid, 250k-style ticks, rounded column tops and a bottom-left key. It still lacks the rounded container card that frames every Cloudscape chart, and most gallery tiles come out shrunk, with 7–8px labels.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Ticks now read 250k … 50k, and the body (flat bold 'Total', faint grid, pale baseline with short ticks, 2px white gaps, rounded tops) matches the specimen. Still off: no container card (the headline floats on the page with ~100px empty above it), and the key gains a bold 'Service' title that the specimen's 'S3 RDS EC2' key does not have."
+    },
+    {
+      "id": "card-container",
+      "status": "open",
+      "note": "Unchanged: title and deck on the bare page, no radius, shadow, padding or header actions. ThemeSpec still has no container vocabulary."
+    },
+    {
+      "id": "threshold",
+      "status": "open",
+      "note": "Today's card screenshot is blank; judged from the theme. `marks.reference` states a dashed 2px rule, but the chart spec still has no threshold slot carrying a meaning. A ChartUpdate `set-overlay` rule could draw the line, but it would not go into the key. `ink.series.status` has no `info` slot, and the threshold greens and reds (#00802f/#db0000) differ from the severity inks the theme puts there."
+    },
+    {
+      "id": "zero-baseline",
+      "status": "open",
+      "note": "Unchanged: the CPU card's scale runs 42–58, turning the wobble into a sawtooth. With the floor floating, the x axis also loses its #dedee3 line and ticks, which every Cloudscape specimen draws. `structure.axis.floating: 'keep'` exists, but the theme does not state it."
+    },
+    {
+      "id": "label-size-override",
+      "status": "closed",
+      "note": "Unemployment card: tick labels at 12px on both axes, years thinned to every fifth (2000 … 2020) rather than shrunk. The gallery tiles shrink for another reason (see new gap `tiles-scaled-down`)."
+    },
+    {
+      "id": "severity-palette",
+      "status": "open",
+      "note": "Unchanged: Critical blue, High pink, Medium teal, Low purple, Undefined orange. The key still stands at the right although the theme lists only `bottom`. No '100 / total units' centre. The 80% ring and 2px white gaps are drawn."
+    },
+    {
+      "id": "details-popover",
+      "status": "open",
+      "note": "No theme field reaches the tooltip's container, grouping by x or cursor rule; static panel unchanged."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Only the light version can be drawn; `variants` still may not change `ink`, and there is no paired dark token set."
+    },
+    {
+      "id": "signed-domain-on-sequential",
+      "status": "closed",
+      "note": "Heatmap card and temp-heatmap: the ramp spans the data (key from about −9 to 34, ticks 0–30). Moscow and Seattle winters read pale; months now stand flat. The key's ends are unlabelled, where the guide's sketch prints −9 and 34."
+    },
+    {
+      "id": "series-limits",
+      "status": "open",
+      "note": "No cardinality policy in ThemeSpec; nothing is reported for a chart past 8 series or 5 wedges."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "tiles-scaled-down",
+      "title": "Most charts outgrow their tile and are shrunk, taking the 12px labels down to ~7px",
+      "kind": "realization",
+      "severity": "high",
+      "rule": "Axis labels 12px, axis titles 14px bold, the header 18px bold, at every dashboard size ('consistent sizing for charts of equal importance').",
+      "current": "Seven of ten gallery tiles draw the graphic at ~55–75% of the tile with wide empty margins: medals-grouped's headline is ~10px and its ticks ~7px; temp-anomaly, electricity-stacked, ev-share, us-unemployment, electricity-mix-area and gapminder-bubble are alike. temp-heatmap fills its tile at full size (~18px headline). Six of the seven shrunk charts carry the flat bold y title above the axis, so the extra header height looks like the cause.",
+      "expected": "Every tile at the stated sizes, with the plot giving up height to the flat y title rather than the whole graphic scaling down.",
+      "proposal": "Count the `flatAboveAxis` title and the bottom key into the height budget at layout, so the canvas holds `baseSize`. Report `type.axisLabel.size` when the rendered scale would take text below `type.minSize`.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly",
+        "electricity-stacked",
+        "ev-share",
+        "us-unemployment",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-leaves-bottom",
+      "title": "Keys move to the right although the theme lists only `bottom`",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "The key is one row at the bottom left of the chart, under the x axis (all three specimen images).",
+      "current": "electricity-stacked and electricity-mix-area put their keys in a column right of the plot. gapminder-bubble puts the size key top-right while the colour key stays bottom-left. The severity card also keys on the right. `legend.placement: ['bottom']` names no fallback.",
+      "expected": "Every colour key in a bottom-left row (wrapping if needed); a size key beside it in the same row.",
+      "proposal": "Treat a one-entry `placement` list as binding: wrap the row rather than fall back to `right`. Report `legend.placement` when it must give way.",
+      "charts": [
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "clock-and-date-labels",
+      "title": "Time ticks in a 12-hour clock with a truncated first label",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "date-label-format",
+      "rule": "Cloudscape timestamp guidelines: 24-hour times and full month names ('19:00 … 21:30', 'April 6').",
+      "current": "CPU cards (zero-baseline, details-popover, dark-mode): 'Apr 6, 2024 7 PM, 8 PM, 8:30, 9 PM, 9:30'. In the zero-baseline card the first label is cut to 'Apr 6, 2024 7 …', and 7:30 is dropped in the popover card. `labels.timeContext` places the date context but cannot choose the clock or month form.",
+      "expected": "19:00 19:30 20:00 20:30 21:00 21:30, the date (April 6) given once, never truncated.",
+      "proposal": "annotation.dateLabels: { clock: '24h' | '12h', month: 'long' | 'short' } and never ellipsise the context label (wrap it to the second row instead)."
+    },
+    {
+      "id": "key-title-added",
+      "title": "Bottom keys gain a bold field-name title the guide never prints",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-title",
+      "rule": "Keys are bare rows of swatches and names ('S3 RDS EC2', 'i-a83w i-2v9s …', 'Critical High Medium …').",
+      "current": "'Service' (signature), 'Instance' (CPU cards), 'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' (gapminder-bubble): bold, inline before the entries. `legend.title` offers `whenAmbiguous` or `always`, not `never`.",
+      "expected": "No key title; the header and the y title say what the series are.",
+      "proposal": "legend.title: 'never' (a house rule, distinct from the author's per-encoding opt-out).",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "normalised-area-unit",
+      "title": "100%-stacked area keeps the raw unit in its title and % on every tick",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "The unit is written once, in the flat y title ('Percent (%)'); ticks are bare numbers.",
+      "current": "electricity-mix-area: the flat title reads 'Generation (TWh)' over a 0%–100% ruler, with '%' on every tick.",
+      "expected": "'Share (%)' above a 0–100 ruler.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title and drop it from the ticks under `unitPlacement: 'title'`.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "container card",
+      "need": "Every chart in a white card: 16px radius, soft shadow, 20px padding, the headline as the card header with actions at the right.",
+      "proposal": "layout.container: { radius, padding, border, shadow, titleIn: 'header' }",
+      "probe": "card-container"
+    },
+    {
+      "term": "threshold meaning inks",
+      "need": "Dashed threshold lines coloured positive #00802f, negative #db0000, info #006ce0, neutral #656871, named in the key.",
+      "proposal": "ink.reference: { positive, negative, info, neutral } plus chart_spec.thresholds[{ value, label, meaning }]",
+      "probe": "annotation"
+    },
+    {
+      "term": "severity palette",
+      "need": "An ordered status set (critical, high, medium, low, positive, info, neutral) applied to a Status field, taking only the values present.",
+      "proposal": "ink.series.status as an open ordered map, read when the colour field's semantic type is Status"
+    },
+    {
+      "term": "measure domain policy",
+      "need": "Lines and bars start at 0; percentages run 0–100.",
+      "proposal": "structure.axis.measure.domain: { zero: 'always' | 'lengthMarksOnly', percent: 'fullRange' }",
+      "probe": "zero-line"
+    },
+    {
+      "term": "24-hour clock",
+      "need": "Time ticks as 19:00, months spelled out ('April 6').",
+      "proposal": "annotation.dateLabels: { clock: '24h', month: 'long' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "no key title",
+      "need": "Keys never carry a field-name heading.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-title"
+    },
+    {
+      "term": "details popover",
+      "need": "Hover popover grouped by x with a cursor rule, line swatches per row, bordered, 8px radius, shadow; other series dim to 30%.",
+      "proposal": "interaction.tooltip: { group: 'byX', cursor: 'rule', container: { fill, border, radius, shadow } } and interaction.hover.dim: 0.3",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "dark token set",
+      "need": "Dark container #161d26 with its own re-tuned categorical inks.",
+      "proposal": "ink.modes.dark: { surface, text, structure, series }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "series and wedge limits",
+      "need": "At most 8 series per line or bar chart and 5 wedges per pie, reported when exceeded.",
+      "proposal": "chartPolicy: { maxSeries: 8, maxWedges: 5 }",
+      "probe": "chart-type-policy"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "Bold 'Population' x title with no unit; the headline's '(millions)' carries it.",
+        "Drawn at ~80% of the tile."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Graphic shrunk to ~60%: ticks ~7px.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "One series split into blue/pink by a 'Direction' key; the guide asks for one colour per single series."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Graphic shrunk to ~55%: headline ~10px, ticks ~7px, wide empty margins."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key with a 'Source' title in a column at the right, not bottom-left.",
+        "Graphic shrunk; category labels ~7px."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Flat 'EV share (%)' title repeats the headline's '(%)'.",
+        "Graphic shrunk; the '0' tick and '2018' crowd the corner."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Flat 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Graphic shrunk to ~60%."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler; '%' on every tick.",
+        "Key on the right with outlined circle swatches; Cloudscape keys use squares.",
+        "Headline wraps, leaving '1990–2020 (share)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key swatches are circles; Cloudscape's pie keys use squares (`legend.swatch: 'square'` is available but unset).",
+        "Headline and key follow the pie's centred block rather than the card's top-left."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Size key 'Population (M)' top-right while the colour key sits bottom-left.",
+        "Headline wraps after 'income', leaving 'per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key's ends unlabelled; the coldest cells (−9) start at mid-blue, as the guide's own ramp does."
+      ]
+    }
+  ]
+}

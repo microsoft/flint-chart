@@ -26,8 +26,10 @@
  * template registry, and it gates chart types to the ones with a faithful `cht`.
  */
 
-import type { ChartAssemblyInput, ChartEncoding, SemanticResult } from '../core/types';
+import type { ChartAssemblyInput, ChartEncoding, ChartWarning, SemanticResult } from '../core/types';
+import { localeWarnings } from '../core/calendar-names';
 import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
+import { resolvePivotAggregate } from '../core/field-semantics';
 import { detectBandedAxisFromSemantics } from '../core/axis-detection';
 import { computeChannelBudgets, deriveStretchCaps, resolveBaseSize } from '../core/compute-layout';
 import { filterOverflow } from '../core/filter-overflow';
@@ -39,6 +41,8 @@ import { IMAGE_CHARTS_TYPE_MAP } from './chart-types';
 export interface ImageChartsArtifact {
     type: 'image-charts';
     url: string;
+    /** What the host should know about how the chart was read (as `_warnings` of the other backends). */
+    _warnings?: ChartWarning[];
 }
 
 type Cell = string | number;
@@ -146,7 +150,7 @@ function pivotValues(
     seriesField: string | undefined,
     categories: Cell[],
     seriesKeys: Cell[],
-    aggregate: 'sum' | 'average',
+    aggregate: 'sum' | 'average' | 'count',
 ): (number | null)[][] {
     const SINGLE = '__single__';
     const acc = new Map<string, { sum: number; count: number }>();
@@ -163,7 +167,7 @@ function pivotValues(
     const valueAt = (cv: Cell, sv: Cell): number | null => {
         const e = acc.get(pairKey(cv, seriesField ? sv : SINGLE));
         if (!e) return null;
-        return aggregate === 'average' ? e.sum / e.count : e.sum;
+        return aggregate === 'average' ? e.sum / e.count : aggregate === 'count' ? e.count : e.sum;
     };
     return seriesKeys.map((sv) => categories.map((cv) => valueAt(cv, sv)));
 }
@@ -195,7 +199,7 @@ export function assembleImageCharts(input: ChartAssemblyInput): ImageChartsArtif
 
     // ── Phase 0 (reused core): resolve per-channel semantics ────────────────
     let table = convertTemporalData(rawData, semanticTypes);
-    const sem: SemanticResult = resolveChannelSemantics(encodings, rawData, semanticTypes, table, { chartType: flintType });
+    const sem: SemanticResult = resolveChannelSemantics(encodings, rawData, semanticTypes, table, { chartType: flintType, locale: input.options?.locale });
     const typeOf = (ch: string) => sem[ch]?.type;
     const isMeasure = (ch: string) => typeOf(ch) === 'quantitative';
     const fieldOf = (ch: string) => encodings[ch]?.field;
@@ -236,14 +240,15 @@ export function assembleImageCharts(input: ChartAssemblyInput): ImageChartsArtif
         input.chart_spec.baseSize?.height ?? DEFAULT_SIZE.height,
     );
 
+    const aggregateOf = (ch: string) => encodings[ch]?.aggregate;
     if (mapping.noAxes) {
-        buildPartToWhole(params, mapping.cht, sem, table, fieldOf);
+        buildPartToWhole(params, mapping.cht, sem, table, fieldOf, aggregateOf);
     } else if (mapping.xy) {
         buildScatter(params, table, fieldOf, isMeasure, seriesField, flintType);
     } else {
         buildAxes(
             params, mapping, flintType, sem, table,
-            fieldOf, typeOf, isMeasure, seriesField, keptCategoryOrder,
+            fieldOf, aggregateOf, typeOf, isMeasure, seriesField, keptCategoryOrder,
         );
     }
 
@@ -251,7 +256,12 @@ export function assembleImageCharts(input: ChartAssemblyInput): ImageChartsArtif
     const title = input.chart_spec.title?.trim();
     if (title) params.push(`chtt=${encodeSegment(title)}`);
 
-    return { type: 'image-charts', url: IMAGE_CHARTS_ENDPOINT + params.join('&') };
+    const warnings = localeWarnings(input.options?.locale);
+    return {
+        type: 'image-charts',
+        url: IMAGE_CHARTS_ENDPOINT + params.join('&'),
+        ...(warnings.length > 0 ? { _warnings: warnings } : {}),
+    };
 }
 
 /** Pie / doughnut: one series of slices, each with its own label and color. */
@@ -261,6 +271,7 @@ function buildPartToWhole(
     sem: SemanticResult,
     table: any[],
     fieldOf: (ch: string) => string | undefined,
+    aggregateOf: (ch: string) => string | undefined,
 ): void {
     const catField = fieldOf('color') ?? fieldOf('x');
     const measField = fieldOf('size') ?? fieldOf('theta') ?? fieldOf('y');
@@ -269,7 +280,7 @@ function buildPartToWhole(
     }
     const slices = distinct(table, catField);
     const measCh = fieldOf('size') === measField ? 'size' : fieldOf('theta') === measField ? 'theta' : 'y';
-    const aggregate = sem[measCh]?.aggregationDefault ?? 'sum';
+    const aggregate = resolvePivotAggregate(aggregateOf(measCh), sem[measCh]?.aggregationDefault);
     const [values] = pivotValues(table, catField, measField, undefined, slices, ['__single__'], aggregate);
 
     params.push(`cht=${cht}`);
@@ -324,6 +335,7 @@ function buildAxes(
     sem: SemanticResult,
     table: any[],
     fieldOf: (ch: string) => string | undefined,
+    aggregateOf: (ch: string) => string | undefined,
     typeOf: (ch: string) => string | undefined,
     isMeasure: (ch: string) => boolean,
     seriesField: string | undefined,
@@ -350,7 +362,7 @@ function buildAxes(
     }
 
     const seriesKeys = seriesField ? distinct(table, seriesField) : [measField];
-    const aggregate = sem[measCh]?.aggregationDefault ?? 'sum';
+    const aggregate = resolvePivotAggregate(aggregateOf(measCh), sem[measCh]?.aggregationDefault);
     const seriesValues = pivotValues(table, catField, measField, seriesField, categories, seriesKeys, aggregate);
 
     const cht = horizontal ? (mapping.horizontal as string) : mapping.cht;

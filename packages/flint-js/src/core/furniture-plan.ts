@@ -19,6 +19,8 @@ export interface FlatAxisTitle {
     lift: number;
     /** The room it adds above the plot, in px; none where a facet header already holds that line. */
     top: number;
+    /** Of the lift, what clears a facet header over the first row, in px: 0 on a single view. */
+    header: number;
 }
 
 /** What a chart draws around its plot, as far as it takes room. */
@@ -111,7 +113,7 @@ function flatYTitle(design: DesignDecisions, structure: ChartStructure, topHeade
     const gap = axis.title.gap ?? titleSize + 6;
     const headerClearance = design.facets.header.show && topHeader ? Math.round((design.facets.header.fontSize ?? 11) * 1.7) : 0;
     const lift = gap + Math.round((axis.label.fontSize ?? 11) * 0.75) + headerClearance;
-    return { lift, top: topHeader ? 0 : titleSize + lift };
+    return { lift, top: topHeader ? 0 : titleSize + lift, header: headerClearance };
 }
 
 /**
@@ -143,7 +145,8 @@ export function planFurniture(inputs: FurnitureInputs): FurniturePlan {
         const base = themed ?? gap;
         const row = themed ?? gap;
         let needed = design.facets.header.show === false ? 0 : Math.round((design.facets.header.fontSize ?? 11) * 1.7);
-        const repeated = yTitle && !(wrapField && !independent);
+        // Vega-Lite draws a wrapped facet's y axis, its title with it, at the head of every row.
+        const repeated = yTitle && (!(wrapField && !independent) || (layout.facet?.rows ?? 1) > 1);
         if (repeated) needed = Math.max(needed, Math.ceil(yTitle.lift + (design.axes.y?.title.fontSize ?? 11) + 6));
         if (needed > row) spacing = { row: needed, column: base };
         else if (themed != null) spacing = themed;

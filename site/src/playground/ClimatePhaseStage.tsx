@@ -178,7 +178,7 @@ function chartInput(): ChartAssemblyInput {
     data: { values: snapshotRows(0) },
     semantic_types: {
       City: 'City',
-      Temperature: { semanticType: 'Quantity', intrinsicDomain: [-5, 30] },
+      Temperature: { semanticType: 'Temperature', unit: '°C', intrinsicDomain: [-5, 30] },
       Precipitation: { semanticType: 'Quantity', intrinsicDomain: [0, 7] },
     },
     field_display_names: {
@@ -219,8 +219,10 @@ export const READOUT_CHART_INPUT: ChartAssemblyInput = {
   },
   chart_spec: {
     ...CHART_INPUT.chart_spec,
-    baseSize: { width: 640, height: 360 },
-    canvasSize: { width: 640, height: 360 },
+    // Tall enough for the headline, deck and key row above a near-square plot: Flint holds the drawing
+    // within its canvas, so a 360 px canvas left the plot 223 px tall.
+    baseSize: { width: 640, height: 480 },
+    canvasSize: { width: 640, height: 480 },
   },
 };
 

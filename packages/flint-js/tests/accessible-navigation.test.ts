@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parse, View } from 'vega';
+import { parse, View, loader } from 'vega';
 import { compile } from 'vega-lite';
 import { assembleVegaLite } from '../src/vegalite/assemble';
 import { vlAllTemplateDefs } from '../src/vegalite/templates';
@@ -12,6 +12,7 @@ import { toCanvasInteractionEvent } from '../src/interactive/canvas-interaction'
 import { associateSemanticElementRenderKeys } from '../src/core/interaction-semantics';
 import { addVegaLiteInteractions, injectVegaInteractionStore, injectVegaNavigationSignals } from '../src/vegalite/interactions/compile';
 import { INTERACTION_KEY } from '../src/vegalite/interactions/hit-adapter';
+import { withBundledBoundaries } from '../src/vegalite/boundary-loader';
 import {
     ACCESSIBLE_NAVIGATION_HELP,
     AccessibleNavigator,
@@ -61,7 +62,8 @@ async function accessibleTree(input: ChartAssemblyInput): Promise<{ root: Access
     if (!plan) throw new Error(`No interaction plan for ${input.chart_spec.chartType}`);
     const compiled = compile(spec as any).spec as Record<string, any>;
     injectVegaInteractionStore(compiled, plan);
-    const view = new View(parse(compiled), { renderer: 'none' });
+    // Maps draw the package's boundaries, as in Flint's renderers, rather than fetching them.
+    const view = new View(parse(compiled), { renderer: 'none', loader: withBundledBoundaries(loader()) });
     await view.runAsync();
     const buildTree = () => buildAccessibleTree({
         root: (view.scenegraph() as any).root,
@@ -299,10 +301,10 @@ describe('accessible navigation tree', () => {
         expect(xAxis.children.filter((node) => node.kind === 'axis-label')).toHaveLength(3);
         const us = xAxis.children.find((node) => node.axis?.value === 'US')!;
         expect(describeAccessibleNode(us).text).toMatch(/^X axis label \d of 4\. US\. 2 bars\.$/);
-        // Reading order runs top to bottom within a stack.
+        // Reading order runs top to bottom within a stack: the first colour, Coal, stands on the baseline.
         expect(us.children.map((node) => node.content)).toEqual([
-            'Country: US, Sales: 200, Source: Coal',
             'Country: US, Sales: 120, Source: Solar',
+            'Country: US, Sales: 200, Source: Coal',
         ]);
 
         const yAxis = root.children.find((node) => node.axis?.channel === 'y')!;
@@ -311,19 +313,20 @@ describe('accessible navigation tree', () => {
         expect(yAxis.children.slice(1).every((node) => node.children.length === 0)).toBe(true);
 
         const legend = child(root, 'legend');
-        expect(legend.content).toBe('Source. 2 items: Coal, Solar');
+        // The key beside the stack lists its series top-down, as the segments stand.
+        expect(legend.content).toBe('Source. 2 items: Solar, Coal');
         expect(legend.children.map((node) => describeAccessibleNode(node).text)).toEqual([
             'Legend title 1 of 3. Source.',
-            'Legend item 2 of 3. Source: Coal. 3 bars.',
-            'Legend item 3 of 3. Source: Solar. 3 bars.',
+            'Legend item 2 of 3. Source: Solar. 3 bars.',
+            'Legend item 3 of 3. Source: Coal. 3 bars.',
         ]);
-        expect(legend.children[1].legend).toMatchObject({ field: 'Source', domain: { kind: 'value', value: 'Coal' } });
+        expect(legend.children[1].legend).toMatchObject({ field: 'Source', domain: { kind: 'value', value: 'Solar' } });
 
         const data = child(root, 'data');
         expect(data.content).toBe('6 bars, Sales from 40 to 200');
         expect(data.children).toHaveLength(6);
         expect(data.children.every((node) => node.kind === 'mark' && node.type === 'Bar')).toBe(true);
-        expect(describeAccessibleNode(data.children[0]).text).toBe('Bar 1 of 6. Country: US, Sales: 200, Source: Coal.');
+        expect(describeAccessibleNode(data.children[0]).text).toBe('Bar 1 of 6. Country: US, Sales: 120, Source: Solar.');
         view.finalize();
     });
 

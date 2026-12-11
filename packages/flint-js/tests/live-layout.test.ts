@@ -28,7 +28,8 @@ const ROWS = MONTHS.flatMap((Month, index) => ['Bananas', 'Eggs', 'Whole milk'].
 const input = (rows: Record<string, unknown>[], cornerRadius = 0): ChartAssemblyInput => ({
     data: { values: rows },
     semantic_types: { Month: 'YearMonth', Price: { semanticType: 'Price', unit: 'USD' }, Food: 'Category' },
-    // The ruler is kept: a live layout fits labels to the window, and cannot take an axis away and give it back.
+    // The ruler is kept, so these windows compare the plan's axis labels; where the values replace the
+    // ruler, the live layout hides it window by window (tested below).
     theme_spec: { extends: 'datawrapper', geometry: { band: { cornerRadius } }, structure: { axis: { measure: { suppressWhenValuesPrinted: false } } } } as any,
     options: { addTooltips: false, targetBandAR: 0 },
     chart_spec: {
@@ -59,8 +60,7 @@ const shownLabels = (view: View): string[] => items(view, (item) => item.mark?.m
 const bars = (view: View): Item[] => items(view, (item) => item.mark?.marktype === 'rect'
     && item.mark.role === 'mark' && typeof item.datum?.Month !== 'undefined' && item.width > 0);
 
-function liveChart(cornerRadius = 0) {
-    const full = input(ROWS, cornerRadius);
+function liveChart(cornerRadius = 0, full = input(ROWS, cornerRadius)) {
     const session = openVegaLiteSession({ ...full, options: { ...full.options, liveLayoutSignal: LIVE_LAYOUT_SIGNAL } });
     const spec = session.spec;
     const plan = addVegaLiteInteractions(spec, [navigate({ axes: 'x' })])!;
@@ -130,5 +130,31 @@ describe('live layout of a navigated bar chart', () => {
         const window = planner.layoutFor([at(40), at(63)]);
         expect(planner.layoutFor([at(40) + 864e5, at(63) - 864e5])).toBe(window);
         expect(planner.layoutFor(null)).toBe(planner.initial);
+    });
+});
+
+describe('live layout where the printed values replace the ruler', () => {
+    it('hides the y ruler in the windows that print values, and brings it back where they do not', async () => {
+        const { vega, planner, yScale, navigation } = liveChart(0, { ...input(ROWS), theme_spec: 'nyt' });
+        expect(planner.initial.replacesRuler).toBe(true);
+        const at = (index: number): number => Date.parse(`${MONTHS[index]}-01`);
+        const view = new View(parse(vega), { renderer: 'none' });
+        await view.runAsync();
+        const show = async (first: number, last: number) => {
+            const domain = [at(first) - 15 * 864e5, at(last) + 15 * 864e5];
+            view.signal(navigation, domain);
+            view.signal(LIVE_LAYOUT_SIGNAL, planner.layoutFor(domain));
+            await view.runAsync();
+            return { values: shownLabels(view).length, ruler: axisLabels(view, yScale).length };
+        };
+        // Every month is too dense to print: the ruler reads the values.
+        const all = await show(0, 120);
+        expect(all.values).toBe(0);
+        expect(all.ruler).toBeGreaterThan(0);
+        // Six months print their values, and the ruler goes.
+        const few = await show(60, 65);
+        expect(few.values).toBeGreaterThan(0);
+        expect(few.ruler).toBe(0);
+        view.finalize();
     });
 });

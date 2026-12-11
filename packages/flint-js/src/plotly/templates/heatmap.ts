@@ -37,10 +37,14 @@ export const plHeatmapDef: ChartTemplateDef = {
         const xCategories = extractCategories(table, xField, channelSemantics.x?.ordinalSortOrder);
         const yCategories = extractCategories(table, yField, channelSemantics.y?.ordinalSortOrder);
 
+        // A missing value (null, empty, not a number) adds nothing: a cell with
+        // no value left stays a gap in z, like a cell with no row, not a 0.
         const cellMap = new Map<string, number>();
         for (const row of table) {
             const key = `${row[xField]}\u0000${row[yField]}`;
-            const val = colorField ? (Number(row[colorField]) || 0) : 1;
+            const raw = colorField ? row[colorField] : 1;
+            if (raw == null || raw === '' || !Number.isFinite(Number(raw))) continue;
+            const val = Number(raw);
             cellMap.set(key, (cellMap.get(key) ?? 0) + val);
         }
         const z = yCategories.map(yc => xCategories.map(xc => {

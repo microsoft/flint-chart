@@ -2,7 +2,10 @@
 // Licensed under the MIT License.
 
 import { describe, it, expect } from 'vitest';
-import { assembleVegaLite as assembleWithoutDecisions, getChartOptions } from '../src';
+import { compile } from 'vega-lite';
+import { parse, View } from 'vega';
+import { assemblePlotly, assembleVegaLite as assembleWithoutDecisions, getChartOptions } from '../src';
+import { vegaLiteStages } from '../src/vegalite/assemble';
 
 /** Compiles with the theme's full decisions attached, which these tests read. */
 const assembleVegaLite = (input: any): any => assembleWithoutDecisions({ ...input, options: { ...input.options, themeDecisions: true } });
@@ -61,7 +64,7 @@ function countTextMarks(spec: any): number {
 const option = (input: any, key: string) =>
   getChartOptions(input).find((o: any) => o.key === key);
 
-/** Houses that print labels whenever they fit, vs. houses that always print. */
+/** Houses whose habit is `whenTheyFit`, vs. houses that always print. */
 const WHEN_THEY_FIT = ['economist', 'nature', 'powerbi', 'datawrapper'];
 const ALWAYS = ['nyt', 'mckinsey'];
 
@@ -89,7 +92,8 @@ describe('showValueLabels', () => {
   });
 
   it('false silences a house that would otherwise print', () => {
-    for (const house of [...WHEN_THEY_FIT, ...ALWAYS]) {
+    // The houses that print bar values by habit: those that drop the value axis for them.
+    for (const house of ['datawrapper', ...ALWAYS]) {
       // Sparse enough that every house prints of its own accord.
       expect(countTextMarks(assembleVegaLite(barChart(12, house))), `${house} baseline`)
         .toBeGreaterThan(0);
@@ -123,6 +127,145 @@ describe('showValueLabels', () => {
   it('is a toggle, not a multi-choice', () => {
     const opt = option(barChart(12, 'economist'), 'showValueLabels');
     expect(opt?.type).toBe('binary');
+  });
+});
+
+describe('value labels the theme printed are reported', () => {
+  const note = (input: any) => (assembleVegaLite(input)._warnings ?? [])
+    .find((w: any) => w.code === 'value-labels-from-theme');
+
+  it('says the ruler is gone where the house drops it for the values', () => {
+    const found = note(barChart(12, 'nyt'));
+    expect(found?.severity).toBe('info');
+    expect(found?.message).toMatch(/nyt theme prints each value .* drops the x-axis ruler/);
+    expect(found?.message).toContain('showValueLabels: false');
+  });
+
+  it('says only that the values are printed where no ruler is dropped (a pie)', () => {
+    const pie = {
+      data: { values: ['A', 'B', 'C', 'D'].map((c, i) => ({ c, v: 10 + i * 5 })) },
+      semantic_types: { c: 'Category', v: 'Quantity' },
+      chart_spec: { chartType: 'Pie Chart', encodings: { color: 'c', size: 'v' } },
+      theme_spec: 'economist',
+    };
+    expect(note(pie)?.message).toBe('The economist theme prints each value on its mark. Set chartProperties.showValueLabels: false to leave them off.');
+  });
+
+  it('is silent where the spec decided, or nothing is printed', () => {
+    expect(note(barChart(12, 'nyt', { showValueLabels: true }))).toBeUndefined();
+    expect(note(barChart(12, 'nyt', { showValueLabels: false }))).toBeUndefined();
+    expect(note(barChart(12, 'economist'))).toBeUndefined();
+    expect(note(barChart(12, 'apple'))).toBeUndefined();
+  });
+});
+
+describe('a stack whose values replace the ruler', () => {
+  const stack = (theme: string, small: number, props?: Record<string, unknown>) => ({
+    data: { values: ['North', 'South', 'East', 'West'].flatMap((c, i) => [{ c, s: 'Goods', v: 40 + i * 12 }, { c, s: 'Services', v: small + i }]) },
+    semantic_types: { c: 'Category', s: 'Category', v: { semanticType: 'Amount', unit: 'USD' } },
+    chart_spec: { chartType: 'Stacked Bar Chart', encodings: { x: 'c', y: 'v', color: 's' }, baseSize: { width: 420, height: 300 }, ...(props ? { chartProperties: props } : {}) },
+    theme_spec: theme,
+  }) as any;
+  const totalsLayer = (spec: any) => (spec.layer ?? []).find((layer: any) => layer.mark?.type === 'text' && layer.mark.fontWeight === 'bold');
+  const rulerShown = (spec: any) => spec._theme.decisions.axes.y.label.show !== false;
+
+  it('labels every segment and prints each total past its stack, with no ruler', () => {
+    const spec = assembleVegaLite(stack('nyt', 30));
+    expect(rulerShown(spec)).toBe(false);
+    expect(totalsLayer(spec)?.transform?.[0]).toEqual({ aggregate: [{ op: 'sum', field: 'v', as: 'v' }], groupby: ['c'] });
+    expect(spec._warnings.find((w: any) => w.code === 'value-labels-from-theme')?.message).toContain('each stack\'s total');
+    const fig: any = assemblePlotly(stack('nyt', 30));
+    expect([...fig.data.find((trace: any) => trace.mode === 'text')?.y].sort((a, b) => a - b)).toEqual([70, 83, 96, 109]);
+  });
+
+  it('keeps the ruler where a segment is too thin for its number', () => {
+    const habit = assembleVegaLite(stack('nyt', 1));
+    expect(countTextMarks(habit)).toBe(0);
+    expect(rulerShown(habit)).toBe(true);
+    // A chart that asked for the values keeps them, and the ruler reads the thin ones.
+    const asked = assembleVegaLite(stack('nyt', 1, { showValueLabels: true }));
+    expect(countTextMarks(asked)).toBeGreaterThan(0);
+    expect(rulerShown(asked)).toBe(true);
+    expect(totalsLayer(asked)).toBeUndefined();
+  });
+
+  it('prints no total on a normalized stack, whose total is the whole', () => {
+    expect(totalsLayer(assembleVegaLite(stack('nyt', 30, { stackMode: 'normalize' })))).toBeUndefined();
+  });
+
+  it('prints no total where every stack prints the same one, as shares that each make 100% do', () => {
+    const shares = {
+      data: { values: ['North', 'South', 'East'].flatMap((c, i) => [{ c, s: 'Goods', v: 60 - i * 10 }, { c, s: 'Services', v: 40 + i * 10 }]) },
+      semantic_types: { c: 'Category', s: 'Category', v: 'Percentage' },
+      chart_spec: { chartType: 'Stacked Bar Chart', encodings: { x: 'c', y: 'v', color: 's' }, baseSize: { width: 420, height: 300 } },
+      theme_spec: 'nyt',
+    } as any;
+    expect(totalsLayer(assembleVegaLite(shares))).toBeUndefined();
+  });
+
+  it('stands a key above the plot clear of totals the scale cannot give room', async () => {
+    // Shares held to 0–100: the full stack's total stands past the plot's top, under the key.
+    const theme = { id: 't', dataLabels: { show: 'always' }, structure: { axis: { measure: { suppressWhenValuesPrinted: true } } }, legend: { placement: ['top'], gaps: { plot: 0.5 } } };
+    const shares = (services: (i: number) => number) => ({
+      data: { values: ['North', 'South', 'East'].flatMap((c, i) => [{ c, s: 'Goods', v: 60 - i * 10 }, { c, s: 'Services', v: services(i) }]) },
+      semantic_types: { c: 'Category', s: 'Category', v: 'Percentage' },
+      chart_spec: { chartType: 'Stacked Bar Chart', encodings: { x: 'c', y: 'v', color: 's' }, baseSize: { width: 420, height: 300 } },
+      theme_spec: theme,
+    }) as any;
+    const totalled = vegaLiteStages(shares((i) => 40 - i * 5));
+    const whole = vegaLiteStages(shares((i) => 40 + i * 10));
+    expect(totalsLayer(totalled.spec)).toBeDefined();
+    expect(totalsLayer(whole.spec)).toBeUndefined();
+    // The totals' line and its gap are added to the key's air above the plot.
+    const air = (stages: any) => stages.plan.legend.layout.offsets.top;
+    expect(air(totalled) - air(whole)).toBeGreaterThanOrEqual(12);
+    const clean = JSON.parse(JSON.stringify(totalled.spec, (k, v) => (k.startsWith('_') ? undefined : v)));
+    const view = new View(parse(compile(clean).spec), { renderer: 'none' });
+    await view.runAsync();
+    let keyFoot = -Infinity;
+    let totalsTop = Infinity;
+    const walk = (node: any) => {
+      for (const item of node?.items ?? []) {
+        if (node.role === 'legend') keyFoot = Math.max(keyFoot, item.bounds.y2);
+        if (node.marktype === 'text' && node.role === 'mark' && item.fontWeight === 'bold') totalsTop = Math.min(totalsTop, item.bounds.y1);
+        for (const child of item.items ?? []) walk(child);
+      }
+    };
+    walk((view.scenegraph() as any).root);
+    view.finalize();
+    expect(totalsTop).toBeLessThan(0);
+    expect(keyFoot).toBeLessThanOrEqual(totalsTop);
+  });
+});
+
+describe('a house prints values by habit only where it drops the value axis for them', () => {
+  const rows = (n: number, s = 1) => Array.from({ length: n }, (_, i) => Array.from({ length: s }, (_, j) => ({
+    cat: `C${i + 1}`, month: `2024-${String(i + 1).padStart(2, '0')}-01`, s: `S${j + 1}`, val: 10 + ((i * 7 + j * 5) % 40),
+  }))).flat();
+  const chart = (chartType: string, encodings: Record<string, string>, data: any[], theme: string, props?: Record<string, unknown>) => ({
+    data: { values: data },
+    semantic_types: { cat: 'Category', month: 'Date', s: 'Category', val: 'Quantity' },
+    chart_spec: { chartType, encodings, baseSize: { width: 640, height: 480 }, ...(props ? { chartProperties: props } : {}) },
+    theme_spec: theme,
+  }) as any;
+  const labelled = (input: any) => countTextMarks(assembleVegaLite(input)) > 0;
+
+  // [case, economist (keeps its axis), datawrapper (drops it, whenTheyFit), nyt (drops it, always)]
+  it.each([
+    ['12 bars', 'Bar Chart', { x: 'cat', y: 'val' }, rows(12), false, true, true],
+    ['20 horizontal bars', 'Bar Chart', { y: 'cat', x: 'val' }, rows(20), false, true, true],
+    ['bars along time', 'Bar Chart', { x: 'month', y: 'val' }, rows(6), false, false, true],
+    ['grouped bars', 'Grouped Bar Chart', { x: 'cat', y: 'val', group: 's' }, rows(4, 2), false, false, true],
+    ['a stack of 3', 'Stacked Bar Chart', { x: 'cat', y: 'val', color: 's' }, rows(4, 3), false, true, true],
+    ['a stack of 5', 'Stacked Bar Chart', { x: 'cat', y: 'val', color: 's' }, rows(4, 5), false, false, true],
+    ['a pie of 4', 'Pie Chart', { color: 'cat', size: 'val' }, rows(4), true, true, true],
+    ['a pie of 8', 'Pie Chart', { color: 'cat', size: 'val' }, rows(8), false, false, true],
+  ])('%s', (_name, chartType, encodings, data, economist, datawrapper, nyt) => {
+    expect(labelled(chart(chartType, encodings, data, 'economist')), 'economist').toBe(economist);
+    expect(labelled(chart(chartType, encodings, data, 'datawrapper')), 'datawrapper').toBe(datawrapper);
+    expect(labelled(chart(chartType, encodings, data, 'nyt')), 'nyt').toBe(nyt);
+    // The habit narrows; the chart can still ask.
+    expect(labelled(chart(chartType, encodings, data, 'economist', { showValueLabels: true })), 'asked').toBe(true);
   });
 });
 
@@ -381,17 +524,17 @@ describe('value labels on bars that share a band', () => {
     it('stacks its labels in the same order as the bars', () => {
       // Vega-Lite reads stack order off the colour field, which the label
       // layer does not carry; without a stated order every number lands on a
-      // neighbour's segment. The order is stated as a position within the
-      // colour scale's domain rather than as a sort of the field itself,
-      // because those two differ whenever a template pins its own domain.
-      // The two axes run opposite ways, so the direction flips with the
-      // orientation.
-      const vertical = labelLayer(assembleVegaLite(
-        sharedBar('Stacked Bar Chart', 6, 3, { props: { showValueLabels: true } })));
-      expect(vertical.encoding.order).toMatchObject({ field: '__flintStackOrder', sort: 'descending' });
-      const horizontal = labelLayer(assembleVegaLite(
-        sharedBar('Stacked Bar Chart', 6, 3, { horizontal: true, props: { showValueLabels: true } })));
-      expect(horizontal.encoding.order).toMatchObject({ field: '__flintStackOrder', sort: 'ascending' });
+      // neighbour's segment. One order — the series from the base outward, as a
+      // position in a stated sequence — is stated on the bars and the labels alike.
+      for (const horizontal of [false, true]) {
+        const spec: any = assembleVegaLite(
+          sharedBar('Stacked Bar Chart', 6, 3, { horizontal, props: { showValueLabels: true } }));
+        const label = labelLayer(spec);
+        expect(label.encoding.order).toMatchObject({ field: '__flintStackOrder', sort: 'ascending' });
+        const calc = (node: any) => node.transform?.find((t: any) => t.as === '__flintStackOrder')?.calculate;
+        const bar = (spec.layer ?? [spec]).find((n: any) => (n.mark?.type ?? n.mark) === 'bar');
+        expect(calc(label)).toBe(calc(bar));
+      }
     });
 
     it('takes the order from the domain the bars stack by, not the alphabet', () => {
@@ -423,6 +566,47 @@ describe('value labels on bars that share a band', () => {
         .find((t: any) => t.as === '__flintStackOrder');
       expect(order).toBeTruthy();
       expect(order.calculate).toContain(JSON.stringify(domain));
+    });
+
+    it('stacks an ordinal series in its own order, the bars and their numbers both', async () => {
+      // Vega-Lite orders a stack by the colour domain only for a nominal colour; an ordinal one
+      // (an ordered series drawn as a graded ramp) stacked alphabetically, `11+` second, while
+      // the legend and the numbers kept the stated order.
+      const groups = ['1', '2–3', '4–6', '7–10', '11+'];
+      for (const horizontal of [false, true]) {
+        const val = { field: 'n' };
+        const decade = { field: 'decade', type: 'ordinal' };
+        const spec = assembleVegaLite({
+          data: { values: ['1990s', '2000s'].flatMap((d, i) => groups.map((g, j) => ({ decade: d, group: g, n: 10 + i + j }))) },
+          semantic_types: { decade: 'Category', group: { semanticType: 'Category', sortOrder: groups }, n: 'Count' },
+          chart_spec: {
+            chartType: 'Stacked Bar Chart',
+            encodings: {
+              x: horizontal ? val : decade, y: horizontal ? decade : val,
+              color: { field: 'group', type: 'ordinal', sortBy: JSON.stringify(groups) },
+            },
+            baseSize: { width: 600, height: 500 },
+            chartProperties: { showValueLabels: true },
+          },
+        });
+        const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+        await view.runAsync();
+        const at: Record<string, [string, number][]> = { rect: [], text: [] };
+        const walk = (scene: any) => {
+          for (const item of scene.items ?? []) {
+            if (item.datum?.decade === '1990s' && at[scene.marktype]) {
+              at[scene.marktype].push([item.datum.group, horizontal ? item.x : item.y + (item.height ?? 0) / 2]);
+            }
+            for (const child of item.items ?? []) walk(child);
+          }
+        };
+        walk((view.scenegraph() as any).root);
+        const read = (marks: [string, number][]) => [...marks].sort((a, b) => a[1] - b[1]).map(([group]) => group);
+        // First in the order stands on the baseline: at the foot of a column (read top-down, last) and the start of a row.
+        const expected = horizontal ? groups : [...groups].reverse();
+        expect(read(at.rect)).toEqual(expected);
+        expect(read(at.text)).toEqual(expected);
+      }
     });
 
     it('picks the ink per segment, so a dark series does not swallow its number', () => {

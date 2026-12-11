@@ -1,5 +1,6 @@
+import type { TickSpacing } from './tick-spacing';
 import type { LayoutDeclaration, LayoutResult } from './types';
-import type { LabelFitStep, ThemeLabels } from './theme/types';
+import type { LabelFitStep, ThemeLabels, TimeContext } from './theme/types';
 
 /** Space two straight names keep between them so they never read as one, in px. */
 export const STRAIGHT_LABEL_GAP = 6;
@@ -68,6 +69,15 @@ export interface AxisLabelPlan {
     crowdedFrom?: number;
     /** The step of the overflow sequence that made names too wide for their band fit. */
     overflowFit?: LabelOverflowFit;
+    /**
+     * How a time axis along x carries its larger period: the theme's ask, then, once the plan has
+     * weighed it against the panels, its choice — `inline` or `stacked`.
+     */
+    timeContext?: TimeContext;
+    /** The height the plot gives a stacked time axis's second row. */
+    timeRowRoom?: number;
+    /** How far apart a time axis's ticks stand: its house's density, read at the axis's length. */
+    tickSpacing?: TickSpacing;
 }
 
 /** What a theme states about tick labels. */
@@ -76,6 +86,7 @@ export interface AxisLabelTheme {
     /** The theme never truncates labels. */
     noLimit: boolean;
     font?: string;
+    timeContext?: TimeContext;
 }
 
 /** What the plan knows about the data along each axis. */
@@ -130,10 +141,12 @@ export function planAxisLabels(
         const separation = !banded ? Math.round(theme.fontSize * 0.6)
             : discrete ? undefined : Math.round(fitted * 0.6);
         // A crowded axis takes the size the layout fitted; names the band-label choice set smaller
-        // than the theme's take that size.
+        // than the theme's take that size. A small canvas lowers the layout's base, but the theme
+        // already sizes its type to the canvas: only a size below that base was shrunk for its bands.
         const bandFitted = sizing.fittedFontSize;
+        const crowdedBelow = Math.min(BASE_LABEL_FONT_SIZE, layout.tickBase ?? BASE_LABEL_FONT_SIZE);
         const crowded = bandFitted !== undefined
-            || ((fitted < BASE_LABEL_FONT_SIZE || (channel === 'y' && wrapped && Boolean(fittedLineHeight))) && theme.fontSize > fitted);
+            || ((fitted < crowdedBelow || (channel === 'y' && wrapped && Boolean(fittedLineHeight))) && theme.fontSize > fitted);
         const fontSize = bandFitted ?? (crowded ? fitted : theme.fontSize);
         const twoLines = wrapped && Boolean(fittedLineHeight) && (fittedLimit ?? 0) > 0;
         // Names the choice trimmed keep its trim; otherwise a theme that never truncates draws them whole.
@@ -149,6 +162,7 @@ export function planAxisLabels(
             ...fittedAngle,
             ...(crowded ? { crowdedFrom: theme.fontSize } : {}),
             ...overflowFit,
+            ...(channel === 'x' && theme.timeContext ? { timeContext: theme.timeContext } : {}),
         };
     };
     return { x: plan('x'), y: plan('y') };

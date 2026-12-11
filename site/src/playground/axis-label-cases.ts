@@ -95,13 +95,13 @@ export const DUAL_LEGEND_CASES: LabelCase[] = [
 ];
 
 export const HORIZONTAL_LEGEND_CASES: Array<{ id: string; title: string; input: ChartAssemblyInput }> = [
-  { id: 'horizontal-control', title: '4 teams / short names / 480 px', testCase: LABEL_CASES[0], width: 480, dual: false },
-  { id: 'horizontal-short', title: '16 teams / short names / 480 px', testCase: densityCase(16, 0), width: 480, dual: false },
-  { id: 'horizontal-mixed', title: '16 teams / 8 long labels / 480 px', testCase: densityCase(16, 8), width: 480, dual: false },
-  { id: 'horizontal-narrow', title: '16 teams / 8 long labels / 280 px', testCase: densityCase(16, 8), width: 280, dual: false },
-  { id: 'horizontal-dual', title: '8 teams / color + size / long heading / 480 px', testCase: DUAL_LEGEND_CASES[1], width: 480, dual: true },
-].map(({ id, title, testCase, width, dual }) => {
-  const input = labelCaseInput(testCase, dual ? 'dual' : 'color', width, 320);
+  { id: 'horizontal-control', title: '4 teams / short names / 480 px', testCase: LABEL_CASES[0], width: 480, height: 320, dual: false },
+  { id: 'horizontal-short', title: '16 teams / short names / 480 px', testCase: densityCase(16, 0), width: 480, height: 320, dual: false },
+  { id: 'horizontal-mixed', title: '16 teams / 8 long labels / 480 px', testCase: densityCase(16, 8), width: 480, height: 320, dual: false },
+  { id: 'horizontal-narrow', title: '16 teams / 8 long labels / 280 px', testCase: densityCase(16, 8), width: 280, height: 220, dual: false },
+  { id: 'horizontal-dual', title: '8 teams / color + size / long heading / 480 px', testCase: DUAL_LEGEND_CASES[1], width: 480, height: 320, dual: true },
+].map(({ id, title, testCase, width, height, dual }) => {
+  const input = labelCaseInput(testCase, dual ? 'dual' : 'color', width, height);
   return {
     id, title,
     input: {

@@ -270,6 +270,8 @@ describe('single-choice fields that split the marks', () => {
         expect(region).not.toHaveProperty('required');
         expect(describeFilterFields(input, { fields: [{ field: 'region', widget: 'select', all: false }] })[0])
             .toMatchObject({ required: true });
+        expect(describeFilterFields(input, { fields: [{ field: 'region', all: false }] })[0])
+            .toMatchObject({ widget: 'select', required: true });
     });
 
     it('returns a required field to its default on reset or clear', () => {
@@ -322,7 +324,8 @@ describe('the rows a chart first shows', () => {
 
     it('plan a label on every bar, where all the rows together would stack and drop the short ones', { timeout: 30_000 }, async () => {
         const { openVegaLiteSession } = await import('../src/vegalite/assemble');
-        const session = openVegaLiteSession({ ...bars, options: { versionFields: ['year'] } });
+        const labelled = { ...bars.chart_spec, chartProperties: { showValueLabels: true } };
+        const session = openVegaLiteSession({ ...bars, chart_spec: labelled, options: { versionFields: ['year'] } });
         const labels = (planned: { plan: { valueLabels?: unknown } }) => planned.plan.valueLabels as { form: string; segmentMinValue?: number };
         expect(labels(session)).toMatchObject({ form: 'segments', segmentMinValue: expect.any(Number) });
         const first = labels(session.replan({ rows: panel.slice(0, 3) }));

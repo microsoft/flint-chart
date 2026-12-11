@@ -34,5 +34,7 @@ export function formatSpecToVegaExpr(
  */
 export function formatSpecToLabelExpr(fmt: FormatSpec): string | null {
     if (!fmt.abbreviate && fmt.pattern && !fmt.prefix && !fmt.suffix) return null;
-    return formatSpecToVegaExpr(fmt);
+    const expr = formatSpecToVegaExpr(fmt);
+    // Zero is the same in any unit: a ruler reads `0`, not `$0` or `0 kg`.
+    return expr && (fmt.prefix || fmt.suffix) ? `(datum.value === 0 ? '0' : ${expr})` : expr;
 }

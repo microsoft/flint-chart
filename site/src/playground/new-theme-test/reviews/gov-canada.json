@@ -1,0 +1,241 @@
+{
+  "id": "gov-canada",
+  "date": "2026-12-01",
+  "verdict": "The frame reads as Aurora: centred title-case headlines, heavy blue-grey axes, dashed light grids, both axes titled, and the slate/green/teal inks. The giveaway is now the bare columns. No bar chart prints the values the guide says must always be shown, and the key is a plain list, not the white 'Legend' card.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "The centred title, mint columns, dashed horizontal grid, heavy #96A8B2 axes and both rotated/centred titles are all still there. But the value above each column is gone (15.6, 8.9 … were printed last time). `dataLabels.show: 'always'` now applies only where the value axis is dropped, and this house keeps its axis (see new gap). The axis ends at 16 over 15.6, and 'Province' sits tight under the labels rather than well below."
+    },
+    {
+      "id": "negative-opacity",
+      "status": "open",
+      "note": "Card: every decade is full-strength mint and no values are printed (the title now holds one line and the decades stand flat). Gallery temp-anomaly does worse: 'Below average' is slate and 'Above average' light green under a 'Direction' key, a second hue where the guide wants the same ink at 60%. `selection.signed` still offers only categorical/status/diverging/sequential."
+    },
+    {
+      "id": "marker-shapes",
+      "status": "improved",
+      "note": "Hollow markers are now drawn on the lines in the series inks, and the key shows the same shapes. Still off: the order is circle/square/triangle (Online gets circles; the guide gives series 1 triangles); the markers are ~8px against the template's ~14px; the days still sort Mon Wed Fri Sat Sun Tues Thurs; and ev-share's fourth series gets a dark #002D42 cross that reads as filled. `geometry.point.shape` sets only the first glyph, not the order."
+    },
+    {
+      "id": "legend-card",
+      "status": "open",
+      "note": "Unchanged: a plain list at the right with marker-only swatches (no line through them), no card, shadow or 'Legend' heading. The gallery keys carry field titles instead ('Direction', 'Source', 'Continent')."
+    },
+    {
+      "id": "data-table",
+      "status": "open",
+      "note": "Unchanged: the chart stands alone, with no table slot in chart_spec and no table styling in ThemeSpec."
+    },
+    {
+      "id": "area-fill",
+      "status": "improved",
+      "note": "The 2px edge line is now drawn over the 15% fill, and the months stand flat. Still off: single-series mint, not the template's slate; no hollow markers on 12 readings despite `presence: 'full'`; no vertical gridlines (the position variant reaches us-unemployment, not the area); the area starts half a band in from the y axis (Jan ~22px right of it). Gallery electricity-mix-area: six stacked bands at 15% read as pale washes, Coal barely tinted."
+    },
+    {
+      "id": "dark-tooltip",
+      "status": "open",
+      "note": "There is no hover state in the static panel, and `ThemeInteraction` still has only `tooltipFormat` with no tooltip surface, pointer or template."
+    },
+    {
+      "id": "money-abbreviations",
+      "status": "improved",
+      "note": "The card carries no chart. Judged from the theme: `compact: { style: 'lower', types: ['Amount'], threshold: 1000 }` now states lower-case k/m/b on currency only. No gallery chart carries a currency, so the drawing is unverified. The weekday rule (Tues/Thurs) still fails: see marker-shapes."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "values-with-axis",
+      "title": "Values beside bars can no longer be asked for alongside the axis",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "labels-replace-axis",
+      "rule": "'Numerical values should always be shown beside visual elements' and 'Both the x and y-axes should always be labeled' (column-and-bar-graphs, data-overview). The house wants the values and the ruler together.",
+      "current": "The theme states `dataLabels.show: 'always'`, but no bar chart prints a value: not the signature columns, population, medals-grouped, temp-anomaly or electricity-stacked. types.ts now reads `show` as applying only where `axis.measure.suppressWhenValuesPrinted` drops the axis, or where there is no value axis. browser-pie (five slices, no axis) prints none either.",
+      "expected": "A value above every column and beside every bar, with both axes and their titles kept.",
+      "proposal": "`dataLabels.withAxis: 'keep' | 'replace'` (or let `show: 'always'` mean always), and print pie values under the same rule.",
+      "charts": ["population", "medals-grouped", "temp-anomaly", "electricity-stacked", "browser-pie"]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area titled in TWh over a percent ruler",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "'For quantitative labels, the unit of measurement should be included in the label' (data-overview). The unit must be the one drawn.",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' beside ticks 0%–100%, and every tick carries '%'.",
+      "expected": "'Share of Generation (%)' with bare ticks 0–100.",
+      "proposal": "When a stack is normalised, swap the field's unit for % in the axis title.",
+      "charts": ["electricity-mix-area"]
+    },
+    {
+      "id": "extended-palette-twin-greens",
+      "title": "Fifth and sixth series repeat the second's green",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "'Multiple colours only for multiple variables, chosen as a complementary, distinguishable palette'; never rely on colour alone.",
+      "current": "electricity-mix-area: 'Gas' (#ADE18D) and 'Other' (#92CC6F) are both light green, in swatches and bands alike. At 15% fill the two bands cannot be told apart. The theme's `categoricalExtended` puts #92CC6F right after the navy/teal steps.",
+      "expected": "Series 4–7 in hues apart from the first three (e.g. #002D42, #137991, #FEC04F), or areas told apart by their edge line and marker shape too.",
+      "proposal": "House theme: drop #92CC6F from `categoricalExtended` or move it after #FEC04F. Flint could warn when two palette steps fall within a ΔE threshold.",
+      "charts": ["electricity-mix-area"]
+    },
+    {
+      "id": "markers-drop-on-long-lines",
+      "title": "Hollow markers vanish on the 24-reading line",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "Run charts use 'different shapes for data points'; the guide calls ~20 points ideal for a run chart and every template marks every reading.",
+      "current": "us-unemployment: a bare mint line with no markers on any of its 24 years. ev-share (4–5 readings per line) keeps its markers.",
+      "expected": "A small hollow marker on every reading.",
+      "proposal": "House theme: `geometry.point.density: 'all'` (exists; GS uses it).",
+      "charts": ["us-unemployment"]
+    },
+    {
+      "id": "fourth-line-unreported",
+      "title": "A fourth line is drawn without a word",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "chart-type-policy",
+      "rule": "'Do not have more than three data sets' in a run chart (line-graphs). If a graph is too complex, split it into simple graphs.",
+      "current": "ev-share draws four lines. The fourth, United States, falls past the three template shapes to a dark #002D42 cross that reads as solid, and nothing reports that the rule is broken.",
+      "expected": "A report (or a split into small multiples) when a line chart carries more than three series.",
+      "proposal": "`chartTypes.line.maxSeries: 3` with `onExceed: 'report' | 'facet'`.",
+      "charts": ["ev-share"]
+    },
+    {
+      "id": "headline-wraps-in-tiles",
+      "title": "The 24px headline wraps in four of ten tiles",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "'Short, title-case title' (Heading 2) set on one line above the plot in every template.",
+      "current": "us-unemployment ('US Unemployment Rate, / 2000–2023 (%)'), temp-anomaly, electricity-mix-area and gapminder-bubble all break onto two centred lines, while the plot is ~290px wide. The two-line block takes ~60px of a 340px tile.",
+      "expected": "One line: the headline stepping down a size in a small tile before it wraps.",
+      "proposal": "`type.headline.fit: { minSize: 18 }`: shrink before wrapping when the canvas is narrow.",
+      "charts": ["us-unemployment", "temp-anomaly", "electricity-mix-area", "gapminder-bubble"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "negative at reduced opacity",
+      "need": "Below-zero bars in the same ink as the rest, at 60% opacity.",
+      "proposal": "ink.series.selection.signed: 'opacity' with marks.negativeOpacity: 0.6"
+    },
+    {
+      "term": "values and axis together",
+      "need": "Values printed beside every bar while both axes and their titles stay.",
+      "proposal": "dataLabels.withAxis: 'keep' | 'replace'",
+      "probe": "labels-replace-axis"
+    },
+    {
+      "term": "marker shape order",
+      "need": "Series 1 triangle, 2 square, 3 circle.",
+      "proposal": "marks.shapes: ['triangle', 'square', 'circle'] (geometry.point.shape sets only the first)"
+    },
+    {
+      "term": "legend card",
+      "need": "A white card (4px radius, 15% shadow, 5px blur, 20×16px padding) headed 'Legend', with line-through-marker swatches.",
+      "proposal": "legend.container: { surface, radius, shadow, padding }, legend.heading: 'Legend', legend.swatch: 'lineWithMarker'",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "accompanying data table",
+      "need": "A striped raw-data table under every chart: 2px #96a8b2 header rule, 1px row rules, #F2F5F6 stripes.",
+      "proposal": "chart_spec.dataTable: 'below' | 'toggle' plus a theme table block"
+    },
+    {
+      "term": "dark pointer tooltip",
+      "need": "A #4c4c4c box with white '(40, Tues)' text and a notch toward the marker.",
+      "proposal": "interaction.tooltip: { surface, text, pointer, template }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "series limit",
+      "need": "No more than three lines in a run chart, and no more than 15 categories in a bar chart.",
+      "proposal": "chartTypes.<type>.maxSeries / maxCategories with onExceed",
+      "probe": "chart-type-policy"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No markers on the 24 readings.",
+        "Headline wraps after 'Rate,'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below/above average in two hues (slate, light green) under a 'Direction' key.",
+        "No values on the bars.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'.",
+        "Headline wraps, orphaning '(°C vs 1951–1980)'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Four lines; United States gets a dark cross that reads as filled.",
+        "2018 markers sit on the heavy y-axis line.",
+        "Title case leaves 'Electric-vehicle' half-lowered."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "No values beside the bars.",
+        "'Population' x title gives no unit; headline says '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "No values on the columns.",
+        "'Count' y title is a field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "No segment values.",
+        "'United States' wraps and its second line nearly touches the 'Country' title.",
+        "Key titled 'Source'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler.",
+        "Gas and Other both light green.",
+        "Bands at 15% read as washes; Coal barely tinted.",
+        "Key swatches are filled pale circles; the plot draws no markers.",
+        "'Wind & solar' wraps in the key."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Asia triangle at ~100,000 cut at the plot's right edge.",
+        "Log x carries only 10,000 and 100,000.",
+        "Headline wraps."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five slices, no values printed.",
+        "Firefox in near-black #002D42 dominates the small slices."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Moscow's coldest cells fade to near white against the white separators.",
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

@@ -41,6 +41,9 @@ const house: ThemeSpec = {
         },
     },
     legend: { show: 'always', placement: ['seriesEnd', 'right'] },
+    // The cases stack the largest region on top, as they were drawn when written: the smallest at the
+    // base, on a flat floor, where its name has room.
+    marks: { stackOrder: 'firstOnTop' },
 } as ThemeSpec;
 
 function build(sizes: Record<string, number>): any {

@@ -129,6 +129,7 @@ interface ChartAssemblyInput {
   };
   theme_spec?: ThemeSpec | string;                     // presentation, Vega-Lite only
   interaction_spec?: InteractionSpec;                  // behaviour, Vega-Lite interactive surface only
+  updates?: ChartUpdate[];                             // notes, overlays, emphasis applied once drawn; interactive runtime only
   options?: AssembleOptions;
   field_display_names?: Record<string, string>;
 }
@@ -179,6 +180,28 @@ interface InteractionSpec {
 cannot honour is dropped with an `unsupported_interaction` warning, and `validateChart`
 reports the same warnings before anything renders. `supportedInteractionPresets(def.interactionSupport)`
 lists the presets a template supports by declaration. See [Using interactions](/documentation/interaction-spec).
+
+### `updates`
+
+Updates the chart applies once it is drawn — notes, overlays, emphasis, a viewport — kept with the
+spec, so a copied spec keeps them. They are the same `ChartUpdate` layers a host passes to
+`mountChart(…, { updates })` or `<FlintChart updates>`; the spec's are applied first, and a host
+update with the same `id` replaces the spec's. `validateChart` checks them with the host's, op by op.
+
+The interactive runtime applies them (Vega-Lite). A static output — `assembleVegaLite`'s spec,
+`renderSvg`, the other backends — draws the chart without them and says so with an `info` warning,
+`updates-not-compiled`: notes and overlays are drawn by the runtime, not compiled into Vega-Lite.
+
+```jsonc
+{
+  "data": { … }, "chart_spec": { … },
+  "updates": [
+    { "id": "story", "ops": [
+      { "op": "annotate-text", "target": { "select": { "key": { "Stop": 2 } } }, "value": { "text": "Ismarus sacked" } }
+    ] }
+  ]
+}
+```
 
 ### `chart_spec`
 
@@ -272,9 +295,42 @@ interface AssembleOptions {
   baseLabelFontSize?: number;  // axis tick font at the reference canvas (VL 10, EC/CJS/Plotly 12)
   baseTitleFontSize?: number;  // header font — axis title / legend / chart title (VL 11, EC/CJS 12, Plotly 14)
   canvasFit?: 'off' | 'auto'; // what the layout does when the chart will not read well in its box (default 'auto')
+  layoutSearch?: 'off' | 'auto'; // measure the furniture and lay the chart out again, trying more only where needed (default 'auto')
   canvasRefit?: boolean;       // once the fit settles the title and keys, lay the plot out once more in the room left (default true)
+  locale?: string;             // BCP 47 tag: the language the data is written in and its reader reads (default: unset, English names only)
 }
 ```
+
+`locale` is one BCP 47 tag (`'de-DE'`, `'ja'`) for the language the chart's data is written in and
+its reader reads. The host states it; it is not part of the spec or the theme. Its meaning covers
+recognising and ordering month and day names and formatting numbers, dates and readouts, as Vega's
+`locale` does. **This release implements only the first part:** the month and day names of that
+language, read from `Intl` at run time (long and short, standing alone, in a date and next to a
+year: Russian `январь` and `января`, Greek `Ιανουαρίου` and `Ιανουάριος`, Finnish `maanantai` and
+`maanantaina`, German `Sep` and `Sept.`, Japanese `1月`), are tried next to the English ones. That
+orders a `Month` or `Day` field in calendar order (`Okt, Mär, Jan` → `Jan, Mär, Okt` with
+`locale: 'de'`), thins a month axis to round months, places months on a cyclic colour scheme, and
+lets a key over month names go untitled as it does in English. Where the data's names fit English as
+well as the locale, the locale's reading is used; English data reads as English under any locale.
+Days run Monday first, as the English ones do. A regional tag also reads its language's names
+(`de-AT` knows `Jän` and `Jan`); a tag's extensions (`de-DE-u-ca-buddhist`) are ignored, and names
+are always those of the Gregorian calendar (`fa` reads `ژانویه`, not the Persian `دی`). Names match
+without regard to case, in the language's own casing (Turkish `KASIM` is `kasım`, `NİSAN` is
+`nisan`), and Greek capitals, which drop their accents, match the accented names. A name one
+character long (Japanese `金`, Korean `월`) counts only in a field declared `Month` or `Day`: in an
+untyped field it is an ordinary word (`金` is also gold), so it neither sorts nor titles the field
+as days. Numbers, dates and readouts stay `en-US` until formatting follows in a later release.
+
+Unset, only English names are read, exactly as before, and an English tag (`en`, `en-US`, `en-GB`,
+any `en-*`) is the same as unset: the chart is identical. A tag that is not BCP 47 (`de_DE`), names
+no language (`und`) or names a language the runtime has no dates for is read as unset, and the chart carries an `unknown-locale`
+warning in `_warnings` (`warnings` in the Excel spec); a tag the runtime knows but gives no names for
+carries `locale-names-unavailable`. Every chart carries its warning, and none stops the chart. The
+Python port reads the names from `babel` (`pip install 'flint-chart[locale]'`) and carries the same
+warnings in `_warnings`, each also issued as a `FlintLocaleWarning`; without babel, a tag other than
+English carries `locale-names-unavailable` and keeps the English order. `Intl` writes Lithuanian and
+Bulgarian short months as numbers, so the JS package does not know their abbreviations (`saus.`,
+`яну`), which the Python port reads from babel.
 
 A plot with one banded axis is as long as its categories make it: four rows leave a bar chart a
 strip, thirty columns a long low band. **Band balance** judges it as the reader sees it — the chart
@@ -317,8 +373,52 @@ reads better (`canvasRefit: false` leaves this step out). The
 pass never lays a chart out larger for the host to shrink: a chart nothing mends is drawn at its own
 size, for the reader to scroll or the host to scale.
 
+Given a `canvasSize`, a drawing the pass leaves running past it is then **contained**: the chart is
+laid out again for a smaller room — the edits kept, the keys at the edge they stood at — so the plot
+gives up the room and the keys, labels and title stand inside the canvas. The room is searched for a
+few rounds; a round is kept only where the plot keeps at least half of each side, no value is cut
+and no label is turned that stood flat, so what cannot be brought within is left nearer, for the
+host to scale. This applies to single Vega-Lite views (`treatment.contain` in `_canvasFit`, reported
+as `canvas-contain`); a chart without a `canvasSize` is unchanged.
+
 Nothing is cut, no edit shrinks text past legibility — nor makes text already too small smaller still — and the chart's own shape is never changed. `'off'` lays every chart out as planned. What the pass judged and did is attached
 to a Vega-Lite spec as `_canvasFit`, and reported in `_theme.report` (`canvas-fit`).
+
+`layoutSearch` runs before the fit, on a Vega-Lite single view or small multiples given a `canvasSize`. A chart is first
+laid out with a fixed allowance for what stands around its plot (the title, keys and axes), never
+measured. The search measures that furniture and lays the chart out again with it, measuring once
+more where the furniture changed with the plot (labels that wrap, keys that flow anew) and ran past
+the canvas. A first layout already within its canvas, whose plot no side of the measured room would
+give more, is kept as it is; a plot no allowance sizes (a pie, a calendar's cells, bands at their least
+step), or one its furniture would leave under 50 px, is laid out as without the search. Where the
+layout reads well — no flag, within its canvas, its plot at least 100 px each way as shown and not
+squeezed far from the first layout's shape (or, with `plotAspect`, within it), no key name cut and no
+label turned — it is kept. Otherwise the search tries
+the canvas fit on it, the fixed allowance with the fit (the chart as it was laid out before the search),
+and, where the fit changed the layout outright, a second round following it — at most six tries — and
+keeps the one that reads best as shown: the share of the canvas its plot fills,
+less what its edits, cut names, shrinking and shape cost the reader. Every layout the search plans
+keeps the plot's shape: between its first layout's, its base's and its banked ratio, within 1.15×,
+by shrinking a continuous side (or bands the extra room widened, never under their first step), and
+the room that frees is left unused, never filled by stretching the plot. A resize starts from the
+arrangement on screen and leaves it only for a clearly better one. What the search tried and kept is
+attached as `_layoutSearch`; how many layouts planning took, the fit's and the containment's rounds
+included, as `_layoutsPlanned`. `'off'` keeps the fixed allowance and the fit alone.
+
+`plotAspect: { min?, max? }` states the shapes the plot may take, as width ÷ height (each panel's in
+small multiples); either end may be left open, and `min` equal to `max` fixes the shape. The plot is
+held inside it by its free sides: a continuous side shrinks to it, or, where the other side is set by
+its bands, grows toward it within the stretch cap; bands are not re-stepped. The search ranks its
+layouts by it in place of the hold on the first layout's shape. `equalAxes` and a pinned plot win over
+it. A theme may state it in `compileDefaults`. Unset, Flint keeps the shape it gives the plot
+(banking, `equalAxes`, the stretch cap, the aspect guard) and infers no range of its own.
+
+Small multiples (a `row` or `column` field) are searched the same way, their panels wrapping as the
+measured room leaves them, never more than four rows deep. Where that does not read well, the search
+also tries the wrap whose grid best fills the room the furniture leaves, and, where keys beside the
+panels take a quarter of the canvas's width, the keys above them. The score counts every panel's
+area, a panel's shorter side under 60 px, the grid's shape outside 1–2 (width ÷ height) and the empty
+cells in its last row. An author's `facetColumns` is kept, and a resize keeps the wrap on screen.
 
 Fonts adapt to canvas size around these per-backend bases: at the default
 canvas each backend renders its native size, growing subtly on larger canvases
@@ -328,6 +428,99 @@ shrink/rotate/truncate to avoid overlap. Set `baseLabelFontSize` /
 for larger tick labels across the whole chart.
 
 Full list: `packages/flint-js/src/core/types.ts` (`AssembleOptions`). Behavior: [Auto Layout Algorithm](/documentation/layout-model).
+
+### Map boundaries
+
+A map draws the boundaries `chartProperties.boundaries` names. Unset, a world map draws World Bank
+Official Boundaries and a US map the Census Bureau's (via us-atlas).
+
+```jsonc
+"chartProperties": { "boundaries": "natural-earth" }   // a named set: "world-bank" (default) or "natural-earth"
+
+"chartProperties": {
+  "boundaries": {                                      // a file of the chart's own
+    "url": "/maps/india-view.topojson",                // or { "coarse": …, "medium": … }; or "values": <inline shapes>
+    "feature": "countries",                            // TopoJSON object of the regions (omit for GeoJSON)
+    "ids": "iso3",                                     // iso-numeric (default) | iso3 | iso2 | fips | as-is
+    "key": "properties.iso",                           // where each feature keeps its id (default "id")
+    "disputed": "lines",                               // optional: an object of borders drawn dotted
+    "attribution": "Survey of India"                   // or { "text", "href", "title" }: credited at the map's foot
+  }
+}
+```
+
+- **Named sets.** `world-bank` draws areas of non-determined legal status as regions of their own,
+  dots the borders they share, and credits the World Bank (CC BY 4.0) with its disclaimer;
+  `natural-earth` draws de facto borders and credits no one (public domain). A compiled spec names
+  them by URL on Flint's site, `https://microsoft.github.io/flint-chart/geo/v1/…` — a version whose
+  files never change — so it draws wherever it is rendered. Flint's renderers (`mountChart`,
+  `<FlintChart>`, `renderSvg`) fetch nothing: they load the copies bundled in the package, and
+  `withBundledBoundaries(loader)` from `flint-chart/vegalite` does the same for a Vega view of your
+  own. For a renderer with no network (vl-convert, a sandboxed iframe, an offline app),
+  `inlineBoundaries(spec)` from `flint-chart/geo` writes the shapes into a compiled spec. Sources
+  and licences: `packages/flint-js/src/geo/NOTICE.md`.
+- **A file of your own.** Flint takes no position on disputed boundaries, and a country's law may
+  require its own (India's and China's do): a chart whose audience needs other boundaries gives
+  them. `ids` says what the file's feature ids are, and the rows are read into that form: with
+  country codes (`iso-numeric`, `iso3`, `iso2`) the map frames, projects and joins as the world map
+  does, names and codes in the data resolving to the file's ids; with `fips` it draws the US in
+  longitude and latitude; with `as-is` the rows match the file's keys exactly. A file keyed by FIPS
+  or by its own keys is fitted to its shapes. Its credit is its `attribution`; its borders are
+  dotted only where `disputed` names an object; and Flint does not warn which countries it leaves
+  out, which only the file knows.
+- **Unknown or malformed.** A name Flint does not ship, or a file with neither `url` nor `values`,
+  draws the default with an `invalid-option-value` warning.
+- **Several levels of your own geography** (provinces, then counties): the Choropleth's
+  `chartProperties.levels` (`{ value, url, feature? }`, coarsest first) and `featureKey` join the
+  rows to your features by your own keys, and `baseMapUrl` draws land beneath them.
+
+### Map routes
+
+A `Map` with an `order` encoding joins its points into routes, in that field's order (numbers by
+value, dates by time, text with its numbers read). Rows split into one route per `detail` value,
+else per value of a categorical `color`, which the route then takes; otherwise the route is drawn
+in a neutral ink and the points keep their colour.
+
+```jsonc
+"chart_spec": {
+  "chartType": "Map",
+  "encodings": { "longitude": "lon", "latitude": "lat", "order": "Stop" },
+  "chartProperties": { "arrows": true, "curve": "auto" }
+}
+```
+
+- `curve`: `auto` bows the legs of a route of stops into arcs (to the left of travel, so a leg out
+  and the leg back part ways) and follows great circles on a globe or along a track of more than 24
+  legs; `arc`, `great-circle` and `straight` (a constant compass bearing) choose one.
+- `strokeWidth` is the routes' width, leg by leg from the row each leaves: zero-based, linear, 1 to
+  8 px, with a line-width key. Where many long legs crowd the plot, the widest thins (to no less
+  than 40% of 8 px), so their ink stays about 6% of the plot. On a map without `order` it has no legs to widen and is left out, with
+  a warning. `size` stays the dots' area, so one map can carry both.
+- A route is drawn as its lines and arrowheads, between the stops' true places; it draws no dot of
+  its own. The stops are the map's points, and the encodings say which take a dot: every stop where
+  the points carry something the routes do not — `size` (by value, zero-based by area, 2.5–7 px, with
+  a key), `shape`, `text` (a label's anchor) or a quantity's `color` — else only each route's first
+  stop, where no arrowhead marks it. A dot is one size by default (from the routes' typical width,
+  2.5–4 px). An undrawn stop keeps its tooltip, hover and notes. Dots lie beneath the routes, drawn in
+  two passes: every halo (the lines', the heads', each dot's rim), then every ink (dots, lines,
+  heads), so a line, its dot and the head arriving at it read as one shape. A route without a series
+  colour is drawn in the theme's mark colour (a neutral ink beside points coloured by another
+  field), square-ended and mitred, with a hairline halo (white on a light map, the ground on a dark
+  one). Any other dot is the author's to add, as an update layer.
+- `arrows` (default `true`): an arrowhead at the end of each leg, or at the end of a track only,
+  sized to its line and set on it: its tip at the stop, the middle of its base on the line a head's
+  length back, the line ending square inside it. Its length and width grow with the line's width. A
+  leg too short on screen for its head shrinks it, to 60% of its size and then to the leg's own
+  length, so a short leg keeps a small head; only a leg a few px long keeps its line alone. Where
+  three or more legs arrive at one stop, their heads stand on a ring round it, shrunk with their
+  number, and past twelve only the widest keep one. Each head reads its heading, and each line its
+  length, from the live projection inside the spec, so both follow a pan, zoom or globe drag in any
+  Vega renderer.
+- `text` names points beside them, the most salient first (the largest dots by `size`, else the
+  ends of a quantity's `color`), at most one per 36,000 px² of the plot; the rest keep their
+  tooltips.
+- The lines are geoshapes: the projection draws them, cut at the antimeridian and hidden past a
+  globe's horizon. They and their heads take no tooltip; the points keep theirs.
 
 ---
 
@@ -375,6 +568,26 @@ Object.keys(vlTemplateDefs);
 
 vlGetTemplateChannels('Scatter Plot');
 // ["x", "y", "color", "size", "opacity", "column", "row"]
+```
+
+### Map labels and shapes
+
+- `text` on a `Map` names each point beside it — right of its dot, else left, above or below,
+  whichever clears every dot, every label placed before it, the plot's edge and (where it can) a
+  route's lines. Placement is worked out once, at compile time, through the projection the map will
+  draw; the largest dots (by `size`) are named first. A point whose label has no room stays unnamed,
+  and an `info` warning (`map-labels-dropped`) says how many. Labels stay beside their points through
+  pan, zoom and a globe's turn.
+- `text` on a `Choropleth` names each region with a row at its middle, shown while the region on
+  screen is wider and taller than its label (small regions' names appear on zoom). It is white or a
+  dark ink, whichever reads better on its region's fill, with a halo in that fill.
+- `shape` on a `Map` draws its points as filled symbols, one per category, with a key.
+
+```jsonc
+{
+  "chartType": "Map",
+  "encodings": { "longitude": "lon", "latitude": "lat", "size": "Population", "text": "City", "shape": "Kind" }
+}
 ```
 
 ---
@@ -474,6 +687,7 @@ Inspect `_warnings` or `ChartWarning` arrays in integration code to surface trun
 | `flint-chart/react` | `<FlintChart>` component (React is an optional peer dependency) |
 | `flint-chart/react/<backend>` | The same, reaching only that backend: for one-file bundles |
 | `flint-chart/render` | `renderSvg` for static SVG without a DOM |
+| `flint-chart/geo` | The named boundaries as TopoJSON, and `inlineBoundaries` to write them into a compiled spec |
 | `flint-chart/test-data` | Gallery generators (`TEST_GENERATORS`) |
 
 ---

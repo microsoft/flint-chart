@@ -4,12 +4,13 @@
 /**
  * Slope Chart (slopegraph) test data.
  *
- * A slopegraph connects each category's value at exactly TWO periods with a
- * straight line + end points; the read is the slope (direction of change) and
- * the crossovers between categories. These generators cover the data shapes a
- * slopegraph is built for: ordinal-label periods, temporal (year / date)
- * periods, low → high category cardinality, negative / zero-crossing values,
- * faceting, and the degenerate single-series case.
+ * A slopegraph connects each category's value at two periods (or a few, drawn
+ * as parallel axes) with straight lines + end points; the read is the slope
+ * (direction of change) and the crossovers between categories. These
+ * generators cover the data shapes a slopegraph is built for: ordinal-label
+ * periods, temporal (year / date) periods, low → high category cardinality,
+ * negative / zero-crossing values, faceting, the degenerate single-series
+ * case, and multi-period slopegraphs with and without printed values.
  *
  * `genSlopeTests`        — the canonical (Vega-Lite) gallery + coverage set.
  * `genEChartsSlopeTests` — curated, color-grouped subset for the ECharts wall.
@@ -20,7 +21,7 @@ import { Type } from './df-types';
 import { TestCase, makeField, makeEncodingItem } from './types';
 import { seededRandom, genCategories, genYears } from './generators';
 
-/** Two-period rows: one {period, category, value} row per (period × category). */
+/** One {period, category, value} row per (period × category). */
 function buildSlopeRows(
     periods: (string | number)[],
     categoryValues: Record<string, number[]>,
@@ -273,6 +274,107 @@ export function genSlopeTests(): TestCase[] {
                 Unit: { type: Type.String, semanticType: 'Category', levels: items },
             },
             encodingMap: { x: makeEncodingItem('Phase'), y: makeEncodingItem('Score'), detail: makeEncodingItem('Unit') },
+        });
+    }
+
+    // 10. Multi-period — three decades × 6 countries, each period an axis of its own.
+    {
+        const periods = ['2000', '2010', '2020'];
+        const catValues: Record<string, number[]> = {
+            Germany: [6, 17, 44], Spain: [16, 33, 44], 'United Kingdom': [3, 7, 43],
+            Brazil: [90, 85, 85], Japan: [10, 10, 20], Mexico: [23, 17, 21],
+        };
+        const data = buildSlopeRows(periods, catValues, { period: 'Year', category: 'Country', value: 'Renewable share' });
+        tests.push({
+            title: 'Three periods × 6 countries + Color (multi-period)',
+            description: 'Renewable share of electricity at three decades — a slopegraph over parallel axes',
+            tags: ['ordinal', 'quantitative', 'color', 'medium', 'multi-period'],
+            chartType: 'Slope Chart',
+            data,
+            fields: [makeField('Year'), makeField('Renewable share'), makeField('Country')],
+            metadata: {
+                Year: { type: Type.String, semanticType: 'Category', levels: periods },
+                'Renewable share': { type: Type.Number, semanticType: 'Percentage', levels: [] },
+                Country: { type: Type.String, semanticType: 'Country', levels: Object.keys(catValues) },
+            },
+            encodingMap: { x: makeEncodingItem('Year'), y: makeEncodingItem('Renewable share'), color: makeEncodingItem('Country') },
+        });
+    }
+
+    // 11. Multi-period with values printed — four quarters × 5 products, named at both ends.
+    {
+        const periods = ['Q1', 'Q2', 'Q3', 'Q4'];
+        const catValues: Record<string, number[]> = {
+            Laptops: [42, 48, 55, 61], Phones: [58, 52, 47, 44], Tablets: [21, 24, 22, 30],
+            Monitors: [33, 31, 36, 34], Wearables: [12, 19, 27, 38],
+        };
+        const data = buildSlopeRows(periods, catValues, { period: 'Quarter', category: 'Product', value: 'Units' });
+        tests.push({
+            title: 'Four quarters × 5 products, values printed (multi-period)',
+            description: 'Units sold each quarter; the first and last axes carry the names and values, so no value ruler is drawn',
+            tags: ['ordinal', 'quantitative', 'color', 'medium', 'multi-period', 'labels'],
+            chartType: 'Slope Chart',
+            data,
+            chartProperties: { showText: true, showSeriesInLabel: true },
+            fields: [makeField('Quarter'), makeField('Units'), makeField('Product')],
+            metadata: {
+                Quarter: { type: Type.String, semanticType: 'Category', levels: periods },
+                Units: { type: Type.Number, semanticType: 'Quantity', levels: [] },
+                Product: { type: Type.String, semanticType: 'Product', levels: Object.keys(catValues) },
+            },
+            encodingMap: { x: makeEncodingItem('Quarter'), y: makeEncodingItem('Units'), color: makeEncodingItem('Product') },
+        });
+    }
+
+    // 12. Multi-period, temporal — five election years × 4 parties that trade places.
+    {
+        const years = [2008, 2012, 2016, 2020, 2024];
+        const catValues: Record<string, number[]> = {
+            Greens: [8, 11, 15, 21, 24], Liberals: [34, 31, 27, 24, 22],
+            Labour: [30, 33, 31, 28, 30], Conservatives: [28, 25, 27, 27, 24],
+        };
+        const data = buildSlopeRows(years, catValues, { period: 'Election', category: 'Party', value: 'Vote share' });
+        tests.push({
+            title: 'Five election years × 4 parties + Color (multi-period, temporal)',
+            description: 'Vote share across five elections — year periods as ordered axes, with crossings',
+            tags: ['temporal', 'quantitative', 'color', 'small', 'multi-period', 'crossings'],
+            chartType: 'Slope Chart',
+            data,
+            fields: [makeField('Election'), makeField('Vote share'), makeField('Party')],
+            metadata: {
+                Election: { type: Type.Number, semanticType: 'Year', levels: years },
+                'Vote share': { type: Type.Number, semanticType: 'Percentage', levels: [] },
+                Party: { type: Type.String, semanticType: 'Category', levels: Object.keys(catValues) },
+            },
+            encodingMap: { x: makeEncodingItem('Election'), y: makeEncodingItem('Vote share'), color: makeEncodingItem('Party') },
+        });
+    }
+
+    // 13. Multi-period, crowded, values printed — three years × 12 cities: the column names the
+    //     biggest changes and leaves the rest as unnamed context.
+    {
+        const periods = ['2015', '2019', '2023'];
+        const cities = ['Austin', 'Boston', 'Chicago', 'Denver', 'Miami', 'Nashville', 'Phoenix',
+            'Portland', 'Raleigh', 'Seattle', 'Tampa', 'Tucson'];
+        const starts = [52, 61, 58, 49, 47, 44, 46, 55, 43, 64, 45, 42];
+        const ends = [78, 60, 55, 63, 66, 69, 59, 54, 64, 71, 62, 50];
+        const catValues: Record<string, number[]> = {};
+        cities.forEach((city, i) => { catValues[city] = [starts[i], Math.round((starts[i] + ends[i]) / 2 + (i % 3) - 1), ends[i]]; });
+        const data = buildSlopeRows(periods, catValues, { period: 'Year', category: 'City', value: 'Home price index' });
+        tests.push({
+            title: 'Three years × 12 cities, values printed (multi-period, crowded)',
+            description: 'A crowded column: the biggest changes are named at both ends, the rest stay unnamed context',
+            tags: ['ordinal', 'quantitative', 'color', 'large', 'multi-period', 'labels', 'stress'],
+            chartType: 'Slope Chart',
+            data,
+            chartProperties: { showText: true, showSeriesInLabel: true },
+            fields: [makeField('Year'), makeField('Home price index'), makeField('City')],
+            metadata: {
+                Year: { type: Type.String, semanticType: 'Category', levels: periods },
+                'Home price index': { type: Type.Number, semanticType: 'Quantity', levels: [] },
+                City: { type: Type.String, semanticType: 'City', levels: cities },
+            },
+            encodingMap: { x: makeEncodingItem('Year'), y: makeEncodingItem('Home price index'), color: makeEncodingItem('City') },
         });
     }
 

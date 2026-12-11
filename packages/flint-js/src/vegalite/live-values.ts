@@ -21,14 +21,14 @@ type Primitive = string | number | boolean;
 const LAYOUT_NUMBERS = new Set([
     'fontSize', 'subtitleFontSize', 'subtitlePadding', 'offset', 'limit',
     'labelFontSize', 'labelLimit', 'labelSeparation', 'labelAngle', 'labelLineHeight', 'labelPadding', 'labelOffset',
-    'titleFontSize', 'titlePadding', 'titleLimit', 'tickCount', 'gradientLength', 'gradientThickness',
+    'titleFontSize', 'titlePadding', 'titleLimit', 'titleX', 'titleY', 'legendX', 'legendY', 'tickCount', 'gradientLength', 'gradientThickness',
     'symbolSize', 'columns', 'domainMin', 'domainMax', 'domainMid', 'padding', 'row', 'column', 'size',
     'paddingInner', 'paddingOuter', 'strokeWidth', 'margin',
 ]);
 /** Properties whose string or flag is a layout value. */
 const LAYOUT_WORDS = new Set(['labelAlign', 'labelBaseline', 'nice', 'zero']);
-/** Lists of plain values a plan decides: tick values, a scale's stated domain and range, title lines. */
-const LAYOUT_LISTS: Record<string, string> = { values: 'axes', domain: 'scales', range: 'scales', text: 'title', subtitle: 'title' };
+/** Lists of plain values a plan decides: an axis's or a key's tick values, a scale's stated domain and range, title lines. */
+const LAYOUT_LISTS: Record<string, readonly string[]> = { values: ['axes', 'legends'], domain: ['scales'], range: ['scales'], text: ['title'], subtitle: ['title'] };
 /** Encoded channels whose constant value is a layout value. */
 const ENCODED = new Set([
     'fontSize', 'limit', 'width', 'height', 'size', 'radius', 'innerRadius', 'outerRadius', 'cornerRadius',
@@ -113,7 +113,7 @@ function liveValue(key: string, value: unknown, section: string, inEncode: boole
     if (isPrimitive(value) && LAYOUT_WORDS.has(key)) return value;
     if (key === 'padding' && value && typeof value === 'object' && !Array.isArray(value)
         && Object.values(value).every((side) => typeof side === 'number')) return value;
-    if (Array.isArray(value) && LAYOUT_LISTS[key] === section) {
+    if (Array.isArray(value) && LAYOUT_LISTS[key]?.includes(section)) {
         const entries = value.map(entryValue);
         return entries.includes(NO_VALUE) ? NO_VALUE : entries;
     }

@@ -1,0 +1,203 @@
+{
+  "id": "vtex",
+  "date": "2026-12-01",
+  "verdict": "This now reads as the bare VTEX Recharts look: teal rounded-top columns between two thin axis lines, a 3px orange monotone line, orange scatter dots on horizontal rules, no ticks and no keys. Two things give it away. Every chart carries a flat measure name over its axis ('Population', 'Unemployment (%)') although the house omits axis titles, and line charts carry gridlines that only VTEX scatters draw.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Teal columns with 3px top corners, grey left and bottom axis lines, no grid or ticks, and 'United States' now on one line, as in the hand-made panel. Still different: a flat 'Population' label over the y axis, which the house never draws (see new gap)."
+    },
+    {
+      "id": "per-mark-palette",
+      "status": "closed",
+      "note": "Card and us-unemployment: the single line is #EE7850 through `ink.series.byMark`, 3px and monotone with no dots, while single bars stay teal (population). The card's 3–10 domain is the chart spec's choice, and its ruler ends in an uneven '4, 3' pair at the floor; the gallery tile starts at 0. Both draw horizontal gridlines the LineChart omits (new gap)."
+    },
+    {
+      "id": "scatter-grid",
+      "status": "closed",
+      "note": "Card: orange dots, horizontal #ccc rules only, no axis lines. Small difference: the log axis reads '10,000 100,000' where the panel has '1k 10k 100k'. The general rule that brings the quiet grid back also grids line charts (new gap)."
+    },
+    {
+      "id": "label-collision",
+      "status": "improved",
+      "note": "The decades no longer touch: all nine stand flat with ~4px between them, set at ~10px (down from 12). The guide's Recharts interval would show every other decade at full size instead. The same shrink appears in medals-grouped and electricity-stacked (chart notes)."
+    },
+    {
+      "id": "legend-never",
+      "status": "open",
+      "note": "Card and gapminder-bubble still draw the three-entry 'Population (M)' size key beside the plot, and temp-heatmap draws a 'Temp (°C)' colour ramp, despite `legend.show: 'never'`. Meanwhile the continent colour key that would name the dots is the one suppressed."
+    },
+    {
+      "id": "tooltip-style",
+      "status": "open",
+      "note": "Flint's panel is the static line. `ThemeInteraction` still has no tooltip box, label ink or cursor setting."
+    },
+    {
+      "id": "series-ceiling",
+      "status": "open",
+      "note": "No ceiling field in types.ts. electricity-mix-area draws six areas with no report: the 5th in pure #0000FF and the 6th, 'Other', in a grey the house never names. The card has no Flint panel; this is judged from the gallery."
+    },
+    {
+      "id": "font-source",
+      "status": "open",
+      "note": "Every tile is set in the system fallback face. types.ts still has no `@font-face` source for `type` roles (`src` exists only on furniture images)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "omitted-axis-title-printed",
+      "title": "A measure label is printed over the axis though axis titles are omitted",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "Recharts components draw no axis titles (`axisTitle: omitted`); the source-built panels show bare ticks.",
+      "current": "The theme states `annotation.axisTitles: 'omit'`, yet every card and tile prints the measure name flat over the y axis, at deck size: 'Population' (signature), 'Unemployment (%)' (per-mark-palette, tooltip-style, us-unemployment), 'Life expectancy', 'Anomaly (°C)', 'Count', 'Share', 'Generation (TWh)'. Under a headline it repeats it ('… (%)' then 'Unemployment (%)').",
+      "expected": "No measure label; at most the chart's own deck.",
+      "proposal": "Make `axisTitles: 'omit'` final: do not promote the measure name to the deck slot when the theme omits axis titles and the chart gives no subtitle.",
+      "charts": ["us-unemployment", "ev-share", "population", "medals-grouped", "temp-anomaly", "electricity-stacked", "electricity-mix-area", "gapminder-bubble"]
+    },
+    {
+      "id": "line-grid-restored",
+      "title": "Line charts get gridlines the house only gives scatters",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "gridline-style",
+      "rule": "`grid: { horizontal: false, vertical: false }` for LineChart and BarChart; only ScatterChart sets `horizontal: true`.",
+      "current": "us-unemployment draws #ccc rules at 5 and 10, ev-share at 50 and 100, the per-mark-palette and tooltip-style cards at every tick. The theme states `grid.measure: 'omit'`. The GR1 fallback ('with every grid and line omitted, the value axis's quiet grid returns') fires on lines as well as scatters.",
+      "expected": "Lines on a blank plot with tick labels only (the hand-made panels); rules only on scatters.",
+      "proposal": "Restore the quiet grid only for point geometry, or add `ThemeGuard.geometry: 'point'` so the house can state the scatter rule itself and the fallback can go.",
+      "charts": ["us-unemployment", "ev-share", "electricity-mix-area"]
+    },
+    {
+      "id": "unnamed-series",
+      "title": "With the key suppressed, coloured series are never named",
+      "kind": "visual-quality",
+      "severity": "high",
+      "probe": "legend-placement",
+      "rule": "No Legend component; series are named in the tooltip ('name : value' in the series colour). In a static chart, that leaves the reader nothing.",
+      "current": "ev-share (four lines), medals-grouped (three medal colours), electricity-stacked, electricity-mix-area (six sources), temp-anomaly (orange/teal split), gapminder-bubble (continents) and browser-pie (five slices, no labels) draw colour with no key, end labels or slice labels.",
+      "expected": "Where colour is the only way to tell series apart and no tooltip is available, names at the line ends or on the slices, or a key after all.",
+      "proposal": "`legend.show: 'never'` falls back to `placement: ['seriesEnd']` / slice labels for static output; or `legend.fallback: 'directLabels' | 'none'`, so the house can state it.",
+      "charts": ["ev-share", "medals-grouped", "electricity-stacked", "electricity-mix-area", "temp-anomaly", "gapminder-bubble", "browser-pie"]
+    },
+    {
+      "id": "category-labels-shrink",
+      "title": "One long name shrinks every category label below the tick size",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "label-collision",
+      "rule": "'Keep axis labels clear and concise; abbreviate when needed'; tick labels share one size (12px in the theme).",
+      "current": "medals-grouped and electricity-stacked set every category name at ~9–10px so that 'United States' fits, while the y ticks stay 12px; 'Japan' and 'China' shrink with it. temp-anomaly's decades do the same.",
+      "expected": "Labels at 12px, 'United States' abbreviated or wrapped (or every other decade shown).",
+      "proposal": "Prefer `truncation`/`skip` over shrinking when `labels.truncation` is 'ellipsis', or shrink only the label that overflows.",
+      "charts": ["medals-grouped", "electricity-stacked", "temp-anomaly"]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "geometry guard",
+      "need": "Scatters draw horizontal rules and lines don't; the guards cannot tell a scatter from a line over years.",
+      "proposal": "ThemeGuard.geometry: 'point' | 'line' | 'band' | 'area' | 'arc'",
+      "probe": "gridline-style"
+    },
+    {
+      "term": "series ceiling",
+      "need": "At most 4 lines, at most 5 coloured series; report or facet beyond.",
+      "proposal": "ink.series.ceiling: { count, beyond: 'report' | 'facet' | 'overflow' }",
+      "probe": "chart-type-policy"
+    },
+    {
+      "term": "font source",
+      "need": "Load Fabriga where licensed.",
+      "proposal": "type.fontFaces: [{ family, src, weight, style }]",
+      "probe": "font-source"
+    },
+    {
+      "term": "tooltip box and cursor",
+      "need": "Recharts box (white, 1px #ccc, square), grey label, 'name : value' in the series ink, no cursor band.",
+      "proposal": "interaction.tooltip: { surface, border, radius, padding, labelInk, itemInk: 'series', cursor: 'none' | 'band' | 'line' }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "legend fallback",
+      "need": "No key, but series still named in static output.",
+      "proposal": "legend.fallback: 'directLabels' | 'none'",
+      "probe": "legend-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Gridlines at 5 and 10 on a LineChart.",
+        "'Unemployment (%)' under the headline repeats its '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below/above split in orange and teal (categorical 1 and 2), with no key. The theme's status inks #ff4c4c/#8bc34a are not used.",
+        "Decade labels ~10px against 12px ticks.",
+        "Y ticks mix decimals: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Four unnamed lines.",
+        "Gridlines at 50 and 100."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Flat 'Population' label under the headline; ticks '1,000' '1,500' for a field in millions."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold, Silver and Bronze unnamed, and Gold drawn orange.",
+        "Country labels shrunk to ~9px."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Three sources unnamed.",
+        "Country labels ~9px."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Six areas, past the house's five colours; 5th pure #0000FF, 6th grey.",
+        "'%' on every tick despite `unit: never`; 'Generation (TWh)' over a share ruler."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Size key drawn, colour key not, so the continent colours are unexplained.",
+        "Log x shows only '10,000' and '100,000'."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five slices with no key and no labels.",
+        "Headline centred, while every other tile's starts at the left (`titleBlock.anchor: 'start'`).",
+        "A pie is not among VTEX's chart components (line, bar, scatter, bubble)."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Colour ramp key drawn despite `legend.show: 'never'`.",
+        "The single-teal ramp starts at near-white, so Moscow's winter cells nearly vanish on the canvas; the vertical key labels 0–30 and leaves its '−10' end unlabelled."
+      ]
+    }
+  ]
+}

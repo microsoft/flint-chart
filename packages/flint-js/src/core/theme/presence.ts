@@ -90,6 +90,12 @@ export function luminance(c: RGB): number {
     return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
 }
 
+/** CIE L* lightness, 0 (black) to 100 (white): where equal steps look equally lighter. */
+export function lightness(c: RGB): number {
+    const y = luminance(c);
+    return y > 216 / 24389 ? 116 * Math.cbrt(y) - 16 : (24389 / 27) * y;
+}
+
 export function isDarkSurface(surface: string): boolean {
     const c = parseColor(surface);
     return c ? luminance(c) < 0.45 : false;
@@ -183,7 +189,26 @@ export function resolvePresenceInk(args: ResolveInkArgs): string | null {
         // A fully transparent declared ink is the house saying "not here".
         if (declared.a === 0) return null;
         const target = flatten(declared, surface);
-        return toHex(mix(surface, target, PRESENCE_STRENGTH[p]));
+        const strength = PRESENCE_STRENGTH[p];
+        if (strength >= 1) return toHex(target);
+        // Presence scales a full-strength ink. A declared ink already as light as the presence asks
+        // (its depth off the surface, in L*, no more than the presence's own over the foreground) is
+        // the colour the house draws — a grid sampled from its charts — and is drawn as it is: pulled
+        // back again it fades past what any house draws. A stronger ink is pulled back, but no
+        // further than the presence asks.
+        const depth = (c: RGB) => Math.abs(lightness(surface) - lightness(c));
+        const asked = depth(mix(surface, fg, PRESENCE_FALLBACK_CONTRAST[p]));
+        if (depth(target) <= asked) return toHex(target);
+        const scaled = mix(surface, target, strength);
+        if (depth(scaled) >= asked) return toHex(scaled);
+        let lo = strength;
+        let hi = 1;
+        for (let step = 0; step < 16; step++) {
+            const t = (lo + hi) / 2;
+            if (depth(mix(surface, target, t)) < asked) lo = t;
+            else hi = t;
+        }
+        return toHex(mix(surface, target, hi));
     }
     return toHex(mix(surface, fg, PRESENCE_FALLBACK_CONTRAST[p]));
 }

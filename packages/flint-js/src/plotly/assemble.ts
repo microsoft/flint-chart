@@ -27,6 +27,7 @@
  * This module has NO React, Redux, or UI framework dependencies.
  */
 
+import { noteSpecUpdates } from '../core/spec-updates';
 import { authoredColorScale, withEncodingColorAnnotations } from '../core/color-controls';
 import { applyAuthoredColorScalePlotly } from './color-controls';
 import {
@@ -42,7 +43,8 @@ import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate'
 import { applyPivot, applyTransform, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { plGetTemplateDef } from './templates';
 import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
-import { computeZeroDecision } from '../core/semantic-types';
+import { localeWarnings } from '../core/calendar-names';
+import { computeZeroDecision, zeroMarkType, zeroSemanticType } from '../core/semantic-types';
 import { filterOverflow } from '../core/filter-overflow';
 import { computeLayout, computeChannelBudgets, deriveStretchCaps, planBandLabels, resolveBaseSize, resolveFacetColumnsOption } from '../core/compute-layout';
 import { decideColorMaps } from '../core/color-decisions';
@@ -57,7 +59,7 @@ import { tableTextMeasurer } from '../core/text-width';
 import { BACKEND_MIN_LABEL_SIZE, BACKEND_TITLE_FLOOR, canvasFitSummary, fitBox, judgeBackendCanvas, refitCanvas, scaledTypeSize, treatedKeyFontSize, withTreatment } from '../core/backend-frame';
 import { PLOTLY_FONT, plDrawLargestFirst, plDropEmptyTitles, plFitPie, plFlowRowKey, plNiceAxes, plSizeKey, plFacetFurniture, plMeasure, plWriteHeader, plWriteSource, PLOTLY_FACET_GAP } from './frame';
 import { resolveThemeSpec } from '../core/theme/presets';
-import { withChrome } from '../core/theme/chrome';
+import { chartChrome, withChrome } from '../core/theme/chrome';
 import {
     plFloatingFloor, realizeThemePlotly, realizeValueLabelsPlotly, plCollectMarkTypes, plCollectPositional, fitPlotlyTitle,
 } from './theme';
@@ -106,7 +108,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, input.chart_spec.encodings as Record<string, unknown>);
     // `theme_spec` may name a house Flint ships rather than spell one out.
     // A chart may turn off part of its house's chrome (a logo, the header, the footer).
-    const themeSpec = withChrome(resolveThemeSpec(input.theme_spec), input.chart_spec.chrome);
+    const themeSpec = withChrome(resolveThemeSpec(input.theme_spec), chartChrome(input.chart_spec.chartType, input.chart_spec.chrome));
     // A house may prefer a size, a stretch budget, a facet gap. Those settle
     // before anything is measured, and in a fixed order: the chart spec first,
     // the theme's presets under it, flint's own defaults under that.
@@ -121,7 +123,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
         throw new Error(`Unknown Plotly chart type: ${chartType}. Use plAllTemplateDefs to see available types.`);
     }
 
-    const warnings: ChartWarning[] = [];
+    const warnings: ChartWarning[] = [...localeWarnings(input.options?.locale)];
 
     const normalizedProps = normalizeChartProperties(
         chartTemplate.properties, input.chart_spec.chartProperties,
@@ -161,7 +163,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     // `typedRawEncodings` step (a cheap preliminary semantics pass).
     const prelimConverted = convertTemporalData(data, semanticTypes);
     const prelimSemantics = resolveChannelSemantics(
-        normalized.encodings, data, semanticTypes, prelimConverted, { chartType: chartTemplate.chart },
+        normalized.encodings, data, semanticTypes, prelimConverted, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
     const typedRawEncodings: Record<string, ChartEncoding> = {};
     for (const [ch, enc] of Object.entries(normalized.encodings)) {
@@ -197,18 +199,22 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     const convertedData = convertTemporalData(data, semanticTypes);
 
     const channelSemantics = resolveChannelSemantics(
-        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart },
+        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
 
     // Finalize zero-baseline (requires template mark knowledge)
-    const effectiveMarkType = templateMarkType || 'point';
+    const effectiveMarkType = zeroMarkType(chartTemplate.chart, templateMarkType);
     for (const [channel, cs] of Object.entries(channelSemantics)) {
         if ((channel === 'x' || channel === 'y') && cs.type === 'quantitative') {
             const numericValues = data
                 .map(r => r[cs.field])
                 .filter((v: any) => v != null && typeof v === 'number' && !isNaN(v));
             cs.zero = computeZeroDecision(
-                cs.semanticAnnotation.semanticType, channel, effectiveMarkType, numericValues,
+                zeroSemanticType(
+                    cs.semanticAnnotation.semanticType, data, cs.field,
+                    channelSemantics[channel === 'y' ? 'x' : 'y']?.field, channelSemantics.color?.field ?? channelSemantics.detail?.field, effectiveMarkType,
+                ),
+                channel, effectiveMarkType, numericValues,
             );
         }
     }
@@ -529,6 +535,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
         || (figure.data ?? []).some((t: any) => t?.stackgroup != null);
     const design = groundTheme(themeSpec ?? {}, {
         chartType,
+        ...(input.options?.locale ? { locale: input.options.locale } : {}),
         markChannel: chartTemplate.markCognitiveChannel,
         markTypes,
         namesOnMarks: (chartProperties as any)?.showSeriesInLabel === true,
@@ -646,7 +653,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     plDrawLargestFirst(figure);
     // Plotly draws no key to a size channel: one is drawn beside the chart's other key.
     const sizeField = channelSemantics.size?.field;
-    if (sizeField && !hasFacet) plSizeKey(figure, input.field_display_names?.[sizeField] ?? sizeField);
+    if (sizeField && !hasFacet) plSizeKey(figure, input.field_display_names?.[sizeField] ?? sizeField, design.legend?.compact?.size);
     for (const trace of figure.data ?? []) { delete trace?._sizeValues; delete trace?._sizeField; }
     // Each continuous axis starts and ends on a labelled tick, as Vega-Lite's nice domains do.
     plNiceAxes(figure);
@@ -733,7 +740,7 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
         figure._pivot = legacyPivot.surface;
     }
 
-    return figure;
+    return noteSpecUpdates(figure, input);
 }
 
 /** Inspect the Plotly legacy (composed) view transformation surface for an input. */export function getPlotlyPivot(input: ChartAssemblyInput): PivotSurface | undefined {

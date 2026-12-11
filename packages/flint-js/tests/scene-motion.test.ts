@@ -610,7 +610,7 @@ describe('scene motion', () => {
         expect(room.bottom).toBeGreaterThan(10);
         const [x, y] = view.origin();
 
-        view.autosize({ type: 'none' }).padding({ left: room.left, top: room.top, right: room.right, bottom: room.bottom });
+        (view as any).autosize({ type: 'none' }).padding({ left: room.left, top: room.top, right: room.right, bottom: room.bottom });
         await view.runAsync();
         const padding = view.padding() as { left: number; top: number };
         expect([view.origin()[0] + padding.left, view.origin()[1] + padding.top]).toEqual([x, y]);

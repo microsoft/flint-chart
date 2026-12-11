@@ -400,6 +400,7 @@
     "ctaMcp": "Get MCP Server",
     "ctaGithub": "Visit GitHub",
     "ctaDocs": "Read the docs",
+    "ctaTalk": "VIS 2026 talk",
     "tryIt": {
       "title": "Try it now",
       "body": "Copy this prompt into your AI agent, such as GitHub Copilot, Claude Code, Cursor or Codex. It adds the Flint MCP server and draws your first chart.",
@@ -409,38 +410,50 @@
       "title": "Updates",
       "video": "Video",
       "watchVideo": "Watch the Flint 1.0 demo video on YouTube",
+      "releaseNotes": "Release notes",
+      "demo": "Demo",
+      "release120": {
+        "date": "12/03/2026",
+        "dateTime": "2026-12-03",
+        "text": "New layout algorithm, better color (cyclic, designated, diverging), and slope charts."
+      },
+      "release110": {
+        "date": "11/15/2026",
+        "dateTime": "2026-11-15",
+        "text": "Maps (custom boundaries, globes, routes, labels) and sturdier layouts on every backend."
+      },
       "release100": {
-        "date": "October 19, 2026",
+        "date": "10/19/2026",
         "dateTime": "2026-10-19",
-        "text": "Flint 1.0 introduces Flint Interactive: interaction presets, semantic events, and an interaction API that connects charts to your app."
+        "text": "Flint Interactive: interaction presets, semantic events and an API for your app."
       },
       "release051": {
-        "date": "August 12, 2026",
+        "date": "08/12/2026",
         "dateTime": "2026-08-12",
-        "text": "Flint 0.5.1 extends visual themes to the Plotly backend and adds Vega-Lite Calendar Heatmap."
+        "text": "Visual themes on the Plotly backend, and the Vega-Lite Calendar Heatmap."
       },
       "release050": {
-        "date": "August 5, 2026",
+        "date": "08/05/2026",
         "dateTime": "2026-08-05",
-        "text": "Flint 0.5.0 introduces formal visual themes with ten presets, custom ThemeSpec authoring, and preset inheritance."
+        "text": "Formal visual themes with ten presets, custom ThemeSpec authoring, and preset inheritance."
       },
       "release040": {
-        "date": "July 24, 2026",
+        "date": "07/24/2026",
         "dateTime": "2026-07-24",
         "text": "Flint 0.4.0 adds 38 Plotly chart types and 18 native, editable Excel chart templates."
       },
       "dynamicWidgets": {
-        "date": "July 19, 2026",
+        "date": "07/19/2026",
         "dateTime": "2026-07-19",
         "text": "Flint 0.3.0 adds dynamic chart widgets that switch chart types and edit chart properties in place."
       },
       "release022": {
-        "date": "July 15, 2026",
+        "date": "07/15/2026",
         "dateTime": "2026-07-15",
         "text": "Flint 0.2.2 added compact dodge modes and grouped violin layouts."
       },
       "release021": {
-        "date": "July 13, 2026",
+        "date": "07/13/2026",
         "dateTime": "2026-07-13",
         "text": "Flint 0.2.1 improved chart-property validation and backend consistency."
       }
@@ -448,17 +461,40 @@
     "howItWorks": "How it works?",
     "howItWorksBody": "A Flint spec consists of the data, semantic types, the chart spec, and optional theme and interaction specs. Instead of relying on complex user-side logic to glue them together, the compiler does the heavy lifting: it resolves each part against the others and composes a complete backend-native spec (shown here in Vega-Lite), filling in the necessary low-level details, and renders a good-looking, interactive chart.",
     "overviewAlt": "Flint workflow: an agent infers a dataSpec from a raw table, a short chartSpec is written, and Flint compiles it into a faceted line chart, then a grouped bar, waterfall, heatmap, and sunburst as the spec is edited.",
-    "leadBefore": "Flint is a visualization intermediate language that lets",
-    "leadHighlight1": "AI agents reliably create expressive, good-looking and interactive charts from simple, human-editable specs",
-    "leadStop": ". ",
-    "leadInsight": "The key design is to disentangle the visual, style and interaction logic that low-level chart libraries mix together: you or your agents describe each in a short semantic spec, and the compiler composes them.",
-    "leadAvailability": "Use it as an <mcp>MCP server</mcp> with your agent, or as an <npm>npm library</npm> for building interactive applications.",
-    "leadHighlight2": "Flint supports {{chartTypes}} chart types across {{backends}} rendering backends, {{themes}} themes and {{presets}} interaction presets",
-    "leadAfter": "For bespoke visualizations, design your own themes in the <themeLab>Theme Lab</themeLab> and build <advanced>advanced interactions</advanced> with the Flint API. ",
-    "backendRosterLabel": "Backends",
-    "themeRosterLabel": "Themes",
-    "interactionRosterLabel": "Interactions",
-    "themeRosterMore": "+ {{count}} more",
+    "points": {
+      "agent": "Flint lets AI agents <strong>reliably create expressive, good-looking and interactive charts</strong> from simple, human-editable specs.",
+      "agentIcon": "An agent beside the chart it made",
+      "untangle": "Traditionally, good-looking charts rely on verbose <strong>low-level details</strong> that entangle visual, style and interaction logic. Flint pushes these challenges to the compiler so that the spec stays simple.",
+      "untangleIcon": "Tangled threads straightened into three",
+      "many": "Flint supports <strong>{{chartTypes}} chart types</strong> across <strong>{{backends}} rendering backends</strong>, <strong>{{themes}} themes</strong> and <strong>{{presets}} interaction presets</strong>. It's easy to <customize>customize</customize>, too!",
+      "manyIcon": "Many charts in many looks"
+    },
+    "leadAvailability": "Use it as an <mcp>MCP server</mcp> with your agent, or as an <npm>npm library</npm> in your app.",
+    "wiring": {
+      "alt": "Flint spec = data spec + chart spec + theme spec + interaction spec. The Flint compiler wires them together: it grounds the semantic types, optimizes the layout, resolves the theme and links interaction semantics, then emits rendering-library specs such as Vega-Lite, ECharts and Chart.js.",
+      "spec": "Flint spec =",
+      "parts": {
+        "data": {
+          "name": "data spec",
+          "note": "What data means"
+        },
+        "chart": {
+          "name": "chart spec",
+          "note": "What to show"
+        },
+        "theme": {
+          "name": "theme spec",
+          "note": "How it looks"
+        },
+        "interaction": {
+          "name": "interaction spec",
+          "note": "How it behaves"
+        }
+      },
+      "compiler": "Flint compiler",
+      "compilerNote": "wires them together",
+      "backends": "Rendering-library specs"
+    },
     "flintSpec": "Flint spec",
     "compiledChart": "Compiled chart",
     "backendAria": "Rendering backend",
@@ -516,8 +552,8 @@
         "title": "Eggs swung while bread crept up",
         "subtitle": "U.S. average price in USD, a dozen eggs and a pound of white bread (BLS)"
       },
-      "drawIt": {
-        "label": "You draw it"
+      "odyssey": {
+        "label": "Odyssey journey"
       },
       "facetedLine": {
         "label": "Faceted line",

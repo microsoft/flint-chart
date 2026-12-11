@@ -1,0 +1,256 @@
+{
+  "id": "metlife",
+  "date": "2026-12-01",
+  "verdict": "Close to MetLife's line-chart specimen in its bones: dotted light-grey rules, thin dark axes, 2px lines without markers, a Circular-style headline over Noto labels, a key centred below and big values at bar ends. Charcoal as the second colour gives it away, where the specimens use green or purple. So do the units, moved into a deck line instead of '$10,000' and '10%' on the ticks, and the headline size, which wanders from tile to tile. The bar list and the key figure have both slipped back.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The x axis no longer labels every month: it now reads 'April July October 2020'. That is still full month names with the year only at the boundary, not 'Jul 2019 / Nov 2019 / Mar 2020'. Unchanged: Premium in charcoal #333333 rather than green; bare ticks 0–40,000 with 'Value ($)' as a deck; the scale tops out at 40,000 so Account Value touches the top rule; a 'Series' heading and line samples in the key instead of squares; no card, rule or tab row."
+    },
+    {
+      "id": "specimen-colours",
+      "status": "improved",
+      "note": "The proposed field now exists: `ink.series.categoricalByCount: { 2: [...], 3: [...] }`. The theme does not state it yet, so the card still draws blue / charcoal / teal where the specimen has blue / purple / grey. The card's title-cased headline ('…Shared the Top of the Medal Table') wraps to two lines, and a rotated 'Count' title is drawn although `axisTitles: 'omit'`. The house can now close the colour point itself."
+    },
+    {
+      "id": "light-ink-on-light",
+      "status": "improved",
+      "note": "#F2F2F2 now keeps its fill with a thin grey edge, so the 'Other' wedge is outlined rather than a hole (browser-pie and its card; 'Wind & solar' in electricity-mix-area; 'Global Bond' in the donut). It still reads as an empty slot, and its key chip is a hollow ring. The guide asks for the light ink to be swapped on light surfaces, and no surface-conditional entry exists."
+    },
+    {
+      "id": "bar-list",
+      "status": "regressed",
+      "note": "The variant no longer applies to the grouped list: `dataLabels.show: 'whenTheyFit'` now keeps the axis where bars are dodged. Flint draws a 0–60 ruler with dotted vertical rules and prints no values at all, with 'Share (%)' as a deck and an 'Age' key below. Earlier, the values were printed and the axis dropped. `labels.rowNames: 'auto'` cannot help either: it covers single-bar bands only, so the programmes stay wrapped at the left."
+    },
+    {
+      "id": "donut-total",
+      "status": "improved",
+      "note": "The segments now run clockwise from 12 o'clock in the data's order (Conservative Fund first), with no cuts, as stated. The hole is still empty, with no 'Total 100%'. The key uses circles under a bold 'Fund' heading and stands to the right, although `legend.placement` is `['bottom']`. Global Bond is the outlined near-white."
+    },
+    {
+      "id": "card-rule",
+      "status": "open",
+      "note": "There is still no card, shadow or gradient rule. The deck no longer gets '; Unemployment (%)' appended. Instead a rotated 'Unemployment (%)' title now stands at the left, despite `axisTitles: 'omit'`, over a 3–10 ruler stepped by 1 with no % on the ticks (see new gap)."
+    },
+    {
+      "id": "key-number",
+      "status": "regressed",
+      "note": "Flint now compacts the figure to '38.8k' and moves the unit into the label: 'Total account value ($)'. The exact '$38,752.11' that the specimen exists to show is lost. It is still centred, sentence case, in a rounded bordered tile, with no uppercase label and no 'as of' line."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "units-in-deck-not-ticks",
+      "title": "Units go into a deck line that repeats the headline, never onto the ticks",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Complex-chart-2: '$10,000 … $50,000' on every tick, no axis title, no measure line under the card title.",
+      "current": "Every chart gets a deck that restates the measure: 'Unemployment (%)' under '…2000–2023 (%)', 'EV share (%)' under '…Sales (%)', 'Anomaly (°C)', 'Population' under '(millions)', 'Count', 'Share', and 'Generation (TWh)' over a 0%–100% axis. Meanwhile the ticks stay bare (0 2 4 … 10; 0 … 100). The theme's `unit: 'everyTick'` has no effect because `unitPlacement` defaults to `title`.",
+      "expected": "Ticks '0%, 2%, … 10%' and '$10,000'; no deck where the headline already gives the unit.",
+      "proposal": "House: state `annotation.unitPlacement: 'ticks'`. Flint: report `unit: 'everyTick'` set alongside `unitPlacement: 'title'`, and skip the relocated title when the headline already carries its unit.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "temp-anomaly",
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "omit-still-draws-titles",
+      "title": "`axisTitles: 'omit'` still draws some axis titles in place",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles on the specimen charts (Complex-chart-2).",
+      "current": "When the author gives a deck, a rotated axis title comes back: 'Count' in the specimen-colours card, 'Unemployment (%)' in the card-rule card. gapminder-bubble keeps 'GDP per capita' under the x axis while 'Life expectancy' moves to the deck.",
+      "expected": "Both relocated alike, or both dropped where the headline names them.",
+      "proposal": "Apply the `omit` relocation to every axis and every chart size; when a deck already exists, append to it rather than restoring a rotated title.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "variant-drops-y-line-without-values",
+      "title": "Column charts lose the y axis line even when no values are printed",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "labels-replace-axis",
+      "rule": "Complex-chart-2: thin dark x and y axis lines; the bar list drops axes only because every bar carries its value.",
+      "current": "medals-grouped and temp-anomaly print no values, so the dotted rules and the ruler come back, but there is no y axis line and the plots have no left edge. The line charts (us-unemployment, ev-share) do draw it. The banded-length variant states `measure.line: 'omit'` unconditionally, beside `suppressWhenValuesPrinted: true`.",
+      "expected": "A thin dark y line whenever the ruler is drawn; ruler, rules and line all gone only when values replace them (as in population).",
+      "proposal": "House: drop `line: 'omit'` from the variant and rely on `suppressWhenValuesPrinted`. Flint: restore the measure line together with the grid when the value labels do not fit.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "key-jumps-right",
+      "title": "Six-entry key moves to the right although the house places keys only below",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Complex-chart-2: square-swatch key centred under the plot.",
+      "current": "electricity-mix-area: a vertical key stands to the right of the plot with 'Wind & / solar' wrapped. The donut-total card also puts its 'Fund' key on the right. `legend.placement` is `['bottom']` only. browser-pie's five entries do stay below, in two centred rows.",
+      "expected": "Six entries in one or two centred rows under the plot.",
+      "proposal": "Treat a single-entry `placement` as binding: wrap the key into rows before falling back to an unlisted edge, and report the fallback.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "square-swatch-for-lines",
+      "title": "Keys cannot show filled squares for lines; pies and areas get circles",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-swatch",
+      "rule": "Complex-chart-2 keys its two lines with small filled squares; Bar-chart-example-1 uses the same squares.",
+      "current": "ev-share and the signature key lines with stroke samples. browser-pie, electricity-mix-area and the donut use circles. `legend.swatch: 'square'` would fix the pie and area, but by definition 'a line series keeps its stroke'.",
+      "expected": "Small filled squares for every series key.",
+      "proposal": "House: `legend.swatch: 'square'`. Flint: let `swatch` apply to lines too (e.g. `legend.swatch: { all: 'square' }` or `forceForLines: true`).",
+      "charts": [
+        "ev-share",
+        "browser-pie",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "headline-size-varies",
+      "title": "Headline shrinks to fit, so title size varies from ~13px to 20px across charts",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "'Follow the page's typography hierarchy': one MetLife Circular header size per card (Complex-chart-2, 'Your Performance').",
+      "current": "At 20px: population, temp-anomaly, electricity-mix-area and temp-heatmap (the anomaly and mix-area headlines wrap to two lines). Set smaller on one line or two: electricity-stacked (~14px), gapminder-bubble (~14px, still wraps), medals-grouped and browser-pie (~16px), ev-share (~17px, wraps).",
+      "expected": "One headline size on every card, wrapping at a word boundary when it must.",
+      "proposal": "Respect `type.headline.size` as fixed (or floor it at `type.minSize`) and wrap before shrinking. Report any headline set below its stated size.",
+      "charts": [
+        "electricity-stacked",
+        "gapminder-bubble",
+        "medals-grouped",
+        "browser-pie",
+        "ev-share"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "surface-conditional palette entry",
+      "need": "#333333/#F2F2F2 (and black/white) swap with the background: on a white card the light ink is skipped in the order.",
+      "proposal": "ink.series.categorical entries as { color, on: 'light' | 'dark' }, or ink.series.onDark",
+      "probe": "surface-swap"
+    },
+    {
+      "term": "bar track and value column at track end",
+      "need": "Each bar on a thin light-grey full-length track, the big % aligned just past the track's end (rowNames 'above' exists but grouped bars stay beside).",
+      "proposal": "geometry.band.track: { presence, ink }; dataLabels.columnAt: 'track' | 'longestBar'",
+      "probe": "labels-above-bars"
+    },
+    {
+      "term": "donut centre figure and empty state",
+      "need": "'Total 100%' in the hole in the display face; an empty donut drawn as a light-grey ring reading 'Total 0%'.",
+      "proposal": "chart_spec.centerLabel: { text, value } set in type.display; geometry.arc.emptyState: { ink }",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "gradient title-lead rule",
+      "need": "A 46px blue→green rule inline before the card title.",
+      "proposal": "furniture kind 'titleLead' with color accepting { gradient: [from, to] }",
+      "probe": "brand-rule"
+    },
+    {
+      "term": "KPI label and note roles",
+      "need": "Uppercase Noto label over the big Circular figure, an 'as of' note under it; the figure printed exactly, never compacted.",
+      "proposal": "type.displayLabel (with case), type.displayNote; annotation.numberFormat.compact.on excluding 'display'",
+      "probe": "type-case"
+    },
+    {
+      "term": "month-year on every date tick",
+      "need": "'Jul 2019  Nov 2019  Mar 2020': abbreviated month with its year on each label.",
+      "proposal": "annotation.dateLabels: { month: 'short', year: 'everyTick' } (timeContext only places the year at boundaries)",
+      "probe": "date-label-format"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' restates the headline's '(%)'; ticks 0–10 without %."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'Decade (°C vs 1951–1980)'.",
+        "Y labels mix decimals ('1' between '1.2' and '0.8'); no y axis line.",
+        "Below-average bars in brand blue and above-average in charcoal: the series order, not a signed meaning."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Title case leaves 'Electric-vehicle' with a lowercase second part; headline wraps, orphaning 'Car Sales (%)'.",
+        "Key below shows strokes, not squares."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Values at bar ends and the ruler dropped, as the bar-list variant asks.",
+        "Deck 'Population' adds nothing to the headline.",
+        "Bars almost touch (~2px gaps); the specimen's bars are thin with wide air."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "No y axis line, though the dotted rules are drawn; deck 'Count'.",
+        "X labels (~8px) visibly smaller than the y labels; headline smaller than other tiles."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline set at ~14px to fit on one line.",
+        "No dotted rules although no values are printed; ruler 0–100 without %, deck 'Share'.",
+        "Key heading 'Source' reads like a source line."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% axis.",
+        "Key at the right, vertical, with 'Wind & solar' wrapped.",
+        "Wind & solar #F2F2F2 band reads as a gap above Other."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa dot at ~$2,000 / 66 half-clipped by the plot's left edge; a tiny dot sits on the right edge past 100,000.",
+        "Headline ~14px and title-cased 'per Capita'.",
+        "Y title moved to the deck, x title kept under the axis."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred over the pie while every other tile starts left.",
+        "Other wedge #F2F2F2, outlined only; key chip is a hollow ring."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The ramp stops at mid-blue #0090DA, so the warm cells (Delhi May–Jul vs Singapore) barely separate; the darker #0061A0 is unused.",
+        "Key with the gradient sits below the grid, its 'Temp (°C)' repeating the headline's '(°C)'."
+      ]
+    }
+  ]
+}

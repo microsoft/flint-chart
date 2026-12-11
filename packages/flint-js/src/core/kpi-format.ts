@@ -11,8 +11,8 @@
  */
 import { format as formatNumber } from 'd3-format';
 import type { ChannelSemantics } from './types';
-import { percentRepresentation, resolveDisplayUnit, type DisplayUnit } from './field-semantics';
-import { COMPACT_SUFFIXES, DEFAULT_COMPACT_TYPES, compactApplies } from './number-compact';
+import { percentRepresentation, resolveDisplayUnit, unitSeparator, type DisplayUnit } from './field-semantics';
+import { COMPACT_SUFFIXES, DEFAULT_COMPACT_TYPES, compactApplies, compactPower } from './number-compact';
 import { getRegistryEntry, isRegistered } from './type-registry';
 
 /** The least magnitude a tile prints compacted. */
@@ -43,14 +43,14 @@ export function kpiNumberFormat(cs: ChannelSemantics | undefined, values: readon
     const entry = registered ? getRegistryEntry(semanticType!) : undefined;
     const nums = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
 
-    const unit = resolveDisplayUnit(annotation);
+    const unit = resolveDisplayUnit(annotation, cs?.field);
     const statedPercent = /%/.test(cs?.format?.pattern ?? '');
     const percent = statedPercent || entry?.formatClass === 'percent';
     const fractional = percent && (statedPercent || ((nums.length > 0 || !!annotation?.percentScale) && percentRepresentation(annotation, nums) === '0-1'));
 
     const prefix = unit?.placement === 'value' && unit.position === 'prefix' ? unit.text : '';
     const unitSuffix = unit?.placement === 'value' && unit.position === 'suffix'
-        ? (/^[A-Za-z]/.test(unit.text) ? ` ${unit.text}` : unit.text)
+        ? `${unitSeparator(unit.text)}${unit.text}`
         : '';
     const suffix = fractional ? '' : percent && !unitSuffix ? '%' : unitSuffix;
 
@@ -70,9 +70,8 @@ export function kpiNumberFormat(cs: ChannelSemantics | undefined, values: readon
             said,
         }, DEFAULT_COMPACT_TYPES);
         if (compact) {
-            let power = Math.min(4, Math.floor(Math.log10(a) / 3));
             // 999,960 rounds to 1000k; it prints as 1M.
-            if (power < 4 && Number((a / 10 ** (3 * power)).toPrecision(3)) >= 1000) power += 1;
+            const power = compactPower(a);
             return { divisor: 10 ** (3 * power), pattern: '.3~r', prefix, suffix: COMPACT_SUFFIXES.short[power - 1] + suffix };
         }
         return { divisor: 1, pattern: cents && !Number.isInteger(value) ? ',.2f' : ',.2~f', prefix, suffix };

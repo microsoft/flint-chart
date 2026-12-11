@@ -17,7 +17,9 @@ import { denseLineWidth, linesPerPanel } from '../core/line-density';
 import { cutToWidth, valueTickLabels } from '../core/backend-frame';
 import { planSource } from '../core/source-plan';
 import { planHeader } from '../core/header-plan';
-import { roundSample, sizeKeySwatches, SIZE_KEY_SWATCHES } from '../core/legend-plan';
+import { compactKeyLabels, roundSample, SIZE_KEY_SWATCHES } from '../core/legend-plan';
+import type { CompactRule } from '../core/number-compact';
+import { exactFormat, printFormatted } from '../core/sample-format';
 import { keyBlock, keyPlanStyle, type KeyBlock } from '../core/backend-profile';
 import type { DesignDecisions } from '../core/theme/types';
 
@@ -511,14 +513,14 @@ const SIZE_KEY_LABEL_GAP = 4;
 
 /**
  * Plotly draws no key to a size channel, and its legend caps a symbol at 16 px, so the key is drawn:
- * a few round values ({@link roundSample}, as many as the edge holds, {@link sizeKeySwatches}) as
+ * three round values ({@link roundSample}, {@link SIZE_KEY_SWATCHES}) as
  * circles at the size the chart draws them — the drawn diameters fitted back to the values they
  * carry, area against value — with their numbers and the field's name, in the house's key type. It
  * stands where the chart's other key does: in a row under a key set in rows (above or below the
  * plot), else beside the plot under the colour key. The figure grows by its room, so the plot keeps
  * its size. Pixel-sized shapes hung from paper coordinates, so the circles stay round.
  */
-export function plSizeKey(figure: any, title: string | undefined): void {
+export function plSizeKey(figure: any, title: string | undefined, compact?: CompactRule): void {
     const layout = figure?.layout;
     if (!layout || figure._facet) return;
     const traces = (figure.data ?? []).filter((t: any) => Array.isArray(t?._sizeValues) && Array.isArray(t?.marker?.size));
@@ -548,7 +550,7 @@ export function plSizeKey(figure: any, title: string | undefined): void {
     const inRows = atFoot || (legend?.orientation === 'h' && typeof legend.y === 'number' && (legend.y > 1 || legend.y < 0));
     const rows = pairs.map(([v]) => ({ v }));
     const field = traces[0]._sizeField as string;
-    const values = roundSample(rows, 'v', sizeKeySwatches(inRows ? 'top' : 'right', plot));
+    const values = roundSample(rows, 'v', SIZE_KEY_SWATCHES);
     if (!values) return;
 
     const fontSize = Number(legend?.font?.size ?? layout.font?.size) || 12;
@@ -557,7 +559,9 @@ export function plSizeKey(figure: any, title: string | undefined): void {
     const widthOf = tableTextMeasurer(fontSize, family, 'normal', 'normal');
     const titleOf = tableTextMeasurer(fontSize, family, 'bold', 'normal');
     const name = title ?? field;
-    const format = (v: number) => v.toLocaleString('en-US');
+    // Each round value printed as it is (0.0005 stays "0.0005", not "0.001"); compacted as the house's rulers are (250M, 1B).
+    const compacted = compact ? compactKeyLabels(values, compact) : undefined;
+    const format = (v: number) => compacted?.[values.indexOf(v)] ?? printFormatted(v, exactFormat([v]));
     const ink = traces[0].marker?.line;
     const outline = ink && Number(ink.width) >= 1 && String(ink.color).toLowerCase() !== '#ffffff' ? { color: ink.color, width: ink.width } : { width: 0 };
     const swatch = { fillcolor: 'rgba(128,128,128,0.5)', line: outline };
@@ -634,12 +638,7 @@ export function plSizeKey(figure: any, title: string | undefined): void {
     const plotRight = (margin.l ?? 0) + plot.width;
     const startTop = key ? key.height + 14 : 0;
     const columnHeight = (vs: number[]) => lineH + 4 + vs.reduce((sum, v) => sum + Math.max(diameterAt(v), lineH) + 6, 0) - 6;
-    // As many values as stand in the height the colour key leaves beside the plot, from the field's
-    // own round sample; never fewer than the three that tell a reader the scale.
-    let shown = values;
-    for (let count = values.length - 1; count >= SIZE_KEY_SWATCHES && startTop + columnHeight(shown) > plot.height; count--) {
-        shown = roundSample(rows, 'v', count) ?? shown.filter((_, i) => i !== Math.floor(shown.length / 2));
-    }
+    const shown = values;
     // A column that still runs below the plot's foot passes the x axis's labels there: it starts
     // clear of the last label's overhang past the plot's right edge.
     const runsBelow = startTop + columnHeight(shown) > plot.height;
@@ -678,6 +677,25 @@ export function plSizeKey(figure: any, title: string | undefined): void {
 }
 
 /**
+ * Text as Plotly measures it, its markup tags (`<br>`, `<b>`) dropped: a `<` through the next `>`, in
+ * one pass. Only measured, never written out as markup.
+ */
+function stripTags(text: string): string {
+    let out = '';
+    let from = 0;
+    for (let open = text.indexOf('<'); open >= 0; open = text.indexOf('<', from)) {
+        const close = text.indexOf('>', open + 1);
+        if (close < 0) break;
+        if (close === open + 1) {
+            // `<>` is no tag: kept, and the scan moves past it.
+            out += text.slice(from, close + 1);
+        } else out += text.slice(from, open);
+        from = close + 1;
+    }
+    return out + text.slice(from);
+}
+
+/**
  * How far the x axis's last label runs past the plot's right edge, in px: half its width, where the
  * axis labels its end (a range rounded to its ticks, or Plotly's own ticks over the data); 0 where
  * the axis prints no labels or ends on a band.
@@ -695,7 +713,7 @@ export function plXEndOverhang(figure: any): number {
         for (const t of figure.data ?? []) for (const v of t?.x ?? []) { const n = Number(v); if (Number.isFinite(n)) hi = Math.max(hi, n); }
         if (Number.isFinite(hi)) last = valueTickLabels([0, hi], 5).slice(-1)[0];
     }
-    return last ? Math.ceil(widthOf(last.replace(/<[^>]+>/g, '')) / 2) : 0;
+    return last ? Math.ceil(widthOf(stripTags(last)) / 2) : 0;
 }
 
 /**
@@ -728,8 +746,6 @@ export function plDrawLargestFirst(figure: any): void {
     const rest = traces.filter((t) => !sized.includes(t));
     figure.data = [...[...sized].sort((a, b) => largest(b) - largest(a)), ...rest];
 }
-
-const stripTags = (text: string) => text.replace(/<[^>]+>/g, '');
 
 /**
  * The key's box as Plotly will draw it ({@link keyBlock} with {@link PLOTLY_PROFILE}): its entries as

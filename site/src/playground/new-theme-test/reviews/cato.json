@@ -1,0 +1,256 @@
+{
+  "id": "cato",
+  "date": "2026-12-01",
+  "verdict": "The palette order, the Franklin-style bold title over a regular deck, the rotated y title and the centred bottom key read as Cato. The tell is the scaffolding: no value sits above any column, and in their place a quiet grid comes back that the guide never draws.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "The y axis is fixed (0–50 by 10, six labels, not eleven). But the values above each column are gone, and quiet #ececec gridlines now run at 10–50, so the two traits the observed text praised ('values above each column, no gridlines') have both reversed. The key still uses squares, and there is still no FIGURE 1, note or source."
+    },
+    {
+      "id": "figure-number",
+      "status": "improved",
+      "note": "The card's Flint panel still opens on the bold title, because the probe passes no `label`. Rendered directly with `label: 'Figure 2'`, the house draws 'FIGURE 2' in regular uppercase above the headline (`type.kicker`), so the slot and the role both work; only the card does not show it. The card's axis also prints compact '500M 1B 1.5B', where the hand-made panel (and the theme's `thousands: 'separator'`) has plain '0 400 … 1,600' in millions."
+    },
+    {
+      "id": "source-line",
+      "status": "improved",
+      "note": "'Source:' now prints bold, flush left, under the x title. It is not underlined (no ThemeSource field for a decoration), and there is no asterisked notes line. The same panel floors the y scale at 3.5, and its label sits right under '4'."
+    },
+    {
+      "id": "legend-swatch",
+      "status": "improved",
+      "note": "`legend.swatch: 'circle'` now exists in types.ts, but the house does not set it. The lines are still keyed by short strokes (legend-swatch card, ev-share) and the bars by squares (medals-grouped, electricity-stacked). Pie, area and bubble keys already draw dots."
+    },
+    {
+      "id": "four-group-limit",
+      "status": "improved",
+      "note": "The pie now keeps purple, orange, grey and light purple. The fifth slice ('Other') is #6F6F6F, which is not the house grey #C7C7C7. Nothing folds the tail into four or reports the breach. In electricity-mix-area, 'Wind & solar' and 'Other' are both #6F6F6F, so the two series are indistinguishable. The hand-made pie prints each slice's value; Flint prints none."
+    },
+    {
+      "id": "sort-policy",
+      "status": "open",
+      "note": "Unchanged: China, India, Indonesia, Nigeria, Pakistan, United States as given. The observed text's 'with labels above' no longer holds, since no values print (see new gap)."
+    },
+    {
+      "id": "web-variant",
+      "status": "open",
+      "note": "No chart on the card. ThemeGuard still has no medium, and `interaction` has only `tooltipFormat`, so a theme cannot swap labels for hover."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "values-refused-beside-axis",
+      "title": "Values above the columns are refused because the house keeps its axis",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "labels-replace-axis",
+      "rule": "p10/p9: integer data labels 'placed outside the bar or column', 12pt #222222, with the 0–8 y axis and its rotated title kept as well.",
+      "current": "With `dataLabels.show: 'whenTheyFit', placement: 'outsideMark'` stated, no bar chart prints a value: signature, figure-number, sort-policy, population, medals-grouped. The ground refuses the habit because 'the house keeps its value axis, and values printed beside it would say what it says twice'. Dodged bars are refused as well ('no band has one value to print').",
+      "expected": "Values just above each column, or past each bar end, with the sparse axis still drawn.",
+      "proposal": "`dataLabels.withRuler: 'replace' | 'alongside'`, so a house can state both. Dodged groups should take per-bar labels when the bands fit.",
+      "charts": [
+        "population",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "omitted-grid-restored",
+      "title": "`grid.measure: 'omit'` overridden: a quiet grid returns",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "gridline-style",
+      "rule": "'No gridlines in all examples' (p9, p10, p18): a thin grey baseline is the only rule.",
+      "current": "Light grey lines run across medals-grouped (10–50), us-unemployment (5, 10), ev-share (50, 100), temp-anomaly and the signature card, and down population (500/1,000/1,500). The `grid-restored` rule fires because no value prints and the measure axis has neither a line nor ticks.",
+      "expected": "No gridlines: the axis labels alone (and, on bars, the printed values) carry the reading.",
+      "proposal": "Treat an explicit `grid.measure: 'omit'` as final, or restore the values rather than the grid when the house asked for them.",
+      "charts": [
+        "medals-grouped",
+        "us-unemployment",
+        "ev-share",
+        "temp-anomaly",
+        "population"
+      ]
+    },
+    {
+      "id": "headline-wraps-early",
+      "title": "Headlines wrap at about half the card width",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "'Titles should be short': one bold line across the figure width (p10).",
+      "current": "ev-share breaks after 'share of', leaving ~200px free. The headlines of temp-anomaly, electricity-stacked, electricity-mix-area and gapminder-bubble also break onto a second line well short of the card's right edge.",
+      "expected": "One line wherever the headline fits the 750px (or tile) width.",
+      "proposal": "Measure the headline against the canvas width, not the plot's.",
+      "charts": [
+        "ev-share",
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "bold-key-titles",
+      "title": "Bold key titles where the guide's key is untitled",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Key: an untitled row of dots (p10). 'Don't use bold … within the chart.'",
+      "current": "Bold 'Direction' (temp-anomaly), 'Source' (electricity-stacked, which reads as this house's source lead-in), 'Continent' / 'Population (M)' (gapminder-bubble) and 'Temp (°C)' (temp-heatmap). `legend.title` has no 'never'; 'omit' is read as 'whenAmbiguous'.",
+      "expected": "No key title on colour keys, or a regular-weight one if one is kept.",
+      "proposal": "`legend.title: 'never'`. The house should also set `type.keyTitle.weight: 'regular'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "sparse-axis-three-labels",
+      "title": "`tickDensity: 'sparse'` leaves three labels on line charts",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "tick-density",
+      "rule": "p10 axis: 0 2 4 6 8 on a short plot. The hand-made panels use 0–100 by 20 and every year 2018–2023.",
+      "current": "ev-share: y 0/50/100 and x 2018/2020/2022, so the 2023 end is unlabelled. us-unemployment: y 0/5/10. medals-grouped on the same setting gets six labels.",
+      "expected": "Four to six round steps on the value axis, and the last year labelled.",
+      "proposal": "Give 'sparse' a floor of four labels. On year axes, label the final observation.",
+      "charts": [
+        "ev-share",
+        "us-unemployment"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "values with the axis",
+      "need": "Print values outside each bar or column and keep the value axis (p10).",
+      "proposal": "dataLabels.withRuler: 'replace' | 'alongside'",
+      "probe": "labels-replace-axis"
+    },
+    {
+      "term": "underlined source lead-in",
+      "need": "'Source' bold and underlined.",
+      "proposal": "source.leadInDecoration: 'none' | 'underline'",
+      "probe": "source-line"
+    },
+    {
+      "term": "asterisked notes line",
+      "need": "A 10pt notes line starting '*', above the source.",
+      "proposal": "chart_spec.notes[] with source.notes: { prefix: '*', size }",
+      "probe": "source-line"
+    },
+    {
+      "term": "group ceiling",
+      "need": "No more than four groups or slices: fold the tail or tell the author.",
+      "proposal": "ink.series.maxGroups: { count: 4, onExceed: 'fold' | 'report' }",
+      "probe": "count-palette"
+    },
+    {
+      "term": "house category order",
+      "need": "Columns ranked highest-first on nominal axes unless the author orders them.",
+      "proposal": "annotation.categoryOrder: 'asGiven' | 'byValueDescending'"
+    },
+    {
+      "term": "medium guard",
+      "need": "Print figures keep labels; web figures drop them for hover values at 650px.",
+      "proposal": "ThemeGuard.medium: 'print' | 'web' plus interaction.tooltip.replacesLabels",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "untitled key",
+      "need": "Never title a colour key.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "No values at the bar ends.",
+        "Quiet vertical gridlines at 500/1,000/1,500.",
+        "Rotated 'Country' title beside names that need none."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps, leaving '(°C vs 1951–1980)' on line two.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'.",
+        "Key titled 'Direction' in bold, square swatches.",
+        "Faint gridlines at ±0.5, 1 and 1.5."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "No values above the columns.",
+        "Quiet grid at 10–50, with grey stubs left of the plot.",
+        "Square key swatches.",
+        "'United States' wraps to two lines while the other labels sit on one."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by'.",
+        "Key title 'Source' in bold.",
+        "Colour 1 (Nuclear, dark purple) stacks on top."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline wraps with ~200px free.",
+        "Y 0/50/100 only; x 2018/2020/2022, so the 2023 end is unlabelled.",
+        "Keyed by strokes, not dots.",
+        "Four lines where the guide allows two trend lines; Germany in #C7C7C7 barely shows on white."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Y 0/5/10 only.",
+        "Rotated 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Quiet gridlines at 5 and 10."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Wind & solar' and 'Other' are both #6F6F6F, in the key and in the stack.",
+        "Six series where the house allows four.",
+        "'Generation (TWh)' over a 0%–100% share axis, with '%' on every tick despite `unit: never`."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Headline wraps, leaving 'per capita (2018)' on line two.",
+        "Asia dots in #C7C7C7 barely show on white.",
+        "Log x axis carries only 10,000 and 100,000.",
+        "Bold key titles 'Continent' and 'Population (M)'."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five slices against the four-slice rule; 'Other' is #6F6F6F, not the house grey.",
+        "No slice values; the hand-made pie labels them.",
+        "Key wraps after three entries."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Bold key title 'Temp (°C)' repeats the headline's unit.",
+        "Rotated 'City' title adds nothing beside the city names."
+      ]
+    }
+  ]
+}

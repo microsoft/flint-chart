@@ -101,6 +101,69 @@ export const LAYOUT_COSTS = {
         /** Each column, so the fewest that hold win a tie. */
         column: 0.005,
     },
+    /**
+     * The first-layout search (`planLayout`): each layout it tries is worth the share of its canvas the
+     * plot fills as shown, less what it costs the reader. Each part of the chart has a floor it must
+     * stay readable at — the plot, its text, its key — costing a little above it and steeply below, so
+     * no part is kept whole by making another unreadable. On the share-of-canvas scale, not the edits'.
+     */
+    search: {
+        /** A plot's shorter side, as shown, under this many px is too small to read; the cost rises to `small` below it. */
+        plotFloor: 100,
+        small: 0.6,
+        /** The host shrinking the drawing, per unit of shrink, down to the legible limit; and per unit below it. */
+        shrink: 0.3,
+        legible: 0.7,
+        belowLegible: 1.5,
+        /** Each key name cut short, and every name cut. */
+        cutName: 0.02,
+        allCut: 0.06,
+        /** The canvas fit's edits a layout is drawn with. */
+        names: 0.03,
+        rowNames: 0.03,
+        titleScale: 0.02,
+        labelScale: 0.02,
+        keyMoved: 0.04,
+        /** Each axis whose labels the layout turns where the first layout kept them flat. */
+        turned: 0.05,
+        /**
+         * The plot's shape, per unit of log-distance: past the range the author or house states
+         * (`plotAspect`), or, where none is stated, moved from the first layout's past `shapeTolerance`.
+         */
+        shape: 0.25,
+        shapeTolerance: 1.3,
+        /**
+         * The search stops at a layout only where its plot stands within this ratio of the first layout's
+         * shape, a fifth: one squeezed further may still be kept, but only against today's layout.
+         */
+        shapeStop: 1.2,
+        /** A plot within this ratio of its range still reads well enough for the search to stop at it. */
+        shapeClean: 1.1,
+        /** How much better than the layout on screen another must score to replace it on a resize. */
+        hysteresis: 0.03,
+        /**
+         * A small multiple's panel: its shorter side's floor, as shown. Below it the cost rises at once, in
+         * proportion to the shortfall, not gently as a single plot's does: a panel is there to show its
+         * pattern beside the others, and one too small to show it reads as nothing.
+         */
+        panelFloor: 60,
+        /**
+         * A grid of panels reads best from as wide as it is tall to twice as wide (width ÷ height); its
+         * shape past that costs `grid` per unit of log-distance, and each empty cell in its last row
+         * `empty` per panel.
+         */
+        gridShape: [1, 2] as readonly [number, number],
+        grid: 0.1,
+        empty: 0.05,
+        /**
+         * Panels a layout leaves out — its grid capped at the rows its room holds — as a share of all of
+         * them: data the reader never sees, which no gain in panel size makes up for.
+         */
+        dropped: 1,
+        /** The most columns and rows a wrap the search tries may take. */
+        mostColumns: 6,
+        mostRows: 4,
+    },
 } as const;
 
 /** The width, in px, at or under which key names count as held narrower still. */

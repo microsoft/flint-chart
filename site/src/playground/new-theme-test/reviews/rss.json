@@ -1,0 +1,257 @@
+{
+  "id": "rss",
+  "date": "2026-12-01",
+  "verdict": "Close to theme_significance(): Source Sans, a bold left headline over a plain deck, the four Significance colours, no axis lines or ticks, keys in a centred bottom row and a plain 'Source:' caption. What gives it away is the small print: keys and crowded category names shrink well under the guide's 12pt floor, the grid is paler than grey92 with minor lines that all but vanish, and headlines wrap at the plot's width rather than the chart's.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The key is now a bottom row under the x title, not a right-hand column. Still off: 'Country' is set bold and stacked above the row, where the demo has it plain and inline. The deck wraps after 'in', though the guide's one-line sentence fits the canvas. Majors draw at about #F1F1F1, not grey92 #EBEBEB, and the minors are barely visible. The probe gives no source."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. The pair is still stated only as `ink.accent` #7A9D7A. types.ts has no emphasis or context series ink (`interaction.highlight` only paints a ring or outline), so pale #AFE1AF bars with one darker focus bar cannot be stated."
+    },
+    {
+      "id": "in-text-legend",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from types.ts. `LegendPlacement` still has no in-text option, and titles are plain strings. ev-share avoids a key by naming the lines at their ends, but nothing can colour 'orange juice' and 'ascorbic acid' inside the deck."
+    },
+    {
+      "id": "labels-replace-axis",
+      "status": "improved",
+      "note": "The value ruler, its title and the vertical gridlines are gone, and the numbers are bold white inside the bar ends. Still wrong: faint horizontal category gridlines run past the bars to the plot edge, and the rotated 'Country' title stays. The labels read '1429M'/'1426M', with no thousands separator and an 'M' under a deck that already says 'millions'. Brazil and Bangladesh fall back to black labels outside their bars, where the guide keeps all eight inside."
+    },
+    {
+      "id": "source-line",
+      "status": "closed",
+      "note": "'Source: United Nations' prints in plain black at the bottom left, under the x title and flush with the headline's left edge (both x≈107), as `plot.caption.position = \"plot\"` asks. Aside: the probe's ticks read '500M 1B 1.5B' under a deck that says 'millions'."
+    },
+    {
+      "id": "legend-bottom",
+      "status": "improved",
+      "note": "There are no right-hand keys left. temp-anomaly, medals-grouped, electricity-stacked and gapminder-bubble all draw a centred bottom row with the title inline. On browser-pie and the signature card, 'Browser'/'Country' is still stacked above the row; the pie's 5 entries also wrap 3+2 with room to spare. Every key title is bold, where the guide's 'x' is plain."
+    },
+    {
+      "id": "label-contrast",
+      "status": "closed",
+      "note": "electricity-mix-area: 'Hydro' and 'Nuclear' are now darkened in their own hues (tan and ochre) and read clearly on white. 'Wind & solar' and 'Other' are unchanged."
+    },
+    {
+      "id": "label-angle",
+      "status": "closed",
+      "note": "No tile turns its labels. Decades, months and country names stand flat, and 'United States' wraps to two lines (medals-grouped, electricity-stacked). The labels now shrink instead; see the new gap category-labels-under-floor."
+    },
+    {
+      "id": "minor-grid",
+      "status": "improved",
+      "note": "`grid.minor: 'hairline'` is drawn: us-unemployment has a line between each pair of majors (y≈80, 122, 165…). But at #FBFBFB–#FDFDFD it is all but invisible. theme_minimal draws the minors in the same grey92 as the majors, only thinner (the demo samples 235 at every line)."
+    },
+    {
+      "id": "ratio-axis",
+      "status": "open",
+      "note": "No gallery chart draws a ratio. types.ts still has no fraction tick format, and `grid.zero` can only rule at 0, with no reference at 1."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "category-labels-under-floor",
+      "title": "Category names and key labels shrink below the guide's 12pt floor",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "min-text-size",
+      "rule": "'Ensure the font size is at least 12 pt' (styling page). The demo's tick, key and caption text are all one size.",
+      "current": "temp-anomaly: the decades (1880s…2020s) and the key ('Below average', 'Above average') are about 7–8px, smaller than the y ticks beside them. electricity-stacked does the same with France…Brazil and its key, though its key row has half its width free. The theme states `axisLabel`/`keyLabel` 12px but no `type.minSize`.",
+      "expected": "Labels hold 12px. Names that do not fit wrap or skip; keys keep their size where the row has room.",
+      "proposal": "House: `type.minSize: 12`. Flint: do not scale a key's labels down with the category labels when the key row itself fits.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw unit in its title and % on every tick",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "Units in the axis title, e.g. 'Dosage (mg/day)'. The theme states `unit: 'never'` on ticks.",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' over a ruler of 0%–100%, so the stated unit is wrong for what is drawn, and every tick carries '%'.",
+      "expected": "Title 'Share of generation (%)'; ticks 0 20 40 60 80 100.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title and apply `annotation.unit` to the percent format too.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "headline-wraps-at-plot-width",
+      "title": "Headlines and decks wrap at the plot's width, not the chart's",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "`plot.title.position = \"plot\"`: the title runs across the whole plot, axis labels included. The demo's subtitle sentence sits on one line.",
+      "current": "ev-share breaks 'Electric-vehicle share of new / car sales (%)' at ~270px in a ~430px tile, leaving the end-label column empty above. temp-anomaly, electricity-stacked, electricity-mix-area and gapminder-bubble also wrap after 'by'/'vs'. On the signature card the deck breaks after 'in'.",
+      "expected": "A single line wherever the canvas holds it, measured from the outer edge of the y labels to the right edge of the end labels or key.",
+      "proposal": "Compiler: wrap the title block at the content width its `titleBlock.frame: 'content'` start implies, not at the plot's width.",
+      "charts": [
+        "ev-share",
+        "temp-anomaly",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "signed-colours-flipped",
+      "title": "Below-average bars in red while the heatmap's cold end is blue",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "diverging-direction",
+      "rule": "Diverging scales run Significance red #E41B12 → white → blue #009CC4. 'Avoid flipped associations', and keep colour meanings stable across charts.",
+      "current": "temp-anomaly: the 'Below average' (cooler) decades are red #E41B12 and the warmer ones blue, through `selection.signed: 'diverging'` taking the first stop for negatives. temp-heatmap, from the same ramp, puts −10 °C in pale blue and 40 °C in red. So one house paints cold red on one chart and blue on the next.",
+      "expected": "One direction for one measure: cooler in blue and warmer in red on both charts (or both reversed), never split.",
+      "proposal": "Read the diverging ramp's direction the same way for signed bars and continuous colour, and let a house state it (`ink.series.diverging.negative: 'start' | 'end'`).",
+      "charts": [
+        "temp-anomaly",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "no-change-rule-omitted",
+      "title": "No auxiliary line at zero on the signed bar chart",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "'Add an auxiliary line at the point of no change (y = 0 or ratio 1)' (principles page).",
+      "current": "temp-anomaly: 0 is just one pale gridline among the rest; the bars hang from nothing. The theme sets `ink.structure.zero: '#B3B3B3'` but `grid.zero: 'omit'`.",
+      "expected": "A mid-grey rule at 0 across the plot.",
+      "proposal": "House: `structure.grid.zero: { presence: 'full' }` (it already names the ink).",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "pie-title-centred",
+      "title": "The pie's headline is centred, not left-aligned",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "`plot.title` bold with `hjust = 0`, left-aligned to the whole plot on every chart.",
+      "current": "browser-pie: 'Desktop browser market share, 2024' is centred over the disc (x≈130–357 on a 490px card), while every other chart starts its headline at the left margin. The theme states `titleBlock.anchor: 'start'`.",
+      "expected": "Headline flush left at the content edge, as on the bar and line charts.",
+      "proposal": "Apply `titleBlock.anchor` to charts without axes as well.",
+      "charts": [
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis and context inks",
+      "need": "All bars pale #AFE1AF, the focus bar #7A9D7A ('highlight, don't rainbow').",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "in-text legend",
+      "need": "Group names written bold, in their series colour, inside the deck, with no key drawn.",
+      "proposal": "legend.placement: 'inText' plus series-referencing title runs in the chart spec",
+      "probe": "in-text-legend"
+    },
+    {
+      "term": "ratio ticks and no-change reference",
+      "need": "A log axis symmetric about 1, labelled '1/4 1/2 1 2 4', with a rule at 1.",
+      "proposal": "annotation.numberFormat.ratio: 'fraction' and structure.grid.reference: { at: 'noChange' }",
+      "probe": "number-format"
+    },
+    {
+      "term": "ordered line styles",
+      "need": "Ordered groups drawn with line thickness or dash density stepping with the value.",
+      "proposal": "marks.redundantChannels: ['strokeWidth'] with an ordered sequence (today only shape, dash, texture, lightness)"
+    },
+    {
+      "term": "equal axes for comparable measures",
+      "need": "A square 1:1 aspect with identical limits when x and y share units.",
+      "proposal": "layout.aspect: 'squareWhenSameUnit'"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Minor gridlines drawn but near-white (#FBFBFB); majors paler than grey92."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels and key labels ~7–8px, below the y ticks.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "No zero rule.",
+        "Below-average decades in red, warmer in blue: the reverse of temp-heatmap.",
+        "Headline wraps after 'by'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Headline wraps after 'new' with ~160px free to its right."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Rotated 'Country' title restates what the names show; the guide's sorted-bar example has none."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Rotated 'Count' title is the field name, not a measure statement."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Country names and key labels ~7–8px, smaller than the y ticks.",
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Title 'Generation (TWh)' over a 0%–100% axis.",
+        "'%' on every tick despite `unit: 'never'`.",
+        "Extended palette pairs green/dark green and pale/full yellow in adjacent bands."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Log x domain runs to ~400,000, leaving the right quarter of the plot empty past the last dot.",
+        "Only two x labels (10,000 and 100,000).",
+        "Dots fully opaque, with no ring; Asia's small triangles shrink to ~3px.",
+        "Shapes added as well as colour (circle, square, triangle, cross), as the guide asks."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred over the disc.",
+        "Key swatches are circles; the guide's are squares (`legend.swatch` unset).",
+        "Key title stacked above, and 5 entries wrap 3+2.",
+        "'Other' takes Significance blue, not a grey; `ink.series.roles.other` unset.",
+        "Five slices reach the extended set, giving green beside dark green and pale yellow beside yellow."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "'−10' and '0' crowd together at the cold end of a key that runs to 40.",
+        "Rotated 'City' and 'Month' titles restate what the labels show."
+      ]
+    }
+  ]
+}

@@ -105,8 +105,9 @@ export function dotInput(data: DotData, theme: Theme, opacity?: number): ChartAs
 interface Variant { key: string; label: string; why: string; theme?: Theme; opacity?: number }
 const point = (p: Record<string, unknown>) => ({ extends: 'economist', geometry: { point: p } }) as unknown as Theme;
 const VARIANTS: Variant[] = [
-  { key: 'none', label: 'No theme', why: "Vega-Lite's defaults" },
-  { key: 'solid', label: 'Shrink, solid', why: 'the theme picks no overlap treatment', theme: point({ opacity: 1 }) },
+  { key: 'none', label: 'No theme', why: "Vega-Lite's defaults (0.7)" },
+  { key: 'auto', label: 'Shrink + auto fade', why: 'no house opacity: solid when sparse, fades by touch share when crowded', theme: 'economist' },
+  { key: 'solid', label: 'Shrink, solid', why: 'explicit theme opacity 1 holds solid even when crowded', theme: point({ opacity: 1 }) },
   { key: 'fade', label: 'Shrink + fade', why: 'the theme fades at 0.5; shrunk dots rise toward solid (diameter × opacity held)', theme: point({ opacity: 0.5 }) },
   { key: 'halo', label: 'Shrink + halo', why: 'the theme rings solid dots; the ring is a quarter of the radius', theme: point({ halo: { presence: 'full', width: 1 } }) },
   { key: 'chart', label: 'Chart opacity 0.5', why: 'set on the chart: explicit, so never coupled', theme: point({ opacity: 1 }), opacity: 0.5 },
@@ -127,14 +128,14 @@ function drawnDots(input: ChartAssemblyInput): string {
 function DotDensity() {
   return (
     <section className="dl-block">
-      <h2>Dots: size follows fullness, the theme picks one overlap treatment</h2>
+      <h2>Dots: size follows fullness, opacity answers overlap</h2>
       <p className="dl-text">
         Each themed column is the Economist with one point setting changed. Size follows how full the plot is: Flint
-        shrinks the cars to half the house's 66 px², not the UIS diagonal. A theme picks one overlap treatment, fade or
-        halo, never both. Under fade, a shrunk dot's opacity rises with the lost diameter (0.5 → 0.71 at half the
-        area), so lone dots stay readable while piles darken; holding area instead would undo the fade at half size. A
-        ring is a quarter of the dot's radius and drops on dots under 28 px². An opacity set on the chart is explicit
-        and is never adjusted.
+        shrinks dots where together they would ink more than 12% of the plot (half the house&apos;s 66 px² here). For
+        overlap, a theme that states no dot opacity stays solid (1.0) on sparse plots and line vertices, and eases down
+        by actual touch share (0.85 → 0.65) once more than 40% of dots touch. A theme that states its own fade lifts
+        shrunk dots toward solid (0.5 → 0.71 at half the area), while a halo house keeps dots solid with a ring at a
+        quarter of the radius (dropped under 28 px²). An opacity set on the chart is explicit and never adjusted.
       </p>
       {DOT_DATA.map((data) => (
         <div key={data.key} className="dl-row">
@@ -203,8 +204,11 @@ export function DensityLab() {
             on dots under 28 px²; an outline is 35% of it; a line's dots are ringed by their own size.
           </li>
           <li>
-            <b>Opacity is never inferred from density.</b> It comes from the theme or the chart, and an opacity set on
-            the chart is never adjusted; chart properties may combine treatments a theme would not.
+            <b>Opacity answers overlap instead of Vega-Lite&apos;s blanket 0.7.</b> Line vertices and sparse themed
+            scatters stay solid (<code>1.0</code>) so inks are not washed out where nothing overlaps. On crowded
+            unhaloed scatters (&gt; 40% of 50+ dots touching at their drawn size), opacity eases down smoothly from
+            0.85 to 0.65 (<code>fade-from-crowding</code>). An explicit theme or chart opacity always wins — theme
+            opacity couples with dot shrink, while chart opacity is never adjusted.
           </li>
         </ol>
       </section>

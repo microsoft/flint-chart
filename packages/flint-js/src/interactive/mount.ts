@@ -1,5 +1,6 @@
 import type { ChartAssemblyInput } from '../core/types';
 import { isCanvasInteraction } from './interactions';
+import { enclosuresOfUpdates, notesOfUpdates, referenceLabelsOfUpdates, referencesOfUpdates, regionsOfUpdates } from './presentation/annotation';
 import { composeInteractiveOptions } from './spec/compose';
 import { mountInteractiveChartSurface } from './surface';
 import type {
@@ -53,8 +54,10 @@ export function mountChartWith(
         return withCanvasSize(chartInput, availableSize);
     };
     // The spec and the code are two sources of one configuration; the spec comes first.
-    const { interactions, updates, assistedTargeting, keyboardTargeting, transition, warnings } =
+    const { interactions, updates, assistedTargeting, keyboardTargeting, transition, defaults, warnings } =
         composeInteractiveOptions(input, options);
+    // The spec's updates are applied here, after the chart is drawn: the chart is drawn without them.
+    const { updates: _specUpdates, ...chart } = input;
     const canvasInteractions = interactions.filter(isCanvasInteraction);
     const hoverTolerance = Math.max(0, ...canvasInteractions
         .filter((interaction) => interaction.eventSource.gesture === 'hover')
@@ -63,7 +66,7 @@ export function mountChartWith(
         case 'vegalite':
             return mountInteractiveChartSurface(
                 container,
-                input,
+                chart,
                 {
                     async mount(chartContainer, chartInput, mountOptions) {
                         const createVegaInteractiveRenderer = await factory('vegalite');
@@ -76,6 +79,12 @@ export function mountChartWith(
                                 || (updates?.length ?? 0) > 0,
                             expressionInterpreter,
                             background,
+                            notes: notesOfUpdates(updates),
+                            regions: regionsOfUpdates(updates),
+                            references: referencesOfUpdates(updates),
+                            referenceLabels: referenceLabelsOfUpdates(updates),
+                            defaults,
+                            enclosures: enclosuresOfUpdates(updates),
                             assistDistance: assistedTargeting === false
                                 ? 0
                                 : typeof assistedTargeting === 'object'
@@ -97,7 +106,7 @@ export function mountChartWith(
         case 'echarts':
             return mountInteractiveChartSurface(
                 container,
-                input,
+                chart,
                 {
                     async mount(chartContainer, chartInput) {
                         const createEChartsInteractiveRenderer = await factory('echarts');
@@ -109,7 +118,7 @@ export function mountChartWith(
         case 'chartjs':
             return mountInteractiveChartSurface(
                 container,
-                input,
+                chart,
                 {
                     async mount(chartContainer, chartInput) {
                         const createChartjsInteractiveRenderer = await factory('chartjs');
@@ -121,7 +130,7 @@ export function mountChartWith(
         case 'plotly':
             return mountInteractiveChartSurface(
                 container,
-                input,
+                chart,
                 {
                     async mount(chartContainer, chartInput) {
                         const createPlotlyInteractiveRenderer = await factory('plotly');

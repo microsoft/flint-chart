@@ -77,3 +77,53 @@ export interface StyleGuideTheme {
   /** Preview cases shown in the gallery; defaults to the shared set. */
   gallery?: string[];
 }
+
+/** Where an earlier gap stands when the house is drawn again. */
+export type GapStatus = 'closed' | 'improved' | 'open' | 'regressed' | 'obsolete';
+
+/** A shortfall the re-review found that no earlier gap names. */
+export interface ReviewGap {
+  id: string;
+  title: string;
+  kind: GapKind;
+  severity: GapSeverity;
+  /** A shared id (see `PROBES`) where the shortfall recurs across houses. */
+  probe?: string;
+  rule: string;
+  current: string;
+  expected: string;
+  proposal?: string;
+  /** Gallery chart ids where it shows. */
+  charts?: string[];
+}
+
+/** A word the ThemeSpec lacks: what the guide says that no field can state. */
+export interface VocabularyGap {
+  /** The concept, as a proposed ThemeSpec path or a short name: `structure.axis.labelOnGridline`. */
+  term: string;
+  /** What the guide asks for, in its own terms. */
+  need: string;
+  /** How the ThemeSpec could say it. */
+  proposal: string;
+  /** A shared id (see `PROBES`) where it recurs. */
+  probe?: string;
+}
+
+/** One house drawn again with today's Flint, checked against its guide and reference charts. */
+export interface HouseReview {
+  id: string;
+  /** ISO date of the review. */
+  date: string;
+  /** One or two sentences: how near the house reads now, and the one thing that most gives it away. */
+  verdict: string;
+  /** 1–5: how recognisable the guide is in the gallery (5: a reader of the guide would take it for the house's own). */
+  likeness: number;
+  /** Every earlier gap, re-checked against today's drawing. */
+  gaps: { id: string; status: GapStatus; note: string }[];
+  /** Shortfalls no earlier gap names. */
+  newGaps: ReviewGap[];
+  /** What the ThemeSpec cannot say for this guide. */
+  vocabulary: VocabularyGap[];
+  /** Small issues per gallery chart: drawn, but off — clipping, spacing, collisions, a stray tick. */
+  charts: { chart: string; notes: string[] }[];
+}

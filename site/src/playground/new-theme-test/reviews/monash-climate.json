@@ -1,0 +1,252 @@
+{
+  "id": "monash-climate",
+  "date": "2026-12-01",
+  "verdict": "The frame reads as the Monash report figure: the grey panel, a centred bold Helvetica headline, thin horizontal rules only, no axis lines or ticks, and plain rotated axis titles. The message does not read the same way. Dots, fit and every series take full colour where the guide keeps one turquoise mark against grey, and the units it asks for on every tick now sit in the axis titles ('Urban heating (°C)') instead.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "Better: the vertical gridlines are gone. Worse: the ticks are now bare (12 10 8 6 4; 0 10 20 30), where the earlier card had '4°C…12°C' and '0%…30%'. The units moved into the axis titles 'Urban heating (°C)' and 'Tree coverage (%)'. Unchanged: dots in the same turquoise as the fit, a ~3px fit against the specimen's ~5px, x from 0% though the data start at 5%. No icons, no 'FIGURE 6.' caption."
+    },
+    {
+      "id": "context-grey",
+      "status": "open",
+      "note": "The card screenshot is blank, so this is judged from the theme and the gallery. ev-share still draws four full hues with Norway no heavier. ThemeSpec has no context ink. `ink.series.byMark.point` cannot grey a regression's dots, because a chart mixing dots and a line keeps the general set. Only a chart-level ChartUpdate `set-style` (emphasis 'exclusive') can recede the rest."
+    },
+    {
+      "id": "title-legend",
+      "status": "open",
+      "note": "The card screenshot is blank, so this is judged from the theme. `legend.placement` still has no 'title' value. In the gallery, Flint honours the guide's first choice (line-end names on ev-share and electricity-mix-area), but falls back to a titled key on temp-anomaly, medals-grouped, electricity-stacked, gapminder-bubble and browser-pie."
+    },
+    {
+      "id": "scatter-vertical-grid",
+      "status": "improved",
+      "note": "The gridlines are now horizontal only on the Regression card. But x still runs 0 10 20 30, with an empty band left of the first dot at ~5%, despite the addressed note saying x fits the data."
+    },
+    {
+      "id": "warm-cold",
+      "status": "open",
+      "note": "Card: every decade in turquoise. Gallery temp-anomaly: 'Below average' turquoise, 'Above average' blue #2f6097, so warming reads as cool blue, against the guide. No semantic-type colour role exists. `status.positive` is the guide's green."
+    },
+    {
+      "id": "rollover",
+      "status": "open",
+      "note": "Static chart, no tooltip. `interaction` still has no tooltip fill, border or title weight."
+    },
+    {
+      "id": "icon-anchors",
+      "status": "open",
+      "note": "The card screenshot is blank, so this is judged from the spec vocabulary. There is no icon annotation kind. A chart could approximate one with a ChartUpdate `set-freeform-overlay` in plot coordinates, but the theme cannot set the icons' ink to context grey."
+    },
+    {
+      "id": "figure-caption",
+      "status": "improved",
+      "note": "No card chart. `chart_spec.label` with `type.kicker` can now carry 'FIGURE 6.', but only above the headline. There is still no caption slot below the chart for the italic description, and no letter-spacing in `TypeRole`. The house states neither."
+    },
+    {
+      "id": "avoid-pairs",
+      "status": "open",
+      "note": "No card chart. There is still no pair rule, and the house's own palette now shows the problem: plum #7e2276 and violet #563286 sit next to each other in browser-pie (Firefox/Other) and electricity-mix-area (Nuclear/Wind & solar). Dark purple against dark purple breaks 'adjacent colours should be high contrast'."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "every-tick-unit-moved-to-title",
+      "title": "'Unit on every tick' stated, but the unit lands in the axis title",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "unit-placement",
+      "rule": "'Units on every tick label (12°C, 10°C; 5%, 10%) so axis titles can be simple' (Figures 5–6: '4°C…12°C', '5%…30%', titles 'Urban heating', 'Tree coverage').",
+      "current": "The theme states `annotation.unit: everyTick`, yet the ticks are bare and the titles carry the unit: 'Urban heating (°C)' / 'Tree coverage (%)' on every Regression card, 'Anomaly (°C)' with 1.5…−0.5 on warm-cold and temp-anomaly, 'EV share (%)' with 0/50/100 on ev-share, 'Unemployment (%)' with 0/5/10. `unitPlacement` defaults to `title`, and that overrides the stated tick rule.",
+      "expected": "4°C … 12°C and 0% … 30% on the ticks; titles 'Urban heating', 'Tree coverage'.",
+      "proposal": "House: `annotation.unitPlacement: 'ticks'`. Flint: when `unit` names ticks and `unitPlacement` is unset, infer `ticks`, or report that `unit` is inert.",
+      "charts": [
+        "ev-share",
+        "us-unemployment",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "range-not-cut-to-data",
+      "title": "Value range overshoots the data, against 'y range minimised'",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "'Y range minimised to accentuate gradient', with few increments (Figures 5–6: 4°C–12°C around data 4.9–10.8).",
+      "current": "temp-anomaly and the warm-cold card run to 1.5 for a top value of 1.03, so a third of the plot is empty headroom. The Regression x starts at 0% for data from 5.6%.",
+      "expected": "Top guide at the first step past the data, or the scale ending at the data; x starting near 5%.",
+      "proposal": "The house can state `structure.axis.measure.ends: 'data'`. For scatter/regression x, let the house's floor rule prefer the data range (see vocabulary `structure.axis.measure.floor`).",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "end-names-smaller-than-ticks",
+      "title": "Line-end names drawn below the stated key size",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Direct labels replace the legend, so they must read at least as well as one (`type.keyLabel` 12px).",
+      "current": "ev-share: 'China', 'Germany', 'United States' measure a ~6px cap height, smaller than the 10px tick labels (7px). electricity-mix-area's bold 'Coal', 'Gas' … are tick-sized (7px). Neither is the 12px the theme states for key labels.",
+      "expected": "End names at 12px, as a key's would be.",
+      "proposal": "Set `seriesEnd` labels in `type.keyLabel`, shrinking only when collisions force it, and report the shrink.",
+      "charts": [
+        "ev-share",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "other-not-grey",
+      "title": "'Other' takes a palette hue instead of the context grey",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "highlight",
+      "rule": "Use colour sparingly for the key message and grey for non-focus elements; no colour for context.",
+      "current": "browser-pie: 'Other' in violet #563286. electricity-mix-area: 'Other' in brown #954c22. The theme sets `overflow` grey but no `roles.other`.",
+      "expected": "'Other' in #c9c9cc grey.",
+      "proposal": "House: `ink.series.roles.other: '#c9c9cc'`.",
+      "charts": [
+        "browser-pie",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "headline-wraps-early",
+      "title": "Centred headline breaks onto two lines with room to spare",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "One short bold sentence centred over the plot (Figures 5–6, each on one line).",
+      "current": "warm-cold card: 'The world has warmed every decade / since the 1960s', where the hand-made panel holds it on one line at a similar width. Gallery: temp-anomaly wraps '(°C vs 1951–1980)', electricity-mix-area wraps '1990–2020 (share)', gapminder-bubble wraps 'per capita (2018)'.",
+      "expected": "One line when the canvas can hold it; otherwise a balanced break.",
+      "proposal": "Measure the headline against the canvas content width, not the plot width, when `titleBlock.anchor` is `middle`."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "context ink",
+      "need": "Observations under a summary mark, and non-message series, in light grey, with one series or the fit in the accent.",
+      "proposal": "ink.series.context plus marks.summary.ink: 'accent' (fit) / observations ink: 'context'",
+      "probe": "highlight"
+    },
+    {
+      "term": "in-title legend",
+      "need": "Series names coloured inside the headline instead of a key.",
+      "proposal": "legend.placement: 'title'",
+      "probe": "in-text-legend"
+    },
+    {
+      "term": "semantic colour association",
+      "need": "Temperature above the baseline in warm red, below in blue; traffic-light red/amber/green for danger/caution/safe.",
+      "proposal": "ink.series.byMeaning: { Temperature: { above, below } }, chosen before status",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "forbidden adjacent pairs",
+      "need": "Never place red/black, light blue/purple, yellow-green/grey, brown/green, red/green or yellow/green side by side; no yellow on non-focus marks.",
+      "proposal": "ink.series.avoidPairs: [[a, b], …] checked at grounding",
+      "probe": "count-palette"
+    },
+    {
+      "term": "figure caption below",
+      "need": "'FIGURE 6.' in letter-spaced capitals, then an italic description, under the chart, with the headline still above.",
+      "proposal": "chart_spec.caption with type.caption, plus TypeRole.letterSpacing",
+      "probe": "figure-number"
+    },
+    {
+      "term": "pictorial anchors",
+      "need": "Small context-grey or light-green icons at the low and high ends of an axis.",
+      "proposal": "chart_spec.annotations[{ kind: 'icon', at, src, size }] with annotation.iconInk: 'context'",
+      "probe": "annotation"
+    },
+    {
+      "term": "trend-line weight",
+      "need": "The fit drawn ~5px while ordinary lines stay ~3px.",
+      "proposal": "marks.summary.weight (or geometry.fit.width)"
+    },
+    {
+      "term": "tooltip box",
+      "need": "White, square-cornered, thin grey outline, bold first line.",
+      "proposal": "interaction.tooltip: { fill, border, radius, titleWeight }",
+      "probe": "tooltip-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Ticks 0/5/10 without '%'; the title 'Unemployment (%)' carries it.",
+        "A single series keeps a rotated title and 'Year' under the x axis, two titles on a one-line chart."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Below average turquoise, above average blue: the reverse of warm/cold.",
+        "Scale runs to 1.5 for a 1.03 maximum.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'.",
+        "Headline wraps, orphaning '(°C vs 1951–1980)'.",
+        "Key titled 'Direction'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Four full hues; Norway is no heavier than the rest.",
+        "End names smaller than the tick labels.",
+        "Ticks bare; '(%)' in the y title."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Rotated 'Country' title beside the country names restates them."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold is turquoise and Silver blue: the palette's first inks take medal names they contradict.",
+        "Untitled key centred over the plot; the guide would name the series in the headline."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "The panel is ~290px wide inside a ~490px tile, so the bars and key are cramped while a third of the tile stays empty.",
+        "Ticks 0/50/100 with 'Share' rotated beside them; the ticks carry no '%'.",
+        "Key titled 'Source'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' title beside a 0%–100% ruler.",
+        "Nuclear plum and Wind & solar violet adjacent and hard to tell apart.",
+        "Headline wraps after 'source,'."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Two titled keys stacked under the headline ('Continent', 'Population (M)').",
+        "Log x carries only 10,000 and 100,000.",
+        "The smallest dots at x≈100k sit on the plot's right edge."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "'Other' in violet next to Firefox's plum.",
+        "Key wraps 3 + 2."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key '−10' and '0' crowd the ramp's left end; nothing between 0 and 40.",
+        "'City' and 'Month' titles restate self-evident labels."
+      ]
+    }
+  ]
+}

@@ -39,7 +39,7 @@ describe('rows a chart is sent', () => {
 
     it('sets the colours their plan draws and the order it stacks them in', () => {
         const { next } = change(2, 4, true);
-        const colours = ['Africa', 'Americas', 'Asia', 'Europe'];
+        const colours = ['Asia', 'Europe', 'Africa', 'Americas'];
         expect(Object.values(next?.values ?? {})).toContainEqual(colours);
         expect(Object.values(next?.signals ?? {})).toContainEqual(colours);
     });

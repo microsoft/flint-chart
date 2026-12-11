@@ -1,0 +1,245 @@
+{
+  "id": "taso",
+  "date": "2026-12-01",
+  "verdict": "The putty canvas, a serif headline over a sans deck, the blue/teal/pink/slate order, light grids both ways and bold coloured names at line ends make it read as TASO. What gives it away is the frame of the bar charts: no pale-tint context bars, slate ticks on the left category axis with no black zero rule beside the bars, bare '0 5,000' where the guide prints '£0 £5,000', and rotated y titles the guide never draws.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Row labels now stand on one line ('Level 3 Apprenticeship'). Still wrong: every bar the same blue; the title one colour; slate ticks hang off the left category axis while the bottom has no slate baseline or ticks; no black zero rule at the bars' start; ticks '0 5,000 10,000 15,000' with an 'Earnings premium (£)' title in place of '£0 … £15,000'; no callout, caption or TASO mark (the card gives no source)."
+    },
+    {
+      "id": "highlight-tint",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so nothing can be judged from it. From types.ts: ChartUpdate `set-style` can mark a bar `emphasized`, but there is still no context ink, let alone 'a pale tint of the emphasis ink'; the house cannot state #A8B6D4."
+    },
+    {
+      "id": "title-words-as-key",
+      "status": "open",
+      "note": "Today's card screenshot is blank. The gallery's ev-share names the lines at their ends in bold series colours (an accepted alternative); titles are still plain strings with no way to colour a word by its series."
+    },
+    {
+      "id": "zero-and-axis",
+      "status": "open",
+      "note": "zero-and-axis card: one slate line at 0 with ~5px ticks, no separate #404040 rule, no offset; 'Category 1' wraps and the author's 'Axis Title' is dropped while a rotated 'Value' is added. Signed bars (temp-anomaly, horizontal-text card) lose the slate axis and its ticks under the labels entirely. `structure.axis.x`/`y` now let a house style the bottom axis by side, so the left-axis ticks on horizontal bars are fixable in the theme; the two-rule offset and a 0.3cm tick length still are not."
+    },
+    {
+      "id": "horizontal-text",
+      "status": "closed",
+      "note": "horizontal-text card and temp-anomaly: '1880s … 2020s' flat under their columns; no label is turned anywhere in the gallery."
+    },
+    {
+      "id": "report-title",
+      "status": "open",
+      "note": "report-title card: 'Figure 2: …' in plain black serif inside the putty canvas, unchanged. `chart_spec.label` and `type.kicker` now exist for the figure number, but the house still cannot put the headline on the page outside the chart's surface, and the card does not use the label slot."
+    },
+    {
+      "id": "light-ink-on-putty",
+      "status": "improved",
+      "note": "light-ink-on-putty card: the #e4e2d9 band now has a darker edge and its name prints in a darkened grey, so 'Wind & solar' reads. But 'Other' takes the same ink (the theme's own `overflow: '#e4e2d9'`), so the two lowest bands differ only by a hairline, and both names are grey rather than black."
+    },
+    {
+      "id": "caption",
+      "status": "improved",
+      "note": "No Flint panel on the card. From the theme: S1 draws an italic 'Source: …' at the left with a bold 'TASO' credit at the right (`source.credit`). The 'Notes:' line still has no chart-spec slot, and the credit is text, not the wordmark (`credit.image` could carry it)."
+    },
+    {
+      "id": "fonts",
+      "status": "open",
+      "note": "Every panel still falls back to Georgia and Roboto; types.ts has no font source field."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "currency-off-ticks",
+      "title": "Pounds go to the axis title, not the ticks",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the tick labels: '£0 £5,000 £10,000 £15,000' (social and report specimens), no axis title on the value axis of the social version.",
+      "current": "signature and report-title cards (field declared `unit: 'GBP'`): ticks '0 5,000 10,000 15,000' under 'Earnings premium (£)'. The theme states `annotation.unit: 'never'`, and `unitPlacement` defaults to the title.",
+      "expected": "£0, £5,000, £10,000, £15,000; no x title in the social version.",
+      "proposal": "House: `annotation.unit: 'everyTick'` with `unitPlacement: 'ticks'` (currency prints as a £ prefix)."
+    },
+    {
+      "id": "y-title-not-dropped",
+      "title": "Rotated value-axis titles the guide leaves out",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "`labs(y = \"\")` in the template: no y title; the x title centred under the axis is kept ('Axis Title'); 'Year' and similar titles dropped.",
+      "current": "Rotated y titles on us-unemployment ('Unemployment (%)'), ev-share, temp-anomaly, medals-grouped ('Count'), electricity-stacked ('Share'), electricity-mix-area, gapminder-bubble and the zero-and-axis card ('Value'), while the card's explicit x title 'Axis Title' is dropped. `axisTitles` is one policy for both axes; `omit` would also strip the x title.",
+      "expected": "No y title (the measure lives in the subtitle); the x title kept where the author gives one.",
+      "proposal": "`annotation.axisTitles: { x: 'whenAmbiguous', y: 'omit' }` (by side, like `structure.axis.x`/`y`), and never drop a title the encoding states.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "temp-anomaly",
+        "medals-grouped",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-falls-back-to-box",
+      "title": "Where series ends are impossible, a titled key appears at the right",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "`legend.position = 'none'`: series named on the chart; no key box, no key title.",
+      "current": "The theme's only placement is `seriesEnd`, yet temp-anomaly ('Direction'), medals-grouped, electricity-stacked ('Source'), gapminder-bubble ('Continent', 'Population (M)') and browser-pie get a key at the right, unreported, most of them titled.",
+      "expected": "Names inside or beside the segments (stack, pie), or at least the key the house's next stated placement allows and a report that `seriesEnd` could not hold.",
+      "proposal": "Honour `inline` for stacks and pies (names at the last segment / beside the wedge); when no stated placement fits, report it rather than inventing `right`.",
+      "charts": [
+        "temp-anomaly",
+        "medals-grouped",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "headline-three-lines",
+      "title": "Headline runs to three lines at Flint's default size",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Title 'no longer than two lines'; default figure 180mm × 120mm (about 680px wide).",
+      "current": "zero-and-axis card: the template headline wraps to three lines and the subtitle to two in a ~530px canvas; the plot is ~310px wide and 'Category 1' wraps under its bar.",
+      "expected": "Two-line headline, one-line subtitle, labels flat, at the guide's 180mm width.",
+      "proposal": "House: `compileDefaults.baseSize: { width: 680, height: 453 }`; Flint: `type.headline.maxLines` that widens the canvas or reports when exceeded."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "context tint",
+      "need": "Non-subject bars in a pale tint of the emphasis blue (#A8B6D4), not grey.",
+      "proposal": "ink.series.context: { mode: 'tint', amount } | colour, read by ChartUpdate `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "coloured title words",
+      "need": "Series names in the headline set in their series ink, replacing the key.",
+      "proposal": "chart_spec.title runs `{Norway}` resolved to series inks; legend.placement: 'title'",
+      "probe": "in-text-legend"
+    },
+    {
+      "term": "axis offset from the zero rule",
+      "need": "A #404040 zero rule on the bars and, a few px below, the slate x axis with its ticks.",
+      "proposal": "structure.axis.x.offset (px)",
+      "probe": "zero-line"
+    },
+    {
+      "term": "tick length in px",
+      "need": "0.3cm (~11px) ticks; `tickLength: 'long'` draws ~5px.",
+      "proposal": "AxisRole.tickLength: number",
+      "probe": "zero-line"
+    },
+    {
+      "term": "notes line",
+      "need": "'Notes: …' in italic after a blank line under 'Source: …'.",
+      "proposal": "chart_spec.notes[] with source.notes: { leadIn: 'Notes:', gap }",
+      "probe": "source-line"
+    },
+    {
+      "term": "title outside the surface",
+      "need": "Report figures: bold blue serif 'Figure 2: …' on the page, the putty panel starting at the subtitle.",
+      "proposal": "layout.titleBlock.surface: 'page' | 'canvas'",
+      "probe": "figure-number"
+    },
+    {
+      "term": "axis titles by side",
+      "need": "Keep the x title, drop the y title.",
+      "proposal": "annotation.axisTitles: { x, y }",
+      "probe": "axis-title-relocation"
+    },
+    {
+      "term": "headline line limit",
+      "need": "Headline at most two lines.",
+      "proposal": "type.headline.maxLines",
+      "probe": "title-wrapping"
+    },
+    {
+      "term": "font source",
+      "need": "Load Neuton and Barlow (Google Fonts).",
+      "proposal": "type.fonts: [{ family, src, weights }]",
+      "probe": "font-source"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' y title.",
+        "No dot at each reading (24 readings, `point.density` defaults to countable); the guide's lines carry `geom_point` at every observation."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Titled 'Direction' key at the right instead of names on the chart.",
+        "Below-average bars in peacock blue, above-average in teal: two series hues for one measure's sign.",
+        "No slate axis or ticks under the decade labels; only the zero rule.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Rotated 'EV share (%)' title; the names at the ends already carry the reading."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Bars start on the plain axis with no black zero rule (as in the signature card).",
+        "'Population' x title with no unit; the headline carries '(millions)'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Key at the right with square swatches.",
+        "'United States' wraps to two lines.",
+        "Rotated 'Count' title."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source' at the right.",
+        "'United States' wraps to two lines.",
+        "Rotated 'Share' title over ticks that print no %."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Wind & solar' and 'Other' share #e4e2d9, told apart only by a hairline.",
+        "Y title 'Generation (TWh)' over a 0%–100% axis.",
+        "End names 'Wind & solar' and 'Other' in grey, where the other names take their band's colour; the guide's area names are black."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Dots at the left (~66) and right (~80, past 100,000) edges are cut by the plot boundary.",
+        "Log x axis labels only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key at the right instead of names beside the wedges."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Cold end of the Likert ramp is a pale lilac; Moscow's winter barely reads as cold.",
+        "Key titled 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

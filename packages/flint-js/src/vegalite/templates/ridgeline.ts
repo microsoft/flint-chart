@@ -466,7 +466,11 @@ export const ridgelinePlotDef: ChartTemplateDef = {
             ...(x?.field
                 ? { x: skewed
                     ? { type: 'quantitative', fields: [], derived: 'skewed', baseline: 'data', ownScale: true, rounded: true }
-                    : { type: x.type ?? 'quantitative', fields: [x.field], baseline: 'data' } }
+                    : {
+                        type: x.type ?? 'quantitative', fields: [x.field], baseline: 'data',
+                        // Marking values at the x ticks sets them where their labels fit.
+                        ...(ctx.chartProperties?.markAt === true && (x.type ?? 'quantitative') === 'quantitative' ? { ownScale: true } : {}),
+                    } }
                 : {}),
             y: { type: 'quantitative', fields: [], derived: 'ridge', baseline: 'zero', ownScale: true },
             ...(series?.field ? { series: { field: series.field, type: series.type, ...(oneInk ? { oneInk } : {}) } } : {}),

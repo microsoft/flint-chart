@@ -1,6 +1,6 @@
 {
   "name": "flint-chart",
-  "version": "1.0.1",
+  "version": "1.2.1",
   "description": "Semantic-level visualization library that compiles data + semantic types for Vega-Lite, ECharts, Chart.js, Plotly, and Excel.",
   "keywords": [
     "visualization",
@@ -105,6 +105,15 @@
       "import": "./dist/render/index.js",
       "require": "./dist/render/index.cjs"
     },
+    "./geo": {
+      "types": "./dist/geo/index.d.ts",
+      "import": "./dist/geo/index.js",
+      "require": "./dist/geo/index.cjs"
+    },
+    "./geo/lazy/*": {
+      "types": "./src/geo/lazy/*.d.ts",
+      "default": "./dist/geo/lazy/*.js"
+    },
     "./react": {
       "types": "./dist/react/index.d.ts",
       "import": "./dist/react/index.js",
@@ -168,7 +177,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && tsup --dts-only",
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
@@ -189,6 +198,7 @@
     }
   },
   "devDependencies": {
+    "@types/d3-geo": "^3.1.1",
     "@types/d3-time": "^3.0.4",
     "@types/d3-time-format": "^4.0.3",
     "@types/node": "^20.14.10",
@@ -201,7 +211,7 @@
     "tsup": "^8.3.0",
     "typescript": "^5.6.0",
     "typescript-eslint": "^8.16.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=18"
@@ -217,11 +227,12 @@
   "dependencies": {
     "@floating-ui/dom": "^1.7.4",
     "chart.js": "^4.0.0",
+    "d3-geo": "^3.1.1",
     "d3-time": "^3.1.0",
     "d3-time-format": "^4.1.0",
-    "echarts": "^5.0.0 || ^6.0.0",
+    "echarts": "^6.1.0",
     "plotly.js-dist-min": "^2.35.0",
-    "vega": "^5.0.0 || ^6.0.0",
+    "vega": "^6.2.0",
     "vega-lite": "^5.0.0 || ^6.0.0",
     "vega-tooltip": "^1.0.0"
   }

@@ -1,0 +1,286 @@
+{
+  "id": "london-city-intelligence",
+  "date": "2026-12-01",
+  "verdict": "Colour, weight and furniture are close: the blue 4px line with hollow end rings, a light horizontal grid, the strong grey baseline only where zero is shown, and now 'Source:' with the CITY INTELLIGENCE credit. What gives it away is the value axis. The labels stand beside the plot, not on their gridlines, and carry no units ('0 5 10 15' for the guide's '0 2m … 12m'). A measure title appears, rotated or as a deck, although the theme says `axisTitles: omit`.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The headline now fits on one line, the deck is drawn as written with no '; Population (m)', and the ticks lose the spaced ' m'. Still wrong: a rotated 'Population (m)' title left of bare ticks '0 5 10 15' (the guide has '0 2m … 12m' on the gridlines); a bold-titled 'Series' key at the right whose Observed and Projected swatches are identical blue squares; evenly spaced 1900/2000 instead of key dates; and no key-point labels, drop lines, Projected band, source or wordmark."
+    },
+    {
+      "id": "labels-on-gridlines",
+      "status": "open",
+      "note": "Unchanged. Gap card and every gallery chart: labels right-aligned beside the plot and centred on each gridline ('10 8 6 4 3'), and the gridlines stop at the plot edge. types.ts still has no field for a label's position against its gridline."
+    },
+    {
+      "id": "source-wordmark",
+      "status": "improved",
+      "note": "'Source: London Measured Report (Sep 2018)' now prints bottom-left in grey, with CITY INTELLIGENCE level with it at the right. But the whole wordmark is bold, where the guide sets only CITY in bold and INTELLIGENCE in regular. `credit.weight` covers the whole string; `credit.image` with an SVG could draw it exactly. The card also gains an x title 'Population' and compacted ticks '500M 1B 1.5B'. The source text reads 'London Measured Report' on UN data (a harness label, not Flint)."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. ThemeSpec still has no emphasis or context ink and no context line width. ev-share in the gallery gives every country its own categorical ink at 2px, with no blue subject against #cccccc context."
+    },
+    {
+      "id": "baseline-only-at-zero",
+      "status": "closed",
+      "note": "The gap card's axis runs 3–10 and the floor at 3 is a light #d8d8d8 gridline like the rest, with no 2px rule. Where zero is shown (signature, us-unemployment, ev-share) the strong grey baseline is drawn."
+    },
+    {
+      "id": "projected-band",
+      "status": "open",
+      "note": "Unchanged. One blue line after 2023 in long dashes, where the guide's p10 '4pt dashed' is short and round-capped. A bold-titled 'Series' key at the right shows two identical squares. A rotated 'Capacity (GW)' title sits over ticks '0 2k 4k 6k' with no GW. There is no shaded band or 'Projected' label, and no semantic marker for forecast rows."
+    },
+    {
+      "id": "dark-theme",
+      "status": "open",
+      "note": "Still no paired mode, so the dark house is a second full ink block. The copy draws its headline, deck and ticks in white, with a #4e5254 grid and a white baseline. But the key's 'Series' title and its 'Observed'/'Projected' labels are near-black on #353d42 and barely legible (see new gap). Its other differences match the light card: labels beside the gridlines, a rotated 'Population (m)', no band or key points."
+    },
+    {
+      "id": "bar-labels",
+      "status": "improved",
+      "note": "The thousands separator is now applied ('1,429M', '1,426M', '173M' outside). Still off: the labels carry 'M' while the deck already says 'millions'; the axis compacts differently ('500M 1B 1.5B'), so labels and ruler use different units; the in-bar labels are dark #353d42, not the guide's white; and the value axis stays at the bottom with a 'Population' title, although every bar is labelled and the guide puts the scale on top."
+    },
+    {
+      "id": "label-contrast",
+      "status": "improved",
+      "note": "Flint now darkens the yellow end label in its hue ('Hydro' in an olive, 'Germany' in ev-share), so it reads, but the names are still in series colours rather than the guide's #353d42. The house could state it with `ink.series.categoricalText` set to #353d42 throughout; the theme doesn't."
+    },
+    {
+      "id": "key-points",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. `pointEmphasis: endpoints` still marks only the first and last readings (hollow rings in us-unemployment, ev-share). There is no theme rule for event labels, dotted drop lines or key-dates-only x labels. A ChartUpdate `annotate-text` can place words but draws neither the drop line nor the axis change."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "rotated-title-despite-omit",
+      "title": "A rotated measure title appears beside the axis under `axisTitles: omit`",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "axis-title-relocation",
+      "rule": "gglaplot sets `y_axis_title = FALSE`: no axis titles; units go in the tick labels ('12m', '80 (Years)') or the deck.",
+      "current": "Wherever the author gives a deck, the measure title is drawn rotated up the left side: 'Population (m)' (signature, dark-theme), 'Unemployment (%)' (labels-on-gridlines, baseline-only-at-zero), 'Capacity (GW)' (projected-band), 'Generation (TWh)' (label-contrast). The source-wordmark and bar-labels cards print an x title 'Population' under the ruler, and gapminder-bubble 'GDP per capita'. Without a deck the title becomes the deck: 'Unemployment (%)', 'Anomaly (°C)', 'EV share (%)', 'Population', 'Count', 'Share', 'Generation (TWh)', 'Life expectancy'.",
+      "expected": "No axis title, with the unit carried on the ticks ('12m', '10%').",
+      "proposal": "Honour `axisTitles: omit` as documented: append the unit to the author's deck, or drop the title where the ticks carry the unit. Never fall back to `rotated`.",
+      "charts": [
+        "us-unemployment",
+        "temp-anomaly",
+        "ev-share",
+        "population",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "units-missing-from-ticks",
+      "title": "`unit: everyTick` prints bare numbers",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "'Units carried in tick labels e.g. 12m, 60%, £1,000' (p29: 0 2m 4m … 12m).",
+      "current": "signature: 0 5 10 15; us-unemployment: 0 5 10, with % only in the deck; population: 0 500 1,000 1,500 under '(millions)'; ev-share: 0 50 100; electricity-stacked: 0 50 100. Only the normalised area (0% 50% 100%) carries its unit. The default `unitPlacement: title` routes the unit to the title, which `axisTitles: omit` then moves away.",
+      "expected": "'12m' and '10%' on every tick, with no title.",
+      "proposal": "House: `annotation.unitPlacement: 'ticks'`. Flint: when `axisTitles: omit` and `unit` names ticks, place the unit on the ticks by default.",
+      "charts": [
+        "us-unemployment",
+        "population",
+        "ev-share",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "key-title-cannot-be-omitted",
+      "title": "The house cannot turn key titles off",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "`legend.title = element_blank()`: keys at top-left without a title (p31: 'London  Rest of UK').",
+      "current": "`legend.title: omit` is now read as `whenAmbiguous`, so bold titles appear: 'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' (gapminder-bubble) and 'Series' (signature, projected-band). medals-grouped is correctly untitled.",
+      "expected": "Untitled keys throughout; the deck carries any field naming.",
+      "proposal": "Restore a house-level `legend.title: 'never'` (an author can still title a key on its encoding).",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "hollow-scatter-dots",
+      "title": "Hollow key-point markers turn every scatter dot into a faint ring",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "per-mark-palette",
+      "rule": "'Hollow circles for key points only' on lines (p10, p29); filled marks elsewhere.",
+      "current": "gapminder-bubble: `geometry.point.fill: hollow` makes every bubble a 1.5px ring. Africa red #d82222 and Americas dark pink #9e0059 rings are hard to tell apart, and the yellow Asia rings are thin and faint. The colour key also draws hollow circles.",
+      "expected": "Solid (or tinted) scatter dots, keeping the hollow ring for the line markers.",
+      "proposal": "`geometry.point.vertexFill` next to the existing `vertexSize`, so a line's emphasis markers and a scatter's dots can differ.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "key-text-ignores-dark-ink",
+      "title": "Key title and labels drawn near-black on the dark surface",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "dark-mode",
+      "rule": "On the inverse theme all chart text is white (p10 right, p29, p31 'London  Rest of UK' key in white).",
+      "current": "dark-theme card: on #353d42 the key's 'Series' title and its 'Observed' and 'Projected' labels are near-black and barely legible, though the dark theme states `type.keyLabel.color: #ffffff` and `ink.text.*: #ffffff`. The headline, deck and tick labels on the same card are white.",
+      "expected": "Key title and labels in white, like the ticks.",
+      "proposal": "Resolve key-label and key-title ink from the active theme's `type.keyLabel` / `ink.text`, not from a light-surface default."
+    },
+    {
+      "id": "dash-key-identical-swatches",
+      "title": "A dash key shows two identical square swatches",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-swatch",
+      "rule": "Projected periods are told by a dotted line (p10, p29), and keys for lines use line samples (or are replaced by direct labels).",
+      "current": "signature, dark-theme and projected-band cards: the 'Series' key shows 'Observed' and 'Projected' beside two identical solid blue squares, so it doesn't say which is dashed. `legend.swatch` is `auto`, which should draw a stroke for lines.",
+      "expected": "A solid and a dashed line sample, or no key with the projection labelled in place.",
+      "proposal": "When a key encodes `strokeDash`, draw line samples in that dash under `swatch: auto`."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "label on gridline",
+      "need": "Y labels flush left at the chart edge, baseline sitting just above their gridline, the gridline running on under them.",
+      "proposal": "structure.axis.measure.labelPosition: 'besideTick' | 'aboveGridline' with labelAlign: 'blockEdge'",
+      "probe": "axis-label-on-gridline"
+    },
+    {
+      "term": "emphasis and context inks",
+      "need": "The subject series in blue at 4pt, comparison series #cccccc at 2pt (white on dark).",
+      "proposal": "ink.series.emphasis / ink.series.context with geometry.line.contextWidth, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "projected period",
+      "need": "The projection dotted in the same colour under a 4% black band labelled 'Projected' at its top-left.",
+      "proposal": "annotation.forecast: { style: 'dot' | 'band' | 'both', bandInk, label } with a semantic status for estimated rows",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "key points with drop lines",
+      "need": "Hollow markers on chosen events, two-line labels (12pt name, 10pt 'date: value'), 1pt dotted drop lines, and only those dates on x.",
+      "proposal": "annotation.keyPoints: { marker: 'hollow', dropLine: 'dotted', axisLabels: 'keyOnly' } with chart_spec.annotations[]",
+      "probe": "annotation"
+    },
+    {
+      "term": "inverse mode",
+      "need": "The same house on #353d42 / #121516: white text and baseline, #4e5254 grid, context ink flipping to white.",
+      "proposal": "ink.modes.dark: { surface, text, structure, series.context }",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "never title a key",
+      "need": "Keys without titles as a house rule, not per encoding.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "partial-bold wordmark",
+      "need": "CITY in bold, INTELLIGENCE in regular, in one credit.",
+      "proposal": "source.credit.boldPrefix (or runs: [{ text, weight }])",
+      "probe": "brand-mark"
+    },
+    {
+      "term": "line-marker fill vs scatter fill",
+      "need": "Hollow rings for a line's key points while scatter dots stay solid.",
+      "proposal": "geometry.point.vertexFill: 'solid' | 'hollow'",
+      "probe": "per-mark-palette"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Ticks '0 5 10' only: three gridlines (the guide asks ~5), with no % on them.",
+        "Labels beside the plot, not on the gridlines."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', leaving 'decade (°C vs 1951–1980)' on line two.",
+        "Signed bars take categorical blue and dark pink; the house's diverging pair is red/blue.",
+        "Key titled 'Direction'.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Four categorical inks instead of one blue subject and #cccccc context.",
+        "Germany's end label darkened to olive; the guide sets end labels in #353d42.",
+        "China's and United States' start rings overlap near 0 at 2018, and '0' crowds '2018'."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "No value labels on bars, though the guide asks for them where possible.",
+        "Ticks '0 500 1,000 1,500' have no unit; the guide puts the scale on top ('0 20 40 60 80 (Years)').",
+        "Deck 'Population' adds nothing to the headline."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name.",
+        "Bronze in yellow #dee000 is faint on white.",
+        "'United States' wraps under its group."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Key titled 'Source', which reads like a source line.",
+        "Deck 'Share' over bare '0 50 100'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Headline wraps after 'by'.",
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "End labels in their band colours ('Hydro' olive), not #353d42.",
+        "'0%' crowds '1990' in the corner."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Every bubble is a hollow ring; Africa red and Americas dark pink are hard to tell apart.",
+        "Colour key 'Continent' (titled) above the plot; size key 'Population (M)' at the right.",
+        "Headline wraps, leaving 'per capita (2018)' on line two.",
+        "X title 'GDP per capita' despite `axisTitles: omit`.",
+        "The small yellow 100k dot sits on the right plot edge."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie; the guide says 'donuts are nicer than pies' (2–4 segments, with centre text stating the whole). `geometry.arc.hole` is available but unset.",
+        "Headline and key are centred over the pie rather than flush left like the other tiles.",
+        "Key uses circle chips, wrapping 3+2; the guide's keys use squares (`legend.swatch: square` exists)."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Headline set visibly larger than on the other gallery tiles.",
+        "Key labels '−10' and '0' crowd together at the ramp's left end, with '40' alone at the right.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

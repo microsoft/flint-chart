@@ -199,7 +199,7 @@ export const ecLineChartDef: ChartTemplateDef = {
                 const na = Number(ax);
                 const nb = Number(bx);
                 if (!isNaN(na) && !isNaN(nb)) return na - nb;
-                return String(ax).localeCompare(String(bx));
+                return String(ax).localeCompare(String(bx), 'en');
             });
 
             // Points carry their dash index after the colour value, for the tooltip.
@@ -550,7 +550,7 @@ export const ecBumpChartDef: ChartTemplateDef = {
                 const ax = toXValue(a[xField]);
                 const bx = toXValue(b[xField]);
                 if (typeof ax === 'number' && typeof bx === 'number') return ax - bx;
-                return String(ax).localeCompare(String(bx));
+                return String(ax).localeCompare(String(bx), 'en');
             });
 
         const option: any = {

@@ -1,0 +1,268 @@
+{
+  "id": "salesforce",
+  "date": "2026-12-01",
+  "verdict": "Recognisably SLDS: the Default palette, light value-only grids, a top value scale on horizontal bars, 4px lines over a tinted wash, $10M ticks and descending donuts are all drawn now. What gives it away is product polish: near-invisible grey key titles the specimens never carry, square or line swatches where the guide uses filled circles, grey rather than navy category names, and a bare canvas where a Lightning card should be.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The value scale now runs across the top (0 200 400 600, every 200), so most of the specimen's structure is there. Still off: an extra pale 'Sales' title over the scale; ticks in #706E6B grey, not blue-grey #7D98B3; account names in the same grey, not navy; square key swatches. `legend.swatch: 'circle'` now exists, but the theme does not state it. A near-white 'Product' title opens the key. The plot stays short and leaves the lower third of the panel empty under the key."
+    },
+    {
+      "id": "value-axis-top",
+      "status": "closed",
+      "note": "`measure.placement: 'top'` puts the scale on top of horizontal bars (signature, card, population) and leaves it on the left of columns and lines (medals-grouped, us-unemployment). It also moves a scatter's x axis to the top; see the new gap scatter-x-axis-on-top."
+    },
+    {
+      "id": "line-wash",
+      "status": "closed",
+      "note": "Line-wash card: both 4px lines sit over a tint of their own ink down to zero. In the Default palette, though, the cyan and orange tints overlap into a brownish band under Profit, where the specimen's lilac over periwinkle stays clean (see the new gap wash-mud). The key uses line stubs under a pale 'Measure' title. The x axis reads '2024 February March April' (see month-ticks)."
+    },
+    {
+      "id": "abbreviated-money",
+      "status": "closed",
+      "note": "Line-wash card: 0, $10M, $20M … $50M, matching the specimen."
+    },
+    {
+      "id": "donut",
+      "status": "closed",
+      "note": "Chrome, Safari, Edge, Firefox, Other run clockwise from 12 o'clock, as expected. The ring is thicker than the specimen's: hole ≈0.62 of the radius against ≈0.73, set through `chartDefaults` innerRadius rather than `geometry.arc.hole`. The 5-entry key wraps 3+2 with room for one row. browser-pie, a Pie Chart, gets no hole at all."
+    },
+    {
+      "id": "named-palettes",
+      "status": "open",
+      "note": "Unchanged. The card draws Default cyan/orange/amber against the guide's Light blues and violet. types.ts still holds one categorical sequence (`categoricalByCount`/`byMark` do not name switchable sets). Flint now labels every other year (2018 2020 2022), so the earlier 'every year' remark no longer holds."
+    },
+    {
+      "id": "card",
+      "status": "open",
+      "note": "Unchanged. A navy headline sits over a bare chart, with no border, radius, shadow, icon tile, meta line or 'View Report' action; ThemeSpec still has no container."
+    },
+    {
+      "id": "labels-turned",
+      "status": "improved",
+      "note": "Nothing is turned now. electricity-stacked names stand flat ('United States' wraps) with the key centred below. temp-anomaly's decades no longer turn but are cut to '188…', '190…', '192…'; see the new gap decade-labels-cut."
+    },
+    {
+      "id": "heatmap-ramp",
+      "status": "closed",
+      "note": "temp-heatmap: the Water ramp spans the data (key 0–30, from about −9). Moscow's winter is pale cyan, Delhi's June deep navy."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "pale-key-titles",
+      "title": "Key titles in near-white grey, where the specimens have none",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-title",
+      "rule": "Stacked-bar and donut specimens: a centred row of circles and labels ('Product A/B/C', 'Email/Call/Text'), with no key title.",
+      "current": "Keys open with a title in the axis-title ink #C9C7C5 (~1.6:1 on white): 'Product' (signature), 'Measure' (line-wash), 'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' and 'Population (M)' (gapminder-bubble), 'Temp (°C)' (temp-heatmap). `legend.title` offers only 'whenAmbiguous' or 'always'.",
+      "expected": "No key titles; where one is needed, set in the label grey #706E6B.",
+      "proposal": "`legend.title: 'never'` (an author can still name a key on the encoding); house: `type.keyTitle.color: '#706E6B'` meanwhile.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "scatter-x-axis-on-top",
+      "title": "The bar rule for a top value scale also lifts a scatter's x axis",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "axis-placement",
+      "rule": "Only the horizontal-bar specimen puts its scale on top. The line specimen keeps the usual frame (months below, values left).",
+      "current": "gapminder-bubble: 10,000 and 100,000 and a pale 'GDP per capita' run across the top of the plot. `placement: 'top'` applies to any horizontal value axis, and `structure.axis.crossMeasure.placement` is not read (ground.ts takes the role's placement before the cross-measure spec).",
+      "expected": "Scatter x axis at the bottom; the top scale kept for bars.",
+      "proposal": "Honour `structure.axis.crossMeasure.placement`, or a placement keyed by bar orientation (`measure.placement: { bars: 'top' }`).",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "decade-labels-cut",
+      "title": "Decade labels cut to three digits instead of thinned",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "label-fit",
+      "rule": "Labels stay horizontal and whole in every specimen ('Jan Feb Mar Apr', 'Account A').",
+      "current": "temp-anomaly: '188…', '190…', '192…' … '202…' under each column. `labels.truncation: 'ellipsis'` lets a 5-character name keep 3, below the default `fit.minChars` of 4, and the sequence path's `skip` step is not taken.",
+      "expected": "1880s 1920s 1960s 2000s (every other decade), or all nine flat at a step-down size.",
+      "proposal": "Never cut a sequence label below `minChars`; prefer `skip` for decades and years before trimming.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "month-ticks",
+      "title": "Month ticks spelt out, with the opening month replaced by the year",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "date-label-format",
+      "rule": "'Dates: short month names (Jan, Feb, Mar, Apr)': line specimen x axis.",
+      "current": "Line-wash card: '2024  February  March  April'. January is printed only as '2024', and the rest are full names. ThemeSpec has `labels.timeContext` for the year row, but nothing to ask for abbreviated months.",
+      "expected": "Jan Feb Mar Apr, with the year (if any) beside 'Jan' or in the deck.",
+      "proposal": "`annotation.dateLabels.months: 'short' | 'long' | 'initial'`, and keep the month on the opening tick when `timeContext` adds the year."
+    },
+    {
+      "id": "wash-mud",
+      "title": "Line washes pile up into muddy bands past two series",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "gradient-fill",
+      "rule": "The wash is shown on a two-line specimen, where the lilac and periwinkle layers stay distinct. The guide allows up to four lines.",
+      "current": "ev-share: Norway's tint fills ~80% of the plot, and the China, Germany and United States washes overlap into brown and olive. The named-palettes card does the same with three lines, and the lines' colours are hard to match against the mixed fills.",
+      "expected": "Washes only where they stay legible (one or two series), plain 4px lines above that.",
+      "proposal": "House: a variant `{ when: { seriesCount: { gt: 2 } }, then: { geometry: { line: { wash: 'none' } } } }`. Flint could also drop the wash where tints overlap.",
+      "charts": [
+        "ev-share"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area keeps the raw unit in its axis title",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units on every tick with abbreviations; axis titles name the measure.",
+      "current": "electricity-mix-area: the pale rotated title reads 'Generation (TWh)' beside a 0% / 50% / 100% ruler.",
+      "expected": "Title 'Share of generation' (or none); ticks 0% 50% 100%.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "headline-centred",
+      "title": "Headline centred on the stacked-column and pie charts",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "Titles start at the left, as SLDS card titles do. The theme states `layout.titleBlock.anchor: 'start'`.",
+      "current": "electricity-stacked and browser-pie centre their headlines over the plot. The line, bar, scatter and heatmap charts start theirs at the left margin.",
+      "expected": "Every headline flush left at the content edge.",
+      "proposal": "Apply `titleBlock.anchor` on every chart type; check the stacked-column and arc templates for a hard-coded centre anchor.",
+      "charts": [
+        "electricity-stacked",
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "no key titles",
+      "need": "Keys drawn as swatches and labels only, as in every specimen.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-title"
+    },
+    {
+      "term": "switchable named palettes",
+      "need": "Default, Color Safe, Light, Dark, Bluegrass, Sunrise, Water and Watermelon offered under one house.",
+      "proposal": "ink.series.palettes: { [name]: { categorical, sequential } } with a chart-spec or host selector",
+      "probe": "palette-themes"
+    },
+    {
+      "term": "Lightning card",
+      "need": "Bordered, rounded, shadowed card with icon tile, caption title, meta line and actions.",
+      "proposal": "layout.container: { fill, border, radius, shadow, padding, header: { icon, actions } }",
+      "probe": "card-container"
+    },
+    {
+      "term": "axis placement by bar orientation",
+      "need": "Scale on top for horizontal bars only, not for a scatter's x axis.",
+      "proposal": "structure.axis.measure.placement: { bars: 'top' } or honour structure.axis.crossMeasure.placement",
+      "probe": "axis-placement"
+    },
+    {
+      "term": "short month names",
+      "need": "'Jan Feb Mar Apr' on time axes.",
+      "proposal": "annotation.dateLabels.months: 'short'",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "zero-based scatter axes",
+      "need": "'Don't set the baseline to any number other than zero', for bars and scatter axes alike.",
+      "proposal": "structure.axis.measure.includeZero: 'always' (themes may not change the zero baseline today)",
+      "probe": "zero-line"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Only 0, 5, 10 on y and 2000, 2010, 2020 on x (`tickDensity: 'sparse'`); the line specimen draws six value guides.",
+        "Pale 'Unemployment (%)' title repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decades cut to '188…' etc.",
+        "Key title 'Direction' near-white.",
+        "Ruler runs −0.5 to 1.5 around data of about −0.27 to 1.02."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Four overlapping washes turn the lower plot brown and olive.",
+        "x labels 2018 2020 2022; the lines run on to an unlabelled 2023.",
+        "Key swatches are line stubs, not filled circles."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Pale 'Population' title sits ~12px under the headline, above the top scale.",
+        "Country names grey #706E6B; the specimen's category names are navy."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Square swatches; the guide's key uses filled circles."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline centred.",
+        "Only 0, 50, 100 on the share axis.",
+        "Key title 'Source' near-white."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Title 'Generation (TWh)' beside a 0%–100% ruler.",
+        "Six series use the whole palette; the guide's practical maximum is five colours.",
+        "Key swatches are circles here, but squares on the column charts and strokes on the lines."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "x axis and 'GDP per capita' on top.",
+        "Two log labels only (10,000, 100,000).",
+        "Key titles 'Continent' and 'Population (M)' near-white."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline centred.",
+        "Full pie; the house shows only a thin-ring donut (`geometry.arc.hole` unset).",
+        "Key wraps 3+2."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key title 'Temp (°C)' near-white; the coldest end (≈−9) is unlabelled."
+      ]
+    }
+  ]
+}

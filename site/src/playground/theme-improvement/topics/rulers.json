@@ -1,0 +1,289 @@
+{
+  "id": "rulers",
+  "title": "Rulers: gridlines, zero, ticks, number and date formats",
+  "summary": "How value and category axes are ruled and labelled: gridlines, the zero rule and baseline, ticks, how tick labels fit, number and date formats, and where a scale starts and ends. The A1, A5–A7, AX1 and GR1–GR2 stages fixed the turned labels, the missing baselines and the K/M suffixes, but units have dropped off the ticks, fields already in millions are compacted again, short labels are cut or shrunk, and dates and label positions still have no vocabulary.",
+  "candidates": [
+    {
+      "id": "unit-on-ticks-ignored",
+      "title": "`annotation.unit` is ignored both ways: '%' leaves the ticks under `everyTick`, stays on every tick under `never`",
+      "status": "regression",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["who", "shopify-polaris", "mailchimp", "dallas-morning-news", "microsoft", "material", "elastic", "monash-climate", "sunlight", "bbc-audiences", "bbc", "ons", "tractie", "nzz", "trafford", "rss", "catalyst-california", "vtex", "ibcs", "usaid-oha", "wwf", "morningstar", "economist", "uswds", "cato", "pinterest-gestalt", "visma", "unhcr"],
+      "problem": "Houses that state `unit: 'everyTick'` or `'lastTick'` get bare ticks (who and shopify-polaris us-unemployment '0 5 10', dallas-morning-news electricity-stacked '100'), with the unit moved into a deck or rotated title. Elastic, monash-climate, material and microsoft had '%' on their ticks before, so their signature cards have regressed. The other way round, electricity-mix-area prints '0% 50% 100%' on every tick in about fifteen houses that state `unit: 'never'` (nzz, trafford, rss, vtex, ibcs, economist, uswds, cato and others).",
+      "proposal": "Treat a stated `annotation.unit` other than `never` as asking for the unit on the ticks (`unitPlacement: 'ticks'`) unless `unitPlacement` is also stated. Make the share-of-whole '%' format follow `unit: 'never'` too, so the unit moves to the title like every other unit.",
+      "examples": [
+        { "house": "mailchimp", "gap": "number-format", "note": "The 'k' now reaches the ticks, but us-unemployment's '%' goes to the deck 'Unemployment (%)' under `unit: everyTick`." },
+        { "house": "who", "chart": "us-unemployment", "note": "Ticks read a bare 0 5 10 although the theme states `unit: everyTick`." },
+        { "house": "nzz", "chart": "electricity-mix-area", "note": "'%' on every tick although the theme states `unit: never`." }
+      ]
+    },
+    {
+      "id": "omitted-grid-restored",
+      "title": "A grid the house omits comes back as a quiet grid",
+      "status": "regression",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["vtex", "cato", "aviva", "ibcs"],
+      "problem": "Cato, vtex, aviva and ibcs state `grid.measure: 'omit'`, yet pale rules run across medals-grouped, us-unemployment, ev-share and temp-anomaly and down population. Cato's signature has regressed: the review praised it for having no gridlines. GR1 brings the quiet grid back wherever no value is printed and the axis has no line or ticks, and nothing on the chart says why. For vtex it also grids line charts when the house only grids scatters.",
+      "proposal": "Treat an explicit `omit` as final: run the GR1 fallback only when `grid.measure` is unset, and log any grid it restores on `_theme.report`. Add `ThemeGuard.geometry: 'point' | 'line' | …` so vtex can state its scatters-only grid itself.",
+      "examples": [
+        { "house": "vtex", "chart": "us-unemployment", "note": "#ccc rules at 5 and 10 on a line chart under `grid.measure: 'omit'`." },
+        { "house": "cato", "chart": "medals-grouped", "note": "A quiet grid at 10–50, with grey stubs left of the plot, where the house draws none." },
+        { "house": "aviva", "chart": "population", "note": "Pale vertical lines at 500, 1,000 and 1,500 although both grids are omitted, and no report says why." }
+      ]
+    },
+    {
+      "id": "bar-values-gone",
+      "title": "Bar-end values are no longer printed, so the houses' value formats cannot be checked",
+      "status": "regression",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["sprout-social", "cato", "radx-up"],
+      "problem": "Sprout-social's bar-values and big-numbers gaps (thousands separators, '6.45B'-style two-decimal compaction) have regressed: the bars carry no numbers, because `dataLabels.show: 'whenTheyFit'` now applies only where the value axis is dropped. Cato's signature no longer has values above its columns, and radx-up's lost the value labels it had.",
+      "proposal": "Apply `dataLabels.show: 'whenTheyFit'` whether or not the value axis is drawn, then check the separator and compaction rules on the printed values.",
+      "examples": [
+        { "house": "sprout-social", "gap": "bar-values", "note": "The population bars carry no values at their ends, so the under-10,000 separator rule cannot be seen." },
+        { "house": "cato", "chart": "medals-grouped", "note": "No values above the columns, and a quiet grid in their place." }
+      ]
+    },
+    {
+      "id": "millions-recompacted",
+      "title": "A field already in millions is compacted again to 500M / 1B / 1.5B",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["nzz", "sunlight", "usaid-oha", "uswds", "ons", "bbc", "trafford", "kraft-heinz", "shopify-polaris", "justice-innovation-lab", "dallas-morning-news", "radx-up", "dhl", "london-city-intelligence", "bbc-audiences", "airbnb-visx", "apple-hig", "who"],
+      "problem": "Population is declared `unit: 'm'` and the deck says 'in millions', yet the cards' rulers read '0 500M 1B 1.5B' and the bars '1,429M', overstating the values a millionfold, although types.ts promises a value already in millions 'is never compacted again'. The gallery population tile, which has no unit, prints '0 500 1,000 1,500'. Labels and ruler also take different units ('1,429M' beside '1B'; WHO's '500m, 1bn' where one unit per ruler is the default), and houses that want the scale word in the title (trafford, economist, radx-up) cannot say so.",
+      "proposal": "Never compact a field whose unit already names a multiple (m, bn, k), and keep one unit across a ruler and its labels (`compact.per: 'scale'`). Add `annotation.numberFormat.compact.unitIn: 'ticks' | 'title' | 'deck'` so the scale word can move to the title or deck while the numbers stay comma-grouped.",
+      "examples": [
+        { "house": "london-city-intelligence", "gap": "bar-labels", "note": "Labels '1,429M' under a deck that already says millions, while the axis compacts to '500M 1B 1.5B'." },
+        { "house": "bbc-audiences", "gap": "number-format", "note": "Values '1,429M', '340M': the millions unit is suffixed again instead of read as the field's scale." },
+        { "house": "who", "gap": "number-suffix", "note": "One ruler reads 500m, 1bn, 1.5bn, mixing two units." }
+      ]
+    },
+    {
+      "id": "short-labels-cut-or-collide",
+      "title": "Decade and country names are cut to '188…' / 'Germa…' or run together, instead of thinned or wrapped",
+      "status": "open",
+      "type": "bug",
+      "severity": "high",
+      "houses": ["twilio-paste", "semrush", "salesforce", "airbnb-visx", "gitlab", "sprout-social", "uswds", "apple-hig", "pinterest-gestalt"],
+      "problem": "Under `labels.truncation: 'ellipsis'`, temp-anomaly's decades are cut to '188…' … '202…' (twilio-paste, semrush, salesforce, airbnb-visx, gitlab). That keeps 3 of 5 characters, below the `fit.minChars` default of 4, and skips the `skip` step that sequences take. electricity-stacked cuts 'Germa…' while 'United States' in the next band wraps, and uswds cuts 'Great Smoky Mountai…' although its second line has room. In apple-hig and pinterest-gestalt the A1 plan does not run at all: '1880s1900s…2020s' is drawn as one unbroken string.",
+      "proposal": "Never take a cut that keeps fewer than `fit.minChars` characters. Under `truncation: 'ellipsis'`, still try `skip` for sequences and `wrap` for names before trimming, and treat every band on an axis the same way. Find out why the A1 fit path is not applied to temp-anomaly in apple-hig and pinterest-gestalt.",
+      "examples": [
+        { "house": "gitlab", "gap": "label-truncation", "note": "'Sarah' cut to 'Sar…' while its four-letter neighbours fit; temp-anomaly's decades are cut too." },
+        { "house": "apple-hig", "gap": "decade-labels-collide", "note": "'1880s1900s1920s…2020s' as one string: nothing is thinned, wrapped or turned." },
+        { "house": "airbnb-visx", "chart": "electricity-stacked", "note": "'Germa…' is cut while 'United States' beside it wraps to two lines." }
+      ]
+    },
+    {
+      "id": "mixed-tick-decimals",
+      "title": "Ticks on one ruler mix decimals: '1.2 · 1 · 0.8', '1.5 · 1 · 0.5'",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["ibm-carbon", "visa", "elastic", "visma", "gitlab", "who", "trafford", "cfpb", "adobe-spectrum", "aws-cloudscape", "sprout-social", "dhl", "unhcr", "sunlight", "apple-hig", "shopify-polaris", "finastra", "rss", "catalyst-california", "vtex", "bbc", "mayo-clinic", "urban-institute", "semrush", "usaid-oha", "gov-canada", "cmu", "wwf", "dell", "morningstar", "economist", "uswds", "ons", "michelin", "baltimore-storymaps", "goldman-sachs", "london-city-intelligence", "dallas-morning-news", "microsoft", "cato", "monash-climate", "tractie", "taso", "human-managed", "material", "datadog", "ebay", "metlife", "pinterest-gestalt", "mailchimp", "hdx", "sonos", "minnpost"],
+      "problem": "In about fifty houses temp-anomaly's ruler prints '1' between '1.2' and '0.8' (or '1.5 · 1 · 0.5 · 0 · −0.5'), so the decimal places jump within one ruler. Carbon asks for '1.5 · 1.0 · 0.5 · 0.0'. The ons, morningstar, salesforce and semrush notes add that the ruler is padded to −0.5…1.5 around data of about −0.27…1.02.",
+      "proposal": "By default give every tick on a ruler the decimals of its finest step (d3 `precisionFixed(step)`), compacted or not. That also delivers hdx's uniform '1.0M, 1.5M'.",
+      "examples": [
+        { "house": "ibm-carbon", "chart": "temp-anomaly", "note": "'1.5 · 1 · 0.5 · 0 · −0.5' where Carbon writes 1.0 and 0.0." },
+        { "house": "visa", "chart": "temp-anomaly", "note": "'1' between '1.2' and '0.8' on one ruler." },
+        { "house": "ons", "chart": "temp-anomaly", "note": "Mixed decimals, and a top step 50% above the 1.02 maximum." }
+      ]
+    },
+    {
+      "id": "band-labels-shrink",
+      "title": "Category and key labels shrink well below the stated size before wrapping or thinning",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["adobe-spectrum", "liferay", "rss", "vtex", "cmu", "mailchimp", "airbnb-visx", "ibm-carbon", "semrush", "dhl", "opower", "uswds", "ebay", "orange"],
+      "problem": "temp-anomaly's decades, electricity-stacked's countries and medals-grouped's 'United States' are set at ~7–10px beside 12–16px y ticks in the same tile (adobe-spectrum's single 14px size, rss's 12pt floor, cmu's 16px). The keys often shrink with them (mailchimp, rss, airbnb-visx's stated 14px). Ebay and orange guides thin to every other label at full size; Flint shrinks to ~9.5–11px instead. One long name sets every band's size (vtex), even where the row has room (cmu).",
+      "proposal": "Where the house states no `type.minSize`, treat a stated `axisLabel`/`keyLabel` size as the floor. Make shrinking an explicit `labels.overflow` step (`'shrink'`, which `LabelFitStep` lacks) ranked after `wrap` and `skip`. Never shrink a key's labels because the category labels shrank.",
+      "examples": [
+        { "house": "orange", "gap": "label-angle", "note": "The decades are flat but set at ~11px instead of every other one at 14px; the key is ~10px on the tile." },
+        { "house": "ebay", "gap": "labels-thinned-not-turned", "note": "Twelve flat months shrunk to ~9.5px rather than every other month at 12px." },
+        { "house": "rss", "chart": "temp-anomaly", "note": "The decades and the 'Below/Above average' key are ~7–8px, under the stated 12px and smaller than the y ticks." }
+      ]
+    },
+    {
+      "id": "date-label-vocabulary",
+      "title": "No date-label vocabulary: month form, clock, day pattern, two-digit years",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["cfpb", "aws-cloudscape", "datadog", "salesforce", "semrush", "mailchimp", "shopify-polaris", "uswds", "orange", "goldman-sachs", "ibm-carbon", "opower", "visa", "metlife", "hdx", "adobe-spectrum", "sprout-social", "apple-hig", "bbc", "nzz", "economist", "who", "dallas-morning-news"],
+      "problem": "The guides ask for AP months ('Sept', 'Mar. 1'), short or capital months ('Jan', 'JAN'), 24-hour '19:00', day-first or ISO dates, 'Jan 1, Jan 5' and two-digit years ('2000 05 10', '’20'). Flint writes 'January 2024  9  17  24', 'July October 2019 April', and mixes '10 AM' with '9:45'. `labels.timeContext` only places the larger period, and in aws-cloudscape and datadog its inline context label is cut to 'Apr 6, 2024 7 …'.",
+      "proposal": "Add `annotation.dateLabels: { month: 'short' | 'long' | 'initial' | 'ap', case?, clock: '24h' | '12h', day?: pattern, years: 'full' | 'abbreviateRepeated' | 'apostrophe' }`. Never ellipsise the time-context label: fall back to `stacked`.",
+      "examples": [
+        { "house": "semrush", "gap": "date-ticks", "note": "'January 2024  9  17  24': day numbers without their month, at uneven 8/8/7-day steps." },
+        { "house": "hdx", "gap": "upper-months", "note": "'Jan / 2020, Feb, Mar' in mixed case; the guide's JAN FEB MAR cannot be stated." },
+        { "house": "economist", "gap": "year-abbreviation", "note": "2000 2005 … 2020 in full; the guide's '2000 05 10 15 20 23' has no field." }
+      ]
+    },
+    {
+      "id": "label-on-gridline-vocabulary",
+      "title": "No word for a tick label resting on its gridline or aligned to the block edge",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "high",
+      "houses": ["london-city-intelligence", "economist", "shopify-polaris", "human-managed", "dallas-morning-news", "morningstar", "urban-institute", "radx-up", "elastic", "apple-hig"],
+      "problem": "Five guides set y labels left-aligned at the block edge with their baseline on the gridline, which runs on under them (london-city-intelligence, economist, shopify-polaris, human-managed, dallas-morning-news). Others hang them under short rules in their own column (morningstar) or left-align the column (urban-institute, radx-up). Elastic and apple-hig put time labels just after their gridline. Flint can only right-align labels beside the plot, centred on each line.",
+      "proposal": "Add `AxisRole.labelPosition: 'besideTick' | 'aboveGridline' | 'belowTick'` and `labelAlign: 'towardPlot' | 'blockEdge' | 'start' | 'trailing'`, with gridlines extended under labels placed above them.",
+      "examples": [
+        { "house": "london-city-intelligence", "gap": "labels-on-gridlines", "note": "'10 8 6 4 3' right-aligned and centred on each line, where the guide sets them flush left on top of it." },
+        { "house": "economist", "gap": "labels-on-gridlines", "note": "Right-hand labels outside the plot, centred on their gridlines, not sitting on them." },
+        { "house": "morningstar", "gap": "label-column", "note": "'10- 9- … 3-' beside dashes that touch the plot, instead of a label column hanging under short rules." }
+      ]
+    },
+    {
+      "id": "zero-floor-vocabulary",
+      "title": "Line scales float to an off-step floor ('3 4 6 8 10'), and no word pins them to zero",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["minnpost", "uswds", "human-managed", "cmu", "sunlight", "aws-cloudscape", "salesforce", "baltimore-storymaps", "redhat-patternfly", "apple-hig", "mayo-clinic", "shopify-polaris", "morningstar", "economist"],
+      "problem": "The same unemployment series starts at 0 on the gallery tile but floats to 2 or 3 on larger cards (minnpost, uswds, human-managed, redhat-patternfly), so its floor depends on its size. The floor is labelled off the step ('3' half a step under '4', mayo-clinic, shopify-polaris, apple-hig), and shopify-polaris's wash fills down to 3. Houses that want zero floors (minnpost, uswds, sunlight, aws-cloudscape, salesforce, cmu for scatters) or a two-thirds fill (baltimore-storymaps) cannot say so. `structure.axis.floating` only decides how the floor is drawn, so minnpost, morningstar and the economist lose their base rule.",
+      "proposal": "Add `structure.axis.measure.floor: 'zero' | 'data' | { lines, points, fill }`. Round a floating floor to the tick step, and turn a line's `wash` off when the floor is not zero.",
+      "examples": [
+        { "house": "minnpost", "gap": "axis-from-zero", "note": "y runs 3–10 at card size while the gallery tile starts at 0; the house cannot pin it." },
+        { "house": "uswds", "gap": "zero-origin", "note": "The percentage line is fitted to 3–10 with ticks every 1, against the guide's zero origin." },
+        { "house": "apple-hig", "gap": "tick-labels-shrink", "note": "The floating scale's '3' crowds '4' at the floor." }
+      ]
+    },
+    {
+      "id": "sparse-rulers-two-intervals",
+      "title": "`tickDensity: 'sparse'` leaves two intervals (0/50/100) on lines but five on grouped bars",
+      "status": "open",
+      "type": "visual",
+      "severity": "medium",
+      "houses": ["ibm-carbon", "kraft-heinz", "cato", "tractie", "material", "pinterest-gestalt", "salesforce", "mayo-clinic", "london-city-intelligence", "bbc-audiences", "catalyst-california"],
+      "problem": "us-unemployment, ev-share, electricity-stacked and electricity-mix-area draw three rules (0/5/10, 0/50/100) where the guides draw about five, leaving mostly empty plots (ibm-carbon, tractie, material, salesforce). At the same tile size, medals-grouped draws six rules (0–50 by 10), so the count jumps from chart to chart (kraft-heinz, pinterest-gestalt, bbc-audiences). 'sparse' aims at about 3 intervals but rounds down to 2.",
+      "proposal": "Give 'sparse' a floor of three intervals (four labels), reached through the 2.5 step (0/25/50/75/100) before falling to two. Houses can also state `guides: { min, max }`, which exists.",
+      "examples": [
+        { "house": "ibm-carbon", "chart": "ev-share", "note": "0/50/100 only, under `sparse` with `restep: 'never'`." },
+        { "house": "kraft-heinz", "chart": "us-unemployment", "note": "Grid 0/5/10, two intervals, where medals-grouped on the same setting draws five." },
+        { "house": "bbc-audiences", "chart": "medals-grouped", "note": "Gridlines every 10, six on a 0–50 axis, despite `sparse`." }
+      ]
+    },
+    {
+      "id": "baseline-placement-and-ink",
+      "title": "The baseline stays at the floor on signed bars, and is drawn black or near-invisible elsewhere",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["orange", "airbnb-visx", "material", "ibcs", "taso", "rss", "who", "justice-innovation-lab", "goldman-sachs"],
+      "problem": "On temp-anomaly zero is just another gridline: orange's 2px #cccccc base and material's 2px #dadce0 are missing, and airbnb-visx draws its 2px dark rule at the −0.4 floor instead. Ibcs gets a zero rule plus a second axis line at the bottom, and taso's slate axis disappears. WHO's baseline is #000000 (with a 4px black stub on population) instead of its grey zero ink, while justice-innovation-lab's stated #5e667d is toned by `hairline` to ~#e6e8eb.",
+      "proposal": "Draw `structure.baseline` at the zero crossing when the domain spans zero, with the categorical line deferring to it. Ink it from `baseline.color`, then `ink.structure.zero`, then `axis`, never the text ink, and do not tone a rule further when it states its own weight and colour.",
+      "examples": [
+        { "house": "orange", "chart": "temp-anomaly", "note": "0 is the same 1px #e7e7e7 line as 0.5 and 1; no 2px rule anywhere." },
+        { "house": "taso", "gap": "zero-and-axis", "note": "One slate line at 0, with no separate #404040 zero rule or offset axis below it." },
+        { "house": "who", "chart": "us-unemployment", "note": "The baseline is pure #000000, not the stated grey." }
+      ]
+    },
+    {
+      "id": "tick-presence",
+      "title": "Ticks ignore their presence: stubs where omitted, none where stated",
+      "status": "open",
+      "type": "bug",
+      "severity": "medium",
+      "houses": ["trafford", "liferay", "goldman-sachs", "cato", "morningstar", "gitlab", "justice-innovation-lab", "minnpost", "unhcr", "economist"],
+      "problem": "With measure `ticks: 'omit'`, a 4–7px solid lead-in still precedes each gridline (trafford '10 –·····', liferay's rules poking out of the frame, goldman-sachs and cato stubs left of the plot). Going the other way, gitlab's stated hairline category ticks are not drawn because its `line` is `omit`. Justice-innovation-lab's ticks are ~2px stubs that cannot be seen, minnpost's are 2px against Highcharts' ~10px and sit at band centres, and unhcr and the economist draw none under the baseline.",
+      "proposal": "Draw `ticks` independently of `line` (Vega-Lite `domain: false, ticks: true`), and drop the tick band offset from gridlines when ticks are omitted. Let `tickLength` take px as well as short/medium/long.",
+      "examples": [
+        { "house": "trafford", "chart": "medals-grouped", "note": "A solid grey tick stands between each label and its dotted gridline, though ticks are omitted." },
+        { "house": "gitlab", "chart": "medals-grouped", "note": "No ticks under the country groups despite `categorical.ticks: 'hairline'`." },
+        { "house": "justice-innovation-lab", "chart": "population", "note": "No visible ticks on the baseline the theme rules with hairline ticks." }
+      ]
+    },
+    {
+      "id": "number-text-vocabulary",
+      "title": "Number text the theme cannot state: locale, currency sign, fixed decimals, signed variances",
+      "status": "open",
+      "type": "vocabulary",
+      "severity": "medium",
+      "houses": ["nzz", "orange", "who", "kraft-heinz", "trafford", "mailchimp", "cfpb", "ebay", "shopify-polaris", "hdx", "sprout-social", "ibcs"],
+      "problem": "The guides write '3,6' and '1500' (nzz), '8,1 %' (orange), '67 000' with a thin space (who), '($%)' for negatives (kraft-heinz), '$0 … $40k' (mailchimp, trafford), '$1.0k' and '5.00B' with fixed decimals (shopify-polaris, sprout-social), and '+0.12' only on variances (ibcs). Flint prints '4.0%', '1,000' despite nzz's `thousands: 'none'`, a bare '0' at the floor of a '$1K … $7K' ruler (cfpb, ebay, shopify-polaris), and `signed: true` would sign population too.",
+      "proposal": "Add `annotation.numberFormat.locale` (or `{ decimal, group, unitSpace }`), `currency: 'symbol'` and `negative: 'parentheses'`, `compact.decimals: { count, trailingZeros }` and `signed: 'whenDomainCrossesZero'`. Fix the bugs: honour `thousands: 'none'` on rulers and give the zero tick the currency sign.",
+      "examples": [
+        { "house": "nzz", "gap": "german-numbers", "note": "'4.0%' and '3.6%' with decimal points where the guide writes '3,6'." },
+        { "house": "orange", "gap": "number-format", "note": "'8.1%' with a point and no space instead of '8,1 %'." },
+        { "house": "ebay", "gap": "k-abbreviation", "note": "$10k … $60k as asked, but the floor tick is a bare '0', not '$0'." }
+      ]
+    },
+    {
+      "id": "category-grid-at-band-centres",
+      "title": "Category gridlines run through the middle of every bar",
+      "status": "open",
+      "type": "visual",
+      "severity": "high",
+      "houses": ["sonos", "dell"],
+      "problem": "On banded axes `grid.category` is drawn at each band centre. Sonos's front-layer white rules split every bar and break every line (population, temp-anomaly, medals-grouped, electricity-stacked), where the guide draws increment rules only through areas. Dell's #e1e1e1 verticals stand above every bar and group in medals-grouped and temp-anomaly.",
+      "proposal": "On a banded axis, draw a category grid between the bands or not at all, and draw a front grid only through stacked areas. Optionally add `structure.grid.category: { bands: 'omit' | 'between' }`.",
+      "examples": [
+        { "house": "sonos", "chart": "population", "note": "A white line runs along the middle of every bar." },
+        { "house": "dell", "chart": "medals-grouped", "note": "Vertical gridlines at each group's centre, visible above the bars." }
+      ]
+    },
+    {
+      "id": "last-year-unlabelled",
+      "title": "Year axes leave the last observation unlabelled",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": ["who", "nzz", "economist", "urban-institute", "shopify-polaris", "kraft-heinz", "cato", "dallas-morning-news"],
+      "problem": "Year ticks fall on round steps (2000 2010 2020, 2018 2020 2022), so the line runs past its last label to 2023 in us-unemployment and ev-share. The WHO, NZZ, economist and dallas-morning-news guides label the first and last years, and cato expects the last year labelled.",
+      "proposal": "On year axes always label the final observation (and the first), dropping the round tick next to it if they collide.",
+      "examples": [
+        { "house": "urban-institute", "chart": "us-unemployment", "note": "The line runs past the last labelled tick, 2020, so 2023 is unlabelled." },
+        { "house": "shopify-polaris", "chart": "ev-share", "note": "x labels 2018, 2020, 2022, with nothing at 2023." },
+        { "house": "kraft-heinz", "chart": "ev-share", "note": "2023 unlabelled under a 0/50/100 grid." }
+      ]
+    },
+    {
+      "id": "faint-gridlines",
+      "title": "Hairline and minor gridlines drawn near-white or smeared over half-pixels",
+      "status": "open",
+      "type": "visual",
+      "severity": "low",
+      "houses": ["microsoft", "rss", "cmu", "material", "finastra", "goldman-sachs"],
+      "problem": "`grid.minor` is drawn at #FBFBFB–#FDFDFD (microsoft, rss), invisible at normal view, where theme_minimal uses the major grey at a thinner weight. Hairline majors in cmu (#e1e1e1), material and finastra almost vanish. In goldman-sachs some gridlines are crisp and others smeared over two pale rows.",
+      "proposal": "Give minor lines the major grid's ink at a lower weight instead of toning them toward the surface, and snap 1px rules to the half pixel so every gridline renders at one weight.",
+      "examples": [
+        { "house": "microsoft", "chart": "us-unemployment", "note": "Minor lines at the odd values are #FDFDFD, invisible." },
+        { "house": "rss", "chart": "us-unemployment", "note": "Minors drawn but near-white; majors paler than grey92." },
+        { "house": "goldman-sachs", "chart": "us-unemployment", "note": "The 2 and 10 lines are crisp; 4 and 6 are smeared over two rows." }
+      ]
+    },
+    {
+      "id": "smaller-issues",
+      "title": "Smaller issues",
+      "status": "open",
+      "type": "bug",
+      "severity": "low",
+      "houses": ["salesforce", "redhat-patternfly", "clarity", "usaid-oha", "orange", "human-managed", "baltimore-storymaps", "trafford", "urban-institute", "ons", "justice-innovation-lab", "visa"],
+      "problem": "Salesforce's `placement: 'top'` for bars also lifts the gapminder-bubble x axis, because `crossMeasure.placement` is not read. Scatter dots straddle the axis line at an unpadded domain end (redhat-patternfly, clarity). Rulers overshoot the data by a step (usaid-oha 80,000, orange) or stop below a stacked total (human-managed). Other cases: baltimore-storymaps' row names wrap despite `truncation: 'ellipsis'`; trafford's years turn 90° where a point smaller would fit; log x reads '10,000 100,000' rather than 10k/100k (visa); and house-fixable axis-by-side and scatter-grid settings (urban-institute, justice-innovation-lab, ons).",
+      "proposal": "Read `structure.axis.crossMeasure.placement`, pad scatter domains by the largest dot radius plus the axis weight, and apply `ends` to stacked totals. Order `labels.overflow` for row names too, and try a size step before turning.",
+      "examples": [
+        { "house": "salesforce", "chart": "gapminder-bubble", "note": "10,000 / 100,000 and 'GDP per capita' run across the top of the scatter." },
+        { "house": "redhat-patternfly", "chart": "gapminder-bubble", "note": "The leftmost Africa dot is centred on the y axis line, half outside the plot." },
+        { "house": "urban-institute", "chart": "population", "note": "Outward ticks beside every country name on the category baseline, and no x rule on the scatter." }
+      ]
+    }
+  ],
+  "vocabulary": [
+    { "term": "date label patterns", "need": "Month form ('Jan', 'Sept', 'JAN', initials), 24-hour clock, day patterns ('Jan 1', '8 Aug 2017', ISO), month with year on every tick.", "proposal": "annotation.dateLabels: { month: 'short' | 'long' | 'initial' | 'ap', case, clock: '24h' | '12h', day, year: 'everyTick' | 'atBoundary' }", "houses": ["cfpb", "aws-cloudscape", "datadog", "salesforce", "semrush", "mailchimp", "shopify-polaris", "uswds", "orange", "goldman-sachs", "ibm-carbon", "opower", "visa", "metlife", "hdx", "adobe-spectrum", "sprout-social", "apple-hig"] },
+    { "term": "label position against its gridline", "need": "Y labels left-aligned at the block edge, sitting on their gridline; labels hung under short rules; time labels just after their gridline.", "proposal": "AxisRole.labelPosition: 'besideTick' | 'aboveGridline' | 'belowTick' with labelAlign: 'towardPlot' | 'blockEdge' | 'start' | 'trailing'", "houses": ["london-city-intelligence", "economist", "shopify-polaris", "human-managed", "dallas-morning-news", "morningstar", "urban-institute", "radx-up", "elastic", "apple-hig"] },
+    { "term": "zero floor / domain policy", "need": "Bars and lines start at 0 (scatters too for some); or a line filling two-thirds of the plot.", "proposal": "structure.axis.measure.floor: 'zero' | 'data' | { lines, points, fill } (and crossMeasure.floor)", "houses": ["minnpost", "uswds", "sunlight", "aws-cloudscape", "salesforce", "cmu", "human-managed", "baltimore-storymaps"] },
+    { "term": "abbreviated years", "need": "'2000 05 10 … 2016', '’20', or first and last only, with full years at the ends and at a century change.", "proposal": "annotation.dateLabels.years: 'full' | 'abbreviateRepeated' | 'apostrophe' | 'endpointsOnly'", "houses": ["nzz", "who", "bbc", "economist", "dallas-morning-news"] },
+    { "term": "number locale", "need": "Decimal comma, space or thin-space grouping, a space before units ('8,1 %', '67 000', '1500').", "proposal": "annotation.numberFormat.locale or { decimal, group, unitSpace }", "houses": ["nzz", "orange", "who"] },
+    { "term": "scale word in the title or deck", "need": "Large numbers comma-grouped on the ticks with 'millions' in the axis title or deck, not 'M' on each tick.", "proposal": "annotation.numberFormat.compact.unitIn: 'ticks' | 'title' | 'deck'", "houses": ["trafford", "economist", "radx-up"] },
+    { "term": "fixed decimals in compacted numbers", "need": "'$1.0k', '1.0M', '5.00B': the same decimals on every compacted value, trailing zeros kept.", "proposal": "annotation.numberFormat.compact.decimals: { count, trailingZeros: 'keep' } or tickPrecision: 'uniform'", "houses": ["shopify-polaris", "hdx", "sprout-social"] },
+    { "term": "currency sign on ticks", "need": "'$0 / $20k / $40k' on every tick while other units stay off the ticks.", "proposal": "annotation.numberFormat.currency: 'symbol' | 'none' (or unitPosition: 'prefix'), applied before `unit`", "houses": ["trafford", "mailchimp"] },
+    { "term": "shrink as a label-fit step", "need": "Shrink a step before turning, or wrap and skip before shrinking, in an order the house states.", "proposal": "LabelFitStep gains 'shrink', ordered in labels.overflow", "houses": ["trafford", "cmu", "adobe-spectrum"] },
+    { "term": "axis tick and offset geometry", "need": "Ticks in px (0.3cm), graduated major/minor tick lengths, an axis set a few px below the zero rule.", "proposal": "AxisRole.tickLength: number, minorTicks: { length }, offset (px)", "houses": ["taso", "economist"] },
+    { "term": "signed variances", "need": "'+' only on measures that can be negative, not on counts.", "proposal": "annotation.numberFormat.signed: 'always' | 'whenDomainCrossesZero' | 'never'", "houses": ["ibcs"] },
+    { "term": "geometry guard", "need": "Grid scatters but not lines over years; the guards cannot tell them apart.", "proposal": "ThemeGuard.geometry: 'point' | 'line' | 'band' | 'area' | 'arc'", "houses": ["vtex"] }
+  ]
+}

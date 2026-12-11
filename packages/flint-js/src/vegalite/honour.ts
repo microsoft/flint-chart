@@ -98,10 +98,18 @@ function axisDepartures(plan: LayoutPlan, spec: any, out: PlanDeparture[]): void
             const stated = statedDomains(encodings);
             const ruler = plan.rulers[channel];
             if (ruler) {
-                const departs = !stated.length || stated.some(([min, max]) => (min !== undefined && min !== ruler.domain[0]) || (max !== undefined && max !== ruler.domain[1]));
+                // Room for value labels past horizontal bars runs the ruler on past its planned end, with
+                // its ticks at the same step: the planned ruler is the start of the drawn one.
+                const labelRoom = channel === 'x' && plan.valueLabels && !('refused' in plan.valueLabels)
+                    && plan.valueLabels.channel === 'x' && (plan.valueLabels.inset ?? 0) > 0;
+                const [lo, hi] = ruler.scale ?? ruler.domain;
+                const departs = !stated.length || stated.some(([min, max]) => (min !== undefined && min !== lo)
+                    || (max !== undefined && max !== hi && !(labelRoom && typeof max === 'number' && max > hi)));
                 if (departs) out.push({ decision: `rulers.${channel}.domain`, at, planned: ruler.domain, drawn: stated });
                 const values = encodings.map((encoding) => encoding.axis?.values).filter((list) => list !== undefined);
-                if (!values.length || values.some((list) => !sameDecision(ruler.values, list))) out.push({ decision: `rulers.${channel}.values`, at, planned: ruler.values, drawn: values });
+                const matches = (list: unknown) => sameDecision(ruler.values, list)
+                    || (labelRoom && Array.isArray(list) && sameDecision(ruler.values, list.slice(0, ruler.values.length)));
+                if (!values.length || values.some((list) => !matches(list))) out.push({ decision: `rulers.${channel}.values`, at, planned: ruler.values, drawn: values });
                 continue;
             }
             const planned = plan.domains[channel];
@@ -201,7 +209,14 @@ function legendDepartures(plan: LayoutPlan, spec: any, out: PlanDeparture[]): vo
         for (const node of nodesOf(spec)) {
             const encoding = node.encoding?.[key.channel];
             if (!encoding || encoding.legend === null || !(encoding.field || encoding.condition)) continue;
-            const orient = encoding.legend?.orient ?? spec.config?.legend?.orient ?? 'right';
+            // A key placed by its corner (`orient: none`): past the plot's right edge it stands beside the
+            // plot, risen into the band over it; else a row above the plot, set from the drawing's edge.
+            const stated = encoding.legend?.orient ?? spec.config?.legend?.orient ?? 'right';
+            const placedX = encoding.legend?.legendX;
+            const plotWidth = plan.legend.layout?.plot.width ?? Infinity;
+            const orient = stated !== 'none' ? stated
+                : typeof placedX === 'number' && placedX >= plotWidth ? 'right'
+                    : typeof encoding.legend?.legendY === 'number' && encoding.legend.legendY < 0 ? 'top' : stated;
             if (orient !== layout.orient) out.push({ decision: `legend.keys.${key.channel}.orient`, planned: layout.orient, drawn: orient });
             const columns = encoding.legend?.columns ?? spec.config?.legend?.columns;
             if (layout.columns !== undefined && columns !== layout.columns) out.push({ decision: `legend.keys.${key.channel}.columns`, planned: layout.columns, drawn: columns });

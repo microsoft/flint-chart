@@ -1,6 +1,8 @@
 import type { ViewNode } from '../core/views';
 import { applyCategoryViewports, resolveCategoryViewport } from '../core/filter-overflow';
-import type { CategoryViewport, ChartAssemblyInput } from '../core/types';
+import type { AssembleOptions, CategoryViewport, ChartAssemblyInput } from '../core/types';
+import { baselineOn, type InteractionDefaults } from '../core/interaction-spec';
+import { baselineInteractions } from './interactions/baseline';
 import { temporalFieldValue } from '../core/resolve-semantics';
 import { createChangeFilter } from '../interactive/chart-state';
 import { currentFilters, isFilterControls } from '../interactive/filter-controls';
@@ -10,7 +12,10 @@ import type { ChartTransition, InteractiveRendererAdapter, TargetFeedbackOptions
 import { revealOf, transitionDuration } from '../interactive/transition';
 import { openVegaLiteSession, type Replanned, type VegaLiteSession } from './assemble';
 import { canvasFurnitureMarkup, readCanvasFurniture, readCanvasPatterns, type CanvasPattern } from './canvas-furniture';
-import { enableGuideLabelTooltips, planTemporalTickValues } from './instantiate-spec';
+import { enableGuideLabelTooltips, planTemporalTickValues, skipLabelExpr, skipLabelsOf, vlListTooltipFields } from './instantiate-spec';
+import { onRoundInterval, sequenceKindOf } from '../core/label-sequence';
+import { RAIL_ROW_GAP, RAIL_THICKNESS } from '../interactive/viewport-rail';
+import { growPadding } from './theme';
 import {
     addVegaLiteInteractions,
     collectVegaAxisTargets,
@@ -35,7 +40,7 @@ import {
     holdTemporalAxisTicks,
     type LiveLayoutPlanner,
 } from './interactions/live-layout';
-import { mountVegaInteractions } from './interactions/runtime';
+import { mountVegaInteractions, readableTooltip } from './interactions/runtime';
 import { bindLegendDomains, captureMorphScene, scaleFields, hasSceneMotion, seedReveal, morphValueChannels, injectAxisExtentMotion, injectAxisMotion, injectAxisTickMotion, injectTitleMotion, injectScaleMotion, injectSizeMotion } from './interactions/scene-motion';
 import { captureFrameScene } from './interactions/frame-scene';
 import { advanceLiveValues, bindExpressionLists, bindLiveValues, LIVE_VALUES_SIGNAL, liveValuesChange } from './live-values';
@@ -58,17 +63,54 @@ export function mountedInteractionList(
         return kept ? [kept] : [];
     });
 }
-import { INTERACTION_STORES } from './interactions/stores';
+import { INTERACTION_KEY, INTERACTION_STORES } from './interactions/stores';
 import { compile } from 'vega-lite';
-import { Error as VegaError, expressionFunction, parse, View, changeset } from 'vega';
+import { Error as VegaError, expressionFunction, loader as vegaLoader, parse, View, changeset } from 'vega';
+import { withBundledBoundaries } from './boundary-loader';
+import { followGeoDetail, injectVegaGeoDetail } from './interactions/geo-detail';
+import { GEO_PROJECTION_SIGNAL } from './interactions/navigation-geo';
 import { createDefaultStyle, DEFAULT_OPTIONS, Handler } from 'vega-tooltip';
 
 let tooltipSerial = 0;
+/** The chart showing Vega's one page-wide tooltip element, if any. */
+let sharedTooltipOwner: object | undefined;
 
-function createTooltip(container: HTMLElement) {
+/** The house's type for the tooltip: its label face, at its label size kept between 11 and 13 px. */
+export function tooltipType(vlSpec: { config?: Record<string, any> }): { family: string; size: number } | undefined {
+    const config = vlSpec.config ?? {};
+    const family = config.legend?.labelFont ?? config.axis?.labelFont ?? config.font;
+    if (typeof family !== 'string' || family === '') return undefined;
+    // The layout sizes each guide's labels for its own room; the largest is the house's reading size.
+    const sizes = [config.legend, config.axis, config.axisX, config.axisY]
+        .map((guide) => guide?.labelFontSize).filter((value): value is number => typeof value === 'number');
+    const size = sizes.length > 0 ? Math.max(...sizes) : 11;
+    return { family, size: Math.min(13, Math.max(11, size)) };
+}
+
+function createTooltip(container: HTMLElement, type?: { family: string; size: number }) {
+    // Every chart on a page shares Vega's one tooltip element: each shows it in its own house's type.
+    const styled = (call: Handler['call'], element: () => HTMLElement | null): Handler['call'] =>
+        function (this: unknown, handler, event, item, value) {
+            call.call(this, handler, event, item, value);
+            const shown = element();
+            if (!shown || value == null || value === '') return;
+            shown.style.fontFamily = type?.family ?? '';
+            shown.style.fontSize = type ? `${type.size}px` : '';
+        };
     if (container.ownerDocument === document) {
         const handler = new Handler();
-        return { call: handler.call, destroy: () => undefined };
+        const token = {};
+        // Only the chart showing the shared element may hide it: another chart's hover-out or teardown leaves it be.
+        const owned: Handler['call'] = (h, event, item, value) => {
+            const hiding = value == null || value === '';
+            if (hiding && sharedTooltipOwner !== token) return;
+            sharedTooltipOwner = hiding ? undefined : token;
+            handler.call(h, event, item, value);
+        };
+        return {
+            call: styled(owned, () => document.getElementById(DEFAULT_OPTIONS.id)),
+            destroy: () => { if (sharedTooltipOwner === token) owned(undefined as any, new MouseEvent('mousemove'), undefined as any, null); },
+        };
     }
     const owner = container.ownerDocument;
     const element = owner.createElement('div');
@@ -95,7 +137,7 @@ function createTooltip(container: HTMLElement) {
         element.classList.add('visible');
         panel.show();
     };
-    return { call, destroy() { panel.destroy(); style.remove(); } };
+    return { call: styled(call, () => element), destroy() { panel.destroy(); style.remove(); } };
 }
 
 /** Whether two lists hold the same records, row by row and field by field. */
@@ -113,6 +155,18 @@ export interface VegaInteractiveRendererOptions {
     enableSemanticUpdates?: boolean;
     expressionInterpreter?: unknown;
     background?: string;
+    /** The notes the chart mounts with, so the compile makes room for them (`AssembleOptions.notes`). */
+    notes?: AssembleOptions['notes'];
+    /** The regions the chart mounts with, so the compile makes room for their captions (`AssembleOptions.regions`). */
+    regions?: AssembleOptions['regions'];
+    /** The baseline behaviours (`interaction_spec.defaults`); on unless turned off. */
+    defaults?: InteractionDefaults;
+    /** The measure values the chart's updates mark, so the compile keeps them in the axis (`AssembleOptions.references`). */
+    references?: AssembleOptions['references'];
+    /** The labels of the reference lines the chart mounts with, so the compile sets a gutter for them (`AssembleOptions.referenceLabels`). */
+    referenceLabels?: AssembleOptions['referenceLabels'];
+    /** The enclosures the chart mounts with, so the compile pads an axis their outlines would cross (`AssembleOptions.enclosures`). */
+    enclosures?: AssembleOptions['enclosures'];
     assistDistance?: number;
     hoverTolerance?: number;
     keyboardTargeting?: boolean;
@@ -138,9 +192,9 @@ function pinColorDomains(spec: any, rows: readonly Record<string, unknown>[]): v
             if (color.sort === null) domain = seen;
             else if (Array.isArray(color.sort)) domain = [...color.sort, ...seen.filter((value) => !color.sort.includes(value))];
             else if (color.sort === undefined || color.sort === 'ascending') {
-                domain = [...seen].sort((left, right) => String(left).localeCompare(String(right), undefined, { numeric: true }));
+                domain = [...seen].sort((left, right) => String(left).localeCompare(String(right), 'en', { numeric: true }));
             } else if (color.sort === 'descending') {
-                domain = [...seen].sort((left, right) => String(right).localeCompare(String(left), undefined, { numeric: true }));
+                domain = [...seen].sort((left, right) => String(right).localeCompare(String(left), 'en', { numeric: true }));
             }
             if (domain) color.scale = { ...(color.scale ?? {}), domain };
         }
@@ -148,6 +202,31 @@ function pinColorDomains(spec: any, rows: readonly Record<string, unknown>[]): v
         if (node.spec) visit(node.spec);
     };
     visit(spec);
+}
+
+/**
+ * A windowed chart is compiled from its first window's rows, which would fit a continuous colour
+ * scale to that window alone: later windows would run past the legend's ends. Each continuous
+ * colour keeps the domain the chart stated over all its rows.
+ */
+function carryColorDomains(from: any, to: any): void {
+    const domains = new Map<string, Record<string, unknown>>();
+    const visit = (node: any, act: (color: any) => void): void => {
+        if (!node || typeof node !== 'object') return;
+        const color = node.encoding?.color;
+        if (color && typeof color.field === 'string' && color.type === 'quantitative') act(color);
+        for (const child of [...(node.layer ?? []), ...(node.concat ?? []), ...(node.hconcat ?? []), ...(node.vconcat ?? [])]) visit(child, act);
+        if (node.spec) visit(node.spec, act);
+    };
+    visit(from, (color) => {
+        if (Array.isArray(color.scale?.domain)) {
+            domains.set(color.field, { domain: color.scale.domain, ...(color.scale.domainMid !== undefined ? { domainMid: color.scale.domainMid } : {}) });
+        }
+    });
+    visit(to, (color) => {
+        const stated = domains.get(color.field);
+        if (stated) color.scale = { ...(color.scale ?? {}), ...stated };
+    });
 }
 
 function windowedInput(
@@ -400,10 +479,26 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
     if (setup.viewports.length === 0 && setup.filtersRows) {
         pinColorDomains(shapedSpec, setup.allRows ?? (Array.isArray(shapedSpec.data?.values) ? shapedSpec.data.values : []));
     }
+    // A domain pinned here (the legend's, or the colours a filter keeps) orders a stack by a
+    // sort index Vega-Lite would list in the tooltip: the tooltip's fields are listed again.
+    vlListTooltipFields(shapedSpec);
     const vegaSpec = enableGuideLabelTooltips(compile(shapedSpec).spec as any);
+    let livePlanner: LiveLayoutPlanner | undefined;
+    // A bar on a navigated x axis follows the rows in view: Flint plans its layout again for them.
+    const liveField = interactionPlan?.axisFields?.x?.field;
+    const xScale = findVegaAxisScale(vegaSpec, 'x')?.name;
+    if (interactionPlan && !interactionPlan.geoNavigation && interactionPlan.navigationChannels?.includes('x')
+        && setup.viewports.length === 0 && liveField && xScale) {
+        const planner = liveLayoutPlanner(
+            setup.input, liveField,
+            liveLayoutOf(shapedSpec, liveField, planned.axisLabels, planned.dataLabels), setup.replan,
+        );
+        if (bindLiveLayout(vegaSpec, xScale, findVegaAxisScale(vegaSpec, 'y')?.name, planner)) {
+            livePlanner = planner;
+        }
+    }
     bindPlannedEnds(vegaSpec);
     const relaidSignals = layoutSignals(vegaSpec);
-    let livePlanner: LiveLayoutPlanner | undefined;
     if (interactionPlan) {
         interactionPlan.axisTargets = collectVegaAxisTargets(
             vegaSpec,
@@ -419,19 +514,6 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
             interactionPlan.revealPaths = setup.reveals;
             injectVegaInteractionStore(vegaSpec, interactionPlan);
         }
-        // A bar on a navigated x axis follows the rows in view: Flint plans its layout again for them.
-        const liveField = interactionPlan.axisFields?.x?.field;
-        const xScale = findVegaAxisScale(vegaSpec, 'x')?.name;
-        if (!interactionPlan.geoNavigation && interactionPlan.navigationChannels?.includes('x')
-            && setup.viewports.length === 0 && liveField && xScale) {
-            const planner = liveLayoutPlanner(
-                setup.input, liveField,
-                liveLayoutOf(shapedSpec, liveField, planned.axisLabels, planned.dataLabels), setup.replan,
-            );
-            if (bindLiveLayout(vegaSpec, xScale, findVegaAxisScale(vegaSpec, 'y')?.name, planner)) {
-                livePlanner = planner;
-            }
-        }
         interactionPlan.navigationAxes = interactionPlan.geoNavigation
             ? injectVegaGeoNavigationSignals(vegaSpec, interactionPlan.navigationChannels)
             : injectVegaNavigationSignals(
@@ -440,9 +522,11 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
         // A calendar axis that draws its plan holds the planned ticks in a signal, so the plan for a
         // new room sets them in place; a navigated one plans them from its window instead.
         if (!interactionPlan.geoNavigation) {
-            for (const [channel, ticks] of Object.entries(vegaLitePlannedTemporalTicks(shapedSpec)) as ['x' | 'y', { values: number[]; labels: Record<string, string> }][]) {
+            const plannedTicks = vegaLitePlannedTemporalTicks(shapedSpec);
+            for (const channel of ['x', 'y'] as const) {
+                const ticks = plannedTicks[channel];
                 const scale = findVegaAxisScale(vegaSpec, channel);
-                if (interactionPlan.navigationChannels?.includes(channel) || !scale || (scale.type !== 'time' && scale.type !== 'utc')) continue;
+                if (!ticks || interactionPlan.navigationChannels?.includes(channel) || !scale || (scale.type !== 'time' && scale.type !== 'utc')) continue;
                 holdTemporalAxisTicks(vegaSpec, channel, scale, ticks);
             }
         }
@@ -451,6 +535,7 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
         } else if (interactionPlan.geoNavigation) {
             interactionPlan.geoFocusSource = vegaGeoFocusSource(vegaSpec);
         }
+        if (interactionPlan.geoNavigation) interactionPlan.geoDetail = injectVegaGeoDetail(vegaSpec);
         interactionPlan.reorderAxes = (interactionPlan.reorderAxes ?? [])
             .map((axis) => injectVegaReorderSignal(vegaSpec, axis))
             .filter((axis): axis is NonNullable<typeof axis> => !!axis);
@@ -470,16 +555,16 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
 
 /** The windows over a subset of the rows: their categories in the same order, the window no larger than they are. */
 function viewportsOver(viewports: CategoryViewport[], rows: readonly Record<string, unknown>[]): CategoryViewport[] {
-return viewports.map((viewport) => {
-    const present = new Set(rows.map((row) => row[viewport.field]));
-    const orderedValues = viewport.orderedValues.filter((value) => present.has(value));
-    return {
-        ...viewport,
-        orderedValues,
-        totalCount: orderedValues.length,
-        visibleCount: Math.min(viewport.visibleCount, orderedValues.length),
-    };
-});
+    return viewports.map((viewport) => {
+        const present = new Set(rows.map((row) => String(row[viewport.field])));
+        const orderedValues = viewport.orderedValues.filter((value) => present.has(String(value)));
+        return {
+            ...viewport,
+            orderedValues,
+            totalCount: orderedValues.length,
+            visibleCount: Math.min(viewport.visibleCount, orderedValues.length),
+        };
+    });
 }
 
 function applyViewportSorts(node: unknown, viewports: CategoryViewport[]): void {
@@ -492,6 +577,23 @@ function applyViewportSorts(node: unknown, viewports: CategoryViewport[]): void 
     for (const value of Object.values(record)) applyViewportSorts(value, viewports);
 }
 
+/**
+ * A rail's axis thinned to round values (every fifth year) prints the round values of every
+ * category it scrolls through, not only those of the first window it was laid out for.
+ */
+function widenSkipLabels(spec: any, viewports: CategoryViewport[], semanticTypes: ChartAssemblyInput['semantic_types'], locale?: string): void {
+    for (const viewport of viewports) {
+        const config = spec.config?.[viewport.channel === 'x' ? 'axisX' : 'axisY'];
+        const shown = skipLabelsOf(config?.labelExpr);
+        const declared: unknown = semanticTypes?.[viewport.field];
+        const kind = sequenceKindOf(typeof declared === 'string' ? declared
+            : (declared as { semanticType?: string } | undefined)?.semanticType);
+        if (!shown || !kind) continue;
+        const all = onRoundInterval(kind, shown, viewport.orderedValues.map(String), locale);
+        if (all?.length) config.labelExpr = skipLabelExpr(all);
+    }
+}
+
 expressionFunction(TEMPORAL_TICKS_FUNCTION, planTemporalTickValues);
 
 export function createVegaInteractiveRenderer(
@@ -499,8 +601,33 @@ export function createVegaInteractiveRenderer(
 ): InteractiveRendererAdapter {
     return {
         async mount(container, input, mountOptions) {
-            // Tooltips are presentation, so the spec decides: off unless `options.addTooltips` is set.
-            const interactiveInput: ChartAssemblyInput = input;
+            // The baseline tooltip reads the nearest mark, so every mark carries its values (Vega-Lite's own
+            // tooltip, formatted as it formats them), unless the spec turns tooltips off. Whether an inspect
+            // preset reads values on hover instead is known only once the chart admits it (below).
+            const baselineTooltip = baselineOn(options.defaults, 'tooltip') && input.options?.addTooltips !== false;
+            const tipped: ChartAssemblyInput = baselineTooltip && input.options?.addTooltips === undefined
+                ? { ...input, options: { ...input.options, addTooltips: true } }
+                : input;
+            // The host's background is the chart's where no house sets a canvas of its own.
+            const backed: ChartAssemblyInput = options.background !== undefined && tipped.options?.background === undefined
+                ? { ...tipped, options: { ...tipped.options, background: options.background } }
+                : tipped;
+            // The notes and regions the chart mounts with get room at their marks; a spec that names its own keeps them.
+            const withNotes: ChartAssemblyInput = options.notes?.length && backed.options?.notes === undefined
+                ? { ...backed, options: { ...backed.options, notes: options.notes } }
+                : backed;
+            const withRegions: ChartAssemblyInput = options.regions?.length && withNotes.options?.regions === undefined
+                ? { ...withNotes, options: { ...withNotes.options, regions: options.regions } }
+                : withNotes;
+            const withReferences: ChartAssemblyInput = options.references?.length && withRegions.options?.references === undefined
+                ? { ...withRegions, options: { ...withRegions.options, references: options.references } }
+                : withRegions;
+            const withReferenceLabels: ChartAssemblyInput = options.referenceLabels?.length && withReferences.options?.referenceLabels === undefined
+                ? { ...withReferences, options: { ...withReferences.options, referenceLabels: options.referenceLabels } }
+                : withReferences;
+            const interactiveInput: ChartAssemblyInput = options.enclosures?.length && withReferenceLabels.options?.enclosures === undefined
+                ? { ...withReferenceLabels, options: { ...withReferenceLabels.options, enclosures: options.enclosures } }
+                : withReferenceLabels;
             // A viewport on x changes the rows in view, so the compile leaves room for a live layout.
             const navigatesX = (options.interactions ?? []).some((interaction) => isCanvasInteraction(interaction)
                 && interaction.eventSource.type === 'navigation' && interaction.eventSource.axes !== 'y');
@@ -549,12 +676,27 @@ export function createVegaInteractiveRenderer(
                 return windowed.shown;
             };
             applyViewportSorts(vlSpec, viewports);
-            const interactions = options.interactions ?? [];
+            widenSkipLabels(vlSpec, viewports, mountedInput.semantic_types, mountedInput.options?.locale);
+            if (viewports.length > 0) carryColorDomains(assembled, vlSpec);
+            // A rail across x belongs under its axis: above a source line at the foot, the chart keeps it room there.
+            const railRoom = viewports.some((viewport) => viewport.channel === 'x')
+                && readCanvasFurniture(vlSpec).some((item) => item.bottom !== undefined);
+            if (railRoom) growPadding(vlSpec, 'bottom', RAIL_ROW_GAP + RAIL_THICKNESS);
+            // What every chart has without asking (a legend dim, a dense chart's zoom); each gives way to what was asked.
+            // Anything asked for that acts on legend items (a toggle, a click highlight, a single-series
+            // inspect) owns the legend, whatever its gesture: the baseline dim stays off it.
+            const legendClaimed = (options.interactions ?? []).some((interaction) =>
+                isCanvasInteraction(interaction) && 'legend-item' in interaction.affordances);
+            const baseline = vlSpec._interactionSemantics
+                ? baselineInteractions(vlSpec._interactionSemantics, options.defaults)
+                    .filter((interaction) => !(legendClaimed && 'legend-item' in interaction.affordances))
+                : [];
+            const interactions = [...(options.interactions ?? []), ...baseline];
             const canvasInteractions = interactions.filter(isCanvasInteraction);
             const filtersRows = interactions.some((interaction) =>
                 isFilterControls(interaction) && (interaction.filterControls.options.mode ?? 'filter') === 'filter');
             const shapeSetup: InteractiveShapeSetup = {
-                input: interactiveInput, interactions, enableSemanticUpdates: options.enableSemanticUpdates, viewports, filtersRows, replan: session.replan,
+                input: interactiveInput, interactions, enableSemanticUpdates: options.enableSemanticUpdates || baselineTooltip, viewports, filtersRows, replan: session.replan,
                 ...(firstRows && Array.isArray(session.spec.data?.values) ? { allRows: session.spec.data.values } : {}),
                 reveals: revealOf(options.transition) !== undefined,
             };
@@ -600,6 +742,17 @@ export function createVegaInteractiveRenderer(
                             return matches.length === 1 ? matches[0].name : undefined;
                         })(),
                 };
+                // A map's overlays and regions are placed through its projection as drawn: a signal
+                // copies it (navigation declares the same one), so they follow a pan, a zoom or a turn.
+                const projections: any[] = Array.isArray(vegaSpec.projections) ? vegaSpec.projections : [];
+                const projection = projections.find((entry) => entry?.name === 'projection') ?? projections[0];
+                if (projection?.name) {
+                    vegaSpec.signals = vegaSpec.signals ?? [];
+                    if (!vegaSpec.signals.some((signal: any) => signal?.name === GEO_PROJECTION_SIGNAL)) {
+                        vegaSpec.signals.push({ name: GEO_PROJECTION_SIGNAL, update: `copy(${JSON.stringify(projection.name)})` });
+                    }
+                    interactionPlan.overlayProjectionSignal = GEO_PROJECTION_SIGNAL;
+                }
                 interactionPlan.mutableDataSource = source;
                 if (!source) {
                     const reshaped = new WeakMap<readonly Record<string, unknown>[], Record<string, readonly Record<string, unknown>[]> | null>();
@@ -706,6 +859,7 @@ export function createVegaInteractiveRenderer(
                     // A pattern fill is an SVG reference a canvas cannot draw.
                     renderer: readCanvasPatterns(vlSpec).length ? 'svg' : options.renderer ?? 'canvas',
                     container,
+                    loader: withBundledBoundaries(vegaLoader()),
                     ...(options.expressionInterpreter ? { expr: options.expressionInterpreter } : {}),
                 } as any,
             );
@@ -714,14 +868,49 @@ export function createVegaInteractiveRenderer(
             if (interactionPlan && firstPaint && transitionDuration(options.transition) > 0 && seedReveal(view)) {
                 interactionPlan.reveal = firstPaint;
             }
-            const tooltip = createTooltip(container);
+            const tooltip = createTooltip(container, tooltipType(vlSpec));
+            // Vega's exact hover drives the tooltip; with the baseline, a line or point a few px away
+            // takes it over (the readout), and gives it back when the pointer moves off.
+            // An inspect preset the chart admitted reads values on hover itself: the tooltip stays out of its way.
+            const readsOnHover = (interactionPlan?.interactions ?? []).some((interaction) =>
+                isCanvasInteraction(interaction) && interaction.eventSource.gesture === 'inspect');
+            const proximity = baselineTooltip && !readsOnHover && interactionPlan;
+            let nearby = false;
+            let exact: [any, any, unknown] | undefined;
+            const showTip = (handler: any, event: any, item: any, value: unknown): void =>
+                tooltip.call(handler, event, item, value == null ? value : readableTooltip(withoutSemanticInteractionField(value)));
+            // Text and rules that no data row stands behind (a ridge's label, a mean line, a sparkline's
+            // average) are the chart's furniture: under the baseline they say nothing on hover.
+            const furniture = (item: any): boolean => proximity !== undefined && proximity !== false
+                && (item?.mark?.marktype === 'text' || item?.mark?.marktype === 'rule')
+                && item?.datum?.[INTERACTION_KEY] == null;
             view.tooltip((handler, event, item, value) => {
-                tooltip.call(handler, event, item, withoutSemanticInteractionField(value));
+                if (furniture(item) || (readsOnHover && input.options?.addTooltips === undefined)) value = null;
+                exact = value == null ? undefined : [event, item, value];
+                if (!nearby) showTip(handler, event, item, value);
             });
+            const hideTip = (): void => tooltip.call(undefined as any, new MouseEvent('mousemove') as any, undefined as any, null);
+            const readout = proximity ? {
+                show: (event: PointerEvent, value: unknown) => {
+                    nearby = true;
+                    showTip(undefined, event, undefined, value);
+                },
+                release: () => {
+                    if (!nearby) return;
+                    nearby = false;
+                    if (exact) showTip(undefined, ...exact);
+                    else hideTip();
+                },
+                hide: () => {
+                    nearby = false;
+                    hideTip();
+                },
+            } : undefined;
             // After the tooltip: setting it re-initializes the view's event handler.
             scaleAwareCanvasPicking((view as any)._handler);
             await view.runAsync();
             mountCanvasFurniture(container, readCanvasFurniture(vlSpec), readCanvasPatterns(vlSpec));
+            const stopGeoDetail = interactionPlan?.geoDetail ? followGeoDetail(view) : undefined;
             const mountedInteractions = mountedInteractionList(interactions, interactionPlan?.interactions ?? canvasInteractions);
             const interactionController = interactionPlan
                 ? mountVegaInteractions(
@@ -737,6 +926,7 @@ export function createVegaInteractiveRenderer(
                     options.keyboardTargeting ?? false,
                     options.targetFeedback,
                     options.transition,
+                    readout,
                 )
                 : undefined;
 
@@ -895,9 +1085,13 @@ export function createVegaInteractiveRenderer(
                 },
                 getViewportGeometry(channel) {
                     const { x: left, y: top } = vegaRendererOrigin(view);
-                    return channel === 'x'
-                        ? { offset: left, extent: view.width() }
-                        : { offset: top, extent: view.height() };
+                    if (channel === 'y') return { offset: top, extent: view.height() };
+                    // Under everything Vega draws (axes, a legend below), in the room kept above the source line.
+                    const drawnBottom = Number((view.scenegraph() as any)?.root?.items?.[0]?.bounds?.y2);
+                    return {
+                        offset: left, extent: view.width(),
+                        ...(railRoom && Number.isFinite(drawnBottom) ? { railTop: top + drawnBottom + RAIL_ROW_GAP } : {}),
+                    };
                 },
                 getViewports: () => currentViewports,
                 setViewports(starts) {
@@ -955,6 +1149,7 @@ export function createVegaInteractiveRenderer(
                     destroyed = true;
                     if (updateTimer !== undefined) window.clearTimeout(updateTimer);
                     interactionController?.destroy();
+                    stopGeoDetail?.();
                     view.finalize();
                     tooltip.destroy();
                     container.replaceChildren();

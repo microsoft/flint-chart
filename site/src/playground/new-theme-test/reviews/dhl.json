@@ -1,0 +1,199 @@
+{
+  "id": "dhl",
+  "date": "2026-12-01",
+  "verdict": "With no readable chart guide, the theme gives a plain chart in DHL red, black and yellow with a bold black headline. Those colours now stay in the brand past the third series (red, black, yellow, then grey). What gives it away is that nothing else is DHL: no yellow field, no mark, no source line, and the type is the Arial fallback. A grey tail that cannot tell five or six series apart is the main drawing flaw left.",
+  "likeness": 2,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Full card: Flint draws a bold black headline, black deck, red bars, faint vertical grid, a 'Population' axis title restating the deck, and ticks '0 500M 1B 1.5B' although the deck says millions (see new gap). No yellow band, no mark, no source line; the theme still states no `furniture` or source, though `furniture` now has `band` and `image` kinds that could carry the yellow band and the mark."
+    },
+    {
+      "id": "corporate-only",
+      "status": "closed",
+      "note": "Card: Norway red, China black, Germany yellow, United States grey #8b8b8b, exactly as the hand-made panel (only the key sits at the right rather than above the plot). The gallery agrees: gapminder Europe and the pie/area tails are grey too. Past four series the shared grey brings a new problem (`grey-tail-indistinct`). The card also adds a rotated 'EV share (%)' y title that repeats the deck."
+    },
+    {
+      "id": "yellow-on-white",
+      "status": "improved",
+      "note": "Card: Germany is now drawn #F2C200, darkened just past the default `minContrast.stroke` 1.6:1 (≈1.7:1). It reads, but stays the weakest line and has no casing where it crosses China. The house could raise `ink.series.minContrast.stroke`; casing has no field. Yellow fills (stacked Fossil, small Africa dots) stay #FFCC00."
+    },
+    {
+      "id": "logo",
+      "status": "improved",
+      "note": "Card: Flint still ends at its 'Population' axis title, with no mark. The card's 'ThemeSpec cannot state it' is now stale. `furniture: { kind: 'image', svg | src, at, align }` and `source.credit.image` (a logo at the far end of the source line) exist, and a group theme can `extends` and swap only that. The DHL theme states none."
+    },
+    {
+      "id": "highlight",
+      "status": "open",
+      "note": "Today's card screenshot is blank (deferred panel), so judged from the theme and the population tile: ten identical red bars. ThemeSpec still has no emphasis/context ink. A chart can recolour one bar through ChartUpdate `set-style`, but the house cannot say 'red for the subject, grey for the rest'. temp-anomaly still paints the cold decades red and the warm ones black."
+    },
+    {
+      "id": "office-theme",
+      "status": "open",
+      "note": "Card is text only (no panels). Nothing in Flint reads an Office .thmx or theme XML into `ink`. Unchanged."
+    },
+    {
+      "id": "typeface",
+      "status": "open",
+      "note": "Card is text only. Every gallery tile and gap panel is set in the Helvetica/Arial fallback; `TypeRole` has `family` only, with no font source or measured fallback."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "grey-tail-indistinct",
+      "title": "Past four series the tail shares one grey, or is folded away",
+      "kind": "visual-quality",
+      "severity": "high",
+      "probe": "count-palette",
+      "rule": "Only the corporate colours may be used ('All other colors from the palette are not'), and a reader must still tell series apart. Within the brand that leaves black/white tints for the tail.",
+      "current": "electricity-mix-area: Nuclear, Wind & solar and Other are all #8b8b8b. Only hairline white seams separate them, and the key shows three identical grey swatches. browser-pie instead folds Firefox and Other into one grey 'Others (2)' slice, a label the data never had. The same exhaustion has two different outcomes.",
+      "expected": "Tail series in distinct neutral tints (e.g. #8b8b8b, #b3b3b3, #d6d6d6) so each stays identifiable, and the same rule on every chart type: no folding unless the chart asks.",
+      "proposal": "Let `ink.series.overflow` take a list of inks (a neutral ramp) that the tail steps through before folding; report when a fold happens and keep pies and areas on the same rule.",
+      "charts": [
+        "electricity-mix-area",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "millions-rescaled-on-ticks",
+      "title": "A field already in millions is rescaled to M/B on the ticks",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Reconstructed (no DHL rule readable): the deck names the unit ('Population, millions, 2023') and the ticks stay bare (hand-made panel: 0 500 1,000 1,500).",
+      "current": "Signature and logo cards: the field is annotated `unit: 'm'` and the ticks read '0 500M 1B 1.5B', a second unit system under a 'millions' deck, plus a 'Population' axis title. The ThemeSpec doc says a value already in millions is never compacted again. The gallery tile, with no unit annotation, prints 0 500 1,000 1,500.",
+      "expected": "0 500 1,000 1,500, with the unit stated once in the deck.",
+      "proposal": "Format a field with a scale unit in its own unit (no ×10⁶ rescale), and leave the unit out of the ticks when the deck or title states it."
+    },
+    {
+      "id": "small-yellow-dots-vanish",
+      "title": "Small DHL-yellow dots barely show on white",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "per-mark-palette",
+      "rule": "Yellow is a corporate chart colour; #FFCC00 is ~1.6:1 against white.",
+      "current": "gapminder-bubble: the Africa dots are #FFCC00 with no edge, because the default `minContrast.fill` of 1.25 lets the ink pass. The 64-year dot near 13,000 is ~4px across and nearly invisible. The darkening that lines now get does not reach dots.",
+      "expected": "Yellow dots with a thin darker edge (or yellow kept for large fills only), so every dot holds against the page.",
+      "proposal": "Apply `minContrast.stroke` (or a size-aware threshold) to dots under ~40px², or let the house state `ink.series.byMark.point` without yellow.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "brand-red-on-cold-bars",
+      "title": "Below-average decades painted DHL Red, warm ones black",
+      "kind": "visual-quality",
+      "severity": "low",
+      "rule": "Red is DHL's signal colour. With no status colours named, a sign split should not borrow it for one side arbitrarily.",
+      "current": "temp-anomaly: the 1880s–1920s and 1960s bars are #D40511 and the rising 1940s–2020s bars black, simply categorical order. The cold side reads as the alarm.",
+      "expected": "One ink for all bars on the zero rule, or the warm side in red if the split is coloured.",
+      "proposal": "House theme: `ink.series.selection.signed: 'single'` (not available today: options are categorical/status/diverging/sequential) or name `status` inks.",
+      "charts": [
+        "temp-anomaly"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis and context inks",
+      "need": "The subject in DHL Red, everything else a light grey.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "neutral tail ramp",
+      "need": "Series past the corporate three stepping through brand-neutral greys rather than one shared grey.",
+      "proposal": "ink.series.overflow: string | string[]",
+      "probe": "count-palette"
+    },
+    {
+      "term": "stroke casing",
+      "need": "A light brand ink kept as-is on lines but cased in a hairline of dark ink, rather than darkened.",
+      "proposal": "ink.series.minContrast.remedy: 'darken' | 'casing'",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "Office theme import",
+      "need": "Ink taken from the corporate PowerPoint theme (dk1/lt1/accents), its top row flagged as the corporate subset.",
+      "proposal": "ink.import: { officeTheme: url } or a thmx → ThemeSpec converter",
+      "probe": "office-theme-import"
+    },
+    {
+      "term": "font source",
+      "need": "Load the Delivery webfont, or name a metric-compatible fallback the compiler measures with.",
+      "proposal": "type.fontSources: [{ family, url }] and type.fallback",
+      "probe": "font-source"
+    },
+    {
+      "term": "single-ink signed bars",
+      "need": "Bars that cross zero kept in one ink when the house has no status colours.",
+      "proposal": "ink.series.selection.signed: 'single'"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "Vertical gridlines behind horizontal bars; axis title 'Population' drops the headline's '(millions)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'decade', orphaning '(°C vs 1951–1980)'.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Cold decades in DHL Red, warm in black."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold drawn red and Bronze yellow: the categorical order fights the medal names.",
+        "Country names are drawn ~9px, smaller than the 11px value ticks ('United States' shrunk to fit rather than wrapped as in electricity-stacked)."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Nuclear in red stacks on top and carries the eye; key title 'Source' reads like a source line."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Germany's yellow line (#F2C200) is still the weakest line.",
+        "Y title 'EV share (%)' repeats the headline's '(%)'.",
+        "Rotated 'EV share (%)' y title repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Nuclear, Wind & solar and Other share #8b8b8b; three identical grey key swatches.",
+        "Y title 'Generation (TWh)' over a 0%–100% share axis; '%' on every tick."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Firefox and Other folded into 'Others (2)'."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Small yellow Africa dots nearly vanish.",
+        "Log x carries only 10,000 and 100,000; the rightmost Asia dot sits on the plot's right edge."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Sequential ramp runs from near-white pink to DHL Red, so cold Moscow months read as faint warmth rather than cold."
+      ]
+    }
+  ]
+}

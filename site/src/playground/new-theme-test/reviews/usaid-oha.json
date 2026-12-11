@@ -1,0 +1,222 @@
+{
+  "id": "usaid-oha",
+  "date": "2026-12-01",
+  "verdict": "Close to glitr's si_style. Bold ALL-CAPS takeaway titles flush with the y labels, a plain deck, thin #D3D3D3 value gridlines, no ticks or axis lines, OHA blues and coloured series-end names all read as OHA. What gives it away is the headline, which wraps at the plot's width ('DESKTOP BROWSER MARKET / SHARE, 2024' in a tile three times that wide). Next is the axis title that returns, even rotated, whenever the author writes a deck.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The headline is now in capitals and the deck is drawn as written (no '; Tests'). Still off: the remainder bars are Viking blue under a titled 'Result: Positive / Negative' key, which starts ~100px right of the headline, not grey context. There is a 'Tests' x title. The ruler runs on to 80,000 (see new gap). The headline breaks after 'HALF OF' where the hand-made panel holds one line at the same width. No caption, as the probe gives no source."
+    },
+    {
+      "id": "caps-title",
+      "status": "closed",
+      "note": "'INDIA AND CHINA HOLD OVER A THIRD OF HUMANITY' is drawn in bold capitals, flush with the 'United States' label, matching the hand-made panel; `type.headline.case: 'upper'` is honoured in every gallery tile too."
+    },
+    {
+      "id": "caption-bottom-right",
+      "status": "closed",
+      "note": "'Source: PEPFAR MER (FY2023 Q4) | Ref Id: 7b3c' sits right-aligned under the plot in Suva grey, its right edge level with the ruler's end, as in the hand-made panel. Notes and caveats lines still have no slot of their own (see vocabulary)."
+    },
+    {
+      "id": "focus-grey",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme. ThemeSpec still has no emphasis or context ink. Every bar takes Midnight Blue unless a ChartUpdate `set-style` names Nigeria, and the house cannot say 'the rest in grey30k #BCBEC0'."
+    },
+    {
+      "id": "legend-in-subtitle",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme and the gallery. `LegendPlacement` still has no in-text form, and the deck is plain text. The accepted fallback works: ev-share and electricity-mix-area name their series at the line ends in their own inks."
+    },
+    {
+      "id": "swoopy-annotation",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from types.ts. A ChartUpdate `annotate-text` can now place words beside a mark in `type.annotation`. But there is still no connector vocabulary (curved, thin, grey), and no way to set a sentence away from the point it explains."
+    },
+    {
+      "id": "horizontal-labels",
+      "status": "closed",
+      "note": "France, Germany, China and Brazil stand flat, and 'United States' wraps onto two lines; nothing is turned. The key now sits on top. Gallery decade and month axes are flat too. The same card draws a rotated 'Share (%)' y title (see new gap) and only three ticks (0, 50, 100)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "axis-title-returns-with-deck",
+      "title": "Axis titles come back, even rotated, when the author writes a deck",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "'Axis titles/labels should be used sparingly … only when it's unclear what the values are'; the subtitle carries the measure, and text is always horizontal (p5).",
+      "current": "With `axisTitles: 'omit'`, gallery tiles that have no deck move the measure into it ('Count', 'Share'). But where the author gives a deck, the title is drawn on the axis: a rotated 'Share (%)' up the y axis (horizontal-labels card), 'Population' under the x ruler (caps-title and caption cards), 'Tests' (signature).",
+      "expected": "No axis title: the author's deck ('Population in millions, 2023', '% of total') already states the measure. Never a rotated title.",
+      "proposal": "Under `omit`, drop the title when an author deck is present rather than restoring it to the axis; never fall back to `rotated` when the theme's placement is unset and the house forbids turned text."
+    },
+    {
+      "id": "headline-wraps-at-plot-width",
+      "title": "Headlines wrap at the plot's width, far short of the canvas",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "title-wrapping",
+      "rule": "One ALL-CAPS takeaway line across a 16:9 slide, left-aligned with the leftmost y label (si_style_xgrid-1.png, oha-chart-elements.png).",
+      "current": "browser-pie breaks 'DESKTOP BROWSER MARKET / SHARE, 2024' at ~200px in a ~490px tile. medals-grouped orphans 'TOP NATIONS', ev-share 'CAR SALES (%)', and electricity-stacked, electricity-mix-area, temp-anomaly and gapminder-bubble break as well. Signature card: 'SAGITTARIUS AND LIBRA RAN HALF OF / ALL HIV TESTS' where the hand-made panel holds one line.",
+      "expected": "One line where the canvas holds it; otherwise a balanced break.",
+      "proposal": "Fit the headline to the content width (canvas minus margins, from the leftmost label), not to the plot or the pie's diameter.",
+      "charts": [
+        "browser-pie",
+        "medals-grouped",
+        "ev-share",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "temp-anomaly",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "millions-recompacted",
+      "title": "A field already in millions printed as 500M / 1B / 1.5B",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "'Values use a comma separator and limit the use of decimal places'; units in the subtitle (si_style_xgrid: 20,000 40,000 60,000).",
+      "current": "caps-title and caption-bottom-right cards: Population is declared `unit: 'm'` and the deck says 'Population in millions', yet the ruler reads 0 500M 1B 1.5B. The gallery population tile, without the unit, reads 0 500 1,000 1,500. types.ts says a value already in millions is never compacted again.",
+      "expected": "0 500 1,000 1,500 under a deck that names millions.",
+      "proposal": "Honour the 'already scaled' rule for `unit: 'm'`; the house could also state `annotation.numberFormat.compact.show: 'never'`."
+    },
+    {
+      "id": "key-indented-from-title",
+      "title": "Top keys start at the plot edge, not under the subtitle",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend at the top, left-justified directly below the subtitle, which is flush with the leftmost y label.",
+      "current": "medals-grouped: the Gold/Silver/Bronze row starts ~22px right of the headline, at the plot's left edge. temp-anomaly: the 'Direction' key starts ~27px in. temp-heatmap: the gradient key starts ~60px right of the title and the 'Singapore' label. Keys also carry titles ('Direction', 'Source', 'Continent', 'Result') that glitr usually removes.",
+      "expected": "Key row starting at the headline's left edge, untitled.",
+      "proposal": "Align `legend.align: 'start'` to the title block's frame for top keys; add `legend.title: 'never'`.",
+      "charts": [
+        "medals-grouped",
+        "temp-anomaly",
+        "temp-heatmap",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "ruler-overshoots-bars",
+      "title": "Value ruler runs a whole step past the longest bar",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "gridline-style",
+      "rule": "si_style_xgrid-1.png: bars start flush against the labels and the 20,000 / 40,000 / 60,000 grid stops just past the 66,500 bar; no empty step.",
+      "current": "Signature card: the ruler runs to 80,000 with a gridline there, so about a quarter of the plot is empty past Sagittarius. The hand-made panel stops at the data.",
+      "expected": "The plot ends at the longest bar, its last gridline 60,000.",
+      "proposal": "House theme: `structure.axis.measure.ends: { bars: 'data' }` (the field exists)."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "in-text legend",
+      "need": "Series named by coloured words in the subtitle ('in Norway and China', each word in its line's colour), with no key.",
+      "proposal": "legend.placement: 'inText' (colouring series-name tokens in chart_spec.subtitle)",
+      "probe": "in-text-legend"
+    },
+    {
+      "term": "swoopy annotation connector",
+      "need": "Unboxed light sentence set off from the data and joined to it by a thin grey curved arrow.",
+      "proposal": "annotation.connector: { shape: 'curved' | 'straight' | 'elbow', weight, ink, arrowhead }",
+      "probe": "annotation"
+    },
+    {
+      "term": "focus and context inks",
+      "need": "The focus group in one OHA colour, everything else grey30k #BCBEC0.",
+      "proposal": "ink.series.emphasis / ink.series.context, read by ChartUpdate set-style `state: emphasized`",
+      "probe": "highlight"
+    },
+    {
+      "term": "caption notes and caveats",
+      "need": "Notes, caveats and the reference id as their own caption lines under 'Source: … | Ref Id: …', right-aligned.",
+      "proposal": "chart_spec.notes[] and chart_spec.refId, joined by source.separator in the caption",
+      "probe": "source-line"
+    },
+    {
+      "term": "untitled keys",
+      "need": "Keys with no field-name title.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' is the bare field name; the guide's subtitle is a sentence."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decade labels (~8px) set much smaller than the y labels.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Key titled 'Direction', indented from the title edge."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Headline breaks after '—', orphaning 'TOP NATIONS'.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source'.",
+        "Nuclear (Midnight) stacks on top; nothing sorts the columns by a share."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Deck 'EV share (%)' repeats the headline's '(%)'.",
+        "Headline wraps, orphaning 'CAR SALES (%)'."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "'%' on every tick despite `unit: never`.",
+        "Names at the area ends sit in a column right of the plot, each level with its band's right edge. 'Hydro' and 'Other' are darkened from their fills to stay legible, which is good."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Colour key on top, size key on the right: two edges, and the plot gives up ~80px.",
+        "The Africa dot at ~66 sits on the plot's left edge, half cut.",
+        "Log x axis carries only 10,000 and 100,000."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Headline wraps at ~200px in a ~490px tile.",
+        "Key wraps to a second row after three entries; circle swatches where the guide's keys are squares.",
+        "Pie centred in the tile while the title and key are left-aligned."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'.",
+        "Gradient labelled 0–30; its cold end (Moscow's winter) is unlabelled."
+      ]
+    }
+  ]
+}

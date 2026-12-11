@@ -1,0 +1,278 @@
+{
+  "id": "ibcs",
+  "date": "2026-12-01",
+  "verdict": "Simple bar charts now read as IBCS: dark-grey bars with every value printed, no value axis, no grid and a black baseline (population, medals-grouped). The notation itself gives it away. PY, AC, PL and FC are still just greys in a key, ordered by series index, with no outline, no hatching, no overlap and no variance tiers, so the guide's specimens cannot be drawn.",
+  "likeness": 2,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Unchanged in substance. Two dodged columns a month under a 'Scenario PY AC FC' key: AC light grey first, PY darkest second (the notation inverted). In Oct–Dec, FC takes AC's slot in a mid grey only a step from AC. No values print, so a 0–250 value axis and a quiet grid come back. A rotated 'Contribution margin (mUSD)' title is drawn although `axisTitles: 'omit'` and the deck already names it (new gap). No tiers, no Sep|Oct rule, no comment."
+    },
+    {
+      "id": "scenario-notation",
+      "status": "open",
+      "note": "Values now print over every column and the value axis is gone. The notation is unchanged: three columns dodged side by side per quarter, with AC light grey ('30'), PL mid grey ('28') and PY darkest ('26'), and Q4's FC '61' pale grey in AC's slot. There is no outline, hatch or overlap, and no names beside Q1/Q4. ThemeSpec still binds inks to series order, not to a scenario."
+    },
+    {
+      "id": "variance-tiers",
+      "status": "improved",
+      "note": "The ΔPL bars now take the house green #8CB400 and red #FF0000 from a black rule at zero, and Cologne's '−97' sits clear of its row label. Still wrong: positives unsigned ('34', '31', '10', '9'); a second black category rule at the plot's left edge besides the zero rule; no AC/PL base tier, no ΔPL% pin tier, no tier headers. There is no variance template."
+    },
+    {
+      "id": "forecast-hatching",
+      "status": "open",
+      "note": "Side fix: the month labels are now flat. The gap itself is unchanged: Oct–Dec are flat light grey under an 'AC / FC' key, with no hatch and no Sep|Oct rule. `marks.texture` (patterns by series index) now exists and could hatch the second series of every chart, but not FC alone; the house does not use it."
+    },
+    {
+      "id": "variance-polarity",
+      "status": "open",
+      "note": "Now visibly wrong in the way the gap predicted. With status inks applied by sign, the cost rises (Personnel 12, Energy 6, IT 3) are green and the falls red, the reverse of IBCS. The gallery temp-anomaly likewise paints warming green. Labels unsigned. A black zero rule now stands at zero, with a second category rule at the left edge. There is no polarity field."
+    },
+    {
+      "id": "structured-title",
+      "status": "open",
+      "note": "No panels on this card. Judged from the others: the message is the headline and entity/measure/unit/period run together as one deck ('Alpha Tools Corporation, contribution margin in mUSD, 2019 PY, AC and FC'). There is no rule under the message and no bold measure. A `belowTitle` rule exists, but it sits under the whole block, not between message and title."
+    },
+    {
+      "id": "no-pies",
+      "status": "open",
+      "note": "The pie is still drawn, with no values: Chrome dark, then Safari, Edge, and Firefox and Other as two near-white slices barely set apart. A circle-swatch key wraps onto two rows above it. A theme still cannot discourage or substitute a chart type."
+    },
+    {
+      "id": "comment-markers",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme and vocabulary. ChartUpdate now offers `annotate-enclosure` with `shape: 'ellipse'`, which could stand in for the blue highlight ellipse per chart. Circled-number markers keyed to numbered notes still have no slot, and the theme cannot set their style."
+    },
+    {
+      "id": "labels-replace-axis",
+      "status": "closed",
+      "note": "Medals card and gallery medals-grouped: all fifteen counts above their columns, no value axis, no grid, a black baseline, matching the hand-made panel. Stacked columns and lines still keep the ruler and a restored grid (new gap)."
+    },
+    {
+      "id": "series-text-ink",
+      "status": "improved",
+      "note": "Names are darkened to ~3:1, so 'United States' and 'China' are now legible. They are still in the greys rather than black, and without the last value ('Norway 93'). `legend.endValue` and `ink.series.categoricalText` both exist; the house sets neither."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "rotated-title-despite-omit",
+      "title": "Rotated y title drawn when the chart has a deck, despite axisTitles: omit",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No value axis and no axis titles; the measure and unit sit in the title's second line ('Contribution margin in mUSD').",
+      "current": "Signature card: a rotated 'Contribution margin (mUSD)' stands left of the 0–250 ruler. Series-text-ink card: a rotated 'EV share (%)'. Both charts have their own deck. Gallery charts without a deck move the title into the deck as asked.",
+      "expected": "No axis title wherever `axisTitles: 'omit'`. If the deck already names the measure, the title is dropped, not rotated back in.",
+      "proposal": "When `omit` finds a written deck, drop the title (or append it) rather than falling back to the rotated placement."
+    },
+    {
+      "id": "ruler-returns-on-lines-and-stacks",
+      "title": "Lines and stacked columns keep the value axis and a restored grid",
+      "kind": "realization",
+      "severity": "high",
+      "probe": "labels-replace-axis",
+      "rule": "'Replace grid lines & value axes with data labels': stacked segments carry their values; lines carry the last value at the end ('Norway 93').",
+      "current": "electricity-stacked: no segment values, a 0–100 ruler and light gridlines, although France's 65-point Nuclear segment has ample room. us-unemployment and ev-share: 0–10 / 0–100 rulers with light gridlines; electricity-mix-area a 0%–100% ruler. The theme says `grid.measure: 'omit'` and `dataLabels.show: 'always'`.",
+      "expected": "Segment values inside the stacks and no ruler. Lines named with their last value and no ruler, or the ruler without grid if the house keeps one.",
+      "proposal": "Print stack-segment labels under `show: 'always'` where they fit. Let `legend.endValue` count as printed values for `suppressWhenValuesPrinted`. Honour a stated `grid.measure: 'omit'` over the grid-restored floor.",
+      "charts": [
+        "electricity-stacked",
+        "us-unemployment",
+        "ev-share",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pale-ladder-steps",
+      "title": "The lightest greys nearly vanish on white",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "rule": "Categories are told apart by position and a ladder of solid greys; every mark must read (IBCS UN 'unify', SI 'simplify').",
+      "current": "#D9D9D9 (4th ink and overflow) passes the default 1.25:1 fill floor, so it gets no edge. gapminder-bubble: Africa's dots are barely visible. browser-pie: Firefox and Other are two near-white slices with no cut between them. electricity-mix-area: Wind & solar and Other are an indistinct pale band whose end labels read grey on white.",
+      "expected": "Every fill visible: a darker ladder step, or a thin #404040 outline on the pale fills, as IBCS templates draw PL.",
+      "proposal": "House: `ink.series.minContrast.fill: 1.6` (Flint then edges light fills). Flint could also apply the floor to dots and wedges, not only bars.",
+      "charts": [
+        "gapminder-bubble",
+        "browser-pie",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "two-rules-on-signed-bars",
+      "title": "Signed columns get a zero rule and a second axis line at the plot bottom",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "One baseline: the black axis at zero, category labels beside it (fig20 ΔPY tier: labels hang from the zero line).",
+      "current": "temp-anomaly: a black rule at 0 (y=243) and a grey category axis line at y=294 under the 1880s–1920s negatives, with the decade labels below that. Variance cards: a black zero rule plus a category rule at the left edge.",
+      "expected": "Only the zero rule, with the category labels at the plot edge and no second line.",
+      "proposal": "When `baseline` draws at zero inside the domain, omit the categorical axis line (or let `structure.axis.categorical.line` defer to the baseline).",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "unsigned-variance-labels",
+      "title": "Variance values print without their sign",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "number-format",
+      "rule": "Variances are always signed: '+13', '−5', '+4%' (fig20 and fig23 labels).",
+      "current": "temp-anomaly prints '0.12', '0.26' … '1.02' above zero; the variance-tiers card '34', '31', '10'. `numberFormat.signed: true` would also sign population ('+1,429') and medal counts.",
+      "expected": "'+' on positive values of signed/variance measures only.",
+      "proposal": "annotation.numberFormat.signed: 'always' | 'whenDomainCrossesZero' | 'never'",
+      "charts": [
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "key-above-bars",
+      "title": "Bar series named in a key above, not written beside the columns",
+      "kind": "realization",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Scenario/series names written beside the first or last column (fig04: 'AC' 'PY' left of Q1, 'PL' 'FC' right of Q4); no key boxes.",
+      "current": "medals-grouped, electricity-stacked ('Source' heading) and temp-anomaly ('Direction' heading) draw a square-swatch key under the deck. The theme asks for `['seriesEnd', 'inline', 'top']`; `inline` is not realized for bars.",
+      "expected": "Names beside the last group's columns or segments (France: Gold Silver Bronze; Brazil: Nuclear Renewables Fossil).",
+      "proposal": "Realize `inline` for grouped and stacked bars as labels beside the last band.",
+      "charts": [
+        "medals-grouped",
+        "electricity-stacked",
+        "temp-anomaly"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "scenario notation",
+      "need": "AC solid dark, PY solid light, PL outlined white, FC hatched, bound to the scenario value rather than series order, with the reference drawn behind and offset.",
+      "proposal": "ink.scenario: { AC|PY|PL|FC|BU: { fill: 'solid'|'outline'|'hatch', ink } } plus marks.referenceArrangement: { mode: 'overlap', offset }",
+      "probe": "scenario-notation"
+    },
+    {
+      "term": "period separator",
+      "need": "A thin vertical rule where actuals end and forecasts begin, through every tier.",
+      "proposal": "structure.scenarioBoundary: { presence, weight }",
+      "probe": "forecast-style"
+    },
+    {
+      "term": "variance polarity",
+      "need": "Green for good and red for bad by business impact; a cost rise is red. The tier header shows '(↓)'.",
+      "proposal": "semantic polarity: 'lowerIsBetter' on the measure, with ink.series.status read as good/bad"
+    },
+    {
+      "term": "pin geometry",
+      "need": "ΔPY% drawn as thin stems with square heads.",
+      "proposal": "geometry.pin: { stemWidth, head: 'square', headSize }"
+    },
+    {
+      "term": "message rule",
+      "need": "A rule between the message headline and the who/what/when lines, with the measure bold inside the title.",
+      "proposal": "furniture { kind: 'rule', at: 'belowHeadline' } and type.deckEmphasis for a chart_spec.titleLines.measure"
+    },
+    {
+      "term": "chart-type policy",
+      "need": "Pies, rings, gauges, radar and funnels discouraged, with columns/bars as the substitute.",
+      "proposal": "chartPolicy: { discouraged: [...], substitute: { 'Pie Chart': 'Bar Chart' } }",
+      "probe": "chart-type-policy"
+    },
+    {
+      "term": "signed variances",
+      "need": "'+' only where a measure can be negative.",
+      "proposal": "annotation.numberFormat.signed: 'whenDomainCrossesZero'",
+      "probe": "number-format"
+    },
+    {
+      "term": "comment markers",
+      "need": "Circled numbers on marks keyed to numbered notes below the chart.",
+      "proposal": "annotation.commentMarker: 'circledNumber' with chart_spec notes anchored to data",
+      "probe": "annotation"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Value axis 0–10 and light gridlines, despite `grid.measure: 'omit'`.",
+        "No end label or last value ('3.6').",
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps, leaving '(°C vs 1951–1980)' on line two.",
+        "Warming painted green and cooling red: by sign, not by impact.",
+        "Positive values unsigned ('0.26', '1.02'); negatives carry '−'.",
+        "Black zero rule, plus a grey category line at the plot bottom above the decade labels.",
+        "'Direction' key above instead of words beside the bars."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Value axis 0–100 with faint gridlines remains.",
+        "'China' and 'United States' end labels in pale grey, no last values.",
+        "Deck 'EV share (%)' repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' adds nothing; IBCS would write 'Population in millions / 2023'.",
+        "Values are printed with no axis or grid, as IBCS asks."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Category and key labels (~9px) smaller than the value labels (~11px).",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "No segment values; 0–100 ruler and gridlines return.",
+        "Key heading 'Source' reads as a source line.",
+        "'United States' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Headline wraps, orphaning '1990–2020 (share)'.",
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "'%' on every tick despite `unit: 'never'`.",
+        "Nuclear, Wind & solar and Other are near-white bands; their end labels are pale grey.",
+        "X labels every 5 years (1995, 2005, 2015) on decade data.",
+        "Value ruler remains (no values at the line ends)."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa's #D9D9D9 dots nearly invisible; Americas and Asia greys hard to tell apart.",
+        "Two keys at the top take ~45px above the plot.",
+        "No y axis line; x labelled only at 10,000 and 100,000.",
+        "Deck 'Life expectancy' stands in for the y title."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "No values on the slices.",
+        "Firefox and Other near-white with no visible cut."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The diverging ramp runs pale blue to dark grey, so hot cells wear the actual-scenario grey.",
+        "Key labels '−10' and '0' crowd at the left end; key title 'Temp (°C)' repeats the headline's '(°C)'."
+      ]
+    }
+  ]
+}

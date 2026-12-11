@@ -1,0 +1,254 @@
+{
+  "id": "shopify-polaris",
+  "date": "2026-12-01",
+  "verdict": "The ink reads as polaris-viz: #13ACF0 first, smooth 2px splines over a fading wash, pale horizontal gridlines, flat labels and a key under the plot. What gives it away is the axes: y labels are right-aligned and centred on their gridlines, axis titles the theme omits still print ('Sales', 'Anomaly (°C)'), and dates read 'April 2024 … 9' instead of '1 Apr … 14 Apr'.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Better: the fading wash under the splines, money compacted ($1k, $2k), and the key under the plot with line swatches. Still wrong: y labels right-aligned and centred on their lines; a flat 'Sales' title over the axis; a 'Channel' key heading; three guides ($2k, $1k, 0, where the specimen has five); x labels 'April 2024' and '9' only; no card on the grey page. The washes under all four lines pile into a lilac field the specimen does not have (new gap)."
+    },
+    {
+      "id": "labels-above-gridlines",
+      "status": "open",
+      "note": "Unchanged in every chart: y labels right-aligned beside the plot, vertically centred on their gridlines (signature, us-unemployment, medals-grouped). types.ts still has no field for where a label sits against its gridline or which edge it aligns to."
+    },
+    {
+      "id": "negative-60",
+      "status": "open",
+      "note": "Card: all nine decades in full #13ACF0, so the sign shows by position alone. Decade labels are flat now. A rotated 'Anomaly (°C)' title appears, and ticks mix decimals (1.5, 1, 0.5). The gallery temp-anomaly is further off: it colours by Direction, below-average #13ACF0 and above-average indigo #6A42E9, against 'Use one color for all bars'. There is still no opacity-by-sign field."
+    },
+    {
+      "id": "labels-above-bars",
+      "status": "regressed",
+      "note": "Values still print inside the bar ends, but in near-black ink, where the card's earlier observation recorded white; the guide asks for white. Names stay beside the bars on a left axis. A '0 500M 1B 1.5B' axis titled 'Population' stays under the plot. The values carry 'M' ('1,429M') under a deck that already says millions. Better: the deck no longer adds '; Population (m)'."
+    },
+    {
+      "id": "comparison-period",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme file. The chart spec still has no comparison role and the theme no comparison ink, so last year takes palette colour 2 (indigo #6A42E9) like another channel."
+    },
+    {
+      "id": "gradient-area",
+      "status": "closed",
+      "note": "Gradient card: the spline sits over a #13ACF0 fill that fades to clear at the baseline, as in the hand-made panel. The panel's other differences belong to other gaps: a rotated 'Sales' title, $2k/$1k/0 ticks, 'April 2024 … 9' dates."
+    },
+    {
+      "id": "axis-text",
+      "status": "improved",
+      "note": "Money now compacts: '$1k', '$2k' (signature, gradient). Still off: no '.0' ('$1k', not '$1.0k'); the floor prints a bare '0' with no '$'; steps of $1k leave three labels where the specimen has five. Dates are worse: only 'April 2024' and '9' on fourteen days, against '1 Apr, 4 Apr … 14 Apr'. No ThemeSpec field shapes dates."
+    },
+    {
+      "id": "no-slant",
+      "status": "closed",
+      "note": "The card has no panels. Judged from the negative-60 card and gallery temp-anomaly: 1880s … 2020s stand flat. electricity-stacked wraps 'United States' instead of turning it."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Flint panel: the light chart only. `variants` may not vary `ink`, so the #1F1F25 container, #DADADD labels and dim grid cannot be paired with the light theme."
+    },
+    {
+      "id": "tooltip",
+      "status": "open",
+      "note": "The Flint panel shows the line and wash only, plus a rotated 'Unemployment (%)' title. Its ruler floats at 3–10, with an off-step '3' label half a step under '4' and the wash filling down to 3. `interaction` still has no tooltip surface, layout or crosshair."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "omitted-axis-titles-drawn",
+      "title": "Axis titles print although the theme omits them",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles: labels alone, the question in the title (multiseries and comparison specimens). The theme states `annotation.axisTitles: 'omit'`.",
+      "current": "The negative-60 card draws a rotated 'Anomaly (°C)', the gradient card a rotated 'Sales', and the tooltip card a rotated 'Unemployment (%)', each beside a deck that already names the measure. The signature prints a flat 'Sales' over its axis. gapminder-bubble keeps 'GDP per capita' under x, and the labels-above-bars card keeps 'Population' under its value axis.",
+      "expected": "No axis titles where the author wrote a deck. Without a deck, at most the unit after the deck, as `omit` documents.",
+      "proposal": "Honour `axisTitles: 'omit'` on every axis: drop the title when a deck exists, else move it to the deck. Never fall back to a rotated title.",
+      "charts": [
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "unit-every-tick-uneven",
+      "title": "`unit: everyTick` drawn on some rulers, not others",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Y labels carry their unit ('$1.0k'); the theme states `annotation.unit: 'everyTick'`.",
+      "current": "us-unemployment prints '0 5 10' and ev-share and electricity-stacked '0 50 100', all without '%'. electricity-mix-area prints '0% 50% 100%'. Money rulers drop the '$' at the floor ('$2k', '$1k', '0'), in the signature and gradient cards.",
+      "expected": "'0% 5% 10%' on every percent ruler; '$0 $500 $1.0k …' with the symbol on the floor too.",
+      "proposal": "Apply `annotation.unit` to percent-unit fields (not only to normalised stacks), and keep the currency symbol on zero.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "wash-under-every-series",
+      "title": "The fading wash under four overlapping lines makes a muddy field",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "gradient-fill",
+      "rule": "Multiseries specimen: four contrasting lines on a clean plot, with no fills. The gradient belongs to the single-series line.",
+      "current": "Signature and ev-share: every line carries its own 0.3 fade, and the fades overlap. In the signature, Point of sale and Shop app sit in a lilac band under Online store's blue. In ev-share, Norway's wash fills the plot below ~90, so China, Germany and the US are drawn inside a blue field with China's indigo wash on top of it.",
+      "expected": "Lines only when there is more than one series, and the wash for a lone series (gradient card).",
+      "proposal": "The house can state this: `variants: [{ when: { seriesCount: { gt: 1 } }, then: { geometry: { line: { wash: 'none' } } }, because: 'specimen' }]`. Flint could default to that too.",
+      "charts": [
+        "ev-share"
+      ]
+    },
+    {
+      "id": "compact-suffix-case",
+      "title": "Compacted numbers in upper-case M/B, not the guide's lower-case",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "number-format",
+      "rule": "'Abbreviate using ‘k’ for thousand, ‘b’ for billion' — at most 3 numerals, 1 decimal, 1 letter.",
+      "current": "Labels-above-bars card: the axis reads '0 500M 1B 1.5B' and the values '1,429M' (four numerals plus a letter) under a deck that already says millions. Meanwhile gapminder-bubble's axis prints lower-case '2k 5k … 100k', so the case changes by magnitude. The theme leaves `compact.style` unset.",
+      "expected": "'1.4b', '340m' or, with millions in the deck, bare '1,429'.",
+      "proposal": "House: `annotation.numberFormat.compact.style: 'lower'`. Flint: don't compact a value the deck already scales."
+    },
+    {
+      "id": "floating-floor-label",
+      "title": "Floating floor adds an off-step label and a wash that stops short of zero",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "zero-line",
+      "rule": "polaris-viz rulers start at zero on round steps (tooltip expected panel: 0%–12%).",
+      "current": "Tooltip card: the ruler runs 10, 8, 6, 4, then an off-step '3' half a step lower, and the fade fills down to 3, so the area claims a quantity it doesn't measure. The gallery us-unemployment (0 5 10) does start at zero.",
+      "expected": "Ruler from 0 on 2-point steps; or, if it floats, no extra floor label and no wash.",
+      "proposal": "Suppress the off-step floor label; turn `wash` off when the measure axis does not include zero."
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "label above gridline, left-aligned",
+      "need": "Y labels flush with the card's left padding, baseline just above their gridline; gridlines start at the plot.",
+      "proposal": "structure.axis.measure.labelPosition: 'aboveGridline' with labelAlign: 'blockEdge'",
+      "probe": "axis-label-on-gridline"
+    },
+    {
+      "term": "negative at reduced opacity",
+      "need": "One ink for all bars, with negative bars at 60% of it, separate from the status (trend) inks.",
+      "proposal": "ink.series.selection.signed: 'single' plus geometry.band.negativeOpacity: 0.6",
+      "probe": "signed-ink"
+    },
+    {
+      "term": "comparison series",
+      "need": "The previous period drawn grey beside the current period in the series colour.",
+      "proposal": "ink.series.comparison, read by a chart_spec series role 'comparison'",
+      "probe": "highlight"
+    },
+    {
+      "term": "date tick formats",
+      "need": "'10 Apr' for days, 'Mon' for weekdays, 'Apr 2011' for months, '12am' for hours.",
+      "proposal": "annotation.dateLabels: { day: 'd MMM', weekday: 'EEE', month: 'MMM yyyy', time: 'ha' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "fixed decimals in compacted ticks",
+      "need": "'$1.0k', '$2.0k': one decimal kept on every compacted tick.",
+      "proposal": "annotation.numberFormat.compact.decimals: 'fixed'",
+      "probe": "number-format"
+    },
+    {
+      "term": "dark mode",
+      "need": "#1F1F25 container, #DADADD labels, dim gridlines, #2E2E36 tooltip; same series order.",
+      "proposal": "modes.dark: { ink: { surface, text, structure } } chosen by the host",
+      "probe": "dark-mode"
+    },
+    {
+      "term": "tooltip and crosshair",
+      "need": "White rounded tooltip with the date in grey above the bold value; a 1px #CBCBCF crosshair.",
+      "proposal": "interaction.tooltip: { surface, text, radius, layout: 'titleThenValue' } and interaction.crosshair: { color, width }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "card on page",
+      "need": "The chart in a white rounded card on the admin's #F1F2F4 page.",
+      "proposal": "layout.container: { page, radius, padding }",
+      "probe": "card-container"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Deck 'Unemployment (%)' repeats the headline's '(%)'.",
+        "Ticks 0 5 10: three guides, with no '%' despite `unit: everyTick`."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Bars in two palette colours by Direction (#13ACF0 / indigo) against 'one colour for all bars'; no 60% tint.",
+        "Headline wraps, leaving '(°C vs 1951–1980)' alone on line two.",
+        "Ticks mix decimals: '1.5, 1, 0.5, 0, −0.5'.",
+        "Key heading 'Direction' adds nothing."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Norway's wash fills nearly the whole plot; the other three lines sit inside it.",
+        "Ticks 0 50 100 with no '%'; x labels 2018, 2020, 2022, with no label for the last year, 2023."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Deck 'Population' only restates the field.",
+        "Names stand beside the bars, and no values are printed; the guide puts each name above its bar and the value inside its end, with no value axis."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Deck 'Count' is the field name, not a question or measure.",
+        "Gold (#13ACF0) and Bronze (#597EED) are both blues; Silver is indigo."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Ticks 0 50 100 with no '%' while the mix-area tile prints '%'.",
+        "Nuclear (#13ACF0) and Fossil (#597EED) are both mid-blues; key heading 'Source'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share ruler.",
+        "'Other' (#9B3CDD) and 'Gas' (#6A42E9) are both violet and hard to tell apart.",
+        "Key of six wraps to two rows with circle swatches, while the line charts use strokes."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "x title 'GDP per capita' printed under `axisTitles: omit`.",
+        "Europe (#13ACF0) and Asia (#597EED) are both blues and hard to tell apart at small sizes.",
+        "The colour key's last entry 'Africa' touches the tile's right edge.",
+        "Headline wraps, leaving 'income per capita (2018)' on line two."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Full pie. polaris-viz draws donuts (36px thick, 2px corner radius); `geometry.arc.hole` is available but unset.",
+        "Key wraps after three entries ('Firefox', 'Other' on row two) with half the width free."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'.",
+        "The ramp runs pale to #13ACF0 only, so Singapore's year-round ~27° and Delhi's summer peak look alike."
+      ]
+    }
+  ]
+}

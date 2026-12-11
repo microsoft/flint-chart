@@ -1,5 +1,6 @@
 import type { ChartInteractionResolver } from '../../core/interaction-semantics';
 import type { ChartWarning } from '../../core/types';
+import type { AnnotationDesign } from '../../core/theme/types';
 import type { CanvasInteractionDef, ChartUpdatePresenter, InteractionContext } from '../../interactive/interactions';
 import type { GeoLevelConfig, GeoPreProjection } from './navigation-geo';
 
@@ -113,6 +114,8 @@ export interface VegaInteractionPlan {
     renderSelectionStyles?: Readonly<Record<string, SelectionStyle>>;
     selectionBoundary?: Readonly<SelectionBoundaryStyle>;
     continuousColorFocus?: Readonly<ContinuousColorFocusStyle>;
+    /** The house's accent and note text, for the annotation overlays. */
+    annotationDesign?: Readonly<AnnotationDesign>;
     navigationChannels?: readonly ('x' | 'y')[];
     /** Navigation moves a cartographic projection's extent rather than scale domains. */
     geoNavigation?: boolean;
@@ -122,11 +125,15 @@ export interface VegaInteractionPlan {
     geoPreProjection?: GeoPreProjection;
     /** The dataset a single-level map reads its focus and region viewports from (set once compiled). */
     geoFocusSource?: string;
+    /** The map's World Bank boundaries follow the zoom from coarse to medium (set once compiled). */
+    geoDetail?: boolean;
     /** Polar templates realize the primary X brush as an angular sector. */
     angularXBrush?: boolean;
     navigationAxes?: Partial<Record<'x' | 'y', VegaNavigationAxis>>;
     /** Unambiguous existing Cartesian scales available to external overlays. */
     overlayScales?: Partial<Record<'x' | 'y' | 'color', string>>;
+    /** On a map, the signal holding its live projection, through which overlays and regions placed by longitude and latitude are drawn. */
+    overlayProjectionSignal?: string;
     /** Mutable compiled inline source used by `set-data`. */
     mutableDataSource?: string;
     /** Whether the plan for these rows (the input's, where none are given) is a chart built differently from this one, so they cannot be swapped in. */
@@ -137,7 +144,7 @@ export interface VegaInteractionPlan {
     initialDataRows?: readonly Record<string, unknown>[];
     /** The rows the chart is built showing, where a filter's first rows are not `initialDataRows`. */
     drawnDataRows?: readonly Record<string, unknown>[];
-    /** Brings host rows into the compiled data's form (temporal values as the compiler writes them). */
+    /** Brings host rows into the compiled data's form: folded and aggregated as the encodings ask, temporal values as the compiler writes them. */
     prepareDataRows?: (rows: readonly Record<string, unknown>[]) => readonly Record<string, unknown>[];
     /** A value of a temporal field as the compiled data holds it, read the way the input rows are. */
     temporalValue?: (field: string, value: unknown) => unknown;

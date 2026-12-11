@@ -9,6 +9,7 @@ from .semantic_types import (
     get_zero_class,
     infer_ordinal_sort_order,
     infer_vis_category,
+    is_measure_type,
 )
 from .type_registry import get_registry_entry, is_registered
 
@@ -219,6 +220,20 @@ def resolve_aggregation_default(semantic_type: str) -> Optional[str]:
     return None
 
 
+def resolve_display_aggregate(cs: Optional[dict], aggregate: Optional[str] = None) -> Optional[str]:
+    """Port of resolveDisplayAggregate: how a chart combines a measure's rows per category.
+
+    Types with a default keep it; a measure with none (``Number``) takes the
+    encoding's own aggregate, else the mean.
+    """
+    if not cs or cs.get("aggregationDefault"):
+        return (cs or {}).get("aggregationDefault")
+    semantic_type = (cs.get("semanticAnnotation") or {}).get("semanticType")
+    if not semantic_type or not is_measure_type(semantic_type):
+        return None
+    return "sum" if aggregate in ("sum", "count") else "average"
+
+
 # ---------------------------------------------------------------------------
 # Zero baseline
 # ---------------------------------------------------------------------------
@@ -390,10 +405,11 @@ def resolve_canonical_order(
     semantic_type: str,
     annotation: dict[str, Any],
     values: list[Any],
+    locale: Any = None,
 ) -> Optional[list[str]]:
     if annotation.get("sortOrder") and len(annotation["sortOrder"]) > 0:
         return annotation["sortOrder"]
-    return infer_ordinal_sort_order(semantic_type, values)
+    return infer_ordinal_sort_order(semantic_type, values, locale)
 
 
 def resolve_cyclic(semantic_type: str) -> bool:
@@ -548,6 +564,7 @@ def resolve_field_semantics(
     input_value: Any,
     field_name: str,
     values: list[Any],
+    locale: Any = None,
 ) -> dict[str, Any]:
     annotation = normalize_annotation(input_value)
     semantic_type = annotation["semanticType"]
@@ -565,7 +582,7 @@ def resolve_field_semantics(
     zero_class = resolve_zero_class_from_annotation(semantic_type, annotation.get("intrinsicDomain"))
     scale_type = resolve_scale_type(semantic_type, numeric_values)
     domain_constraint = resolve_domain_constraint(semantic_type, annotation, values)
-    canonical_order = resolve_canonical_order(semantic_type, annotation, values)
+    canonical_order = resolve_canonical_order(semantic_type, annotation, values, locale)
     cyclic = resolve_cyclic(semantic_type)
     binning_suggested = resolve_binning_suggested(semantic_type, annotation.get("intrinsicDomain"))
     sort_direction = resolve_sort_direction(semantic_type)

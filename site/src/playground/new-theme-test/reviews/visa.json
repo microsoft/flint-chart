@@ -1,0 +1,252 @@
+{
+  "id": "visa",
+  "date": "2026-12-01",
+  "verdict": "The Visa Chart Components look is clearly there: a light Visa-blue headline, grey-violet deck, dashed value grid, hatched and outlined fills and k/m/b numbers. What most gives it away is the missing labels. Visa prints a value on every bar and point and names each line at its end, while Flint's gallery bars and lines carry no values and the lines are stroked in the pale fill tints.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "The hatch is now drawn, the headline is light (300) and ticks read 2m … 10m. Still missing: a value above each bar, 'Apr 17' month/year labels for all 12 bars (Flint prints only 'April July October 2018') and the data-table button. The hatch is darker than the #226092 bars, where the README specimen's is pale, so the bars read almost solid navy."
+    },
+    {
+      "id": "pattern-fill",
+      "status": "improved",
+      "note": "Closed for the fills: medals-grouped, electricity-stacked, temp-anomaly and the gap card draw each light fill hatched and outlined in a darker shade of its hue. Still open: the expected values above each bar in the series' text variant (no values are drawn), and the hatch ink is a computed darker shade, not the named `categorical_dark` variant."
+    },
+    {
+      "id": "number-format",
+      "status": "closed",
+      "note": "Card: 1.43b, 340m … 173m at the bar ends and 0, 500m, 1b, 1.5b on the axis, matching the hand-made panel. Where the field is already in millions (population tile, gapminder size key) Flint prints '1,000', '1,500' (see chart notes)."
+    },
+    {
+      "id": "series-ink-variants",
+      "status": "improved",
+      "note": "Vertex dots now take a darker edge, which comes close to the specimen's light dot with a dark outline. The lines are still stroked in the fill tints, though: China in #cacae7 is barely visible on the card and in ev-share. `ink.series.categoricalText` now exists, but the theme does not state it and no labels draw it. No field states a stroke variant apart from the fill."
+    },
+    {
+      "id": "line-value-labels",
+      "status": "open",
+      "note": "ev-share and us-unemployment: no value at any vertex and no series name at the line ends; the key above is the only identification. The card has no Flint panel; this is judged from the gallery."
+    },
+    {
+      "id": "in-text-legend",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme and types: `chart_spec.subtitle` is still a plain string, with no spans to tie a word to a series ink. ev-share keeps a separate key."
+    },
+    {
+      "id": "focus-hover-state",
+      "status": "open",
+      "note": "Flint's panel is the static hatched bar chart. ThemeSpec `interaction` still has only `tooltipFormat`, `selectionBoundary` and `highlight` (update paint): no hover or focus state, no dimming of the other marks, no data-table furniture."
+    },
+    {
+      "id": "tooltip-style",
+      "status": "open",
+      "note": "No tooltip box paint in `ThemeInteraction`. Left panel: the tick labels are now at full size (the earlier 8px shrink is gone). The line has no vertex dots: it has 24 readings, more than `countable` allows. The specimen dots every point; the house could state `marks.point.density: 'all'`."
+    },
+    {
+      "id": "headline-light",
+      "status": "closed",
+      "note": "The card has no Flint panel; this is judged from the gallery and the other cards. Every headline is drawn at 300 in #003EA9, matching the README specimen."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "labels-only-without-axis",
+      "title": "\"Always\" value labels are dropped wherever the value axis stays",
+      "kind": "expressiveness",
+      "severity": "high",
+      "probe": "value-label-placement",
+      "rule": "`dataLabelBar = { visible: true, placement: 'top' }` with `yAxis.gridVisible: true`: README bar specimen shows '1.4m' … '8.5m' above every bar and keeps the 1m–8m ruler and dashed grid.",
+      "current": "The theme states `dataLabels.show: 'always'`, but population, medals-grouped, temp-anomaly and electricity-stacked print no values. types.ts applies that habit only where the house drops the axis (`suppressWhenValuesPrinted`). The number-format card shows labels only because its chart spec sets `showTextLabels`.",
+      "expected": "A value above every bar (and every line vertex), with the ruler and grid still drawn.",
+      "proposal": "`dataLabels.alongsideAxis: true` (or `show: 'alwaysWithAxis'`) so a house can ask for both.",
+      "charts": [
+        "population",
+        "medals-grouped",
+        "temp-anomaly",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "line-key-dots",
+      "title": "Line keys show dots, not solid/dashed strokes",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-swatch",
+      "rule": "Line specimen key: a solid slate stroke for 'Card A', a dashed purple stroke for 'Card B'. VAP: '-o- Benchmark YoY' dashed with its marker.",
+      "current": "ev-share and the series-ink-variants card: each key entry is a filled circle (China's a faint dashed ring), so the dash that tells series apart never reaches the key. In electricity-mix-area the filled areas also key as hatched circles. types.ts says `swatch: 'auto'` gives a stroke for lines.",
+      "expected": "A short stroke in each series' dash (with its dot) for lines; a hatched square for areas, as for bars.",
+      "proposal": "With `redundantChannels` including `dash`, draw line swatches as stroked segments carrying the dash; key areas with squares.",
+      "charts": [
+        "ev-share",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pie-key-right-no-labels",
+      "title": "Pie ignores the top key and drops its slice labels",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Key top-left above the plot (`legend.placement: ['top']`). The pie component labels slices outside with their % ('normalized' format) and resolves collisions.",
+      "current": "browser-pie: the key stands to the right of the pie, and no slice carries its share. The pie sits left of centre with ~60px empty below it.",
+      "expected": "Key row under the headline (or no key), each slice labelled outside with its %, and the pie centred in the space left.",
+      "proposal": "Honour `placement: ['top']` for arc charts, and let `dataLabels.show: 'always'` reach pies with up to 5 slices.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "diverging-green-centre",
+      "title": "Red–blue diverging ramp turns green at its centre",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "ramp-interpolation",
+      "rule": "`diverging_RtoB` is a 10-step discrete scale (#a50026 … #ffcf7b | #afdbf1 … #2d4697) with no neutral middle and no green.",
+      "current": "temp-heatmap: cells near 0 °C (Moscow Mar, Nov) are mint green. Interpolating #ffcf7b to #afdbf1 in lab passes through green, a hue the guide never uses.",
+      "expected": "Pale yellow beside pale blue, either as discrete steps or meeting at a neutral.",
+      "proposal": "House: `ink.series.diverging.consumption: 'quantize'` (Visa's steps) or `neutral: '#f2f2f2'`. Flint could warn when an even-length ramp with no `neutral` interpolates across complementary hues.",
+      "charts": [
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "single-hatch-too-dark",
+      "title": "Single-series hatch is darker than the bar, not pale",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "pattern-fill",
+      "rule": "README bar specimen: #226092 bars with a pale (white ~35%) diagonal hatch. Categorical light fills take the dark variant as the hatch.",
+      "current": "population and the signature card hatch the #226092 bars in a darker navy, so they read almost solid. `marks.texture.ink` is one choice ('darker' | 'white') for every chart.",
+      "expected": "A white hatch on the single blue, and the dark hatch on light categorical fills.",
+      "proposal": "`marks.texture.ink: { single: 'white', categorical: 'darker' }`, or `'contrast'` (whichever of white or darker reads against the fill).",
+      "charts": [
+        "population"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "value labels alongside the axis",
+      "need": "Every bar and point labelled while the ruler and grid stay.",
+      "proposal": "dataLabels.alongsideAxis: true",
+      "probe": "value-label-placement"
+    },
+    {
+      "term": "stroke variant per hue",
+      "need": "Fill in `categorical_light`, lines and outlines in `categorical_dark`, text in `categorical_text`. `categoricalText` exists, but nothing separates stroke from fill.",
+      "proposal": "ink.series.categoricalStroke: string[] (parallel to categorical)",
+      "probe": "per-mark-palette"
+    },
+    {
+      "term": "untitled keys",
+      "need": "Visa keys never carry a title. `legend.title` only offers `whenAmbiguous` or `always`, so 'Direction', 'Source' and 'Continent' print.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "month/two-digit-year tick labels",
+      "need": "'Apr 17' on every band over two lines ('%b %y', wrapped). `timeContext` only names the larger period once, at its start and at each change.",
+      "proposal": "annotation.dateLabels: { pattern: '%b %y', wrap: 'twoLine', every: 'reading' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "texture ink by role",
+      "need": "A pale hatch on the single blue, a dark hatch on light categorical fills.",
+      "proposal": "marks.texture.ink: { single, categorical } or 'contrast'",
+      "probe": "pattern-fill"
+    },
+    {
+      "term": "hover/focus states and data-table toggle",
+      "need": "2px stroke on hover (3px on symbols), the others dimmed, a keyboard focus ring, a data-table button bottom-left.",
+      "proposal": "interaction.states: { hover: { strokeWidth, otherOpacity }, focus: { ring } } and furniture kind 'dataTableToggle'",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "tooltip box",
+      "need": "White box, 1px #565656 border, 3px radius, 0.5rem padding, 14px #222 text.",
+      "proposal": "interaction.tooltip: { surface, border, radius, padding, text }",
+      "probe": "tooltip-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "No vertex dots (24 readings, over the `countable` limit). The specimen dots every point; `marks.point.density: 'all'` is unset.",
+        "No value labels and no end label.",
+        "Headline wraps after 'rate,', leaving '2000–2023 (%)' on line two with ~80px free on line one."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Key titled 'Direction'; Visa keys are untitled.",
+        "Y ticks mix decimals: '1' between '1.2' and '0.8'.",
+        "No value labels on the bars."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "China line in #cacae7 is barely visible; the United States dotted line in #a19491 reads as a row of dots.",
+        "Key entries are dots, not dashed strokes.",
+        "No values at the vertices and no names at the line ends.",
+        "Key sits ~6px under the headline's second line, tighter than the gap between deck and key on the other tiles."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "No value labels; the ruler reads '1,000' and '1,500' (field in millions), where Visa would print 1b, 1.5b.",
+        "Dark hatch on #226092 makes the bars read solid navy."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "No value labels above the bars.",
+        "'United States' wraps onto two lines while the other names stand on one."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Key titled 'Source'.",
+        "'United States' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Axis title 'Generation (TWh)' over a 0%–100% share ruler.",
+        "Key wraps into two rows of three with ~120px free on the right, and the areas key as hatched circles."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Log x carries only '10,000' and '100,000', not 10k/100k: `compact` stays at its million threshold.",
+        "Size key reads '1,500' under 'Population (M)'; Visa would write 1.5b.",
+        "Key titled 'Continent'; the grey size key stands right of the plot, narrowing it."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key to the right despite `placement: ['top']`.",
+        "No slice labels.",
+        "Pie left of centre with an empty band below."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Mint-green cells at ~0 °C (Moscow Mar, Nov).",
+        "Colour key above the plot labels only −10, 0 and 40, with '−10' and '0' crowded at its left end.",
+        "Key sits between headline and plot ~6px under the headline, tighter than the gap between key and plot."
+      ]
+    }
+  ]
+}

@@ -8,7 +8,7 @@ import type { SemanticAnnotation, FormatSpec, DomainConstraint, TickConstraint }
 import type { ColorDecisionResult } from './color-decisions';
 import type { GeometryKind, ThemeGeometry, ThemeSpec } from './theme/types';
 import type { ChartInteractionSupport, InteractionSpec } from './interaction-spec';
-import type { ChartUpdateOp, UpdateTarget } from './interaction-contracts';
+import type { ChartUpdate, ChartUpdateOp, UpdateTarget } from './interaction-contracts';
 import type { ChartStructure, StructureContext } from './structure';
 import type { ViewNode } from './views';
 import type { FamilyMeasure } from './text-width';
@@ -66,8 +66,12 @@ export interface ChartEncoding {
     mid?: number;
     /** Colour channel: the measure extent the ramp spans, `[low, high]`, in place of the data's. */
     domain?: [number, number];
-    /** Colour channel: quantize a continuous measure into this many bins; `0` keeps the ramp continuous. */
-    bins?: number;
+    /**
+     * Colour channel: step a continuous measure into about this many classes; `0` keeps the ramp
+     * continuous. `'auto'` (the default) lets Flint choose: a diverging measure a few values stretch
+     * far out is classed at quantiles of its distance from the pivot, anything else stays continuous.
+     */
+    bins?: number | 'auto';
     /** Colour channel: colours bound to values, for this chart (the field's `colors`): `{ "Win": "#2a9d8f" }`. */
     colors?: Record<string, string>;
     /**
@@ -75,6 +79,13 @@ export interface ChartEncoding {
      * theme still decides whether a key is titled at all: a name given here renames it where it is.
      */
     title?: string | null;
+    /**
+     * `false` hides this channel's axis: its labels, ticks, line and title (gridlines stay the theme's
+     * call). Where the axis carried the field's unit, it moves to the value labels or the deck.
+     */
+    axis?: boolean;
+    /** `false` hides this axis's tick labels only; ticks, line and title stay. */
+    labels?: boolean;
 }
 
 /**
@@ -478,6 +489,8 @@ export interface LayoutResult {
      * within the stretch the canvas allows.
      */
     rowNamesAboveFit?: boolean;
+    /** Target plot aspect ratio (width ÷ height) from banking or explicit `equalAxes`, for continuous x/y plots. */
+    idealAspect?: number;
 
     /** Number of banded continuous items on each axis (0 if not banded-continuous) */
     xContinuousAsDiscrete: number;
@@ -502,6 +515,11 @@ export interface LayoutResult {
      * {@link titleFontSize}. Backends should use this for legend text.
      */
     legendFontSize: number;
+    /**
+     * The tick-label ceiling the canvas allowed before any band shrank its names: below the
+     * backend's base on a small (sub)plot. A tick size under it was shrunk for crowded bands.
+     */
+    tickBase?: number;
 
     /** Facet layout (if applicable) */
     facet?: {
@@ -560,7 +578,12 @@ export interface LayoutTrace {
  * inputs.
  */
 /** What a template reads to size its plot in the plan. */
-export type PlotPlanContext = Pick<InstantiateContext, 'layout' | 'canvasSize' | 'assembleOptions' | 'channelSemantics' | 'table' | 'fullTable' | 'semanticTypes' | 'chartProperties' | 'measureText'>;
+export type PlotPlanContext = Pick<InstantiateContext, 'layout' | 'canvasSize' | 'assembleOptions' | 'channelSemantics' | 'table' | 'fullTable' | 'semanticTypes' | 'chartProperties' | 'measureText'> & {
+    /** Original user-level encodings, where the plan has them. */
+    encodings?: Record<string, ChartEncoding>;
+    /** The room the title, keys and axes take round the plot, where the plan measured it (a template that `fillsCanvas`). */
+    reserve?: { width: number; height: number };
+};
 
 /** What a template reads to plan its views: the plot the plan sized and the gap it keeps between facet panels. */
 export type ViewPlanContext = PlotPlanContext & {
@@ -732,6 +755,14 @@ export type ChartPropertyDef = ChartProperty & {
      * only in the data-aware quick-config bar — without needing a separate flag.
      */
     check?: (ctx: OptionEvalContext) => { applicable: boolean; recommendedValue?: any };
+    /**
+     * Values a discrete property takes beside its options — a map's boundaries, as a file of its
+     * own — kept as given where this test accepts them. Any other value not among the options is
+     * dropped for the default, with a warning that quotes `acceptsLabel`.
+     */
+    accepts?: (value: unknown) => boolean;
+    /** What `accepts` takes, for the warning when a value is neither an option nor that. */
+    acceptsLabel?: string;
 };
 
 /**
@@ -1002,6 +1033,16 @@ export interface PlotOverhang {
     bottom: number;
     /** The marks fill the plot, as a pie or a radar does: no corner of it is free for a key. */
     fills?: boolean;
+    /**
+     * Where the marks stand, as boxes in plot px from its top-left, where the chart's axes do not
+     * say (a map's projected points and regions): a key inside the plot takes a corner none covers.
+     */
+    marks?: ReadonlyArray<{ x: number; y: number; width: number; height: number }>;
+    /**
+     * Points at their place in plot px (a map's, projected), each with its value as a share of the
+     * size field's largest where the points are sized: the plan draws each at the size its scale gives.
+     */
+    points?: ReadonlyArray<{ x: number; y: number; share?: number }>;
 }
 
 export interface ChartTemplateDef {
@@ -1162,12 +1203,29 @@ export interface ChartTemplateDef {
     planPlot?: (context: PlotPlanContext) => { width: number; height: number } | undefined;
 
     /**
+     * The plot grows to the canvas less its furniture, as a map does, rather than holding its base
+     * size where nothing presses on it. The plan measures the title, keys and axes on both sides
+     * and hands `planPlot` that room as `context.reserve`.
+     */
+    fillsCanvas?: boolean;
+
+    /** What the chart's drawing owes a credit for — a map, the boundaries it draws — set at its foot. */
+    credit?: (context: PlotPlanContext) => ChartCredit | undefined;
+
+    /**
      * How far this chart type draws past its plot on each side, in px — a radar's spoke labels stand
      * outside its outer ring — and whether it fills the plot, so a key beside the plot stands clear
      * of what it draws there and a key inside the plot knows it has no empty corner. Runs in the
      * plan, at the planned plot.
      */
     planOverhang?: (context: PlotPlanContext, plot: { width: number; height: number }) => PlotOverhang | undefined;
+
+    /**
+     * A key inside the plot is this chart's first choice, whatever edge the house ranks: a map's key
+     * stands in its emptiest corner (the open sea), taking nothing from the map's width. Where every
+     * corner holds marks, or where they are not known, the key takes the house's own placement.
+     */
+    keyInside?: 'prefer';
 
     /**
      * The views this chart type draws and how they stand, where it composes them itself rather
@@ -1356,7 +1414,8 @@ export interface ChartAssemblyInput {
          */
         source?: string | { text: string; href?: string };
         /**
-         * The house chrome this chart keeps. Unset follows the theme. `false` drops it all; an object
+         * The house chrome this chart keeps. Unset follows the theme, except on a map (`Map`,
+         * `Choropleth`), which keeps none unless it asks. `false` drops it all; an object
          * turns off parts: `header` (rules, tabs, wordmarks and logos above or beside the title),
          * `footer` (the closing rule and the house's credit beside the source) and `logos` (every
          * logo, header or footer — a footer credit then shows its words). The source line itself is
@@ -1383,9 +1442,13 @@ export interface ChartAssemblyInput {
          * to `baseSize`: `βx = canvasSize.width / baseSize.width`,
          * `βy = canvasSize.height / baseSize.height` (each clamped to ≥ 1).
          * The title, keys and axes stand in the same box: the canvas fit
-         * (`options.canvasFit`) lays the chart out to read well in it, and a
-         * drawing it leaves a little larger is the host's to scale down into
-         * the box — never past 70%, where the fit brings the plot down instead.
+         * (`options.canvasFit`) lays the chart out to read well in it, then,
+         * where the drawing still runs past the box, lays it out again for a
+         * smaller room so the plot gives up the room and the keys, labels and
+         * title stand inside it (Vega-Lite; a single view, not a composite).
+         * What it cannot bring within — the plot kept at least half each side,
+         * no value cut, no label turned — is the host's to scale down into
+         * the box, never past 70%, where the fit brings the plot down instead.
          *
          * When omitted, the box defaults to `baseSize × options.maxStretch`
          * (default 1.5×) in each dimension.
@@ -1432,6 +1495,18 @@ export interface ChartAssemblyInput {
     interaction_spec?: InteractionSpec;
 
     /**
+     * Updates the chart applies once it is drawn — notes, overlays, emphasis, a viewport — the
+     * same updates a host passes to `mountChart` (`options.updates`) or `<FlintChart updates>`,
+     * kept with the spec so a copied spec keeps them. A host's own update with the same `id`
+     * replaces the spec's.
+     *
+     * Applied by the interactive runtime only (Vega-Lite). A static output — `assembleVegaLite`'s
+     * spec, `renderSvg`, the other backends — draws the chart without them, with an `info`
+     * warning (`updates-not-compiled`).
+     */
+    updates?: readonly ChartUpdate[];
+
+    /**
      * Options for the assembler — layout tuning, tooltips, etc.
      * All fields are optional and have sensible defaults.
      */
@@ -1457,6 +1532,8 @@ export interface ChartAssemblyInput {
  * names took from the chart area (see `AssembleOptions.canvasFit`).
  */
 export interface CanvasTreatment {
+    /** Small multiples wrapped into this many columns (the first-layout search's wrap); an author's `facetColumns` wins. */
+    columns?: number;
     /** Every key at one edge: beside the plot, or in one row above or below it. */
     keys?: 'side' | 'top' | 'bottom';
     /**
@@ -1494,11 +1571,140 @@ export interface CanvasTreatment {
      * whole drawing would take it.
      */
     plotScale?: number;
+    /**
+     * The canvas the chart is laid out for, in px, smaller than the one the host states by what the
+     * drawing ran past it: the chart is planned again for this room so its keys, labels and title
+     * stand inside the stated canvas (see `canvasSize`). `keys` holds the keys at the edge they stood
+     * at, where the fit set no edge of its own, so a smaller plot does not send them to another.
+     */
+    contain?: { width: number; height: number; keys?: 'side' | 'top' | 'bottom' };
 }
+
+/** A credit a chart's drawing owes, drawn at the foot of the chart: words, a link, and a note shown on hover. */
+export interface ChartCredit {
+    text: string;
+    href?: string;
+    title?: string;
+}
+
+/**
+ * What a boundary file's feature ids are, so the rows' keys are matched to them: ISO 3166-1
+ * numeric (840), alpha-3 (`USA`) or alpha-2 (`US`) country codes, US FIPS codes (6, 06037), or the
+ * file's own keys, matched exactly as the rows give them (`as-is`).
+ */
+export type BoundaryIds = 'iso-numeric' | 'iso3' | 'iso2' | 'fips' | 'as-is';
+
+/**
+ * Boundaries a map draws from a file of its own — by `url`, or inline as `values` — rather than a
+ * set Flint ships (`chartProperties.boundaries` as an object).
+ *
+ * Files whose ids are country codes draw as the world map does: framed on the countries the rows
+ * name, a globe where the projection asks, the rows read as names or codes. Files keyed by FIPS or
+ * by their own keys are fitted to their shapes.
+ */
+export interface BoundaryFile {
+    /** The file: TopoJSON (give `feature`) or a GeoJSON FeatureCollection. One URL, or one per detail: `coarse` for the world, `medium` for a region. */
+    url?: string | { coarse?: string; medium?: string };
+    /** The shapes inline, so the compiled spec needs no network: a TopoJSON topology (give `feature`) or a GeoJSON FeatureCollection. */
+    values?: Record<string, unknown>;
+    /** The TopoJSON object holding the regions. Unset, the file is GeoJSON. */
+    feature?: string;
+    /** What the features' ids are. Default: `fips` on a US map, else `iso-numeric`. */
+    ids?: BoundaryIds;
+    /** Where each feature keeps its id, as a dotted path (`properties.code`). Default: `id`. */
+    key?: string;
+    /** A TopoJSON object of lines drawn dotted over the regions: borders in dispute. */
+    disputed?: string;
+    /** Who drew the boundaries, credited at the map's foot (`Boundaries: …`); or the credit itself, with a link and a note on hover. */
+    attribution?: string | ChartCredit;
+}
+
+/**
+ * The boundaries a map draws (`chartProperties.boundaries`): a set Flint ships, by name, or a file
+ * of the chart's own. Unset, a world map draws `world-bank` and a US map the US Census Bureau's.
+ *
+ * - `'world-bank'`: World Bank Official Boundaries (CC BY 4.0), areas of non-determined legal
+ *   status as regions of their own, the borders they share dotted, credited at the map's foot.
+ * - `'natural-earth'`: Natural Earth's de facto boundaries at 1:110m (public domain).
+ *
+ * A named set compiles to its URL on Flint's site (`https://microsoft.github.io/flint-chart/geo/v1/…`,
+ * a version that never changes once published). Flint's renderers (`mountChart`, `<FlintChart>`,
+ * `renderSvg`) serve those URLs from copies bundled in the package; `inlineBoundaries` from
+ * `flint-chart/geo` writes them into a compiled spec for a renderer with no network. Flint takes no
+ * position on disputed boundaries: a chart whose audience needs others gives its own file.
+ */
+export type Boundaries = 'world-bank' | 'natural-earth' | BoundaryFile;
 
 export interface AssembleOptions {
     /** Whether to add tooltips to the chart (default: false) */
     addTooltips?: boolean;
+    /**
+     * The language the chart's data is written in and its reader reads, as one BCP 47 tag
+     * (`'de-DE'`, `'ja'`). The host states it: it knows its user's language, a single spec does not.
+     *
+     * Today it covers recognising and ordering month and day names: the names of that language,
+     * read from `Intl` at run time (long and short, standing alone and in a date), are tried next to
+     * the English ones, so `Okt, Mär, Jan` sorts as `Jan, Mär, Okt`, a month axis thins to round
+     * months, and months take their place on a cyclic colour scheme. Where the data's names fit
+     * English as well as the locale, the locale's reading is used; English data reads as English.
+     * Days run Monday first, as the English ones do. Formatting numbers, dates and readouts in the
+     * locale is part of the same meaning and follows in a later release; until then they stay `en-US`.
+     *
+     * Names match in the language's own casing (Turkish `KASIM`, Greek capitals without accents),
+     * always in the Gregorian calendar; a name one character long (Japanese `金`) counts only in a
+     * field declared `Month` or `Day`.
+     *
+     * Unset, only English names are read, exactly as before; an English tag (`en`, `en-GB` …) is
+     * the same as unset. A tag that is not BCP 47, or names a language the runtime has no dates for,
+     * is read as unset and the chart carries an `unknown-locale` warning (`locale-names-unavailable`
+     * where the runtime knows the tag but gives no names); it never stops the chart. Not a theme
+     * setting: a theme's `compileDefaults` cannot set it.
+     */
+    locale?: string;
+    /**
+     * Notes the chart is drawn with from the start: each names its mark by the fields of the row the
+     * mark stands for (`key`) and gives the caption's text. A noted mark at the top of a vertical
+     * measure axis — the tallest bar, the highest point — gets room over it for its caption: the
+     * axis runs on just far enough for the caption at its nearest seat, ending at a fine round step,
+     * using at most a third of the axis. Bars keep their proportions; an axis with a
+     * stated domain is left as it is. Set by the interactive Vega-Lite renderer from the first
+     * `annotate-text` updates; a note added later is placed in the room the chart has.
+     */
+    notes?: readonly { key: Record<string, unknown>; text: string }[];
+    /**
+     * Regions the chart is drawn with from the start, as `annotate-region` sets them. A captioned
+     * stretch of x whose marks rise too near the plot's top for its caption to stand clear over them
+     * gets room as a note does: the measure axis runs on past the stretch's tallest mark, to a fine
+     * round step, within a third of the axis. A stretch with room above or below its marks, or a
+     * caption placed elsewhere, takes none. Set by the interactive Vega-Lite renderer from the first
+     * updates.
+     */
+    regions?: readonly { x?: readonly unknown[]; y?: readonly unknown[]; text?: string; placement?: string }[];
+    /**
+     * Measure values the chart's updates mark across the plot (a `set-overlay` reference rule on y, a
+     * band of y): the measure axis reaches them, so a line the reader asked for is drawn in the plot
+     * rather than cut off past its end. Set by the interactive Vega-Lite renderer from the first updates.
+     */
+    references?: readonly number[];
+    /**
+     * The labels of the reference lines the chart is drawn with (`annotate-reference` with text): the
+     * plot gives a gutter beside it (right, for a line across y) or over it (for a line across x),
+     * as wide as the longest label, so each label reads past the plot's end at its line. Set by the
+     * interactive Vega-Lite renderer from the first updates.
+     */
+    referenceLabels?: readonly { axis: 'x' | 'y'; text: string }[];
+    /**
+     * Enclosures the chart is drawn with from the start, as `annotate-enclosure` sets them: where a
+     * dot they enclose sits at the edge of a continuous axis, the axis is padded by the px the outline
+     * needs, so it is drawn whole. Set by the interactive Vega-Lite renderer from the first updates.
+     */
+    enclosures?: readonly { targets: readonly unknown[] }[];
+    /**
+     * The host page's background, as a CSS colour. A chart with no theme draws on it, and so does a
+     * theme whose surface defers to the host (`ink.surface.source: 'host'`); a theme with its own
+     * canvas keeps it.
+     */
+    background?: string;
     /**
      * Set by the interactive renderer when a viewport will change the rows in view:
      * value labels are built for any window that could print them, and this signal
@@ -1631,11 +1837,16 @@ export interface AssembleOptions {
      */
     labelStep?: { x?: number; y?: number };
     /**
-     * Internal: the names down y stand on their own line above each bar. The y band starts at
-     * `scale` times the house band, never under `scale` times the least step nor `minStep` — a
-     * name's line, its bar and the air between — by the same stretch.
+     * Internal: value labels too wide for their band are shortened in the house's compact style. A
+     * house that compacts sparingly does so only once wider bands could not hold them; the plan sets it then.
      */
-    rowNamesAbove?: { scale: number; minStep?: number };
+    shortenValueLabels?: boolean;
+    /**
+     * Internal: the names down y stand on their own line above each bar. Each y band is the house
+     * band and `room` px — a name's line and its gap to the bar — never under `minStep`: a name's
+     * line, a readable bar and the air between.
+     */
+    rowNamesAbove?: { room: number; minStep?: number };
     /**
      * What the layout does when the chart will not read well in its canvas: the title, keys, labels
      * and chrome taking the chart area's room, the drawing overflowing its box past legibility, or
@@ -1647,12 +1858,41 @@ export interface AssembleOptions {
      */
     canvasFit?: 'off' | 'auto';
     /**
+     * The first-layout search, where the host states a canvas. A chart is first laid out with a fixed
+     * allowance for what stands around its plot; `'auto'` (the default) measures that furniture and lays
+     * the chart out again with it, and only where that layout does not read well tries the canvas fit
+     * on it, today's layout and a second round, keeping the one that reads best as shown — at most six
+     * layouts. `'off'` keeps the fixed allowance and the fit alone. A single view or small multiples.
+     */
+    layoutSearch?: 'off' | 'auto';
+    /**
+     * The shapes the plot may take, as width ÷ height (in small multiples, each panel's); either end may
+     * be left open, and `min` equal to `max` fixes the shape. The plot is held inside the range by its
+     * free sides: a continuous side shrinks to it, or, where the other side is set by its bands, grows
+     * toward it within the stretch cap; the bands themselves are never re-stepped. The first-layout
+     * search ranks its layouts by it. `equalAxes` and a pinned plot win over it. A house may state it
+     * in `compileDefaults`. Unset, Flint keeps the shape it gives the plot (banking, `equalAxes`, the
+     * stretch cap) and only guards against a plot plainly bent out of shape.
+     */
+    plotAspect?: { min?: number; max?: number };
+    /**
+     * @internal The first-layout search's hold on the plot's shape (width ÷ height, each panel's), on
+     * every layout it plans for measured furniture: a continuous side past it shrinks, never grows; bands
+     * the room widened step back toward their first layout's steps (`xStep`, `yStep`), never under them.
+     */
+    shapeHold?: { lo: number; hi: number; xStep?: number; yStep?: number };
+    /**
      * Whether the canvas fit, once it has settled what is around the chart, lays the plot out once
      * more in the room the box leaves it — kept only where the chart reads better for it (default true).
      */
     canvasRefit?: boolean;
     /** Internal: the treatment a canvas-fit pass lays the chart out under. */
     canvasTreatment?: CanvasTreatment;
+    /**
+     * Internal: the layout the first-layout search keeps, by its try's name (`P1`, `F1`, `T`, `P2`, `F2`,
+     * `W`, `K`), where the search tried it; else the best, as usual. For pages that show the search's steps.
+     */
+    layoutSearchTry?: string;
     /** Attach the theme's resolved decisions to the spec as `_theme.decisions`, for tools that inspect them. Default: false. */
     themeDecisions?: boolean;
     /**
@@ -1739,6 +1979,14 @@ export interface AssembleOptions {
      * independently based on their own density.)
      */
     maintainContinuousAxisRatio?: boolean;
+    /**
+     * When true on a continuous scatter/dot plot, lock the plot's aspect ratio to equal pixels per
+     * data unit (`xSpan / ySpan`, 1:1 square when x and y share the same span), preserved through
+     * canvas-fit and legend refits.
+     */
+    equalAxes?: boolean;
+    /** Original canvas box aspect ratio (width ÷ height) before `contain` shrinks one side for furniture. */
+    boxAspect?: number;
     /**
      * Gas-pressure tuning for continuous axes (default: scatter-plot settings).
      * - A single number overrides markCrossSection (σ) for both axes.
@@ -1828,6 +2076,25 @@ export interface AssembleOptions {
      * again is aimed for instead.
      */
     bandBalance?: boolean;
+
+    /**
+     * Whether an x axis of few bands fills at least a share of the room the canvas leaves its plot
+     * (default false): the bands thicken past the sparse-fit ceiling until the plot spans `share` of
+     * that room (0.85), a band growing to at most `barCap` px where it holds bars (200) or
+     * `pointCap` px where it holds points (360). One view, y not banded.
+     */
+    sparseFill?: boolean | { share?: number; barCap?: number; pointCap?: number };
+
+    /**
+     * Whether a themed title wraps to the drawing rather than to the canvas (default false): its block
+     * is the plot with what stands beside it, which the title may overhang by `overhang` (1.15×),
+     * never narrower than `floor` of the canvas (0.6) nor `minWidth` px (320), never wider than the
+     * canvas unless the drawing is.
+     */
+    titleWrap?: boolean | { floor?: number; minWidth?: number; overhang?: number };
+
+    /** @internal Whether the plot's marks are filled bands (bars, boxes) rather than points, for the sparse fill's cap. */
+    sparseFillBars?: boolean;
 
     /** The centre of that range, as width over height: unset, the base's. */
     targetAspect?: number;

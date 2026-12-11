@@ -33,7 +33,7 @@ const dots = async (vegaSpec: any): Promise<any[]> => {
         if (item.marktype === 'symbol' && item.role === 'mark') found.push(...item.items);
         for (const child of item.items ?? []) if (child.items || child.marktype) visit(child);
     };
-    visit(view.scenegraph().root);
+    visit((view.scenegraph() as any).root);
     view.finalize();
     return found;
 };

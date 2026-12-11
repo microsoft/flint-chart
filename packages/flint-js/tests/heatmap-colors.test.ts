@@ -83,6 +83,23 @@ describe('heatmap color defaults', () => {
     expect(spec.encoding.color.scale.domainMid).toBe(0);
   });
 
+  it('fits the colour domain to every row when the columns overflow the canvas', () => {
+    // 144 years cannot all fit 580px; the warmest years lie past the first window kept.
+    const rows = Array.from({ length: 144 }, (_, index) => ({ year: 1880 + index, month: 'Jan', delta: index < 100 ? -0.2 : 1.1 }));
+    const spec = assembleVegaLite({
+      data: { values: rows },
+      semantic_types: { year: 'Year', month: 'Month', delta: { semanticType: 'Temperature', unit: '°C', divergingMidpoint: 0 } },
+      chart_spec: {
+        chartType: 'Heatmap',
+        encodings: { x: { field: 'year', type: 'ordinal' }, y: { field: 'month' }, color: { field: 'delta' } },
+        baseSize: { width: 1100, height: 200 }, canvasSize: { width: 580, height: 200 },
+      },
+    } as ChartAssemblyInput) as any;
+
+    expect(spec._viewports?.[0]?.channel).toBe('x');
+    expect(spec.encoding.color.scale.domain).toEqual([-1.1, 1.1]);
+  });
+
   it('draws no grid through the cells, even on a banded temporal axis', () => {
     const input: ChartAssemblyInput = {
       data: { values: [
@@ -142,9 +159,12 @@ describe('heatmap color defaults', () => {
     const spec = assembleVegaLite(input) as any;
     expect(spec.layer[0].encoding.x).toMatchObject({ field: 'food', type: 'nominal' });
     expect(spec.layer[0].encoding.y).toMatchObject({ field: 'month', type: 'temporal' });
-    expect(spec.layer[0].encoding.y.scale.domain).toHaveLength(2);
-    expect(spec.layer[1].encoding.y.scale.domain)
-      .toEqual(spec.layer[0].encoding.y.scale.domain);
+    // Each cell spans its month on the transposed axis; its value label stands at the month's middle,
+    // and both take the data's own extent rather than a stated domain.
+    expect(spec.layer[0].encoding.y2).toEqual({ field: '__cell_y_end', title: 'month' });
+    expect(spec.layer[1].encoding.y).toMatchObject({ field: '__cell_y_mid', type: 'temporal' });
+    expect(spec.layer[0].encoding.y.scale.domain).toBeUndefined();
+    expect(spec.layer[1].encoding.y.scale.domain).toBeUndefined();
   });
 
   it('infers a numeric year field as temporal when semantic types are missing', () => {
@@ -242,8 +262,13 @@ describe('heatmap color defaults', () => {
     expect(spec.encoding.x.type).toBe('temporal');
     expect(spec.encoding.y.type).toBe('temporal');
     expect(spec.mark).toMatchObject({ type: 'rect' });
-    expect(spec.mark.width).toBeGreaterThan(0);
-    expect(spec.mark.height).toBeGreaterThan(0);
+    // Dates 27 days apart: each cell spans its 27 days on both axes, so the cells tile.
+    expect(spec.encoding.x2).toEqual({ field: '__cell_x_end', title: 'xDate' });
+    expect(spec.encoding.y2).toEqual({ field: '__cell_y_end', title: 'yDate' });
+    expect(spec.transform).toEqual(expect.arrayContaining([
+      { calculate: `utcOffset('day', datum["xDate"], 27)`, as: '__cell_x_end' },
+      { calculate: `utcOffset('day', datum["yDate"], 27)`, as: '__cell_y_end' },
+    ]));
     expect(spec._width).toBeLessThanOrEqual(500);
     expect(spec._height).toBeLessThanOrEqual(400);
     expect(spec.config.axisX.labelFontSize).toBeLessThanOrEqual(8);
@@ -294,13 +319,14 @@ function tempHeatmapInput(annotation: Record<string, unknown>) {
 }
 
 describe('what a diverging colour scale pivots on', () => {
-  it('pivots on the value the author names, not on zero', () => {
+  it('pivots on the value the author names, clipping to nice outward ends with [lo, mid, hi] ticks', () => {
     const spec = assembleVegaLite(tempHeatmapInput({ divergingMidpoint: 18 })) as any;
 
-    expect(spec.encoding.color.scale.domainMid).toBe(18);
-    // Symmetric about the pivot, or a degree above reads differently from a
-    // degree below: 18 - (-9) = 27 is the longer reach, so both arms take it.
-    expect(spec.encoding.color.scale.domain).toEqual([-9, 45]);
+    // Observed [-9, 27] about 18 (step 10 → 3 steps below, 1 above → [-12, 28]):
+    // extent [0, 0.6667] keeps 18 at ramp midpoint 0.5 and labels [-12, 18, 28].
+    expect(spec.encoding.color.scale.domain).toEqual([-12, 28]);
+    expect(spec.encoding.color.scale.scheme).toEqual({ name: 'blueorange', extent: [0, 0.6667] });
+    expect(spec.encoding.color.legend.values).toEqual([-12, 18, 28]);
   });
 
   it('splits on the named value even when every reading is on one side of it', () => {
@@ -313,15 +339,18 @@ describe('what a diverging colour scale pivots on', () => {
     expect(spec.encoding.color.scale.domainMid).toBe(18);
   });
 
-  it('falls back to zero when the author names nothing', () => {
+  it('falls back to zero when the author names nothing and clips to nice outward ends with [lo, 0, hi] ticks', () => {
     const spec = assembleVegaLite(tempHeatmapInput({})) as any;
 
-    expect(spec.encoding.color.scale.domainMid).toBe(0);
+    // Observed [-9, 27] about 0 (step 10 → [-10, 30]): extent [0.3333, 1] keeps 0 at 0.5.
+    expect(spec.encoding.color.scale.domain).toEqual([-10, 30]);
+    expect(spec.encoding.color.scale.scheme).toEqual({ name: 'blueorange', extent: [0.3333, 1] });
+    expect(spec.encoding.color.legend.values).toEqual([-10, 0, 30]);
   });
 
   it('warms the high end of a measure whose sign carries no loss', () => {
     const spec = assembleVegaLite(tempHeatmapInput({})) as any;
-
-    expect(spec.encoding.color.scale.scheme).toBe('blueorange');
+    const scheme = spec.encoding.color.scale.scheme;
+    expect(typeof scheme === 'string' ? scheme : scheme?.name).toBe('blueorange');
   });
 });

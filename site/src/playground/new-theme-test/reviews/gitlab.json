@@ -1,0 +1,261 @@
+{
+  "id": "gitlab",
+  "date": "2026-12-01",
+  "verdict": "Close to a Pajamas chart now: pale 20% columns with a 1px border in their own colour, k-abbreviated values, no axis lines, grey split lines, bold rotated titles and the chevron palette all match the Storybook snapshots. What still gives it away is the axis and key furniture: no ticks under the category labels, keys headed 'Series'/'Source', circle chips on areas, and no Avg · Max stats.",
+  "likeness": 4,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Card: pale #617ae2 columns with a 1px border in their own blue, ruler 0 … 800, 1k, 1.2k, 1.4k, bold rotated 'Pushes per day', centred 'User', no axis lines, grey split lines: all as the story. Still off: no ticks under Joe … Jane (theme states hairline ticks); 'Sarah' cut to 'Sar…' while 'Mary' and 'Jane' fit; a 200 step to 1.4k (8 split lines) where the story steps by 300 to 1.5k."
+    },
+    {
+      "id": "translucent-columns",
+      "status": "closed",
+      "note": "Card: 20% tint with a crisp 1px border in the full blue, matching the expected panel. The gallery bar tiles (population, temp-anomaly, medals-grouped, electricity-stacked) and their key chips do the same."
+    },
+    {
+      "id": "label-truncation",
+      "status": "open",
+      "note": "The named case is fixed: the line cards print Mon … Sun whole. But the same fault now shows on the column cards (signature, translucent-columns, popover, dark-mode): 'Sarah' is cut to 'Sar…' while its four-letter neighbours fit, and temp-anomaly cuts every decade to '188…' … '202…'. Short sequence and name labels are still ellipsised rather than thinned or wrapped."
+    },
+    {
+      "id": "legend-stats",
+      "status": "open",
+      "note": "Card: Flint's key is 'Series' then line chips and names, with no 'Avg · Max' after each entry, beside the expected key that has them. ThemeSpec still has no per-entry statistics (`annotation.statistics` places stats in a panel or caption)."
+    },
+    {
+      "id": "k-format",
+      "status": "closed",
+      "note": "Card: 0 … 800, 1k, 1.2k, 1.4k, 1.6k; gapminder-bubble 2k … 100k. The step differs: 200 with nine split lines, where the house uses 300 (0 … 1.8k, seven lines). `structure.axis.measure.steps` cannot say a 3-step."
+    },
+    {
+      "id": "popover",
+      "status": "open",
+      "note": "Card: Flint's static columns beside Mary's column at 40% with a white 'Mary (User) / Pushes per day 935' popover. `interaction` still has no tooltip surface, header/body layout, placement or hover fill."
+    },
+    {
+      "id": "dark-mode",
+      "status": "open",
+      "note": "Card: Flint keeps the light columns beside the #18171d expected panel (dark columns with blue borders, light labels). No paired dark inks."
+    },
+    {
+      "id": "threshold",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this was judged from the theme. A chart can hand-draw the threshold with ChartUpdate `set-overlay` (a dashed rule) and `annotate-region` (a 10% red wash). The house still cannot name a threshold ink, dash or wash, and no semantic marks a value as a limit."
+    },
+    {
+      "id": "data-gap",
+      "status": "open",
+      "note": "Card: every line stops at Wed and resumes at Fri, with Thursday empty and no dashed grey bridge, as before. There is no missing-data rule in ThemeSpec."
+    },
+    {
+      "id": "area-edge",
+      "status": "closed",
+      "note": "Card and electricity-mix-area: each stacked layer is topped by a 2px line in its own ink over its 20% wash. The stack order still differs (Predicted at the base, Requested on top; see new gap) and the key chips are tinted circles (area-key-circles)."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "category-ticks-not-drawn",
+      "title": "Category-axis ticks stated but not drawn",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "category-ticks",
+      "rule": "`axisTick: { show: true, alignWithLabel: true }`: small #bfbfc3 ticks under each category label (column-chart-default: a tick under Joe … Jane; line-chart-default: under Mon … Sun).",
+      "current": "The theme states `structure.axis.categorical: { ticks: 'hairline', tickLength: 'short', tickDirection: 'outward' }` with `line: 'omit'`. No ticks appear under the labels in the signature, popover and line cards, nor in medals-grouped, electricity-stacked or temp-anomaly; the expected panels draw one under each user and day. The ticks seem to go with the omitted axis line.",
+      "expected": "A 4px hairline tick under each column group, with no axis line.",
+      "proposal": "Draw `ticks` independently of `line` presence (Vega-Lite `domain: false, ticks: true`).",
+      "charts": [
+        "medals-grouped",
+        "electricity-stacked",
+        "temp-anomaly"
+      ]
+    },
+    {
+      "id": "key-titled",
+      "title": "Keys carry a heading the house never draws",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Legend 'title: no' (line-chart-default and area-chart-mult-series: chip, name, stats only).",
+      "current": "'Series' heads the key on every line/area card (legend-stats, data-gap, area-edge), and 'Direction', 'Source', 'Continent' head the gallery keys. `legend.title` offers only `whenAmbiguous` | `always`.",
+      "expected": "Untitled keys, left-aligned under the x title.",
+      "proposal": "`legend.title: 'never'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "area-key-circles",
+      "title": "Area keys use circle chips instead of the line chip",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-swatch",
+      "rule": "'Line and area charts use the series label with the rectangular color chip … column and heat map charts use the square color chip' (area-chart-mult-series: short thick line chips).",
+      "current": "electricity-mix-area: hollow 20%-tinted circles for Coal … Other. Line charts get line chips and columns get squares. `legend.swatch` is one value for every mark, so 'line' would also turn the column chips into strokes.",
+      "expected": "Short solid line chips in the series ink on the area key.",
+      "proposal": "`legend.swatch` keyed by mark family: `{ area: 'line', bar: 'square' }`.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "pie-not-discouraged",
+      "title": "A pie is drawn unlabelled where the house says use columns",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "chart-type-policy",
+      "rule": "'Column charts are favored over pie charts'; the Tableau guide: pies only for two values.",
+      "current": "browser-pie: a five-slice full pie in opaque inks (no 20% tint), no values, 'Other' in magenta #cf4d81 as if it were a fifth browser.",
+      "expected": "A report (or a column fallback) for a pie over two slices; if drawn, 'Other' in a neutral.",
+      "proposal": "`chartDefaults.policy: { pie: { maxSlices: 2, fallback: 'column' } }`, and `ink.series.roles.other` in the theme.",
+      "charts": [
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "type-scaled-per-tile",
+      "title": "Type size changes from tile to tile",
+      "kind": "product-ui",
+      "severity": "low",
+      "probe": "card-container",
+      "rule": "One type scale: 14px semibold titles, 12px labels everywhere.",
+      "current": "electricity-stacked and gapminder-bubble print their headline and axis labels visibly smaller than population or us-unemployment. temp-heatmap prints them larger. The canvas looks scaled to the card rather than laid out at its width.",
+      "expected": "Same pixel sizes on every tile; the layout, not the type, absorbs the width.",
+      "proposal": "Lay out at the card's width instead of scaling an over-wide canvas.",
+      "charts": [
+        "electricity-stacked",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "stack-order-first-on-top",
+      "title": "First series stacks on top; the story puts it at the base",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "stack-order",
+      "rule": "area-chart-mult-series and the area-edge expected panel stack series 0 (blue Requested) at the base, then orange, aqua on top.",
+      "current": "Area-edge card: Predicted (aqua) at the base and Requested (blue) on top. electricity-stacked and electricity-mix-area likewise put colour 1 (Nuclear, Coal) at the top.",
+      "expected": "Colour 1 at the baseline, the key in the same order.",
+      "proposal": "`marks.stackOrder: 'firstAtBase' | 'firstOnTop'`.",
+      "charts": [
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "legend statistics",
+      "need": "After each key name, smaller 'Avg: 1.23k · Max: 1.42k' in the measure's format; a tabular key for many series.",
+      "proposal": "legend.statistics: ['mean', 'max'], legend.layout: 'inline' | 'table'",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "untitled key",
+      "need": "Keys never titled.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "swatch per mark",
+      "need": "Line chip for lines and areas, square chip for columns and heatmaps.",
+      "proposal": "legend.swatch: { line, area, bar, point }",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "missing-data bridge",
+      "need": "A dashed grey-300 line across a gap in continuous data, no point.",
+      "proposal": "marks.missing: { style: 'bridge' | 'break' | 'join', ink, dash }"
+    },
+    {
+      "term": "threshold",
+      "need": "1px dashed #dd2b0e rule, unlabelled, over a rgba(221,43,14,0.1) area.",
+      "proposal": "ink.structure.threshold plus marks.threshold: { dash, areaOpacity }, read by a chart-spec reference of kind 'threshold'",
+      "probe": "annotation"
+    },
+    {
+      "term": "hover fill and popover",
+      "need": "Hovered column 40% fill; popover right of the mark with 'x value (x title)' header and 'y title value' body.",
+      "proposal": "interaction.hover.fillOpacity, interaction.tooltip: { placement, header, body }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "dark mode",
+      "need": "Lighter chevron steps and 500→50 sequential on #18171d.",
+      "proposal": "ink.modes.dark: Partial<ThemeInk>",
+      "probe": "dark-mode"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "Y title 'Country' rotated beside self-explanatory names.",
+        "Bars at half the band look thin on a 10-row horizontal chart, though they are true to `fraction: 0.5`."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Decades cut to '188…', '190…' … '202…'.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Key headed 'Direction'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "No ticks under the country labels.",
+        "Y title 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Nuclear (colour 1) stacks on top.",
+        "Y title 'Share' over 0–100 with no %.",
+        "Type drawn smaller than on the other tiles."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "The '0' y label sits on the 2018 corner."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Title 'Generation (TWh)' over a 0%–100% share axis.",
+        "Coal (colour 1) stacks on top; the snapshot puts series 0 at the base.",
+        "Key chips are tinted circles, not line chips."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Pie drawn despite the house's column-first rule; no values on the slices.",
+        "'Other' in magenta."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Headline wraps after 'vs' with room to the right.",
+        "Two titled keys stacked under the plot."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key labels '−10' and '0' crowd at the left of the gradient; the ramp's midpoint at 0 leaves almost every cell orange.",
+        "Y title 'City' and x title 'Month' restate what the labels say."
+      ]
+    }
+  ]
+}

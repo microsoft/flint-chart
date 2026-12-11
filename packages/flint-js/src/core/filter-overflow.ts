@@ -208,11 +208,12 @@ export function applyCategoryViewports(
     viewports: OverflowResult['viewports'],
     starts: Partial<Record<'x' | 'y', number>> = {},
 ): any[] {
+    // The compile reads a category as text (a Year of 1880 becomes "1880"); the rows keep theirs.
     const windows = viewports.map((viewport) => ({
         field: viewport.field,
-        values: new Set(resolveCategoryViewport(viewport, starts[viewport.channel]).values),
+        values: new Set(resolveCategoryViewport(viewport, starts[viewport.channel]).values.map(String)),
     }));
-    return data.filter((row) => windows.every((window) => window.values.has(row[window.field])));
+    return data.filter((row) => windows.every((window) => window.values.has(String(row[window.field]))));
 }
 
 // ---------------------------------------------------------------------------
@@ -263,7 +264,8 @@ function defaultOverflowOrder(
     }
     if (explicitSort?.kind === 'values') {
         const ordered = sortOrder === 'descending' ? [...explicitSort.values].reverse() : explicitSort.values;
-        return ordered.filter(value => uniqueValues.includes(value));
+        const present = new Set(uniqueValues);
+        return ordered.filter(value => present.has(value));
     }
 
     // Infer sort field and direction
@@ -330,10 +332,10 @@ function defaultOverflowOrder(
 
     // Explicit field-order sort follows the displayed label order.
     if (sortOrder === 'descending') {
-        return [...uniqueValues].sort((a, b) => String(b).localeCompare(String(a), undefined, { numeric: true }));
+        return [...uniqueValues].sort((a, b) => String(b).localeCompare(String(a), 'en', { numeric: true }));
     }
     if (sortOrder === 'ascending') {
-        return [...uniqueValues].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
+        return [...uniqueValues].sort((a, b) => String(a).localeCompare(String(b), 'en', { numeric: true }));
     }
 
     // Default: first N values

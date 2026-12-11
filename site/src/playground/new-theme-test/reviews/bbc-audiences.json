@@ -1,0 +1,244 @@
+{
+  "id": "bbc-audiences",
+  "date": "2026-12-01",
+  "verdict": "The dashboard look is there: the #f5f5f5 pane with white horizontal gridlines, grey axis text, a regular black headline over a teal deck, bars with values at their ends and no value axis, and the source/contact footer. What gives it away is colour used as a key: second and later series go grey, with square-swatch keys, where the guide draws every line in teal and names categories in coloured words in the deck. The ticks are also bare where the guide puts % on each.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "regressed",
+      "note": "Better: the China/Germany end labels are now a legible mid grey, and the deck is no longer extended with '; EV share (%)'. Worse: that measure now comes back as a rotated 'EV share (%)' axis title left of the ticks, despite `axisTitles: omit`, and the ticks read 0/50/100 with no % (the guide: 25% 50% 75% 100%) (the earlier panel had % on each). Unchanged: China and Germany in grey, no latest value under the names, a plot of ~520×400 rather than 2:1, and plain black title words."
+    },
+    {
+      "id": "one-hue-lines",
+      "status": "improved",
+      "note": "The house can now state this: `ink.series.byMark.line: { categorical: [teal×4] }` plus `legend.endValue: true` for 'Norway 93%'. The theme does neither, so the drawing is the same apart from legibility. China, Germany and United States are now one indistinguishable mid grey (lines and bold labels darkened to pass contrast) rather than vanishing #eaeaea."
+    },
+    {
+      "id": "in-text-legend",
+      "status": "open",
+      "note": "Today's card screenshot is blank, so this is judged from the theme and electricity-stacked. The 'Source' key still has square swatches under the deck, and the accent (Nuclear, teal) still stacks on top with light-grey Fossil at the base. `LegendPlacement` has no deck option, and nothing marks the subject category."
+    },
+    {
+      "id": "number-format",
+      "status": "improved",
+      "note": "The values now take the house letter: '1,429M', '1,426M', '340M' past the bar ends, and 'United States' no longer wraps. Still not '1.4B' (the millions unit is not rescaled into billions), and the category names are still axis-grey #898989 rather than dark. In the gallery's population tile the values print bare ('1,429', '340') with no letter at all."
+    },
+    {
+      "id": "pie-rules",
+      "status": "open",
+      "note": "Unchanged: Chrome teal, Safari mid grey, Edge and 'Others (2)' both #eaeaea (two slices in one ink), a 2×2 key and no labels on the slices. `geometry.arc` (order/startAngle/hole) and `geometry.slice.gap` exist, but there is still no field for a subject slice or a 'one versus the rest' fold."
+    },
+    {
+      "id": "source-line",
+      "status": "closed",
+      "note": "Source-line card: a light rule, then 'Source: Ofcom Communications Report 2017' bottom-left and 'Contact the team' at the right, as in the guide. Small differences: no envelope glyph, and the footer is set at 13px, as large as the deck, where the guide's is small."
+    },
+    {
+      "id": "series-label-contrast",
+      "status": "closed",
+      "note": "The card has no panel, so this is judged from the gallery. In ev-share and electricity-mix-area, 'China', 'Germany', 'United States', 'Hydro', 'Nuclear', 'Wind & solar' and 'Other' are now bold mid grey (~#999), legible on the pane and on white."
+    },
+    {
+      "id": "brand-mark",
+      "status": "open",
+      "note": "Nothing drawn, as before. `furniture` now has `image` and `text` kinds (`at: aboveTitle`), so a BBC AUDIENCES lockup could be stated for an exported chart. The 65px dashboard header (uppercase title right, section word bold) stays host-level."
+    },
+    {
+      "id": "plot-aspect",
+      "status": "open",
+      "note": "types.ts still has no plot aspect field. The signature plot is ~520×400 px (1.3:1) and us-unemployment's ~300×215, where the guide asks for 2:1."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "units-missing-from-ticks",
+      "title": "‘% on every tick’ is stated, but the ticks print bare numbers",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Line specimen: '25% 50% 75% 100%' on the y axis, the unit on every tick, no axis title.",
+      "current": "The theme states `annotation.unit: 'everyTick'` with `axisTitles: 'omit'`. us-unemployment (0 5 10), ev-share (0 50 100), electricity-stacked (0 50 100) and the signature card print bare ticks, and the unit goes into the deck ('Unemployment (%)', 'EV share (%)') or a rotated title instead. Only electricity-mix-area, a normalised stack, prints 0% 50% 100%.",
+      "expected": "0% 50% 100% on ev-share and the signature card; the deck free of '(%)'.",
+      "proposal": "House: add `annotation.unitPlacement: 'ticks'` (the default `title` leaves ticks bare whenever a title or deck carries the unit). Flint: read `unit: 'everyTick'` together with `axisTitles: 'omit'` as ticks, or warn when `unit` is set and `unitPlacement` leaves it unused.",
+      "charts": [
+        "us-unemployment",
+        "ev-share",
+        "electricity-stacked"
+      ]
+    },
+    {
+      "id": "rotated-title-with-deck",
+      "title": "A written deck brings back a rotated axis title",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "axis-title-relocation",
+      "rule": "No axis titles: the measure is the teal deck under the title ('Proportion of UK households').",
+      "current": "Signature and one-hue-lines cards: once the author writes a deck ('Share of new cars sold that are electric'), a rotated grey 'EV share (%)' is drawn beside the y ticks. The theme states `axisTitles: 'omit'`. Gallery tiles with no deck put it in the deck instead.",
+      "expected": "No y title. The author's deck stands for the measure, and the unit goes on the ticks.",
+      "proposal": "Under `axisTitles: 'omit'`, never fall back to a rotated title. When the deck is the author's own, drop the title (or append the unit only, as `deckUnitOnly` does)."
+    },
+    {
+      "id": "light-fills-outlined",
+      "title": "Light-grey series get a darker outline the guide never draws",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "bar-shape",
+      "rule": "Stacked-bar specimen: #cccccc and #eaeaea segments are flat fills meeting the next segment with no edge. Bars and areas have no outlines anywhere in the guide.",
+      "current": "medals-grouped (Bronze), electricity-stacked (Fossil), electricity-mix-area (Hydro, Nuclear, Wind & solar, Other) and gapminder-bubble (Africa, Europe dots) draw #eaeaea with a 1px mid-grey edge. These are the `minContrast.fill` default (1.25:1) applied against the #f5f5f5 pane.",
+      "expected": "Flat #eaeaea fills, set apart by the white gap between segments or by position.",
+      "proposal": "House: `ink.series.minContrast: { fill: 1 }`. Flint: test fill contrast against the neighbouring segment, not only the pane, for stacked marks.",
+      "charts": [
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "overflow-twins",
+      "title": "Fourth category takes the third’s ink, so two series look the same",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "chart-type-policy",
+      "rule": "'Stick to two to three categories'; 'Anything beyond three categories in a pie chart' is discouraged. Past three there is one grey remainder, not two greys that look the same.",
+      "current": "`overflow` is #eaeaea, the same as categorical[2]. gapminder-bubble: Africa and Europe are both light-grey outlined dots with identical key swatches. browser-pie: Edge and 'Others (2)' are both #eaeaea, side by side, and cannot be told apart.",
+      "expected": "Either each category stays distinct, or everything past the third folds into one 'Other' slice/series in the context grey.",
+      "proposal": "Flint: fold the overflow into a single `roles.other` series when `overflow` equals a palette ink, or warn. House: `roles.other: '#e1e1e1'` (the guide's pie grey) with a distinct third ink.",
+      "charts": [
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "narrow-block-wraps-headline",
+      "title": "Column charts sit narrow in the frame, and the headline wraps to the plot",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "title-wrapping",
+      "rule": "One 16px title line above the chart ('Preference of release type by age group' runs the chart's full width on the stacked-bar sheet).",
+      "current": "electricity-stacked: the plot is ~240px wide with ~110px empty either side, and the headline wraps after 'by', orphaning 'country, 2023 (%)'. temp-anomaly wraps '(°C vs 1951–1980)' and electricity-mix-area wraps '1990–2020 (share)', each with 60–100px free to the right.",
+      "expected": "Headline on one line across the frame, the plot widened to use the space.",
+      "proposal": "Fit the headline to the content width, not the plot block's. Let column charts with few categories widen toward `baseSize` (`layout.bandStepFit`).",
+      "charts": [
+        "electricity-stacked",
+        "temp-anomaly",
+        "electricity-mix-area"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "key in the deck",
+      "need": "The categories named as bold coloured words in the subtitle line ('Entire Series / Individual Episode / Don't Know'), with no key.",
+      "proposal": "legend.placement: 'deck' with legend.deckSeparator: ' / '",
+      "probe": "in-text-legend"
+    },
+    {
+      "term": "subject category",
+      "need": "One category is the subject: in the accent, at the bottom of a stack, the one slice of a pie. Everything else in context greys.",
+      "proposal": "chart_spec.emphasis plus ink.series.emphasis / ink.series.context and marks.stack.subjectFirst",
+      "probe": "highlight"
+    },
+    {
+      "term": "plot aspect ratio",
+      "need": "Line plots at 2:1, the same ratio across a dashboard, whatever the furniture around them.",
+      "proposal": "layout.plotAspect: 2 (guardable by isTemporal)"
+    },
+    {
+      "term": "category label ink",
+      "need": "Bar category names dark (#000), right-aligned against the bars, while measure ticks stay de-emphasised #898989.",
+      "proposal": "structure.axis.categorical.labelColor (type.axisLabel is one role for both axes; AxisRole.color inks only rule and ticks)",
+      "probe": "axis-label-alignment"
+    },
+    {
+      "term": "pie fold to one remainder",
+      "need": "A pie keeps the subject slice and folds the rest into one grey 'Everything else', at most three slices.",
+      "proposal": "geometry.arc.maxSlices: 2 | 3 with the fold in roles.other",
+      "probe": "pie-rules"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Ticks 0 5 10 bare; the guide prints % on every tick.",
+        "Deck 'Unemployment (%)' restates the headline's '(%)'.",
+        "Only three year labels (2000 2010 2020) under a 24-year line."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "The teal accent goes to 'Below average' just because it is the first category; the four grey bars carry the warming story.",
+        "Headline wraps, orphaning '(°C vs 1951–1980)'.",
+        "Square-swatch 'Direction' key where the guide would colour the words in the deck.",
+        "Values printed and the value axis dropped, as the theme states; '−0.03' sits under a 2px sliver of bar."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "China, Germany and United States are one mid grey (lines and labels); only the end-label position tells them apart.",
+        "Names carry no latest value ('Norway 93%').",
+        "Ticks 0 50 100 with no %; the deck 'EV share (%)' carries it instead."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Category names in axis grey #898989; the guide sets them dark.",
+        "Values print bare ('1,429', '340') with no M/B letter."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Bronze bars #eaeaea with a mid-grey outline.",
+        "'United States' wraps onto two lines under its group.",
+        "Gridlines every 10 (six on a 0–50 axis) despite `tickDensity: sparse`.",
+        "Deck 'Count' is the field name."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Accent segment (Nuclear) stacks on top; the light-grey, outlined Fossil sits at the base.",
+        "Key titled 'Source', which reads like a source line.",
+        "No shares printed inside segments; the 0 50 100 ruler stays.",
+        "Plot ~240px wide with ~110px of empty card either side."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Deck 'Generation (TWh)' over a 0%–100% share axis.",
+        "Light bands outlined in grey.",
+        "'Wind & solar' and 'Other' end labels sit ~17px apart, near-touching."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa and Europe both light-grey outlined dots; their key swatches are identical.",
+        "An x axis title 'GDP per capita' is drawn under the ticks despite `axisTitles: omit`.",
+        "The size key stands right of the plot, taking ~70px of width."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Title and key centred over the pie; `titleBlock.anchor: start` is not honoured.",
+        "Key wraps 2×2; Edge and 'Others (2)' share one swatch colour.",
+        "No labels on the slices, no white separators between them."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key heading 'Temp (°C)' repeats the headline's '(°C)'.",
+        "The single-teal ramp starts near white, so Moscow's winter cells barely separate from the white card."
+      ]
+    }
+  ]
+}

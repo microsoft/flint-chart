@@ -1,0 +1,224 @@
+{
+  "id": "minnpost",
+  "date": "2026-12-01",
+  "verdict": "Close to a MinnPost Highcharts embed: the Montserrat headline over Open Sans, the three blues, 4px round-joined lines, dotted horizontal grid, the rotated bold grey y title and the light credit under a hairline. What gives it away is the key: it is small, regular-weight and titled, where the house sets it bold, larger than the ticks and untitled. The x ticks are 2px stubs, and a line chart's y scale can still float off zero.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Years now step by five (2000 … 2020), not every second year. Still: the y scale runs 3–10 in steps of 1 (eight dotted lines against the expected 0–10% by 2s), and the ticks carry no unit. With the floor at 3, the grey x axis line and its ticks are gone entirely (see new gap floating-floor-drops-axis). On the gallery tiles, where the floor is 0, the ticks are 2px stubs, against Highcharts' ~10px. No credit, because this card's spec gives no source; the source-line card shows the house draws one when given."
+    },
+    {
+      "id": "key-label-weight",
+      "status": "open",
+      "note": "Marked addressed (T1), but the key labels still render regular. On ev-share the 'Norway' stems measure ~1.2px (the bold 'EV share (%)' y title ~2.3px), and their cap height matches the 12px tick labels, not 14px. Same in the key-label card ('Gold', 'Silver') and on every gallery key."
+    },
+    {
+      "id": "legend-swatch",
+      "status": "improved",
+      "note": "`legend.swatch` now takes square/circle/line, and `auto` keys a scatter with the dot's own shape (gapminder-bubble keys with circles, as Highcharts does). There is still no corner radius, so bar keys are square chips (key-label card, medals-grouped), not the guide's rounded rectangles."
+    },
+    {
+      "id": "fixed-category-colors",
+      "status": "closed",
+      "note": "Party card: DFL teal-blue, Republican dark red, from the chart's `semantic_types.Party.colors`; 'Other' keeps the theme's #7A7A7A role. Left over: a key titled 'Party' that repeats the x labels. The house could state `legend.suppressWhenAxisNames: true`; the guide says leave the key off when the chart already names the series."
+    },
+    {
+      "id": "axis-from-zero",
+      "status": "open",
+      "note": "Unchanged at card size: y runs 3–10 (the gallery tile at a smaller size does start at 0). ThemeSpec still has no floor field; `structure.axis.floating` decides only whether the floor line is drawn."
+    },
+    {
+      "id": "source-line",
+      "status": "closed",
+      "note": "Source-line card: a 1px grey hairline across the content and 'Minnesota Department of Health' in light grey ~14px under it, with no lead-in, as `.credit` sets it."
+    },
+    {
+      "id": "hover-state",
+      "status": "open",
+      "note": "Static panel: a 4px line with no marker, rule or tooltip. ThemeSpec still has no hover state or tooltip template."
+    },
+    {
+      "id": "min-point-length",
+      "status": "closed",
+      "note": "No card chart, so this is judged from the theme and the gallery. `geometry.band.minLength: 3` is stated, and temp-anomaly's 1960s bar (−0.02) draws as a visible ~4px stub below zero."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "floating-floor-drops-axis",
+      "title": "The x axis line and ticks vanish when the y scale floats",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "zero-line",
+      "rule": "A thin #BCBCBC x axis line with tick marks on every chart (chart-0 and chart-1 references; the hand-made signature).",
+      "current": "Signature and axis-from-zero cards: the scale floor is 3, and the bottom is just another dotted gridline, with no solid axis line and no ticks under the years. The us-unemployment tile, at floor 0, keeps both. The theme leaves `structure.axis.floating` unset, and since the house grids its values, the default omits the line.",
+      "expected": "The grey axis line with ticks at the bottom of the plot, whatever the floor (or the floor taken to 0, as the house does).",
+      "proposal": "House: `structure.axis.floating: 'keep'`. Better still, a zero-floor rule (see vocabulary) so the case never arises."
+    },
+    {
+      "id": "few-bars-narrow-plot",
+      "title": "A two-bar chart shrinks to a third of the article width",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "bar-shape",
+      "rule": "Article charts are 640px wide (`.chart` width 100%), the bars spread across the plot (hand-made party chart).",
+      "current": "On the fixed-category-colors and source-line cards, the plot is ~190px wide inside a 640px canvas (`compileDefaults.baseSize`). The two columns are clustered left of centre and half the card is empty, while the hand-made chart fills the width.",
+      "expected": "The plot spans the canvas, the columns standing wider apart in their bands.",
+      "proposal": "Honour `layout.targetWidth` for banded charts with few categories, or let the house state `layout.bandStepFit: 1` (fill the span) and apply it."
+    },
+    {
+      "id": "key-titles-drawn",
+      "title": "Keys carry field-name titles the house never prints",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend: no title, bold 14px item labels only (`itemStyle: styleLabelLarge`; chart-2 and chart-3 references).",
+      "current": "Bold titles 'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' and 'Population (M)' (gapminder-bubble) and 'Party' (party cards). `legend.title` cannot say 'never'.",
+      "expected": "Item labels alone.",
+      "proposal": "`legend.title: 'never'`.",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "normalised-area-unit",
+      "title": "100%-stacked area titled in TWh",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Units in the rotated y title 'Units (un)' or on the ticks, naming what the ruler measures.",
+      "current": "electricity-mix-area: the rotated title reads 'Generation (TWh)' beside a 0%–100% ruler.",
+      "expected": "'Share (%)', or no title since every tick carries %.",
+      "proposal": "When the stack is normalised, rewrite the axis title's unit to % (or drop the title when the ticks carry it).",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "category-ticks-at-centres",
+      "title": "Category ticks sit at band centres, not between categories",
+      "kind": "expressiveness",
+      "severity": "low",
+      "rule": "Highcharts' category axis puts its tick marks between categories (chart-2 reference: ticks at the A/B/C/D boundaries on the bar axis).",
+      "current": "medals-grouped: 2px ticks at each group's centre (x≈145, 208, 271, 335, 398), under the labels, not at the group boundaries.",
+      "expected": "~8–10px ticks at the band boundaries.",
+      "proposal": "`structure.axis.categorical.tickPlacement: 'between' | 'center'`.",
+      "charts": [
+        "medals-grouped",
+        "population",
+        "electricity-stacked"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "zero floor",
+      "need": "Every value scale starts at 0 (`yAxis.min: 0`), line charts included, as a house default the chart can override.",
+      "proposal": "structure.axis.measure.floor: 'zero' | 'data'",
+      "probe": "axis-from-zero"
+    },
+    {
+      "term": "rounded key chips",
+      "need": "Bar keys drawn as small rounded rectangles.",
+      "proposal": "legend.swatchRadius (px), alongside legend.swatch",
+      "probe": "legend-swatch"
+    },
+    {
+      "term": "hover state",
+      "need": "On hover the line thickens 4→5px and shows white-filled markers with a 2px series-colour ring.",
+      "proposal": "interaction.hover: { lineWidthDelta, marker: { fill: 'surface', outline } }",
+      "probe": "focus-hover-state"
+    },
+    {
+      "term": "tooltip template",
+      "need": "'<strong>Series</strong>: value' in Open Sans 12px #676767 with a thousands separator.",
+      "proposal": "interaction.tooltip: { template, font, fill, border }",
+      "probe": "tooltip-style"
+    },
+    {
+      "term": "key never titled",
+      "need": "A house-wide rule that keys carry no title.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    },
+    {
+      "term": "tick placement on banded axes",
+      "need": "Category tick marks between bands rather than under each label (chart-2 reference: ticks at the A/B/C/D boundaries).",
+      "proposal": "structure.axis.categorical.tickPlacement: 'between' | 'center'"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "x ticks are 2px stubs under the axis line."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Headline wraps after 'by', leaving 'decade (°C vs 1951–1980)' on line two.",
+        "Y labels mix decimals: '1' between '1.2' and '0.8'.",
+        "Key titled 'Direction'."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key labels regular and no larger than the tick labels.",
+        "The '0' label crowds '2018' at the bottom-left corner.",
+        "Germany's #55CBDD line is the palest ink on white; it crosses China twice and is hard to follow."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "x title 'Population' repeats the headline.",
+        "Bars ~2px apart; the guide's bars are thin with wide gaps (chart-2)."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Key labels small and regular; square chips."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Headline wraps after 'by', orphaning 'country, 2023 (%)'.",
+        "Key titled 'Source'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "'Generation (TWh)' over a 0%–100% ruler.",
+        "Headline wraps after 'by'."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Two titled keys stacked over the plot ('Continent', 'Population (M)') take ~45px of header.",
+        "The smallest dots (e.g. at 100k+, 80) sit on the plot's right edge."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Key wraps 3 + 2 under the headline."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Key labels '−10' and '0' crowd the left end, and '40' stands alone at the right, with no 10/20/30 between."
+      ]
+    }
+  ]
+}

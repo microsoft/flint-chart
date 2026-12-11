@@ -23,6 +23,7 @@
  * This module has NO React, Redux, or UI framework dependencies.
  */
 
+import { noteSpecUpdates } from '../core/spec-updates';
 import { withEncodingColorAnnotations } from '../core/color-controls';
 import {
     ChartEncoding,
@@ -38,7 +39,8 @@ import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate'
 import { applyPivot, applyTransform, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { cjsGetTemplateDef } from './templates';
 import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
-import { computeZeroDecision } from '../core/semantic-types';
+import { localeWarnings } from '../core/calendar-names';
+import { computeZeroDecision, zeroMarkType, zeroSemanticType } from '../core/semantic-types';
 import { filterOverflow } from '../core/filter-overflow';
 import { computeLayout, computeChannelBudgets, deriveStretchCaps, planBandLabels, resolveBaseSize, resolveFacetColumnsOption } from '../core/compute-layout';
 import { xLabelOverflow } from '../core/plan';
@@ -95,7 +97,7 @@ export function assembleChartjs(input: ChartAssemblyInput): any {
         throw new Error(`Unknown Chart.js chart type: ${chartType}. Use cjsAllTemplateDefs to see available types.`);
     }
 
-    const warnings: ChartWarning[] = [];
+    const warnings: ChartWarning[] = [...localeWarnings(input.options?.locale)];
 
     // Validate discrete property values against the template's options before
     // they reach `instantiate` (map known labels → values, drop unknowns).
@@ -119,7 +121,7 @@ export function assembleChartjs(input: ChartAssemblyInput): any {
 
     const prelimConvertedData = convertTemporalData(data, semanticTypes);
     const prelimSemantics = resolveChannelSemantics(
-        normalized.encodings, data, semanticTypes, prelimConvertedData, { chartType: chartTemplate.chart },
+        normalized.encodings, data, semanticTypes, prelimConvertedData, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
     const typedRawEncodings: Record<string, ChartEncoding> = {};
     for (const [ch, enc] of Object.entries(normalized.encodings)) {
@@ -163,18 +165,22 @@ export function assembleChartjs(input: ChartAssemblyInput): any {
     const convertedData = convertTemporalData(data, semanticTypes);
 
     const channelSemantics = resolveChannelSemantics(
-        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart },
+        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
 
     // Finalize zero-baseline (requires template mark knowledge)
-    const effectiveMarkType = templateMarkType || 'point';
+    const effectiveMarkType = zeroMarkType(chartTemplate.chart, templateMarkType);
     for (const [channel, cs] of Object.entries(channelSemantics)) {
         if ((channel === 'x' || channel === 'y') && cs.type === 'quantitative') {
             const numericValues = data
                 .map(r => r[cs.field])
                 .filter((v: any) => v != null && typeof v === 'number' && !isNaN(v));
             cs.zero = computeZeroDecision(
-                cs.semanticAnnotation.semanticType, channel, effectiveMarkType, numericValues,
+                zeroSemanticType(
+                    cs.semanticAnnotation.semanticType, data, cs.field,
+                    channelSemantics[channel === 'y' ? 'x' : 'y']?.field, channelSemantics.color?.field ?? channelSemantics.detail?.field, effectiveMarkType,
+                ),
+                channel, effectiveMarkType, numericValues,
             );
         }
     }
@@ -505,7 +511,7 @@ export function assembleChartjs(input: ChartAssemblyInput): any {
         cjsConfig._pivot = legacyPivot.surface;
     }
 
-    return cjsConfig;
+    return noteSpecUpdates(cjsConfig, input);
 }
 
 /** Inspect the Chart.js legacy (composed) view transformation surface for an input. */
@@ -558,7 +564,7 @@ function niceBounds(min: number, max: number, targetTicks = 5): { min: number; m
 function estimateYAxisGutter(domain: { min: number; max: number }): number {
     const fmt = (v: number) => {
         const r = Math.round(v);
-        return Math.abs(r) >= 1000 ? r.toLocaleString() : String(r);
+        return Math.abs(r) >= 1000 ? r.toLocaleString('en-US') : String(r);
     };
     const chars = Math.max(fmt(domain.min).length, fmt(domain.max).length);
     // ~6.5px per label char + tick padding (~12) + rotated axis title (~18).

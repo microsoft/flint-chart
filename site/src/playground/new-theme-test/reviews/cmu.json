@@ -1,0 +1,271 @@
+{
+  "id": "cmu",
+  "date": "2026-12-01",
+  "verdict": "The plain Power BI look is close: Helvetica at the web page's sizes, faint horizontal grids, no axis lines, sky-blue single bars and now navy/Skibo-red sentiment bars. What gives it away is colour: CMU red goes to whatever series comes first (Norway, Gold, Chrome, Europe, Coal), and the three near-black inks that follow it run together.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "open",
+      "note": "Unchanged. CMU red and Peer1 dark grey are right, but Peer2–4 are still dark green, sky blue and navy, so Peer3's bright blue is the bar the eye goes to. Also still there: a rotated 'Applications' title, square swatches, a bold 'Institution' key title, and #e1e1e1 gridlines that barely show. The comma-grouped 0–5,000 labels match. `legend.swatch: 'circle'` and `categoricalByCount[5]` could now state the swatches and the grey ladder, but the theme sets neither."
+    },
+    {
+      "id": "highlight-cmu",
+      "status": "open",
+      "note": "The gap card screenshot is blank, so this is judged from the theme and types.ts. There is still no `ink.series.emphasis`/`context` and no chart-spec emphasis slot, so nothing can make the subject red and the rest dark grey. The single ink is still sky blue."
+    },
+    {
+      "id": "sentiment",
+      "status": "closed",
+      "note": "Sentiment card and temp-anomaly: decades above zero are navy #043673 and decades below are Skibo red #941120, as stated. Labels stay flat. Left over: a rotated 'Anomaly (°C)' title and mixed decimals (1.5, 1, 0.5); see the chart notes."
+    },
+    {
+      "id": "pie-slices",
+      "status": "open",
+      "note": "All five slices are still drawn; Edge, Firefox and Other become 12%/6%/5% wedges. Chrome is still CMU red, and the names sit in a right-hand key rather than on the slices. `geometry.arc` has order, startAngle and hole, but nothing caps or folds slices."
+    },
+    {
+      "id": "scatter-zero",
+      "status": "open",
+      "note": "Still open: y is fitted to 50–85 and x shows only 50,000 and 100,000, with no 0 label. The vertical gridlines the earlier review saw are gone, leaving horizontal gridlines only. A rotated 'Life expectancy' and a flat 'GDP per capita' title are still drawn, and the deck wraps after 'GDP per' with room to spare. No axis-origin field exists, and chartDefaults drops zero by design."
+    },
+    {
+      "id": "round-swatches",
+      "status": "improved",
+      "note": "The card is text only, so this is judged from the gallery and types.ts. `legend.swatch` now accepts 'auto' | 'square' | 'circle' | 'line', so the rule can be stated, but the theme leaves it at auto. The keys on the signature card, medals-grouped, electricity-stacked and temp-anomaly still draw squares; the pie and bubble keys are already round."
+    },
+    {
+      "id": "audience-red",
+      "status": "open",
+      "note": "The card is text only. Nothing has changed: `ThemeVariant.then` still excludes `ink`, and `ThemeGuard` has no audience flag and no measure semantic type, so red cannot be swapped out for internal or money charts."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "brand-red-first-series",
+      "title": "CMU red handed to the first series of every chart",
+      "kind": "visual-quality",
+      "severity": "high",
+      "probe": "highlight",
+      "rule": "CMU Red represents CMU; every other value is Dark Gray or a secondary colour. The PDF's Basics and Secondary palettes lead with navy #043673 or sky #007bc0, and neither starts with red.",
+      "current": "The categorical list leads with #c41230, so Norway (ev-share), Gold (medals-grouped), Nuclear (electricity-stacked), Coal (electricity-mix-area), Europe (gapminder-bubble) and Chrome (browser-pie) are all drawn in CMU red, as if each were CMU.",
+      "expected": "Ordinary series take the secondary palette (sky, navy, teal, gold …). Red appears only when a chart names CMU as its subject.",
+      "proposal": "House: reorder `ink.series.categorical` to the PDF's Secondary order. Vocabulary: `ink.series.reserved: ['#c41230']`, an ink never assigned by position and used only for emphasis.",
+      "charts": [
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "dark-inks-run-together",
+      "title": "Dark Gray, Dark Green and Weaver Blue are adjacent and read as one ink",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "adjacent-ink-contrast",
+      "rule": "Accessible palettes keep 3:1 between adjacent colours (PDF 'Accessible Neutral' heading). The Basics and Secondary orders alternate dark and light hues.",
+      "current": "Slots 2, 3 and 5 are #4d5051, #1f4c4c and #182c4b. ev-share: China's grey line and Germany's dark-green line cross at 2022 and read as one ink. electricity-stacked: Renewables (grey) sits directly on Fossil (dark green). electricity-mix-area: Gas grey on Hydro green. gapminder-bubble: Americas (grey) and Asia (dark green) dots are both near black. medals-grouped: Silver and Bronze differ mainly in hue, not lightness.",
+      "expected": "Neighbouring series clearly apart in lightness or hue.",
+      "proposal": "House: interleave light and dark inks (sky, navy, gold, teal …). Flint could report adjacent categorical inks under 3:1 or ΔE<15.",
+      "charts": [
+        "ev-share",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "key-ignores-placement-list",
+      "title": "Keys drawn on the right although `right` is not in the placement list",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "'When possible, avoid using a legend. Instead, incorporate your data labels directly'. The PDF pie labels its slices directly, and its one key (peers) sits centred on top.",
+      "current": "The theme states `legend.placement: ['seriesEnd', 'inline', 'top']`. browser-pie still puts a vertical Chrome…Other key right of the pie, with only %s on the slices. gapminder-bubble puts its Continent and Population keys right of the plot, squeezing it to ~270px of the 490px tile.",
+      "expected": "Pie: 'Chrome 65%' written on each slice. Scatter: the colour key as a centred row above the plot.",
+      "proposal": "Treat `legend.placement` as a closed list: try `inline` on arcs (name + value on the wedge), then `top`, and report rather than fall back to `right`.",
+      "charts": [
+        "browser-pie",
+        "gapminder-bubble"
+      ]
+    },
+    {
+      "id": "normalised-area-wrong-unit",
+      "title": "100%-stacked area titled in TWh over a percent ruler",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "unit-placement",
+      "rule": "Short descriptive titles. Units must be honest for what is drawn.",
+      "current": "electricity-mix-area: a rotated 'Generation (TWh)' title stands over 0%–100% ticks, so the unit named is not the one drawn, and every tick repeats '%'.",
+      "expected": "Title 'Share of generation (%)', or none, since the headline says '(share)'. Ticks 0 20 … 100.",
+      "proposal": "When a stack is normalised, replace the field's unit with % in the axis title.",
+      "charts": [
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "x-labels-shrink",
+      "title": "Category labels along x shrink below the house's 16px",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "axis-label-size",
+      "rule": "Axis labels 12pt (16px) throughout (web page type table).",
+      "current": "temp-anomaly: '1880s…2020s' at ~11px under ~15px y labels. temp-heatmap: 'Jan…Dec' at ~11px beside ~15px city names. Neither is crowded: the decades and months have room at full size.",
+      "expected": "One axis-label size on both axes. Wrap or skip before shrinking.",
+      "proposal": "Honour `type.axisLabel.size` as a floor on category labels unless `type.minSize` is stated lower; add `shrink` as an explicit `labels.overflow` step rather than an implicit one.",
+      "charts": [
+        "temp-anomaly",
+        "temp-heatmap"
+      ]
+    },
+    {
+      "id": "title-centred-on-some-charts",
+      "title": "Headline centred on horizontal-bar and pie charts despite `anchor: start`",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "title-alignment",
+      "rule": "Report titles left-aligned at the start of the chart (PDF demo charts; the theme states `layout.titleBlock.anchor: 'start'`).",
+      "current": "population: 'Most populous countries, 2023 (millions)' is centred over the tile (x≈70–425). browser-pie: 'Desktop browser market share, 2024' is centred too. The column, line, area, scatter and heatmap charts start their titles at the content edge (x≈30–75).",
+      "expected": "Every headline flush left at the same content edge.",
+      "proposal": "Apply `titleBlock.anchor` regardless of template; horizontal-bar and arc templates should not override it with `anchor: middle`.",
+      "charts": [
+        "population",
+        "browser-pie"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "emphasis and context ladder",
+      "need": "The subject in CMU red, peers in Dark Gray, or in a dark-to-light grey ladder #4d5051…#dddddd when there are several.",
+      "proposal": "ink.series.emphasis, ink.series.context, ink.series.contextLadder[] read by chart_spec.emphasis { field, values }",
+      "probe": "highlight"
+    },
+    {
+      "term": "reserved ink",
+      "need": "CMU red must never be handed out by palette position.",
+      "proposal": "ink.series.reserved: string[]",
+      "probe": "highlight"
+    },
+    {
+      "term": "axis origin policy",
+      "need": "Scatter plots start both axes at zero; bars always do.",
+      "proposal": "structure.axis.measure.origin: 'zero' | 'data' (and crossMeasure.origin)",
+      "probe": "zero-baseline"
+    },
+    {
+      "term": "slice limit",
+      "need": "Pies and donuts limited to 2–3 slices, the tail folded into 'All others' or a stacked bar suggested.",
+      "proposal": "geometry.arc.maxSlices: number with foldLabel",
+      "probe": "pie-rules"
+    },
+    {
+      "term": "audience / measure guard on ink",
+      "need": "No red for internal audiences or for money.",
+      "proposal": "ThemeGuard.audience and ThemeGuard.measureType, with variants allowed to set ink.series",
+      "probe": "count-palette"
+    },
+    {
+      "term": "called-out value weight",
+      "need": "Data labels regular, bold only for the points called out.",
+      "proposal": "type.valueLabelEmphasis: TypeRole, applied to labels of emphasized marks",
+      "probe": "highlight"
+    },
+    {
+      "term": "link style",
+      "need": "Links in charts 12pt regular, underlined, in Carnegie Red.",
+      "proposal": "type.link: TypeRole & { underline?: boolean }",
+      "probe": "link-style"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Rotated 'Unemployment (%)' title repeats the headline's '(%)'.",
+        "Gridlines #e1e1e1 at hairline are almost invisible.",
+        "No round markers: 24 readings exceed the countable default, though the PDF draws a dot at every reading (`geometry.point.density: 'all'` would state it).",
+        "Headline wraps after 'rate,' although '2000–2023 (%)' would fit beside it in the 490px tile."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Y labels mix decimals: 1.5, 1, 0.5, 0, −0.5.",
+        "A 'Direction: Below average / Above average' key is added for colours the zero line already explains.",
+        "Decade labels ~12px against 16px y labels."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Norway in CMU red.",
+        "China (grey) and Germany (dark green) lines cross at 2022 and read as one ink; their 2018 dots overlap.",
+        "Rotated 'EV share (%)' title repeats the headline.",
+        "Round markers at every reading and end labels in series ink, as in the PDF line demos."
+      ]
+    },
+    {
+      "chart": "population",
+      "notes": [
+        "Headline centred, unlike every column and line chart.",
+        "'Population' x title under the axis adds nothing to '(millions)' in the headline.",
+        "No value labels on the bars, though the guide prefers labelling values directly."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Gold in CMU red; Silver #4d5051 beside Bronze #1f4c4c.",
+        "Second headline line opens with '— top nations'.",
+        "Key above the plot as the PDF asks, but with square swatches; rotated 'Count' title names the field.",
+        "'United States' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Nuclear in CMU red; Renewables grey on Fossil dark green.",
+        "Rotated 'Share' title, while the headline already says '(%)'.",
+        "Bold key title 'Source'."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Two reds: Coal #c41230 on top and Other #941120 at the base. `ink.series.roles.other` could make Other grey.",
+        "'Generation (TWh)' over a 0%–100% ruler; '%' on every tick.",
+        "End labels in bold series ink; 'Other' sits tight under 'Wind & solar'."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Europe in CMU red; Americas and Asia near-identical dark dots.",
+        "Keys at right; plot squeezed.",
+        "Log x carries only 10,000 and 100,000; y floats at 50."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Five slices, Chrome in CMU red.",
+        "Names in a right-hand key, not on the slices.",
+        "Headline centred over the tile."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "The theme gives the PDF's divergent stops in its high→low order, but Flint reads the first stop as low, so blue marks cold and orange hot: the PDF's scale inverted (though conventional for temperature).",
+        "The −10…40 domain pivots near 15°C, so the cold end only reaches a pale blue-grey (Moscow, Jan) and never the stated #007bc0.",
+        "Key labels '−10' and '0' crowd each other at the ramp's left end.",
+        "Key title 'Temp (°C)' repeats the headline's '(°C)'; month labels ~12px."
+      ]
+    }
+  ]
+}

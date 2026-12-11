@@ -1,0 +1,253 @@
+{
+  "id": "cfpb",
+  "date": "2026-12-01",
+  "verdict": "Ink, type and the accessibility signature now read as CFPB: green-first palette, Source Sans, light grid, teal/red signs, dotted and hatched segments. What gives it away is the frame. Every key sits in a bold-titled column at the right rather than in a row above or below, the y title lies flat on desktop-width charts, and quarterly dates read 'July, October, 2019, April'.",
+  "likeness": 3,
+  "gaps": [
+    {
+      "id": "signature",
+      "status": "improved",
+      "note": "Better: K labels ($1K–$7K), vertex dots in each line's own colour, and dashes in palette order (green solid, navy dash, light-blue dot …). Still wrong: no FIGURE 1 eyebrow and no Source/Date/Download/Notes block. The key is a right-hand column of shape markers under a bold 'Series', the x axis reads 'July October 2019 April July', and the y title lies flat above the axis."
+    },
+    {
+      "id": "figure-footer",
+      "status": "improved",
+      "note": "`chart_spec.label` (kicker) and `chart_spec.source` now exist, but the house sets neither role and the probe passes neither, so the card still shows a bare headline. 'Date published', 'Download' and 'Notes' still have no slot, and there is no rule above the block."
+    },
+    {
+      "id": "dash-patterns",
+      "status": "improved",
+      "note": "Order fixed: Norway solid, China dashed, Germany dotted, US fine-dotted, so no two lines share solid. The house's own five dashes still cannot be stated. The key shows marker shapes (circle, cog, …) in a right-hand column, not wide dash samples. `legend.swatch: 'line'` now exists, but the house leaves it unset."
+    },
+    {
+      "id": "pattern-fills",
+      "status": "closed",
+      "note": "Taxes navy with white dots, Fees light blue with white diagonal hatch, Base fare solid green; the key swatches carry the same fills (pattern-fills card, electricity-stacked, medals-grouped). The stack order is wrong; see the new gap."
+    },
+    {
+      "id": "thousands-k",
+      "status": "closed",
+      "note": "'$1K … $7K' on the currency axis. Small blemish: the floor reads '0' without the '$' the other labels carry."
+    },
+    {
+      "id": "teal-red",
+      "status": "closed",
+      "note": "Single signed series: 1880s–1920s and 1960s red #d14124, the rest teal #257675; decade labels flat. The flat 'Anomaly (°C)' title is drawn larger than the deck above it."
+    },
+    {
+      "id": "responsive-title",
+      "status": "open",
+      "note": "Unchanged at 600px: 'Country' lies flat above the rows. The flat title shows on every card and gallery tile ('EV share (%)', 'Credit card debt (in dollars)', 'Anomaly (°C)', 'Share', 'City', 'Life expectancy'), so the phone variant effectively is the house."
+    },
+    {
+      "id": "flat-title-overlap",
+      "status": "improved",
+      "note": "No overlap now: 'Anomaly (°C)' has its own row. It was cleared by sending the key to the right as a bold-titled column ('Direction'), not by giving the key the row above the title that the guide's narrow layout uses."
+    },
+    {
+      "id": "vertex-dot-ink",
+      "status": "closed",
+      "note": "Green dots on the green line in the vertex-dot and thousands-K cards."
+    },
+    {
+      "id": "download-alt",
+      "status": "open",
+      "note": "No chart on the card. There is still no alt-text slot or data-download affordance."
+    }
+  ],
+  "newGaps": [
+    {
+      "id": "key-falls-right",
+      "title": "Keys go to the right in a column, though the house says top then bottom",
+      "kind": "realization",
+      "severity": "medium",
+      "probe": "legend-placement",
+      "rule": "Required-information figure: a horizontal key above the plot, left-aligned. simple_line_chart and stacked_bar_chart: centred below. Wide pattern swatches, no title.",
+      "current": "With `legend.placement: ['top', 'bottom']`, every keyed chart stacks its key at the right: signature, dash-patterns, pattern-fills, flat-title-overlap, ev-share, medals-grouped, electricity-stacked, electricity-mix-area, gapminder-bubble, temp-anomaly, browser-pie. A direct compile of the same legend block without the flat y title gives `orient: top`, so the fall to the right appears tied to the misfiring flat-title variant. An empty 50–100px band also sits above each headline (e.g. ~95px from the panel top to the headline in the signature card, ~65px hand-made).",
+      "expected": "One row of entries above the plot (or centred below), left-aligned, with no empty band above the title.",
+      "proposal": "Try the stated fallbacks (`bottom`) before an unstated `right`, and stack the key row above the flat-title row rather than evicting it.",
+      "charts": [
+        "ev-share",
+        "medals-grouped",
+        "electricity-stacked",
+        "electricity-mix-area",
+        "gapminder-bubble",
+        "temp-anomaly",
+        "browser-pie"
+      ]
+    },
+    {
+      "id": "stack-first-on-top",
+      "title": "Colour 1 stacks on top; the guide puts it at the base",
+      "kind": "expressiveness",
+      "severity": "medium",
+      "probe": "stack-order",
+      "rule": "stacked_bar_chart: Base fare (solid green, colour 1) at the base, Taxes (navy, dotted) above it, Fees (light blue, hatched) on top, read in key order left to right.",
+      "current": "pattern-fills card: Base fare green fills the top of each column, with Taxes and Fees squeezed under it. electricity-stacked: Nuclear (green) on top, Fossil at the base.",
+      "expected": "The first series at the baseline, later series stacked upward, matching the key order.",
+      "proposal": "`marks.stackOrder: 'firstAtBase' | 'firstOnTop'` (types.ts has no stack-order field).",
+      "charts": [
+        "electricity-stacked",
+        "electricity-mix-area"
+      ]
+    },
+    {
+      "id": "quarterly-date-ticks",
+      "title": "Quarterly dates read 'July, October, 2019, April'",
+      "kind": "visual-quality",
+      "severity": "medium",
+      "probe": "date-label-format",
+      "rule": "'Abbreviated month + year on x axis': June 2018, Sept 2018, Dec 2018, March 2019 … at each observation (required-information figure, simple_line_chart 'Jul 2024').",
+      "current": "Signature, thousands-K and vertex-dot cards: ticks at calendar quarters between the mid-month data points, labelled 'July  October  2019  April  July'. The year appears only at January, and no label names the month of the first point.",
+      "expected": "One label per observation: 'June 2018 … Sept 2019'.",
+      "proposal": "The house can state `structure.axis.x.tickLabels: 'observed'` and `labels.timeContext: 'inline'`. The AP-style month forms ('Sept', 'March') need `annotation.dateLabels.monthStyle: 'ap'`."
+    },
+    {
+      "id": "dark-mark-outlines",
+      "title": "1px darker outlines on bars and slices",
+      "kind": "visual-quality",
+      "severity": "low",
+      "probe": "bar-shape",
+      "rule": "'No rounding or outline' on columns (research marks.bars); stacked_bar_chart segments are clean fills.",
+      "current": "browser-pie: every slice and the pie's rim carry a ~1px #1b9436-ish darker edge. electricity-stacked and medals-grouped: the green bars are edged in a darker green (sampled #37884a / #329049 on the bar edge).",
+      "expected": "Flat fills with no stroke. Segments are separated, if at all, by a white gap.",
+      "proposal": "Drop the texture/visibility outline when `marks.outline` is unset, or let `marks.outline.presence: 'omit'` win over it.",
+      "charts": [
+        "browser-pie",
+        "electricity-stacked",
+        "medals-grouped"
+      ]
+    },
+    {
+      "id": "bold-key-titles",
+      "title": "Keys carry bold titles the guide does not use",
+      "kind": "expressiveness",
+      "severity": "low",
+      "probe": "legend-placement",
+      "rule": "Legend title: no (all three reference images).",
+      "current": "Bold 'Series' (signature), 'Component' (pattern-fills), 'Direction' (temp-anomaly), 'Source' (electricity-stacked), 'Continent' / 'Population (M)' (gapminder-bubble), 'Temp (°C)' (temp-heatmap).",
+      "expected": "Untitled colour keys.",
+      "proposal": "`legend.title: 'never'` ('omit' is read as 'whenAmbiguous').",
+      "charts": [
+        "temp-anomaly",
+        "electricity-stacked",
+        "gapminder-bubble",
+        "temp-heatmap"
+      ]
+    }
+  ],
+  "vocabulary": [
+    {
+      "term": "house dash list",
+      "need": "Solid, short dash, dot, dash, long dash, indexed with the palette, and shown as wide samples in the key.",
+      "proposal": "ink.series.dashes: number[][] (redundantChannels names a channel, not the styles)",
+      "probe": "line-dash-redundancy"
+    },
+    {
+      "term": "stack order",
+      "need": "First series at the base of a stack.",
+      "proposal": "marks.stackOrder: 'firstAtBase' | 'firstOnTop'",
+      "probe": "stack-order"
+    },
+    {
+      "term": "AP month abbreviations",
+      "need": "'Sept 2018', 'March 2019', 'June 2018' on date axes.",
+      "proposal": "annotation.dateLabels: { monthStyle: 'ap' | 'short' | 'long' }",
+      "probe": "date-label-format"
+    },
+    {
+      "term": "figure footer block",
+      "need": "A thin rule, then bold-labelled 'Source:', 'Date published:', 'Download:' (link) and 'Notes:' lines in a set order.",
+      "proposal": "chart_spec.meta: [{ label, text, href? }] with source.order and source.rule above the block (ThemeSource has one source line and a credit)",
+      "probe": "source-line"
+    },
+    {
+      "term": "alt text",
+      "need": "Required alt text of at most 250 characters naming chart type, data and takeaway.",
+      "proposal": "chart_spec.altText with accessibility.altTextMax: 250",
+      "probe": "accessible-table"
+    },
+    {
+      "term": "untitled key",
+      "need": "Never title a colour key.",
+      "proposal": "legend.title: 'never'",
+      "probe": "legend-placement"
+    }
+  ],
+  "charts": [
+    {
+      "chart": "population",
+      "notes": [
+        "'Country' lies flat above the rows (the phone variant)."
+      ]
+    },
+    {
+      "chart": "temp-anomaly",
+      "notes": [
+        "Key at the right, titled 'Direction' in bold.",
+        "Decade and key labels ~7px in the tile, far under the house's 16px.",
+        "Y labels mix decimals: '1' between '1.5' and '0.5'."
+      ]
+    },
+    {
+      "chart": "medals-grouped",
+      "notes": [
+        "Key at the right.",
+        "Green bars edged in a darker green.",
+        "'United States' wraps to two lines."
+      ]
+    },
+    {
+      "chart": "electricity-stacked",
+      "notes": [
+        "Nuclear (colour 1) on top, Fossil at the base.",
+        "Bold key title 'Source'.",
+        "Category labels ~8px."
+      ]
+    },
+    {
+      "chart": "ev-share",
+      "notes": [
+        "Key shows marker shapes, not dash samples.",
+        "The United States line, gold #ffb858 fine-dotted, barely shows on white.",
+        "Flat 'EV share (%)' title repeats the headline's '(%)'."
+      ]
+    },
+    {
+      "chart": "us-unemployment",
+      "notes": [
+        "Headline wraps after 'rate,' with ~120px free to the right."
+      ]
+    },
+    {
+      "chart": "electricity-mix-area",
+      "notes": [
+        "Six series where the guide caps a chart at five.",
+        "'Wind & solar' wraps in the key.",
+        "'Generation (TWh)' over a 0%–100% axis."
+      ]
+    },
+    {
+      "chart": "gapminder-bubble",
+      "notes": [
+        "Africa's dot at 2K sits on the y-axis line.",
+        "Bold key titles 'Continent' and 'Population (M)'."
+      ]
+    },
+    {
+      "chart": "browser-pie",
+      "notes": [
+        "Dark ~1px rim on every slice.",
+        "No slice values.",
+        "Headline drawn larger than on most tiles (also us-unemployment, electricity-mix-area, temp-heatmap), so tile headlines vary in size."
+      ]
+    },
+    {
+      "chart": "temp-heatmap",
+      "notes": [
+        "Hot cells red and cold cells teal, the reverse of the stated stops (low red, high teal) and of teal = positive.",
+        "Flat 'City' title above the rows."
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@
  * other value in the chart wears a bound colour.
  */
 import type { ChannelSemantics } from './types.js';
+import { parseColor, type RGB } from './theme/presence.js';
 
 /** The roles a theme can colour, and the values that name them (trimmed, case-insensitive). */
 export const VALUE_ROLES = {
@@ -56,6 +57,63 @@ export function boundValueInks(
         if (ink) out[key] = ink;
     }
     return Object.keys(out).length ? out : undefined;
+}
+
+/** Convert sRGB to OKLab `[L, a, b]` for perceptual colour-distance checks. */
+function rgbToOklab({ r, g, b }: RGB): [number, number, number] {
+    const lin = (v: number): number => {
+        const x = v / 255;
+        return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+    };
+    const lr = lin(r);
+    const lg = lin(g);
+    const lb = lin(b);
+    const l = Math.cbrt(0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb);
+    const m = Math.cbrt(0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb);
+    const s = Math.cbrt(0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb);
+    return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+}
+
+/** Euclidean distance in OKLab between two CSS colours, or `Infinity` when either cannot be parsed. */
+export function oklabDistance(a: string, b: string): number {
+    const ca = parseColor(a);
+    const cb = parseColor(b);
+    if (!ca || !cb) return a.toLowerCase() === b.toLowerCase() ? 0 : Infinity;
+    const [la, aa, ba] = rgbToOklab(ca);
+    const [lb, ab, bb] = rgbToOklab(cb);
+    return Math.hypot(la - lb, aa - ab, ba - bb);
+}
+
+/**
+ * Default OKLab distance below which a candidate palette colour looks like a duplicate of a locked
+ * value colour (e.g. category10 `#1f77b4` vs. tableau10 `#4c78a8` is ~0.048, while genuinely
+ * distinct tableau10 hues sit at ≥0.15).
+ */
+export const NEAR_COLOR_THRESHOLD = 0.12;
+
+/**
+ * Drop palette entries that match or sit perceptually close to any `reserved` (locked/role) ink.
+ * Falls back to exact-string exclusion if perceptual filtering would leave the palette empty.
+ */
+export function excludeNearColors(
+    palette: readonly string[],
+    reserved: Iterable<string>,
+    minDistance = NEAR_COLOR_THRESHOLD,
+): string[] {
+    const locked = [...reserved].filter(Boolean);
+    if (!locked.length) return [...palette];
+    const lockedLower = new Set(locked.map((c) => c.toLowerCase()));
+    const perceptual = palette.filter((candidate) => {
+        const key = String(candidate).toLowerCase();
+        if (lockedLower.has(key)) return false;
+        return locked.every((ink) => oklabDistance(candidate, ink) >= minDistance);
+    });
+    if (perceptual.length > 0) return perceptual;
+    return palette.filter((candidate) => !lockedLower.has(String(candidate).toLowerCase()));
 }
 
 /** Vega's categorical schemes, for charts without a theme that bind some values and leave the rest to the scheme. */
