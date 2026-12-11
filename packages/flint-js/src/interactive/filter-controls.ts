@@ -30,7 +30,8 @@ export interface FilterFieldOptions {
     /** The chip's name for the field. Defaults to the field name. */
     label?: string;
     /**
-     * Whether a single-choice dropdown offers All. Defaults to true, except in `filter` mode for a
+     * Whether a single-choice dropdown offers All; `false` also makes an `auto` field that dropdown,
+     * since it says the field holds one value. Defaults to true, except in `filter` mode for a
      * field the chart needs to tell its rows apart (each value is another version of the same marks,
      * such as a year or a population group): there All would draw every version at once, so the
      * field gets a dropdown that always holds one value, the first in the data unless `initial` sets it.
@@ -405,7 +406,7 @@ export function describeFilterFields(
         const resolved: Exclude<FilterWidget, 'auto'> = widget !== 'auto'
             ? widget
             : isBoolean ? 'toggle'
-            : versions ? 'select'
+            : versions || all === false ? 'select'
             : category === 'quantitative' || category === 'temporal' ? 'range'
             : 'checkboxes';
         if (resolved === 'select' && (all === false || versions)) {
