@@ -423,10 +423,28 @@ const barLayoutMode = (channelSemantics: Record<string, any>) => {
 export const cxBarChartDef: ChartTemplateDef = {
     chart: 'Bar Chart',
     template: { graphType: 'Bar', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
-    channels: ['x', 'y', 'color', 'group', 'column', 'row'],
+    channels: ['x', 'y', 'color', 'column', 'row'],
     markCognitiveChannel: 'length',
     declareLayoutMode: barLayoutMode,
     // Plain Bar Chart: stacks when a colour channel yields multiple series
     // (Vega-Lite's default), otherwise a single-series bar.
     instantiate: buildBarInstantiate('auto'),
+};
+
+export const cxStackedBarChartDef: ChartTemplateDef = {
+    chart: 'Stacked Bar Chart',
+    template: { graphType: 'Stacked', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
+    channels: ['x', 'y', 'color', 'column', 'row'],
+    markCognitiveChannel: 'length',
+    declareLayoutMode: barLayoutMode,
+    instantiate: buildBarInstantiate('Stacked'),
+};
+
+export const cxGroupedBarChartDef: ChartTemplateDef = {
+    chart: 'Grouped Bar Chart',
+    template: { graphType: 'Bar', data: { y: { vars: [], smps: [], data: [] } }, config: {} },
+    channels: ['x', 'y', 'group', 'color', 'column', 'row'],
+    markCognitiveChannel: 'length',
+    declareLayoutMode: barLayoutMode,
+    instantiate: buildBarInstantiate('Bar'),
 };

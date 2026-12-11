@@ -149,3 +149,15 @@ describe('CanvasXpress: shared pipeline stages', () => {
     expect(assemble('Bar Chart', { x: 'r', y: 'price' })._transform).toBeDefined();
   });
 });
+
+describe('CanvasXpress: bar variants', () => {
+  it('stacks a Stacked Bar Chart by colour', () => {
+    expect(assemble('Stacked Bar Chart', { x: 'd', y: 'price', color: 'r' }).config.graphType).toBe('Stacked');
+  });
+
+  it('sets a Grouped Bar Chart side by side by group', () => {
+    const spec = assemble('Grouped Bar Chart', { x: 'd', y: 'price', group: 'r' });
+    expect(spec.config.graphType).toBe('Bar');
+    expect(spec.data.y.vars).toEqual(['N', 'S']);
+  });
+});

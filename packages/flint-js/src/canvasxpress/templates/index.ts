@@ -7,20 +7,20 @@
  * Mirrors echarts/templates/index.ts: category-grouped ChartTemplateDefs plus
  * cxGetTemplateDef(chartType) = find(t => t.chart === chartType).
  *
- * This first PR registers 29 chart types:
- *   - the four acceptance charts (Bar / Line / Area / Scatter);
+ * This first PR registers 31 chart types:
+ *   - the four acceptance charts (Bar / Line / Area / Scatter) and Stacked and Grouped Bar;
  *   - seven statistical charts whose computation very closely matches R (Boxplot, Violin,
  *     Histogram, Density, Density Contour, Regression, Streamgraph);
  *   - eighteen CanvasXpress-exclusive charts that no other backend renders
  *     (survival, genomics, set relationships, networks, flows, …).
  * Bar/Line/Area share the y-matrix builder (buildYMatrix); Scatter uses its own
  * point builder (see scatter.ts). The remaining cross-backend parity charts
- * (grouped/stacked bar, pie, radar, heatmap, …) follow in a separate PR, per the
+ * (pie, radar, heatmap, …) follow in a separate PR, per the
  * "cross-backend parity is a goal" note.
  */
 
 import { ChartTemplateDef } from '../../core/types';
-import { cxBarChartDef } from './bar';
+import { cxBarChartDef, cxGroupedBarChartDef, cxStackedBarChartDef } from './bar';
 import { cxLineChartDef } from './line';
 import { cxAreaChartDef, cxStreamgraphDef } from './area';
 import { cxBoxplotDef, cxViolinDef } from './boxplot';
@@ -49,7 +49,7 @@ import { cxTreeDef } from './tree';
 
 /** CanvasXpress chart template definitions, grouped by category. */
 export const cxTemplateDefs: { [key: string]: ChartTemplateDef[] } = {
-    'Bar':             [cxBarChartDef],
+    'Bar':             [cxBarChartDef, cxStackedBarChartDef, cxGroupedBarChartDef],
     'Line & Area':     [cxLineChartDef, cxAreaChartDef, cxStreamgraphDef],
     // Statistical charts: the engine computes the summary itself (quartiles, kernel
     // density, 2-D density contours, bins, stream smoothing) and very closely
