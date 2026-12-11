@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A dot chart without a theme pads a continuous axis by the dot's radius where a reading sits on the
+  axis's end, as a themed chart does, so the outermost dot is no longer cut by the plot's edge. The
+  axis's rounded ends and ticks are as before.
+
+### Fixed
+
+- A radar whose rows hold one axis value draws that one spoke, where it left an empty chart sized as
+  a band axis.
+- A chart filtered by a control that shows one value of a field at a time (a year, a group) keeps
+  its measure as it is: the values are versions of the same marks and are no longer summed or
+  averaged together. A quantitative field on colour or size no longer counts as what tells two rows
+  apart, so a heatmap's week or year filter is that one-value control.
+- A reported element (`element.value`) holds the user's own fields: the sort-index columns
+  Vega-Lite adds are left out, and a user's field that ends in `_sort_index` is kept.
+- A template that reads the full table (Bar Table) draws the rows a filter leaves, not every row
+  the chart was mounted with.
+- A filter's row of options keeps its scroll when it redraws and shows the chosen option; a field
+  that states `all: false` is the one-value dropdown without naming a widget.
+
 ## [1.2.1] - 2026-12-06
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin. A security
