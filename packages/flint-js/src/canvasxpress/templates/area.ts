@@ -11,6 +11,7 @@
  * multi-series color channel).
  */
 
+import { makeCartesianPivot } from '../../core/pivot';
 import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
 import { buildYMatrix, buildPanelMatrix, distinctValues, resolveMatrixReduce } from '../spec';
 import { CX_PALETTE, categoryOrder, facetBinding, facetConfig, zeroBaseline } from './channel-kind';
@@ -291,6 +292,10 @@ export const cxAreaChartDef: ChartTemplateDef = {
             ],
         } as ChartPropertyDef,
     ],
+    pivot: makeCartesianPivot({
+        permute: [['y', 'color']],
+        shift: ['color', 'group', 'column', 'row'],
+    }),
 };
 
 /** Wiggle-stacked area over an ordered axis — CanvasXpress graphType 'Streamgraph'. */

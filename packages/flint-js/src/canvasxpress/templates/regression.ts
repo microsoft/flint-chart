@@ -118,4 +118,19 @@ export const cxRegressionDef: ChartTemplateDef = {
 
         spec.config = config;
     },
+    properties: [
+        {
+            key: 'regressionMethod', label: 'Method', type: 'discrete',
+            options: [
+                { value: 'linear', label: 'Linear' },
+                { value: 'log', label: 'Logarithmic' },
+                { value: 'exp', label: 'Exponential' },
+                { value: 'pow', label: 'Power' },
+                { value: 'quad', label: 'Quadratic' },
+                { value: 'poly', label: 'Polynomial' },
+            ],
+            defaultValue: 'linear',
+        },
+        { key: 'polyOrder', label: 'Poly Order', type: 'continuous', min: 2, max: 10, step: 1, defaultValue: 3 },
+    ],
 };

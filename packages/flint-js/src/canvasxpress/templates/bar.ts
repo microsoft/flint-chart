@@ -13,6 +13,7 @@ import { ChartTemplateDef } from '../../core/types';
 import { crowdedCalendarLabels } from '../../core/calendar-labels';
 import { makeCartesianPivot } from '../../core/pivot';
 import { makeSortAction } from '../../core/encoding-actions';
+import { detectBandedAxisFromSemantics } from '../../core/axis-detection';
 import { buildYMatrix, buildPanelMatrix, resolveMatrixReduce } from '../spec';
 import {
     encodingField, categoryOrder, extractCategories, facetBinding, facetConfig, zeroBaseline, CX_PALETTE,
@@ -79,11 +80,8 @@ function buildBarContinuousColor(
 function detectAxes(
     channelSemantics: Record<string, any>,
 ): { categoryAxis: 'x' | 'y'; valueAxis: 'x' | 'y' } {
-    // Horizontal bar: the measure is on x, the band (category/time) on y.
-    if (!isBandAxis(channelSemantics.x?.type) && isBandAxis(channelSemantics.y?.type)) {
-        return { categoryAxis: 'y', valueAxis: 'x' };
-    }
-    return { categoryAxis: 'x', valueAxis: 'y' };
+    const categoryAxis = detectBandedAxisFromSemantics(channelSemantics, [])?.axis ?? 'x';
+    return { categoryAxis, valueAxis: categoryAxis === 'x' ? 'y' : 'x' };
 }
 
 /** A bar's band axis is categorical OR temporal (both label discrete bars). @private */
@@ -405,7 +403,7 @@ function buildBarInstantiate(mode: 'Bar' | 'Stacked' | 'auto') {
 
 /** Bars want a banded category axis; default to x unless y is the band (categorical/temporal) one. */
 const barLayoutMode = (channelSemantics: Record<string, any>) => {
-    const bandOnY = !isBandAxis(channelSemantics.x?.type) && isBandAxis(channelSemantics.y?.type);
+    const bandOnY = detectAxes(channelSemantics).categoryAxis === 'y';
     return { axisFlags: bandOnY ? { y: { banded: true } } : { x: { banded: true } } };
 };
 

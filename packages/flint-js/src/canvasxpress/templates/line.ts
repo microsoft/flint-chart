@@ -9,6 +9,7 @@
  * channel produces one `vars` row per line.
  */
 
+import { makeCartesianPivot } from '../../core/pivot';
 import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
 import { buildYMatrix, buildPanelMatrix, resolveMatrixReduce } from '../spec';
 import {
@@ -190,4 +191,8 @@ export const cxLineChartDef: ChartTemplateDef = {
         } as ChartPropertyDef,
         { key: 'showPoints', label: 'Points', type: 'binary', defaultValue: false } as ChartPropertyDef,
     ],
+    pivot: makeCartesianPivot({
+        permute: [['y', 'color']],
+        shift: ['color', 'group', 'column', 'row'],
+    }),
 };

@@ -50,7 +50,7 @@ import { BACKEND_MIN_LABEL_SIZE, canvasFitSummary, fitBox, judgeBackendCanvas, r
 import { CanvasXpressSpec } from './spec';
 import { plannedFrame } from './frame';
 import {
-    CX_FONT, plannedBandLabels, plannedColors, plannedLegend, plannedTitle, plannedValueAxes,
+    CX_FONT, plannedBandLabels, plannedColors, plannedLegend, plannedTitle, plannedLineWidth, plannedValueAxes,
 } from './planned';
 
 /** Config keys whose value is a field name shown as an axis title. */
@@ -250,6 +250,7 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
     }
     const plot = engineLaidOut ? baseSize : plannedPlot(layout, baseSize);
     const panels = budgets.facetGrid ?? { columns: 1, rows: 1 };
+    if (!engineLaidOut) plannedLineWidth(spec, ctx, plot.height);
     const key = plannedLegend(spec, ctx, plot, engineLaidOut);
     applyFieldDisplayNames(spec, input.field_display_names);
     const titles = { title: input.chart_spec.title, subtitle: input.chart_spec.subtitle };

@@ -7,6 +7,7 @@
  * every axis chart after the template ran.
  */
 
+import { denseLineWidth, linesPerPanel } from '../core/line-density';
 import { InstantiateContext, LayoutResult } from '../core/types';
 import type { FormatSpec } from '../core/field-semantics';
 import { authoredColorScale, resampleStops } from '../core/color-controls';
@@ -166,6 +167,15 @@ export function plannedBandLabels(spec: CanvasXpressSpec, layout: LayoutResult):
         const cut = names.filter((name) => widthOf(name) > sizing.labelLimit).map(fits);
         if (cut.length) config.maxSmpStringLen = Math.min(...cut);
     }
+}
+
+/** A line chart's stroke, thinned where many series share the panel. */
+export function plannedLineWidth(spec: CanvasXpressSpec, ctx: InstantiateContext, plotHeight: number): void {
+    const base = spec.config.lineThickness;
+    if (spec.config.graphType !== 'Line' || typeof base !== 'number') return;
+    const series = (((spec.data as any)?.y?.vars ?? []) as unknown[]).length;
+    const width = denseLineWidth(base, Math.max(series, linesPerPanel(ctx.table, ctx.channelSemantics)), plotHeight);
+    if (width !== undefined) spec.config.lineThickness = width;
 }
 
 /** The engine's default type. */

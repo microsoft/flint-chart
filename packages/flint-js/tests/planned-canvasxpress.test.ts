@@ -3,6 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { assembleCanvasXpress } from '../src';
+import { cxGetTemplateDef } from '../src/canvasxpress/templates';
 
 const months = ['2024-01-01', '2024-02-01', '2024-03-01', '2024-04-01', '2024-05-01', '2024-06-01'];
 const rows = months.flatMap((d, i) => ['N', 'S'].map((r) => ({
@@ -254,5 +255,19 @@ describe('CanvasXpress frame and bar actions', () => {
         expect(fitted._canvasFit.box).toEqual({ width: 400, height: 300 });
         expect(fitted._canvasFit.treatment.plotScale).toBeLessThan(1);
         expect(fitted._width).toBeLessThan(planned._width);
+    });
+
+    it('thins lines where many series share the panel', () => {
+        const values = Array.from({ length: 30 }, (_, g) => ['A', 'B', 'C'].map((c, i) => ({ c, g: 'S' + g, n: g * 10 + i }))).flat();
+        const spec = assembleCanvasXpress({
+            data: { values }, semantic_types: {},
+            chart_spec: { chartType: 'Line Chart', encodings: { x: { field: 'c' }, y: { field: 'n' }, color: { field: 'g' } } },
+        } as any) as any;
+        expect(spec.config.lineThickness).toBeLessThan(2.5);
+    });
+
+    it('offers the pivots the other backends offer', () => {
+        for (const chart of ['Line Chart', 'Area Chart', 'Scatter Plot']) expect(cxGetTemplateDef(chart)?.pivot, chart).toBeTruthy();
+        expect(cxGetTemplateDef('Regression')?.properties?.map((p) => p.key)).toContain('regressionMethod');
     });
 });
