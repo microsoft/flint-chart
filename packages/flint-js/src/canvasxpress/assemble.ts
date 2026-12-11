@@ -21,6 +21,7 @@
 
 import {
     ChartAssemblyInput,
+    ChartEncoding,
     AssembleOptions,
     LayoutDeclaration,
     LayoutResult,
@@ -29,6 +30,9 @@ import {
 } from '../core/types';
 import { cxGetTemplateDef } from './templates';
 import { isEngineLayout } from './templates/channel-kind';
+import { applyEncodingOverrides } from '../core/encoding-overrides';
+import { applyTransform } from '../core/pivot';
+import { noteSpecUpdates } from '../core/spec-updates';
 import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate';
 import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
 import { computeZeroDecision, zeroMarkType } from '../core/semantic-types';
@@ -99,7 +103,7 @@ function applyFieldDisplayNames(spec: CanvasXpressSpec, names: Record<string, st
 export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpec {
     const chartType = input.chart_spec.chartType;
 
-    const template = cxGetTemplateDef(chartType);
+    let template = cxGetTemplateDef(chartType);
     if (!template) {
         throw new Error(
             `Unknown CanvasXpress chart type: ${chartType}. Use cxAllTemplateDefs to see available types.`,
@@ -129,7 +133,22 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
     const staticSeries = normalized.staticSeries;
 
     // Several rows on one mark's key: aggregate the measure (and say so) rather than overplot.
-    const implicit = resolveImplicitAggregation(template.chart, normalized.encodings, normalized.data, semanticTypes);
+    const prelimSemantics = resolveChannelSemantics(
+        normalized.encodings, normalized.data, semanticTypes, convertTemporalData(normalized.data, semanticTypes),
+        { chartType: template.chart },
+    );
+    const typedEncodings: Record<string, ChartEncoding> = {};
+    for (const [channel, encoding] of Object.entries(normalized.encodings)) {
+        typedEncodings[channel] = encoding.type ? encoding : { ...encoding, type: prelimSemantics[channel]?.type };
+    }
+
+    const transformed = applyTransform(template, typedEncodings, normalized.data, chartProperties, cxGetTemplateDef);
+    if (transformed.chartType && transformed.chartType !== chartType) {
+        template = cxGetTemplateDef(transformed.chartType) ?? template;
+    }
+    const overridden = applyEncodingOverrides(template, transformed.encodings, chartProperties);
+
+    const implicit = resolveImplicitAggregation(template.chart, overridden, normalized.data, semanticTypes);
     const encodings = implicit.encodings;
     warnings.push(...implicit.warnings);
     const data = applyAggregation(encodings, normalized.data);
@@ -199,10 +218,10 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         staticSeries,
         canvasSize,
         semanticTypes,
-        chartType,
+        chartType: template.chart,
         assembleOptions: effectiveOptions,
         colorDecisions: decideColorMaps({
-            chartType, encodings, channelSemantics, table, background: 'light',
+            chartType: template.chart, encodings, channelSemantics, table, background: 'light',
         }),
     };
 
@@ -239,5 +258,6 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
     spec.graphType = spec.graphType || 'Bar';
     spec._dataLength = table.length;
     if (warnings.length) spec._warnings = warnings;
-    return spec;
+    if (transformed.surface) spec._transform = transformed.surface;
+    return noteSpecUpdates(spec, input);
 }

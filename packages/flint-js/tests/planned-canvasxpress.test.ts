@@ -134,3 +134,18 @@ describe('CanvasXpress: chart properties', () => {
     expect(spec.data.y.data.flat()).not.toContain(null);
   });
 });
+
+describe('CanvasXpress: shared pipeline stages', () => {
+  it('says that a spec\'s updates are not in the compiled output', () => {
+    const spec = assembleCanvasXpress({
+      data: { values: rows }, semantic_types,
+      chart_spec: { chartType: 'Line Chart', encodings: { x: 'd', y: 'rate' } },
+      updates: [{ id: 'note-1', type: 'annotate-text', text: 'Peak' }],
+    } as any) as any;
+    expect(spec._warnings.map((w: any) => w.code)).toContain('updates-not-compiled');
+  });
+
+  it('reports the transform surface', () => {
+    expect(assemble('Bar Chart', { x: 'r', y: 'price' })._transform).toBeDefined();
+  });
+});

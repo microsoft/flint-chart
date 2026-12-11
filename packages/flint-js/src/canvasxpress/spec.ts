@@ -42,6 +42,8 @@ export interface CanvasXpressSpec {
     /** Canvas size from the shared layout, in CSS px. The renderer draws at this size. */
     _width?: number;
     _height?: number;
+    /** The chart-type and arrange choices this input offers. */
+    _transform?: unknown;
 }
 
 /**
