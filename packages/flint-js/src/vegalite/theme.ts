@@ -120,6 +120,13 @@ function addTailAggregate(node: any, thetaField: string, keyField: string, field
     node.transform = transform;
 }
 
+/** Whether the spec sums a folded palette's tail into one mark, drawn under the tail's label. */
+export function sumsFoldedTail(spec: any): boolean {
+    const nodes = [spec, ...(Array.isArray(spec?.layer) ? spec.layer : []), ...(spec?.spec ? [spec.spec] : [])];
+    return nodes.some((node) => Array.isArray(node?.transform) && node.transform.some((t: any) =>
+        Array.isArray(t?.aggregate) && (t?.groupby ?? []).includes(OVERFLOW_KEY_FIELD)));
+}
+
 /**
  * What the spec actually put on the two screen axes. A template is free to
  * name its semantic channels `high`/`low`/`open`/`close`; the reader still
@@ -4185,7 +4192,7 @@ function reToneNeutral(ink: string, surface: string): string {
  * categories keep their own name, the tail collapses onto one "Others (N)"
  * value so the legend can name it.
  */
-const OVERFLOW_KEY_FIELD = '__flintColorKey';
+export const OVERFLOW_KEY_FIELD = '__flintColorKey';
 
 /**
  * Fold a colour field's tail categories onto one key via a Vega-Lite

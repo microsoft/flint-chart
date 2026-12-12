@@ -5,7 +5,7 @@ import type { ChartAssemblyInput, ChartWarning } from '../core/types';
 import type { SemanticAnnotation } from '../core/field-semantics';
 import { CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, isDeprecatedUpdateOp, type ChartOverlaySpec, type ChartUpdate, type ChartUpdateOp, type ReferenceAnnotationSpec, type RegionAnnotationSpec, type StatedValue, type UpdateTarget } from '../core/interaction-contracts';
 import { temporalFieldValue } from '../core/resolve-semantics';
-import { isWhereSelector, selectableFields, selectorConditions, selectorRowTest, selectorText, statedColumn, type RowComparison } from '../core/target-selector';
+import { comparableValue, isWhereSelector, selectableFields, selectorConditions, selectorPredicate, selectorText, statedColumn, type RangedField, type RowComparison } from '../core/target-selector';
 import { geoOverlayChannels, isGeoOverlay, overlayChannels } from '../vegalite/interactions/presentation/overlay-channels';
 import { navigationAxesFor } from '../interactive/spec/admission';
 import type { CanvasInteractionDef } from '../interactive/interactions';
@@ -37,6 +37,9 @@ interface Semantics {
     chartType?: string;
     fields?: readonly string[];
     value?: StatedValue;
+    rangeProvenance?: readonly RangedField[];
+    /** A field whose smaller values the chart sums into one mark: the values that keep their own mark, and the label of the one that sums the rest. */
+    mergedTail?: Readonly<Record<string, { kept: readonly unknown[]; label: string }>>;
     temporalProvenanceFields?: readonly string[];
     axisFields?: Partial<Record<Axis, { field: string; type: string }>>;
     navigationAxes?: readonly Axis[];
@@ -46,6 +49,8 @@ interface Semantics {
 
 interface Chart {
     rows: Row[];
+    /** The rows the chart draws from: the author's, with the columns its template wrote into them. */
+    drawnRows: Row[];
     semantics: Semantics;
     semanticTypes: Record<string, string | SemanticAnnotation>;
     navigation: readonly Axis[];
@@ -102,15 +107,53 @@ function statedNumbers(text: string): { value: number; decimals: number }[] {
     }).filter(({ value }) => Number.isFinite(value));
 }
 
+/** The names a selector may address the chart's marks by. */
+function selectable(chart: Chart): string[] {
+    return selectableFields(chart.semantics.fields ?? [], chart.semantics.value, chart.semantics.rangeProvenance);
+}
+
 /**
- * The selector as a test on the chart's rows, or null where the rows cannot answer it: a value the
- * chart computes is in no row, and its marks are matched when the chart draws.
+ * The rows the selector matches, or null where the rows cannot answer it. A field that identifies
+ * the marks is read from the author's rows. A name the chart states is read from the column its
+ * template wrote into the rows; a value computed as the chart draws is in no row, and its marks
+ * are matched then.
  */
-function rowTest(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): ((row: Row) => boolean) | null {
+function matchedRows(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): Row[] | null {
     const fields = chart.semantics.fields ?? [];
-    const inRows = selectorConditions(target).every(([name]) =>
-        fields.includes(statedColumn(chart.semantics.value, name)) && chart.rows.some((row) => name in row));
-    return inRows ? selectorRowTest(target, selectableFields(fields, chart.semantics.value), comparisonOf(chart)) : null;
+    const stated = chart.semantics.value ?? {};
+    const columns = selectorConditions(target).map(([name]): [string, string] => [name, statedColumn(stated, name)]);
+    const authored = (column: string) => chart.rows.some((row) => column in row);
+    const answered = columns.every(([name, column]) => fields.includes(column)
+        && (name in stated ? !authored(column) && chart.drawnRows.some((row) => column in row) : authored(name)));
+    if (!answered) return null;
+    const comparison = comparisonOf(chart);
+    const test = selectorPredicate(target, columns.map(([name]) => name), (field, value) => comparableValue(comparison, field, value));
+    if (!test) return null;
+    const rows = columns.some(([name]) => name in stated) ? chart.drawnRows : chart.rows;
+    return rows.filter((row) => test(Object.fromEntries(columns.map(([name, column]) => [name, comparableValue(comparison, name, row[column])]))));
+}
+
+/**
+ * What a selector on a field whose tail the chart sums into one mark gets wrong: a value that has
+ * no mark of its own. Undefined where it names values that keep their mark, or the summing mark.
+ */
+function mergedTailProblem(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): string | undefined {
+    for (const [name, condition] of selectorConditions(target)) {
+        const merged = chart.semantics.mergedTail?.[name];
+        if (!merged || !('in' in condition)) continue;
+        const summed = condition.in.find((member) => member !== merged.label
+            && !merged.kept.some((kept) => String(kept) === String(member)) && chart.rows.some((row) => String(row[name]) === String(member)));
+        if (summed !== undefined) return `${name} = ${cell(summed)} has no mark of its own: the chart sums it into "${merged.label}". Select ${name} = ${merged.label}.`;
+    }
+    return undefined;
+}
+
+/** Whether every value the selector names is the mark that sums a field's tail. */
+function namesMergedTail(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): boolean {
+    return selectorConditions(target).every(([name, condition]) => {
+        const label = chart.semantics.mergedTail?.[name]?.label;
+        return label !== undefined && 'in' in condition && condition.in.length > 0 && condition.in.every((member) => member === label);
+    });
 }
 
 /**
@@ -121,10 +164,8 @@ function rowTest(chart: Chart, target: Extract<UpdateTarget, { select: unknown }
 function repeatedValue(chart: Chart, op: Extract<ChartUpdateOp, { op: 'annotate-text' | 'set-annotation' }>): string | undefined {
     const text = op.value?.text;
     if (!text || !('select' in op.target) || isWhereSelector(op.target) || chart.printedFields.length === 0) return undefined;
-    const matches = rowTest(chart, op.target);
-    if (!matches) return undefined;
-    const rows = chart.rows.filter(matches);
-    if (rows.length === 0) return undefined;
+    const rows = matchedRows(chart, op.target);
+    if (!rows || rows.length === 0) return undefined;
     const stated = statedNumbers(text);
     for (const field of chart.printedFields) {
         const values = rows.map((row) => row[field]).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
@@ -167,6 +208,9 @@ function chartOf(input: ChartAssemblyInput, assembled: unknown, interactions: re
         interaction.eventSource.type === 'element' && interaction.eventSource.gesture === 'drag');
     return {
         rows: (input.data?.values ?? []) as Row[],
+        drawnRows: (Array.isArray((assembled as { data?: { values?: unknown } } | undefined)?.data?.values)
+            ? (assembled as { data: { values: Row[] } }).data.values
+            : []),
         semantics,
         semanticTypes: input.semantic_types ?? {},
         navigation,
@@ -189,15 +233,17 @@ function targetProblem(chart: Chart, target: UpdateTarget): string | undefined {
     if (conditions.length === 0) return where ? 'the target\'s where is empty.' : 'the target key is empty.';
     const empty = conditions.find(([, condition]) => 'in' in condition && condition.in.length === 0);
     if (empty) return `the target lists no value for ${empty[0]}.`;
-    const fields = selectableFields(chart.semantics.fields ?? [], chart.semantics.value);
+    const fields = selectable(chart);
     const unknown = conditions.map(([field]) => field).filter((field) => !fields.includes(field));
     if (unknown.length > 0) {
         return fields.length > 0
             ? `${unknown.join(', ')} ${unknown.length === 1 ? 'is not a field' : 'are not fields'} the marks carry; ${where ? 'select' : 'key'} on ${fields.join(', ')}.`
             : `${chart.semantics.chartType ?? 'This chart'} has no marks a ${where ? 'condition' : 'key'} can target.`;
     }
-    const matches = rowTest(chart, target);
-    return !matches || chart.rows.some(matches) ? undefined : `no row has ${selectorText(target)}.`;
+    const summed = mergedTailProblem(chart, target);
+    if (summed) return summed;
+    const rows = matchedRows(chart, target);
+    return !rows || rows.length > 0 || namesMergedTail(chart, target) ? undefined : `no row has ${selectorText(target)}.`;
 }
 
 function targetText(target: UpdateTarget): string {

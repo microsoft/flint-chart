@@ -173,6 +173,54 @@ describe('validateChart updates: each op on the chart', () => {
         expect(note({ weekday: 'Fri' }).ok).toBe(true);
     });
 
+    it('names a folded chart\'s marks by the field its palette folds, under any theme', () => {
+        const regions = Array.from({ length: 16 }, (_, index) => `Region ${String(index + 1).padStart(2, '0')}`);
+        const bars = (theme?: string) => ({
+            data: { values: ['Q1', 'Q2'].flatMap((quarter) => regions.map((region, index) => ({ Quarter: quarter, Region: region, Revenue: 100 - index * 5 }))) },
+            semantic_types: { Quarter: 'Category', Region: 'Category', Revenue: 'Quantity' },
+            chart_spec: { chartType: 'Grouped Bar Chart', encodings: { x: 'Quarter', y: 'Revenue', group: 'Region' } },
+            ...(theme ? { theme_spec: theme } : {}),
+        } as ChartAssemblyInput);
+        const pie = {
+            data: { values: regions.map((region, index) => ({ Region: region, Revenue: 100 - index * 5 })) },
+            semantic_types: { Region: 'Category', Revenue: 'Quantity' },
+            chart_spec: { chartType: 'Pie Chart', encodings: { color: 'Region', size: 'Revenue' } },
+            theme_spec: 'economist',
+        } as ChartAssemblyInput;
+        const note = (input: ChartAssemblyInput, key: Record<string, unknown>) => only(input, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Here' },
+        } as ChartUpdateOp);
+        for (const theme of [undefined, 'economist']) {
+            expect(note(bars(theme), { Region: 'Region 16' }).ok).toBe(true);
+            expect(note(bars(theme), { Region: 'Nowhere' }).reason).toBe('no row has Region = Nowhere.');
+        }
+        expect(note(bars('economist'), { __flintColorKey: 'Region 01' }).reason).toContain('key on Quarter, Revenue, Region.');
+        expect(note(pie, { Region: 'Region 01' }).ok).toBe(true);
+        expect(note(pie, { Region: 'Others (10)' }).ok).toBe(true);
+        expect(note(pie, { Region: 'Region 16' }).reason)
+            .toBe('Region = Region 16 has no mark of its own: the chart sums it into "Others (10)". Select Region = Others (10).');
+    });
+
+    it('names a histogram\'s bar by the field it bins, and a density curve\'s point by its measure', () => {
+        const histogram = {
+            data: { values: Array.from({ length: 60 }, (_, index) => ({ Score: (index * 37) % 100 })) },
+            semantic_types: { Score: 'Quantity' },
+            chart_spec: { chartType: 'Histogram', encodings: { x: 'Score' } },
+        } as ChartAssemblyInput;
+        const density = {
+            data: { values: Array.from({ length: 60 }, (_, index) => ({ Score: (index * 37) % 100 })) },
+            semantic_types: { Score: 'Quantity' },
+            chart_spec: { chartType: 'Density Plot', encodings: { x: 'Score' } },
+        } as ChartAssemblyInput;
+        const note = (input: ChartAssemblyInput, key: Record<string, unknown>) => only(input, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Here' },
+        } as ChartUpdateOp);
+        expect(note(histogram, { Score: 25 }).ok).toBe(true);
+        expect(note(histogram, { __bin_start: 20 }).reason).toContain('key on Score.');
+        expect(note(density, { Score: 21.5 }).ok).toBe(true);
+        expect(note(density, { value: 21.5 }).reason).toContain('key on Score, density.');
+    });
+
     it('needs a navigation interaction for a viewport', () => {
         const viewport = { op: 'set-viewport', axes: 'x', value: { x: ['2022-11-01', '2022-12-01'] } } as ChartUpdateOp;
         expect(only(line(), viewport).reason).toContain('add a navigate or brush-zoom interaction');

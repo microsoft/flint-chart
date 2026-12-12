@@ -20,14 +20,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the chart's date and value fields, and its `week` and `weekday`, in place of
   `__flintCalendarDate`, `sum_<field>`, `__flintCalendarWeek` and `__flintCalendarWeekday`; a
   waterfall step reports `from`, `to` and `kind` in place of `__wf_prev_sum`, `__wf_sum` and
-  `__wf_type`; an ECDF point reports `share` in place of `__ecdf`. A column the chart computes to
-  tell its marks apart is reported only under a name its template states, so a mark under a theme
-  that folds a palette's tail no longer reports `__flintColorKey`; a slice that sums the tail
-  reports the folded field (`{ Product: 'Others (4)' }`). A target selector names a mark by what its
-  value reports: a calendar day by its date field (in place of `__flintCalendarDate`), its `week`,
-  `weekday` or total, a waterfall step by `from`, `to` or `kind`, an ECDF point by `share`.
-  `validate_chart` checks a selector against the rows where they hold its fields, and leaves a value
-  the chart computes to be matched when the chart draws.
+  `__wf_type`; an ECDF point reports `share` in place of `__ecdf`. A density curve's point reports
+  its measure under the measure's name in place of `value`. A column the chart computes to tell its
+  marks apart is reported only under a name its template states, so a mark under a theme that folds
+  a palette's tail no longer reports `__flintColorKey`; a slice that sums the tail reports the
+  folded field (`{ Product: 'Others (4)' }`). A target selector names a mark by what its value
+  reports: a calendar day by its date field (in place of `__flintCalendarDate`), its `week`,
+  `weekday` or total, a waterfall step by `from`, `to` or `kind`, an ECDF point by `share`, a
+  histogram bar by the field it bins and a value in the bar's range (`Score: 25`, in place of
+  `__bin_start` and `__bin_end`). `validate_chart` checks a selector against the rows where they
+  hold its fields, and leaves a value the chart computes to be matched when the chart draws.
 - A dot chart without a theme pads a continuous axis by the dot's radius where a reading sits on the
   axis's end, as a themed chart does, so the outermost dot is no longer cut by the plot's edge. The
   axis's rounded ends and ticks are as before.
@@ -40,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its measure as it is: the values are versions of the same marks and are no longer summed or
   averaged together. A quantitative field on colour or size no longer counts as what tells two rows
   apart, so a heatmap's week or year filter is that one-value control.
+- Under a theme that folds a palette's tail, a mark is selected by the field the palette folds, as
+  it is without a theme (`Region: 'East'`), where the selector had to name `__flintColorKey`; the
+  folded field also finds the mark's rows again. A slice that sums the tail is selected by its label
+  (`Region: 'Others (4)'`), and `validate_chart` says when a selector names a value that slice has
+  summed.
 - A reported element (`element.value`) holds the chart's own columns. The columns a renderer adds to
   the drawn row (sort indices, stack ends such as `sales_start`, stacking and label order) are left
   out, and a user's field that ends in `_sort_index` is kept.

@@ -21,13 +21,24 @@ export function statedColumn(stated: StatedValue | undefined, name: string): str
     return typeof source === 'string' ? source : name;
 }
 
+/** A field each mark spans a range of (a histogram's bins), and the columns of a drawn row its ends are read from. */
+export interface RangedField {
+    field: string;
+    startField: string;
+    endField: string;
+}
+
 /**
  * The names a selector may address marks by: the fields that identify them, each under the name
- * the chart states for it, and every other single value the chart states.
+ * the chart states for it or the field whose range it bounds, and every other single value the
+ * chart states.
  */
-export function selectableFields(declaredFields: readonly string[], stated: StatedValue | undefined): string[] {
+export function selectableFields(declaredFields: readonly string[], stated: StatedValue | undefined, ranges: readonly RangedField[] = []): string[] {
     const single = Object.entries(stated ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
-    const nameOf = new Map(single.map(([name, column]) => [column, name]));
+    const nameOf = new Map<string, string>([
+        ...ranges.flatMap((range): [string, string][] => [[range.startField, range.field], [range.endField, range.field]]),
+        ...single.map(([name, column]): [string, string] => [column, name]),
+    ]);
     return [...new Set([...declaredFields.map((field) => nameOf.get(field) ?? field), ...single.map(([name]) => name)])];
 }
 
@@ -91,20 +102,53 @@ export function selectorPredicate(
     return (value) => tests.every((test) => test(value));
 }
 
+/** A condition on a field the marks span a range of: a member a mark's range holds, or a range it overlaps. */
+function spanTest(
+    range: RangedField,
+    condition: FilterValue,
+    normalize: (field: string, value: unknown) => unknown,
+): (datum: Readonly<Record<string, unknown>>) => boolean {
+    const ends = (datum: Readonly<Record<string, unknown>>) => [conditionNumber(datum[range.startField]), conditionNumber(datum[range.endField])];
+    if ('in' in condition) {
+        const members = condition.in.map((member) => conditionNumber(normalize(range.field, member)));
+        return (datum) => {
+            const [start, end] = ends(datum);
+            return members.some((member) => member >= start && member < end);
+        };
+    }
+    const low = conditionNumber(normalize(range.field, condition.range[0]));
+    const high = conditionNumber(normalize(range.field, condition.range[1]));
+    return (datum) => {
+        const [start, end] = ends(datum);
+        return !Number.isNaN(start) && !Number.isNaN(end) && (Number.isNaN(low) || end > low) && (Number.isNaN(high) || start < high);
+    };
+}
+
 /**
- * The selector as a test on a drawn row, each field read under the name the mark's value gives it;
- * null where {@link selectorPredicate} is.
+ * The selector as a test on a drawn row, each field read under the name the mark's value gives it
+ * and a ranged field against the mark's range; null where {@link selectorPredicate} is.
  */
 export function markSelectorTest(
     selector: SemanticTargetSelector,
-    chart: { readonly fields: readonly string[]; readonly value?: StatedValue },
-    normalize?: (field: string, value: unknown) => unknown,
+    chart: { readonly fields: readonly string[]; readonly value?: StatedValue; readonly rangeProvenance?: readonly RangedField[] },
+    normalize: (field: string, value: unknown) => unknown = (_field, value) => value,
 ): ((datum: Readonly<Record<string, unknown>>) => boolean) | null {
-    const test = selectorPredicate(selector, selectableFields(chart.fields, chart.value), normalize);
+    const ranges = (chart.rangeProvenance ?? []).filter((range) => chart.fields.includes(range.startField) && chart.fields.includes(range.endField));
+    const names = selectableFields(chart.fields, chart.value, ranges);
+    const conditions = selectorConditions(selector);
+    if (conditions.length === 0 || conditions.some(([field]) => !names.includes(field))) return null;
+    const rangeOf = (field: string) => ranges.find((range) => range.field === field);
+    const spans = conditions.flatMap(([field, condition]) => {
+        const range = rangeOf(field);
+        return range ? [spanTest(range, condition, normalize)] : [];
+    });
+    const plain = conditions.filter(([field]) => !rangeOf(field));
+    if (plain.length === 0) return (datum) => spans.every((test) => test(datum));
+    const test = selectorPredicate({ select: { where: Object.fromEntries(plain) } }, names, normalize);
     if (!test) return null;
-    const columns = selectorConditions(selector).map(([field]): [string, string] => [field, statedColumn(chart.value, field)]);
-    if (columns.every(([field, column]) => field === column)) return test;
-    return (datum) => test(Object.fromEntries(columns.map(([field, column]) => [field, datum[column]])));
+    const columns = plain.map(([field]): [string, string] => [field, statedColumn(chart.value, field)]);
+    return (datum) => spans.every((span) => span(datum))
+        && test(Object.fromEntries(columns.map(([field, column]) => [field, datum[column]])));
 }
 
 /** How a chart reads its rows' values: the fields it reads as time, and the semantic types that parse them. */

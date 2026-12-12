@@ -5020,6 +5020,16 @@ describe('elementsFromHits', () => {
         expect(markSelectorTest({ select: { key: { Day: '5 Jan' } } }, chart, (field, value) => (field === 'Day' ? 20240105 : value))!(drawn)).toBe(true);
         expect(markSelectorTest({ select: { key: { __day: 20240105 } } }, chart)).toBeNull();
         expect(markSelectorTest({ select: { key: { Mass: 5000 } } }, chart)).toBeNull();
+        const binned = { fields: ['__bin_start', '__bin_end'], rangeProvenance: [{ field: 'Score', startField: '__bin_start', endField: '__bin_end' }] };
+        const bar = { __bin_start: 20, __bin_end: 30 };
+        expect(selectableFields(binned.fields, undefined, binned.rangeProvenance)).toEqual(['Score']);
+        expect(markSelectorTest({ select: { key: { Score: 25 } } }, binned)!(bar)).toBe(true);
+        expect(markSelectorTest({ select: { key: { Score: 20 } } }, binned)!(bar)).toBe(true);
+        expect(markSelectorTest({ select: { key: { Score: 30 } } }, binned)!(bar)).toBe(false);
+        expect(markSelectorTest({ select: { where: { Score: { range: [25, 60] } } } }, binned)!(bar)).toBe(true);
+        expect(markSelectorTest({ select: { where: { Score: { range: [30, 60] } } } }, binned)!(bar)).toBe(false);
+        expect(markSelectorTest({ select: { where: { Score: { in: [5, 29] } } } }, binned)!(bar)).toBe(true);
+        expect(markSelectorTest({ select: { key: { __bin_start: 20 } } }, binned)).toBeNull();
         const plain = markSelectorTest({ select: { key: { Species: 'Gentoo' } } }, { fields: ['Species'] })!;
         expect(plain(drawn)).toBe(true);
     });

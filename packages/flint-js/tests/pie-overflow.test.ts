@@ -72,6 +72,8 @@ describe('high-cardinality pie overflow', () => {
             { gesture: 'click', role: 'arc', hits: [hit] } as never, vegaResolveContext(plan, hits),
         )?.elements[0]?.value);
         view.finalize();
+        expect(plan.fields).toEqual(['Region']);
+        expect(plan.legendFields).toEqual({ color: '__flintColorKey' });
         expect(values).toHaveLength(13);
         expect(values).toContainEqual({ Region: 'Others (13)', Sales: 91 });
         expect(values).toContainEqual({ Region: 'Region 25', Sales: 25 });
