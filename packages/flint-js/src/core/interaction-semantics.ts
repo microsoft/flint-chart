@@ -135,6 +135,25 @@ export function valueNames(columns: readonly string[], stated: StatedValue | und
     return [...new Set(columns.map((column) => nameOf.get(column) ?? column))];
 }
 
+/**
+ * A held element as the chart draws it now: what resolving its marks reports, where that is the
+ * same kind of mark the element was held as, else its value read from the drawn row.
+ */
+export function heldElementNow(
+    element: SemanticElement,
+    visual: SemanticTarget['visual'],
+    resolved: SemanticTarget | null | undefined,
+    drawnValue: () => Record<string, unknown>,
+): SemanticElement {
+    const { records: _held, ...rest } = element;
+    const found = resolved && resolved.visual.kind === visual.kind && resolved.visual.role === visual.role
+        ? resolved.elements[0]
+        : undefined;
+    return found
+        ? { ...rest, value: found.value, ...(found.records ? { records: found.records } : {}) }
+        : { ...rest, value: drawnValue() };
+}
+
 /** A value as the drawn rows hold it: each stated name back under its column, the rest as they are. */
 export function valueInColumns(value: Record<string, unknown>, stated: StatedValue | undefined): Record<string, unknown> {
     if (!stated) return value;

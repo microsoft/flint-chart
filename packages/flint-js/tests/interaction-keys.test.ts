@@ -5,7 +5,7 @@ import { assembleVegaLite } from '../src/vegalite/assemble';
 import { addVegaLiteInteractions, injectVegaInteractionStore } from '../src/vegalite/interactions/compile';
 import { INTERACTION_KEY, renderHit, sceneItems } from '../src/vegalite/interactions/hit-adapter';
 import { clickHighlight } from '../src/interactive/interactions';
-import { valueNames } from '../src/core/interaction-semantics';
+import { heldElementNow, valueNames } from '../src/core/interaction-semantics';
 import type { ChartAssemblyInput } from '../src';
 
 async function drawnKeys(input: ChartAssemblyInput): Promise<string[]> {
@@ -62,5 +62,25 @@ describe('interaction keys', () => {
         })).toEqual(['week', 'Day', 'Region']);
         expect(valueNames(['__bin_start', '__bin_end'], { range: { start: '__bin_start', end: '__bin_end' } })).toEqual(['range']);
         expect(valueNames(['Region'], undefined)).toEqual(['Region']);
+    });
+
+    it('reports a held mark found again as a click on it would', () => {
+        const held = { value: { range: { start: 40, end: 50 }, count: 6 }, records: [{ Score: 41 }] };
+        const bar = { kind: 'mark', role: 'bar' } as const;
+        const drawn = () => ({ range: { start: 40, end: 50 } });
+        expect(heldElementNow(held, bar, {
+            visual: bar,
+            elements: [{ value: { field: 'Score', range: { start: 40, end: 50 }, count: 7 }, records: [{ Score: 41 }, { Score: 45 }] }],
+        }, drawn)).toEqual({ value: { field: 'Score', range: { start: 40, end: 50 }, count: 7 }, records: [{ Score: 41 }, { Score: 45 }] });
+    });
+
+    it('keeps a held mark a mark when resolving its marks names another kind', () => {
+        const held = { value: { Month: 'Mar', Sales: 10, Region: 'East' }, records: [{ Month: 'Mar', Sales: 10, Region: 'East' }] };
+        const point = { kind: 'mark', role: 'point' } as const;
+        const series = { visual: { kind: 'path', role: 'line' } as const, elements: [{ value: { Region: 'East' } }] };
+        expect(heldElementNow(held, point, series, () => ({ Month: 'Mar', Sales: 12, Region: 'East' })))
+            .toEqual({ value: { Month: 'Mar', Sales: 12, Region: 'East' } });
+        expect(heldElementNow(held, point, null, () => ({ Month: 'Mar', Sales: 12, Region: 'East' })))
+            .toEqual({ value: { Month: 'Mar', Sales: 12, Region: 'East' } });
     });
 });
