@@ -42,6 +42,20 @@ describe('interaction keys', () => {
         expect([...new Set(keys)].sort()).toEqual(['Spring', 'Summer']);
     });
 
+    it('keys a group once where an encoding aggregates its rows', async () => {
+        const keys = await drawnKeys({
+            data: { values: [
+                { Date: '2024-01-01', Steps: 1000 },
+                { Date: '2024-01-01', Steps: 2000 },
+                { Date: '2024-01-02', Steps: 3000 },
+            ] },
+            semantic_types: { Date: 'Date', Steps: 'Quantity' },
+            chart_spec: { chartType: 'Calendar Heatmap', encodings: { x: 'Date', color: 'Steps' } },
+        } as ChartAssemblyInput);
+        expect(keys).toHaveLength(2);
+        expect(keys.some((key) => key.includes('#'))).toBe(false);
+    });
+
     it('names identity columns as a mark\'s value reports them', () => {
         expect(valueNames(['__flintCalendarWeek', '__flintCalendarDate', 'Region'], {
             week: '__flintCalendarWeek', Day: '__flintCalendarDate',
