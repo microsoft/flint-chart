@@ -141,6 +141,7 @@ export function plannedFrame(
     const titleOf = (side: Side | undefined) =>
         (side?.titleKey && typeof config[side.titleKey] === 'string' && config[side.titleKey] ? side.titleSize + CX_GAPS.title : 0);
     const labelsOf = (side: Side | undefined) => (side ? Math.ceil(side.labels + side.gap) : 0);
+    // The engine keeps one line of room for an axis title, so a title is cut to its axis on one line.
     const fit = (side: Side | undefined, length: number) => {
         const key = side?.titleKey;
         if (!key || typeof config[key] !== 'string') return;
