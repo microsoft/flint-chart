@@ -230,7 +230,8 @@ identity), and a mark derived by a rule (a theme's first and last point of each 
 what each of its items is, so both move with their series. Rows the chart's fields cannot tell
 apart (two years of one country with the same value, on a chart that draws no year) are still
 separate marks: each after the first is named by its place among them, so every drawn mark can
-be selected, listed in the state and matched on its own.
+be selected, listed in the state and matched on its own. A mark that summarizes rows (a box, an
+aggregated bar) is one mark for all of them, and keeps one name.
 
 Everything that must follow an element through a change reads the same identity. A held
 selection, a hidden series and a note re-find their elements among the new rows: a `where` or a

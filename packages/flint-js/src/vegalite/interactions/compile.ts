@@ -228,7 +228,7 @@ function instrumentNode(
             : provenance.identity.fields;
         node.transform = [
             ...(Array.isArray(node.transform) ? node.transform : []),
-            ...keyTransforms(identityFields),
+            ...keyTransforms(identityFields, !aggregatesRows(node, inherited)),
             { calculate: `'${provenance.role}'`, as: INTERACTION_ROLE },
             ...(legendLabel && provenance.legend ? [
                 { calculate: JSON.stringify(provenance.legend.channel), as: INTERACTION_LEGEND_CHANNEL },
@@ -507,15 +507,40 @@ function pinLegendDomains(
 const INTERACTION_KEY_FIELDS = '__flint_interaction_key_fields';
 const INTERACTION_TWIN = '__flint_interaction_twin';
 
-function keyTransforms(fields: readonly string[]): Record<string, any>[] {
+/** Marks Vega-Lite draws one of per group of rows, whatever transforms come before them. */
+const AGGREGATING_MARKS = new Set(['boxplot', 'errorbar', 'errorband']);
+
+/** Whether a unit draws one mark per group of its rows: a composite that summarizes them, or an encoding that aggregates. */
+function aggregatesRows(spec: Record<string, any>, inherited: Record<string, any> = {}): boolean {
+    const type = markType(spec.mark);
+    if (type && AGGREGATING_MARKS.has(type)) return true;
+    return Object.values({ ...inherited, ...(spec.encoding ?? {}) }).some((encoding: any) => !!encoding?.aggregate);
+}
+
+/** Whether any unit of the spec draws one mark per group of its rows. */
+function anyUnitAggregates(spec: Record<string, any>, inherited: Record<string, any> = {}): boolean {
+    const encoding = { ...inherited, ...(spec.encoding ?? {}) };
+    if (spec.mark !== undefined && aggregatesRows(spec, inherited)) return true;
+    const children = (['layer', 'hconcat', 'vconcat', 'concat'] as const).flatMap((property) => (Array.isArray(spec[property]) ? spec[property] : []));
+    return children.some((child) => anyUnitAggregates(child, encoding))
+        || (!!spec.spec && typeof spec.spec === 'object' && anyUnitAggregates(spec.spec, encoding));
+}
+
+/**
+ * A row's key. Where each row is its own mark, rows equal in every key field are still separate
+ * marks: each after the first is named by its place among them. Where the mark summarizes groups
+ * of rows, rows equal in every key field are one mark and share one key.
+ */
+function keyTransforms(fields: readonly string[], rowPerMark = true): Record<string, any>[] {
     return [
         { calculate: keyExpression(fields), as: INTERACTION_KEY_FIELDS },
-        // Rows equal in every key field are still separate marks: each after the first is named by its place among them.
-        { window: [{ op: 'row_number', as: INTERACTION_TWIN }], groupby: [INTERACTION_KEY_FIELDS] },
-        {
-            calculate: `datum.${INTERACTION_TWIN} > 1 ? datum.${INTERACTION_KEY_FIELDS} + '#' + datum.${INTERACTION_TWIN} : datum.${INTERACTION_KEY_FIELDS}`,
-            as: INTERACTION_KEY,
-        },
+        ...(rowPerMark ? [
+            { window: [{ op: 'row_number', as: INTERACTION_TWIN }], groupby: [INTERACTION_KEY_FIELDS] },
+            {
+                calculate: `datum.${INTERACTION_TWIN} > 1 ? datum.${INTERACTION_KEY_FIELDS} + '#' + datum.${INTERACTION_TWIN} : datum.${INTERACTION_KEY_FIELDS}`,
+                as: INTERACTION_KEY,
+            },
+        ] : [{ calculate: `datum.${INTERACTION_KEY_FIELDS}`, as: INTERACTION_KEY }]),
         // Hiding filters rows rather than blanking marks, so implicit domains, stacks and
         // aggregates redraw against what is left. Domains Flint pinned explicitly are unaffected.
         { filter: `!(length(data('${HIDDEN_STORE}')) && indata('${HIDDEN_STORE}', 'key', datum.${INTERACTION_KEY}))` },
@@ -526,6 +551,7 @@ function addLocalKeyTransforms(
     spec: Record<string, any>,
     fields: readonly string[],
     selectableMarks: ReadonlySet<string>,
+    inherited: Record<string, any> = {},
 ): void {
     const type = markType(spec.mark);
     const provenance = spec[INTERACTION_PROVENANCE] as InteractionProvenance | undefined;
@@ -535,15 +561,16 @@ function addLocalKeyTransforms(
     if (type && SUPPORTED_SPEC_MARKS.has(type) && isSelectable(type, selectableMarks)) {
         spec.transform = [
             ...(Array.isArray(spec.transform) ? spec.transform : []),
-            ...keyTransforms(fields),
+            ...keyTransforms(fields, !aggregatesRows(spec, inherited)),
         ];
     }
+    const encoding = { ...inherited, ...(spec.encoding ?? {}) };
     for (const property of ['layer', 'hconcat', 'vconcat', 'concat'] as const) {
         if (!Array.isArray(spec[property])) continue;
-        for (const child of spec[property]) addLocalKeyTransforms(child, fields, selectableMarks);
+        for (const child of spec[property]) addLocalKeyTransforms(child, fields, selectableMarks, encoding);
     }
     if (spec.spec && typeof spec.spec === 'object') {
-        addLocalKeyTransforms(spec.spec, fields, selectableMarks);
+        addLocalKeyTransforms(spec.spec, fields, selectableMarks, encoding);
     }
 }
 
@@ -659,7 +686,7 @@ export function addVegaLiteInteractions(
     if (instrumented) {
         spec.transform = [
             ...(Array.isArray(spec.transform) ? spec.transform : []),
-            ...keyTransforms(fields),
+            ...keyTransforms(fields, !anyUnitAggregates(spec)),
         ];
     }
     return {
