@@ -727,7 +727,7 @@ export const barTableDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'bar-table-row' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'bar-table-row' });
             },
             presentUpdate: presentAnnotationUpdate(
                 () => barAnnotationCandidates('x'),

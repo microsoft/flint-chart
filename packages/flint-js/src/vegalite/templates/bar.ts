@@ -105,7 +105,7 @@ function resolveBarTarget(
     const hits = event.role === 'legend-item' && legendField && event.legend
         ? legendMatchedHits(event, context, legendField)
         : event.hits;
-    const elements = elementsFromHits(hits, context.keyField);
+    const elements = elementsFromHits(hits, context);
     return elements.length > 0
         ? { visual: { kind: 'mark', role: event.role }, elements }
         : null;

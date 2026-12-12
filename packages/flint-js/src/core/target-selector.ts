@@ -5,7 +5,7 @@
  * compile to one predicate and match by one rule.
  */
 import type { SemanticAnnotation } from './field-semantics';
-import type { FilterValue, SemanticTargetSelector } from './interaction-contracts';
+import type { FilterValue, SemanticTargetSelector, StatedValue } from './interaction-contracts';
 import { temporalFieldValue } from './resolve-semantics';
 
 /** Each field's condition, a key's values read as one-value sets. */
@@ -13,6 +13,22 @@ export function selectorConditions(selector: SemanticTargetSelector): [string, F
     const select = selector.select;
     if ('where' in select) return Object.entries(select.where);
     return Object.entries(select.key).map(([field, value]) => [field, { in: [value] }]);
+}
+
+/** The column of a drawn row a mark's value reads a name from: the one the chart states for it, else the name itself. */
+export function statedColumn(stated: StatedValue | undefined, name: string): string {
+    const source = stated?.[name];
+    return typeof source === 'string' ? source : name;
+}
+
+/**
+ * The names a selector may address marks by: the fields that identify them, each under the name
+ * the chart states for it, and every other single value the chart states.
+ */
+export function selectableFields(declaredFields: readonly string[], stated: StatedValue | undefined): string[] {
+    const single = Object.entries(stated ?? {}).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
+    const nameOf = new Map(single.map(([name, column]) => [column, name]));
+    return [...new Set([...declaredFields.map((field) => nameOf.get(field) ?? field), ...single.map(([name]) => name)])];
 }
 
 /** Whether the selector describes a set of marks rather than naming one. */
@@ -73,6 +89,22 @@ export function selectorPredicate(
         };
     });
     return (value) => tests.every((test) => test(value));
+}
+
+/**
+ * The selector as a test on a drawn row, each field read under the name the mark's value gives it;
+ * null where {@link selectorPredicate} is.
+ */
+export function markSelectorTest(
+    selector: SemanticTargetSelector,
+    chart: { readonly fields: readonly string[]; readonly value?: StatedValue },
+    normalize?: (field: string, value: unknown) => unknown,
+): ((datum: Readonly<Record<string, unknown>>) => boolean) | null {
+    const test = selectorPredicate(selector, selectableFields(chart.fields, chart.value), normalize);
+    if (!test) return null;
+    const columns = selectorConditions(selector).map(([field]): [string, string] => [field, statedColumn(chart.value, field)]);
+    if (columns.every(([field, column]) => field === column)) return test;
+    return (datum) => test(Object.fromEntries(columns.map(([field, column]) => [field, datum[column]])));
 }
 
 /** How a chart reads its rows' values: the fields it reads as time, and the semantic types that parse them. */

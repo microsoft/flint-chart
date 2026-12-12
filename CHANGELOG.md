@@ -13,6 +13,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A reported mark (`element.value`) names what it shows, where it used to carry the renderer's
+  column names. A box reports its statistics under the measure
+  (`{ Mass: { min, lowerWhisker, q1, median, q3, upperWhisker, max } }`, the parts that box part
+  draws) in place of `lower_box_Mass`, `mid_box_Mass` and the rest; a calendar day reports its date
+  and total under the chart's date and value fields in place of `__flintCalendarDate` and
+  `sum_<field>`; a waterfall step reports `from`, `to` and `kind` in place of `__wf_prev_sum`,
+  `__wf_sum` and `__wf_type`; an ECDF point reports `share` in place of `__ecdf`. A target selector
+  names a mark by what its value reports: a calendar day by its date field (in place of
+  `__flintCalendarDate`) or its total, a waterfall step by `from`, `to` or `kind`, an ECDF point by
+  `share`. `validate_chart` checks a selector against the rows where they hold its fields, and
+  leaves a value the chart computes to be matched when the chart draws.
 - A dot chart without a theme pads a continuous axis by the dot's radius where a reading sits on the
   axis's end, as a themed chart does, so the outermost dot is no longer cut by the plot's edge. The
   axis's rounded ends and ticks are as before.
@@ -25,8 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its measure as it is: the values are versions of the same marks and are no longer summed or
   averaged together. A quantitative field on colour or size no longer counts as what tells two rows
   apart, so a heatmap's week or year filter is that one-value control.
-- A reported element (`element.value`) holds the user's own fields: the sort-index columns
-  Vega-Lite adds are left out, and a user's field that ends in `_sort_index` is kept.
+- A reported element (`element.value`) holds the chart's own columns and the fields that identify
+  the mark. The columns a renderer adds to the drawn row (sort indices, stack ends such as
+  `sales_start`, stacking and label order) are left out, and a user's field that ends in
+  `_sort_index` is kept.
 - A template that reads the full table (Bar Table) draws the rows a filter leaves, not every row
   the chart was mounted with.
 - A filter's row of options keeps its scroll when it redraws and shows the chosen option; a field

@@ -49,7 +49,7 @@ export const stripPlotDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'point' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'point' });
             },
             presentUpdate: presentAnnotationUpdate(() => annotationCandidates(
                 'center', 'top', 'right', 'bottom', 'left',

@@ -1081,6 +1081,8 @@ export interface ChartTemplateDef {
         channelSemantics: Readonly<Record<string, ChannelSemantics>>;
     }) => {
         fields: string[];
+        /** What a mark's value states beside the chart's own columns, each name read from a column of the drawn row. */
+        value?: import('./interaction-contracts').StatedValue;
         provenanceFields?: readonly string[];
         temporalProvenanceFields?: readonly string[];
         rangeProvenance?: readonly { field: string; startField: string; endField: string }[];

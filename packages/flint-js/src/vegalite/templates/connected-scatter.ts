@@ -107,7 +107,7 @@ export const connectedScatterDef: ChartTemplateDef = {
                 const markType = event.hits[0]?.markType;
                 const kind = markType === 'line' ? 'path' : 'mark';
                 const role = event.role === 'legend-item' ? 'legend-item' : markType ?? event.role;
-                return targetFromHits(hits, context.keyField, { kind, role });
+                return targetFromHits(hits, context, { kind, role });
             },
             presentUpdate: presentAnnotationUpdate(
                 (_element, _context, visual) => visual?.kind === 'path'

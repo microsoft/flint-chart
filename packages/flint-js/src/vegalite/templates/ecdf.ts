@@ -101,6 +101,7 @@ export const ecdfPlotDef: ChartTemplateDef = {
         const colorField = resolvedEncodings.color?.field;
         return {
             fields: fieldsFromEncodingChannels(resolvedEncodings, ['x', 'color', 'detail', 'column', 'row']),
+            value: { share: resolvedEncodings.y?.field ?? '__ecdf' },
             seriesField,
             legendFields: colorField ? { color: colorField } : undefined,
             selectableMarks: ['line', 'point'],

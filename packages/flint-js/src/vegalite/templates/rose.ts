@@ -81,7 +81,7 @@ export const roseChartDef: ChartTemplateDef = {
                     const category = event.hits[0]?.datum[categoryField];
                     hits = context.allHits.filter((hit) => hit.datum[categoryField] === category);
                 }
-                return targetFromHits(hits, context.keyField, {
+                return targetFromHits(hits, context, {
                     kind: 'mark',
                     role: event.role === 'text-label' ? 'text-label' : 'polar-bar',
                 });

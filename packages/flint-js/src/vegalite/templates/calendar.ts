@@ -48,11 +48,11 @@ const DATE_FIELD = '__flintCalendarDate';
 const WEEK_FIELD = '__flintCalendarWeek';
 const WEEKDAY_FIELD = '__flintCalendarWeekday';
 
-function calendarAnnotationText(valueField: string): (element: SemanticElement) => string | undefined {
+function calendarAnnotationText(dateName: string, valueName: string): (element: SemanticElement) => string | undefined {
     return (element) => {
-        const record = element.value ?? element.records?.[0] ?? {};
-        const rawDate = record[DATE_FIELD];
-        const rawValue = record[`sum_${valueField}`];
+        const record = element.value ?? {};
+        const rawDate = record[dateName];
+        const rawValue = record[valueName];
         const date = typeof rawDate === 'number' && Number.isFinite(rawDate)
             ? new Intl.DateTimeFormat(undefined, { timeZone: 'UTC' }).format(new Date(rawDate))
             : undefined;
@@ -131,10 +131,13 @@ export const vlCalendarHeatmapDef: ChartTemplateDef = {
         discreteAxis: true,
     },
     markCognitiveChannel: 'color',
-    semanticInteractions: ({ resolvedEncodings }) => {
+    semanticInteractions: ({ resolvedEncodings, channelSemantics }) => {
         const valueField = resolvedEncodings.color?.field ?? COUNT_FIELD;
+        const dateName = channelSemantics?.x?.field ?? resolvedEncodings.x?.field ?? 'date';
+        const valueName = resolvedEncodings.color?.field ?? 'count';
         return {
         fields: [WEEK_FIELD, WEEKDAY_FIELD, DATE_FIELD],
+        value: { [dateName]: DATE_FIELD, [valueName]: `sum_${valueField}` },
         categoryField: WEEK_FIELD,
         legendFields: { color: valueField },
         selectableMarks: ['rect'],
@@ -144,7 +147,7 @@ export const vlCalendarHeatmapDef: ChartTemplateDef = {
             event.role === 'legend-item'
                 ? legendMatchedHits(event, context, `sum_${valueField}`)
                 : event.hits,
-            context.keyField,
+            context,
             {
             kind: 'mark',
             role: 'calendar-day',
@@ -152,7 +155,7 @@ export const vlCalendarHeatmapDef: ChartTemplateDef = {
         ),
         presentUpdate: presentAnnotationUpdate(
             () => annotationCandidates('center', 'top', 'right', 'bottom', 'left'),
-            calendarAnnotationText(valueField),
+            calendarAnnotationText(dateName, valueName),
         ),
     };
     },

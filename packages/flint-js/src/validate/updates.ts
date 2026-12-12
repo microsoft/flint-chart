@@ -3,9 +3,9 @@
 
 import type { ChartAssemblyInput, ChartWarning } from '../core/types';
 import type { SemanticAnnotation } from '../core/field-semantics';
-import { CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, isDeprecatedUpdateOp, type ChartOverlaySpec, type ChartUpdate, type ChartUpdateOp, type ReferenceAnnotationSpec, type RegionAnnotationSpec, type UpdateTarget } from '../core/interaction-contracts';
+import { CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, isDeprecatedUpdateOp, type ChartOverlaySpec, type ChartUpdate, type ChartUpdateOp, type ReferenceAnnotationSpec, type RegionAnnotationSpec, type StatedValue, type UpdateTarget } from '../core/interaction-contracts';
 import { temporalFieldValue } from '../core/resolve-semantics';
-import { isWhereSelector, selectorConditions, selectorRowTest, selectorText, type RowComparison } from '../core/target-selector';
+import { isWhereSelector, selectableFields, selectorConditions, selectorRowTest, selectorText, statedColumn, type RowComparison } from '../core/target-selector';
 import { geoOverlayChannels, isGeoOverlay, overlayChannels } from '../vegalite/interactions/presentation/overlay-channels';
 import { navigationAxesFor } from '../interactive/spec/admission';
 import type { CanvasInteractionDef } from '../interactive/interactions';
@@ -36,6 +36,7 @@ export interface UpdateCheck {
 interface Semantics {
     chartType?: string;
     fields?: readonly string[];
+    value?: StatedValue;
     temporalProvenanceFields?: readonly string[];
     axisFields?: Partial<Record<Axis, { field: string; type: string }>>;
     navigationAxes?: readonly Axis[];
@@ -102,6 +103,17 @@ function statedNumbers(text: string): { value: number; decimals: number }[] {
 }
 
 /**
+ * The selector as a test on the chart's rows, or null where the rows cannot answer it: a value the
+ * chart computes is in no row, and its marks are matched when the chart draws.
+ */
+function rowTest(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): ((row: Row) => boolean) | null {
+    const fields = chart.semantics.fields ?? [];
+    const inRows = selectorConditions(target).every(([name]) =>
+        fields.includes(statedColumn(chart.semantics.value, name)) && chart.rows.some((row) => name in row));
+    return inRows ? selectorRowTest(target, selectableFields(fields, chart.semantics.value), comparisonOf(chart)) : null;
+}
+
+/**
  * Advice for a note that restates a value the chart already prints on its mark — "Online leads: 61"
  * over a bar labelled 61. A note is for what the chart does not say: why the mark stands out, what
  * changed, how it compares.
@@ -109,7 +121,7 @@ function statedNumbers(text: string): { value: number; decimals: number }[] {
 function repeatedValue(chart: Chart, op: Extract<ChartUpdateOp, { op: 'annotate-text' | 'set-annotation' }>): string | undefined {
     const text = op.value?.text;
     if (!text || !('select' in op.target) || isWhereSelector(op.target) || chart.printedFields.length === 0) return undefined;
-    const matches = selectorRowTest(op.target, chart.semantics.fields ?? [], comparisonOf(chart));
+    const matches = rowTest(chart, op.target);
     if (!matches) return undefined;
     const rows = chart.rows.filter(matches);
     if (rows.length === 0) return undefined;
@@ -177,16 +189,15 @@ function targetProblem(chart: Chart, target: UpdateTarget): string | undefined {
     if (conditions.length === 0) return where ? 'the target\'s where is empty.' : 'the target key is empty.';
     const empty = conditions.find(([, condition]) => 'in' in condition && condition.in.length === 0);
     if (empty) return `the target lists no value for ${empty[0]}.`;
-    const fields = chart.semantics.fields ?? [];
+    const fields = selectableFields(chart.semantics.fields ?? [], chart.semantics.value);
     const unknown = conditions.map(([field]) => field).filter((field) => !fields.includes(field));
     if (unknown.length > 0) {
         return fields.length > 0
             ? `${unknown.join(', ')} ${unknown.length === 1 ? 'is not a field' : 'are not fields'} the marks carry; ${where ? 'select' : 'key'} on ${fields.join(', ')}.`
             : `${chart.semantics.chartType ?? 'This chart'} has no marks a ${where ? 'condition' : 'key'} can target.`;
     }
-    const matches = selectorRowTest(target, fields, comparisonOf(chart))!;
-    const hit = chart.rows.some(matches);
-    return hit ? undefined : `no row has ${selectorText(target)}.`;
+    const matches = rowTest(chart, target);
+    return !matches || chart.rows.some(matches) ? undefined : `no row has ${selectorText(target)}.`;
 }
 
 function targetText(target: UpdateTarget): string {

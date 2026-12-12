@@ -8,6 +8,9 @@ import { assembleVegaLite, indexAxisOf } from '../src/vegalite/assemble';
 import { axisHighlight, brushAngle, brushX, brushZoom, clickAnnotate, clickHighlight, dragReorder, externalInteraction, inspect, legendToggle, navigate, select } from '../src/interactive/interactions';
 import type { CanvasInteractionDef, ClickHighlightOptions, RenderHit, SemanticElement, SemanticTarget } from '../src/interactive/interactions';
 import { dragTrigger } from '../src/interactive/triggers';
+import { markSelectorTest, selectableFields } from '../src/core/target-selector';
+import type { SemanticTargetSelector } from '../src/core/interaction-contracts';
+import { temporalFieldValue } from '../src/core/resolve-semantics';
 import {
     associateSemanticElementRenderKeys,
     elementsFromHits,
@@ -16,6 +19,7 @@ import {
     legendMatchedHits,
     semanticElementRenderKeys,
     sourceRecordsForRenderedRecords,
+    valueInColumns,
 } from '../src/core/interaction-semantics';
 import { areaChartDef, streamgraphDef } from '../src/vegalite/templates/area';
 import {
@@ -109,7 +113,7 @@ import { INTERACTION_CAPABILITIES } from '../src/core/interaction-spec';
 import { lineChartDef } from '../src/vegalite/templates/line';
 import { bumpChartDef } from '../src/vegalite/templates/bump';
 import { slopeChartDef } from '../src/vegalite/templates/slope';
-import { enrichTargetWithSourceProvenance, keyboardTargetItems, nearestReorderHit } from '../src/vegalite/interactions/runtime';
+import { enrichTargetWithSourceProvenance, keyboardTargetItems, nearestReorderHit, vegaResolveContext } from '../src/vegalite/interactions/runtime';
 import { INTERACTION_ROW } from '../src/core/interaction-semantics';
 import { regressionDef } from '../src/vegalite/templates/scatter';
 import { mapDef, choroplethDef } from '../src/vegalite/templates/map';
@@ -295,9 +299,7 @@ describe('Vega-Lite semantic interactions', () => {
         const element = {
             value: {
                 Species: 'Gentoo',
-                lower_box_Body_mass: 4700,
-                mid_box_Body_mass: 5000,
-                upper_box_Body_mass: 5400,
+                'Body mass': { q1: 4700, median: 5000, q3: 5400 },
             },
         };
 
@@ -1913,8 +1915,8 @@ describe('Vega-Lite semantic interactions', () => {
             annotationUpdate({
                     value: {
                         [INTERACTION_KEY]: 'day',
-                        __flintCalendarDate: Date.UTC(2026, 7, 27),
-                        sum_Commits: 12,
+                        Day: Date.UTC(2026, 7, 27),
+                        Commits: 12,
                     },
                 }),
             { chartType: 'Calendar Heatmap', selected: [] },
@@ -4194,7 +4196,7 @@ describe('Vega-Lite semantic interactions', () => {
             },
         }));
         const element = {
-            value: { Step: 'Asia', __wf_prev_sum: 2_537, __wf_sum: 5_779 },
+            value: { Step: 'Asia', from: 2_537, to: 5_779 },
             records: [{ Step: 'Asia', Population: 3_242 }],
         };
 
@@ -4950,16 +4952,64 @@ describe('elementsFromHits', () => {
             { datum: row(2012, 'a'), endDatum: row(2013, 'b'), source: 'mark', markType: 'line' },
             { datum: row(2013, 'b'), endDatum: row(2014, 'c'), source: 'mark', markType: 'line' },
         ];
-        const elements = elementsFromHits(hits, key);
+        const elements = elementsFromHits(hits, { keyField: key });
         expect(elements).toHaveLength(2);
         expect(semanticElementRenderKeys(elements[0])).toEqual(['a']);
         expect(semanticElementRenderKeys(elements[1])).toEqual(['b', 'c']);
         expect(elements[1].value).toEqual({ Year: 2013, Share: 13, Segment: 'Hidden' });
     });
 
-    it('reports an element in field terms, without the columns the renderer adds', () => {
-        const hits: RenderHit[] = [{ datum: { ...row(2012, 'a'), color_Segment_sort_index: 0, _Segment_sort_index: 1, _vgsid_: 4, rank_sort_index: 2 }, source: 'mark', markType: 'symbol' }];
-        expect(elementsFromHits(hits, key)[0].value).toEqual({ Year: 2012, Share: 12, Segment: 'Hidden', rank_sort_index: 2 });
+    it('reports the chart\'s own columns of a drawn row, whatever the renderer added to it', () => {
+        const drawn = { ...row(2012, 'a'), rank_sort_index: 2, color_Segment_sort_index: 0, _vgsid_: 4, Share_start: 0, Share_end: 12, __flintStackOrder: 1 };
+        const hits: RenderHit[] = [{ datum: drawn, source: 'mark', markType: 'symbol' }];
+        const columns = new Set(['Year', 'Share', 'Segment', 'rank_sort_index']);
+        expect(elementsFromHits(hits, { keyField: key, columns })[0].value)
+            .toEqual({ Year: 2012, Share: 12, Segment: 'Hidden', rank_sort_index: 2 });
+    });
+
+    it('states a value under its name, in place of the column it is read from', () => {
+        const hits: RenderHit[] = [{ datum: { [key]: 'd', __day: 20240105, sum_Commits: 12, __week: 1 }, source: 'mark', markType: 'rect' }];
+        const columns = new Set(['__day', '__week']);
+        expect(elementsFromHits(hits, { keyField: key, columns, stated: { Day: '__day', Commits: 'sum_Commits' } })[0].value)
+            .toEqual({ __week: 1, Day: 20240105, Commits: 12 });
+    });
+
+    it('states a group under one name, of the parts the row holds', () => {
+        const stated = { Mass: { q1: 'lower_box_Mass', median: 'mid_box_Mass', q3: 'upper_box_Mass' } };
+        const columns = new Set(['Species', 'Mass']);
+        const box: RenderHit = { datum: { [key]: 'b', Species: 'Gentoo', lower_box_Mass: 4700, upper_box_Mass: 5400 }, source: 'mark', markType: 'rect' };
+        const outlier: RenderHit = { datum: { [key]: 'o', Species: 'Gentoo', Mass: 6300, lower_box_Mass: 4700, upper_box_Mass: 5400 }, source: 'mark', markType: 'symbol' };
+        const [boxElement, outlierElement] = elementsFromHits([box, outlier], { keyField: key, columns, stated });
+        expect(boxElement.value).toEqual({ Species: 'Gentoo', Mass: { q1: 4700, q3: 5400 } });
+        expect(outlierElement.value).toEqual({ Species: 'Gentoo', Mass: 6300 });
+    });
+
+    it('states a name in place of a column of the same name the user\'s rows hold', () => {
+        const hits: RenderHit[] = [{ datum: { [key]: 's', Step: 'Sales', kind: 'actual', from: 'Oslo', __prev: 100, __type: 'increase' }, source: 'mark', markType: 'rect' }];
+        const columns = new Set(['Step', 'kind', 'from']);
+        expect(elementsFromHits(hits, { keyField: key, columns, stated: { from: '__prev', kind: '__type', to: '__sum' } })[0].value)
+            .toEqual({ Step: 'Sales', from: 100, kind: 'increase' });
+    });
+
+    it('reads a stated value back in the columns of the drawn rows', () => {
+        const stated = { Day: '__day', Mass: { median: 'mid_box_Mass' } };
+        expect(valueInColumns({ Species: 'Gentoo', Day: 20240105, Mass: { median: 5000 } }, stated))
+            .toEqual({ Species: 'Gentoo', __day: 20240105, mid_box_Mass: 5000 });
+        expect(valueInColumns({ Species: 'Gentoo', Mass: 6300 }, stated)).toEqual({ Species: 'Gentoo', Mass: 6300 });
+    });
+
+    it('selects a drawn row by the names its value reports', () => {
+        const chart = { fields: ['__week', '__day', 'Species'], value: { Day: '__day', Commits: 'sum_Commits', Mass: { median: 'mid_box_Mass' } } };
+        expect(selectableFields(chart.fields, chart.value)).toEqual(['__week', 'Day', 'Species', 'Commits']);
+        const drawn = { __week: 1, __day: 20240105, Species: 'Gentoo', sum_Commits: 12, Day: 'the user\'s own' };
+        expect(markSelectorTest({ select: { key: { Day: 20240105, Species: 'Gentoo' } } }, chart)!(drawn)).toBe(true);
+        expect(markSelectorTest({ select: { where: { Commits: { range: [10, 20] } } } }, chart)!(drawn)).toBe(true);
+        expect(markSelectorTest({ select: { where: { Commits: { range: [13, 20] } } } }, chart)!(drawn)).toBe(false);
+        expect(markSelectorTest({ select: { key: { Day: '5 Jan' } } }, chart, (field, value) => (field === 'Day' ? 20240105 : value))!(drawn)).toBe(true);
+        expect(markSelectorTest({ select: { key: { __day: 20240105 } } }, chart)).toBeNull();
+        expect(markSelectorTest({ select: { key: { Mass: 5000 } } }, chart)).toBeNull();
+        const plain = markSelectorTest({ select: { key: { Species: 'Gentoo' } } }, { fields: ['Species'] })!;
+        expect(plain(drawn)).toBe(true);
     });
 
     it('keeps one key per element when every vertex starts a segment', () => {
@@ -4968,8 +5018,97 @@ describe('elementsFromHits', () => {
             { datum: row(2013, 'b'), endDatum: row(2012, 'a'), source: 'mark', markType: 'line' },
             { datum: row(2020, 'z'), source: 'mark', markType: 'symbol' },
         ];
-        const elements = elementsFromHits(hits, key);
+        const elements = elementsFromHits(hits, { keyField: key });
         expect(elements.map((element) => semanticElementRenderKeys(element))).toEqual([['a'], ['b'], ['z']]);
+    });
+});
+
+describe('a mark\'s reported value', () => {
+    async function reported(input: Record<string, unknown>, pick: (datum: Record<string, unknown>) => boolean = () => true) {
+        const spec = assembleVegaLite(input as never) as any;
+        const { plan, compiled } = instrument(spec);
+        if (!plan?.resolve) throw new Error('Expected an instrumented plan');
+        const view = new View(parse(compiled), { renderer: 'none' });
+        await view.runAsync();
+        onTestFinished(() => { view.finalize(); });
+        const hits = sceneItems(view).map(renderHit)
+            .filter((hit): hit is RenderHit => hit !== null && typeof hit.datum[INTERACTION_KEY] === 'string');
+        const hit = hits.find((candidate) => pick(candidate.datum));
+        if (!hit) throw new Error('Expected a mark');
+        const target = enrichTargetWithSourceProvenance(
+            plan.resolve({ gesture: 'click', role: hit.markType ?? 'mark', hits: [hit] }, vegaResolveContext(plan, hits)),
+            plan,
+        );
+        return { value: target!.elements[0].value, plan, hits };
+    }
+
+    it('keeps a stacked bar to its own columns', async () => {
+        const values = ['N', 'S'].flatMap((region) => ['Q1', 'Q2'].map((q, at) => ({ q, region, sales: 10 + at, rank_sort_index: at })));
+        const { value } = await reported({
+            data: { values },
+            semantic_types: { q: 'Category', region: 'Category', sales: 'Quantity' },
+            chart_spec: { chartType: 'Stacked Bar Chart', encodings: { x: 'q', y: 'sales', color: 'region' } },
+        });
+        expect(Object.keys(value).sort()).toEqual(['q', 'rank_sort_index', 'region', 'sales']);
+    });
+
+    it('states a box\'s statistics under its measure', async () => {
+        const values = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ Species: n % 2 ? 'Adelie' : 'Gentoo', Mass: 3000 + n * 250 }));
+        const { value } = await reported({
+            data: { values },
+            semantic_types: { Species: 'Category', Mass: 'Quantity' },
+            chart_spec: { chartType: 'Boxplot', encodings: { x: 'Species', y: 'Mass' } },
+        }, (datum) => datum.mid_box_Mass !== undefined);
+        expect(value.Species).toBeDefined();
+        expect(value.Mass).toMatchObject({ q1: expect.any(Number), median: expect.any(Number), q3: expect.any(Number) });
+        expect(Object.keys(value).some((field) => field.includes('_box_'))).toBe(false);
+    });
+
+    it('states a calendar day and its value under the chart\'s own field names, and selects by them', async () => {
+        const values = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((day) => ({ Day: `2024-01-0${day}`, Commits: day }));
+        const { value, plan, hits } = await reported({
+            data: { values },
+            semantic_types: { Day: 'Date', Commits: 'Quantity' },
+            chart_spec: { chartType: 'Calendar Heatmap', encodings: { x: 'Day', color: 'Commits' } },
+        }, (datum) => datum.sum_Commits === 5);
+        expect(value).toMatchObject({ Day: Date.UTC(2024, 0, 5), Commits: 5 });
+        expect('__flintCalendarDate' in value || 'sum_Commits' in value).toBe(false);
+        const asTime = (field: string, written: unknown) => (plan.temporalProvenanceFields.includes(field)
+            ? temporalFieldValue(field, written, { Day: 'Date', Commits: 'Quantity' }) : written);
+        const selected = (selector: SemanticTargetSelector) => {
+            const selects = markSelectorTest(selector, plan, asTime)!;
+            return hits.filter((hit) => selects(hit.datum)).map((hit) => hit.datum.sum_Commits);
+        };
+        expect(selected({ select: { key: { Day: value.Day } } })).toEqual([5]);
+        expect(selected({ select: { key: { Day: '2024-01-05' } } })).toEqual([5]);
+        expect(selected({ select: { where: { Commits: { range: [7, 9] } } } })).toEqual([7, 8, 9]);
+    });
+
+    it('states a waterfall step\'s running total and an ECDF point\'s share', async () => {
+        const waterfall = await reported({
+            data: { values: [{ Step: 'Start', Delta: 100 }, { Step: 'Sales', Delta: 40 }, { Step: 'Costs', Delta: -30 }] },
+            semantic_types: { Step: 'Category', Delta: 'Quantity' },
+            chart_spec: { chartType: 'Waterfall Chart', encodings: { x: 'Step', y: 'Delta' } },
+        }, (datum) => datum.Step === 'Sales');
+        expect(waterfall.value).toMatchObject({ Step: 'Sales', Delta: 40, from: 100, to: 140 });
+        expect(Object.keys(waterfall.value).some((field) => field.startsWith('__wf'))).toBe(false);
+        const reaches = markSelectorTest({ select: { where: { to: { range: [120, 200] } } } }, waterfall.plan)!;
+        expect([...new Set(waterfall.hits.filter((hit) => reaches(hit.datum)).map((hit) => hit.datum.Step))]).toEqual(['Sales']);
+
+        const named = await reported({
+            data: { values: [{ Step: 'Start', Delta: 100, from: 'Paris', kind: 'plan' }, { Step: 'Sales', Delta: 40, from: 'Oslo', kind: 'actual' }] },
+            semantic_types: { Step: 'Category', Delta: 'Quantity' },
+            chart_spec: { chartType: 'Waterfall Chart', encodings: { x: 'Step', y: 'Delta' } },
+        }, (datum) => datum.Step === 'Sales');
+        expect(named.value).toMatchObject({ Step: 'Sales', from: 100, to: 140 });
+        expect(named.value.kind).not.toBe('actual');
+
+        const ecdf = await reported({
+            data: { values: [10, 20, 30, 40].map((Score) => ({ Score })) },
+            semantic_types: { Score: 'Quantity' },
+            chart_spec: { chartType: 'ECDF Plot', encodings: { x: 'Score' } },
+        }, (datum) => datum.Score === 20);
+        expect(ecdf.value).toMatchObject({ Score: 20, share: 0.5 });
     });
 });
 

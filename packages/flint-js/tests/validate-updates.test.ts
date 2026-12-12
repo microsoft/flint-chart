@@ -157,6 +157,22 @@ describe('validateChart updates: each op on the chart', () => {
         expect(note({ region: 'East' }).reason).toContain('region is not a field the marks carry');
     });
 
+    it('names a mark by the name the chart states for a computed column', () => {
+        const calendar = {
+            data: { values: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((day) => ({ Day: `2024-01-0${day}`, Commits: day })) },
+            semantic_types: { Day: 'Date', Commits: 'Quantity' },
+            chart_spec: { chartType: 'Calendar Heatmap', encodings: { x: 'Day', color: 'Commits' } },
+        } as ChartAssemblyInput;
+        const note = (key: Record<string, unknown>) => only(calendar, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Release' },
+        } as ChartUpdateOp);
+        expect(note({ Day: '2024-01-05' }).ok).toBe(true);
+        expect(note({ Day: '2024-02-05' }).reason).toBe('no row has Day = 2024-02-05.');
+        expect(note({ Weekday: 'Fri' }).reason).toContain('key on __flintCalendarWeek, __flintCalendarWeekday, Day, Commits.');
+        expect(note({ Commits: 45 }).ok).toBe(true);
+        expect(note({ __flintCalendarWeekday: 'Fri' }).ok).toBe(true);
+    });
+
     it('needs a navigation interaction for a viewport', () => {
         const viewport = { op: 'set-viewport', axes: 'x', value: { x: ['2022-11-01', '2022-12-01'] } } as ChartUpdateOp;
         expect(only(line(), viewport).reason).toContain('add a navigate or brush-zoom interaction');

@@ -4,6 +4,7 @@ import type {
     SemanticResolveContext,
     SemanticResolveEvent,
     SemanticTarget,
+    StatedValue,
 } from './interaction-contracts';
 
 export type {
@@ -16,6 +17,7 @@ export type {
     SemanticResolveContext,
     SemanticResolveEvent,
     SemanticTarget,
+    StatedValue,
 } from './interaction-contracts';
 
 export type SemanticVisualFamily = 'legend' | 'axis' | 'facet' | 'annotation' | 'element';
@@ -70,24 +72,71 @@ export function associateSemanticElementRenderKeys(
     return element;
 }
 
-const rendererColumns: ((field: string) => boolean)[] = [];
-
-/** Lets a renderer name the columns it adds to rows for itself, so reported elements leave them out. */
-export function registerRenderColumns(test: (field: string) => boolean): void {
-    if (!rendererColumns.includes(test)) rendererColumns.push(test);
-}
-
-/** A column the renderer adds to a row for itself: Flint's interaction keys, and any a renderer registered. */
-export function isRenderColumn(field: string): boolean {
-    return field.startsWith('__flint_interaction_') || rendererColumns.some((test) => test(field));
-}
-
 export function withoutRenderIdentity(
     datum: Record<string, unknown>,
     keyField: string,
 ): Record<string, unknown> {
     return Object.fromEntries(Object.entries(datum).filter(([field]) =>
-        field !== keyField && !isRenderColumn(field)));
+        field !== keyField && !field.startsWith('__flint_interaction_')));
+}
+
+const columnsByRows = new WeakMap<readonly Record<string, unknown>[], { fields: readonly string[]; columns: ReadonlySet<string> }>();
+
+/** The columns a chart's marks report: those of its rows, and the fields that identify its marks. */
+export function chartColumns(rows: readonly Record<string, unknown>[], fields: readonly string[]): ReadonlySet<string> {
+    const known = columnsByRows.get(rows);
+    if (known?.fields === fields) return known.columns;
+    const columns = new Set([...rows.flatMap((row) => Object.keys(row)), ...fields]);
+    columnsByRows.set(rows, { fields, columns });
+    return columns;
+}
+
+/**
+ * A mark's value, read from its drawn row: the chart's columns the row carries, and what the chart
+ * states, each in place of the column it is read from. A stated name stands in place of a column
+ * of the same name. A group gives way to the row's own column of its name: a row that holds the
+ * measure is a reading, not a summary of it (an outlier beside its box). A name or group the row
+ * holds nothing for is left out.
+ */
+export function markValue(
+    datum: Record<string, unknown>,
+    context: Pick<SemanticResolveContext, 'keyField' | 'columns' | 'stated'>,
+): Record<string, unknown> {
+    const { columns, stated } = context;
+    const restated = new Set(Object.values(stated ?? {}).flatMap((source) =>
+        (typeof source === 'string' ? [source] : Object.values(source))));
+    const value: Record<string, unknown> = Object.fromEntries(Object.entries(withoutRenderIdentity(datum, context.keyField))
+        .filter(([field]) => !restated.has(field) && (!columns || columns.has(field))));
+    for (const [name, source] of Object.entries(stated ?? {})) {
+        if (typeof source === 'string') {
+            if (datum[source] !== undefined) value[name] = datum[source];
+            continue;
+        }
+        if (name in value) continue;
+        const group = Object.fromEntries(Object.entries(source)
+            .filter(([, column]) => datum[column] !== undefined)
+            .map(([part, column]) => [part, datum[column]]));
+        if (Object.keys(group).length > 0) value[name] = group;
+    }
+    return value;
+}
+
+/** A value as the drawn rows hold it: each stated name back under its column, the rest as they are. */
+export function valueInColumns(value: Record<string, unknown>, stated: StatedValue | undefined): Record<string, unknown> {
+    if (!stated) return value;
+    const columns: Record<string, unknown> = {};
+    for (const [name, held] of Object.entries(value)) {
+        const source = stated[name];
+        if (source === undefined) columns[name] = held;
+        else if (typeof source === 'string') columns[source] = held;
+        else if (held && typeof held === 'object') {
+            for (const [part, column] of Object.entries(source)) {
+                const partValue = (held as Record<string, unknown>)[part];
+                if (partValue !== undefined) columns[column] = partValue;
+            }
+        } else columns[name] = held;
+    }
+    return columns;
 }
 
 export function sourceRecordsForRenderedRecords(
@@ -136,7 +185,11 @@ export function sourceRecordsForRenderedRecords(
     }));
 }
 
-export function elementsFromHits(hits: readonly RenderHit[], keyField: string): SemanticElement[] {
+export function elementsFromHits(
+    hits: readonly RenderHit[],
+    context: Pick<SemanticResolveContext, 'keyField' | 'columns' | 'stated'>,
+): SemanticElement[] {
+    const { keyField } = context;
     const seen = new Set<string>();
     const startKeys = new Set(hits
         .map((hit) => hit.datum[keyField])
@@ -154,7 +207,7 @@ export function elementsFromHits(hits: readonly RenderHit[], keyField: string): 
         const endKey = hit.endDatum?.[keyField];
         const renderKeys = typeof endKey === 'string' && !startKeys.has(endKey) ? [key, endKey] : [key];
         const element = associateSemanticElementRenderKeys({
-            value: withoutRenderIdentity(hit.datum, keyField),
+            value: markValue(hit.datum, context),
             records,
         }, renderKeys);
         const rows = sourceRowsOf(hit.endDatum ? [hit.datum, hit.endDatum] : [hit.datum]);
@@ -217,10 +270,10 @@ export function legendMatchedHits(
 
 export function targetFromHits(
     hits: readonly RenderHit[],
-    keyField: string,
+    context: Pick<SemanticResolveContext, 'keyField' | 'columns' | 'stated'>,
     visual: SemanticTarget['visual'],
 ): SemanticTarget | null {
-    const elements = elementsFromHits(hits, keyField);
+    const elements = elementsFromHits(hits, context);
     return elements.length > 0 ? { visual, elements } : null;
 }
 
@@ -234,7 +287,7 @@ export function resolveSeriesTarget(
         ? legendMatchedHits(event, context, legendField)
         : event.hits;
     const markType = event.hits[0]?.markType;
-    return targetFromHits(hits, context.keyField, {
+    return targetFromHits(hits, context, {
         kind: markType === 'line' || markType === 'area' ? 'path' : 'mark',
         role: event.role === 'legend-item' ? 'legend-item' : markType ?? event.role,
     });
