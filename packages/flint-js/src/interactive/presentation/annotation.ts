@@ -257,17 +257,18 @@ export function countAnnotationText(element: SemanticElement): string | undefine
     return displayValue(count?.[0], count?.[1]);
 }
 
-export function boxplotAnnotationText(element: SemanticElement): string | undefined {
-    const record = element.value ?? element.records?.[0] ?? {};
-    const summaryValue = (prefix: string): [string, unknown] | undefined =>
-        Object.entries(record).find(([field, value]) => field.startsWith(prefix)
-            && typeof value === 'number' && Number.isFinite(value));
-    const median = summaryValue('mid_box_');
-    const lower = summaryValue('lower_box_');
-    const upper = summaryValue('upper_box_');
-    const medianText = displayValue(median?.[0], median?.[1]);
-    const lowerText = displayValue(lower?.[0], lower?.[1]);
-    const upperText = displayValue(upper?.[0], upper?.[1]);
-    const iqrText = lowerText && upperText ? `IQR: ${lowerText} → ${upperText}` : undefined;
-    return [medianText ? `Median: ${medianText}` : undefined, iqrText].filter(Boolean).join('\n') || undefined;
+/** A box's median and quartiles, read from the statistics its value states under the measure; an outlier's own reading. */
+export function boxplotAnnotationText(
+    measureField: string | undefined,
+): (element: SemanticElement) => string | undefined {
+    return (element) => {
+        const summary = measureField ? element.value?.[measureField] : undefined;
+        if (!summary || typeof summary !== 'object') return displayValue(measureField, summary);
+        const { median, q1, q3 } = summary as Record<string, unknown>;
+        const medianText = displayValue(measureField, median);
+        const lowerText = displayValue(measureField, q1);
+        const upperText = displayValue(measureField, q3);
+        const iqrText = lowerText && upperText ? `IQR: ${lowerText} → ${upperText}` : undefined;
+        return [medianText ? `Median: ${medianText}` : undefined, iqrText].filter(Boolean).join('\n') || undefined;
+    };
 }

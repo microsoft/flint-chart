@@ -2028,8 +2028,7 @@ describe('interaction definitions', () => {
             },
         } as any);
         const element = {
-            value: { key: 'Asia' },
-            records: [{ Step: 'Asia', __wf_prev_sum: 2536, __wf_sum: 5773 }],
+            value: { Step: 'Asia', from: 2536, to: 5773 },
         };
 
         expect(semantics.presentUpdate!(
@@ -2405,7 +2404,7 @@ describe('interaction definitions', () => {
             'Waterfall Chart',
             waterfallChartDef,
             { x: { field: 'Step', type: 'nominal' }, y: { field: 'Delta', type: 'quantitative' } },
-            { Step: 'Revenue', Delta: 15, __wf_prev_sum: 100, __wf_sum: 115, __wf_color: 'increase' },
+            { Step: 'Revenue', Delta: 15, from: 100, to: 115 },
             '100 → 115',
         ],
     ] as const)('formats a clicked %s interval from its semantic endpoints', (chartType, chartDef, resolvedEncodings, record, text) => {

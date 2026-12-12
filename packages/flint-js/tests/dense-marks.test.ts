@@ -296,6 +296,17 @@ describe('a dot scale pads only where the dots need it', () => {
         expect(scatter(rows, { extends: 'economist', structure: { grid: { measure: 'omit' } } }).encoding.y.scale.padding).toBeGreaterThan(0);
     });
 
+    it('pads without a theme too, on the axis a reading ends, and leaves the ruler as it was', () => {
+        // x rounds out to ticks clear of the dots; y's ruler starts on the lowest reading.
+        const rows = [5.5, 21, 35, 47].map((x, at) => ({ id: `c${at}`, x, y: 60 + at * 5 }));
+        const spec = scatter(rows, undefined);
+        const scales = spec.encoding ?? spec.layer.find((l: any) => l.encoding?.y?.field)?.encoding;
+        expect(scales.x.scale.padding).toBeUndefined();
+        expect(scales.x.scale.domainMin).toBeLessThan(5.5);
+        expect(scales.y.scale.domainMin).toBe(60);
+        expect(scales.y.scale.padding).toBeGreaterThan(0);
+    });
+
     it('keeps a zero-anchored scatter axis unpadded so 0 sits flush on the corner spine', () => {
         const rows = [
             { id: 'a', x: 0.4, y: 10 },

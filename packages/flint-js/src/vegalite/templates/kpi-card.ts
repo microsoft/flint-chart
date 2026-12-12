@@ -168,7 +168,7 @@ export const kpiCardDef: ChartTemplateDef = {
         fields: fieldsFromEncodingChannels(resolvedEncodings, ['metric', 'value', 'goal']),
         categoryField: resolvedEncodings.metric?.field,
         selectableMarks: ['rect'],
-        resolve: (event, context) => targetFromHits(event.hits, context.keyField, {
+        resolve: (event, context) => targetFromHits(event.hits, context, {
             kind: 'widget',
             role: 'kpi-tile',
         }),

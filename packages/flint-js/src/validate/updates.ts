@@ -3,9 +3,9 @@
 
 import type { ChartAssemblyInput, ChartWarning } from '../core/types';
 import type { SemanticAnnotation } from '../core/field-semantics';
-import { CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, isDeprecatedUpdateOp, type ChartOverlaySpec, type ChartUpdate, type ChartUpdateOp, type ReferenceAnnotationSpec, type RegionAnnotationSpec, type UpdateTarget } from '../core/interaction-contracts';
+import { CHART_UPDATE_OPS, DEPRECATED_UPDATE_OPS, isDeprecatedUpdateOp, type ChartOverlaySpec, type ChartUpdate, type ChartUpdateOp, type ReferenceAnnotationSpec, type RegionAnnotationSpec, type StatedValue, type UpdateTarget } from '../core/interaction-contracts';
 import { temporalFieldValue } from '../core/resolve-semantics';
-import { isWhereSelector, selectorConditions, selectorRowTest, selectorText, type RowComparison } from '../core/target-selector';
+import { comparableValue, isWhereSelector, selectableFields, selectorConditions, selectorPredicate, selectorText, statedColumn, type RangedField, type RowComparison } from '../core/target-selector';
 import { geoOverlayChannels, isGeoOverlay, overlayChannels } from '../vegalite/interactions/presentation/overlay-channels';
 import { navigationAxesFor } from '../interactive/spec/admission';
 import type { CanvasInteractionDef } from '../interactive/interactions';
@@ -36,6 +36,13 @@ export interface UpdateCheck {
 interface Semantics {
     chartType?: string;
     fields?: readonly string[];
+    value?: StatedValue;
+    rangeProvenance?: readonly RangedField[];
+    /**
+     * A field whose values past the palette share one key entry: the values that keep their own,
+     * the entry's label, and whether the chart sums the rest into one mark under that label.
+     */
+    foldedTail?: Readonly<Record<string, { kept: readonly unknown[]; label: string; summed: boolean }>>;
     temporalProvenanceFields?: readonly string[];
     axisFields?: Partial<Record<Axis, { field: string; type: string }>>;
     navigationAxes?: readonly Axis[];
@@ -45,6 +52,8 @@ interface Semantics {
 
 interface Chart {
     rows: Row[];
+    /** The rows the chart draws from: the author's as its template left them, or the rows it built in their place. */
+    drawnRows: Row[];
     semantics: Semantics;
     semanticTypes: Record<string, string | SemanticAnnotation>;
     navigation: readonly Axis[];
@@ -101,6 +110,76 @@ function statedNumbers(text: string): { value: number; decimals: number }[] {
     }).filter(({ value }) => Number.isFinite(value));
 }
 
+/** The names a selector may address the chart's marks by. */
+function selectable(chart: Chart): string[] {
+    return selectableFields(chart.semantics.fields ?? [], chart.semantics.value, chart.semantics.rangeProvenance);
+}
+
+/**
+ * The rows the selector matches, or null where the rows cannot answer it. Each name is read from
+ * its column of the rows the chart draws from; a value computed as the chart draws is in no row,
+ * and its marks are matched then.
+ */
+function matchedRows(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): Row[] | null {
+    const fields = chart.semantics.fields ?? [];
+    const stated = chart.semantics.value ?? {};
+    const columns = selectorConditions(target).map(([name]): [string, string] => [name, statedColumn(stated, name)]);
+    const authored = (column: string) => chart.rows.some((row) => column in row);
+    const drawn = (column: string) => chart.drawnRows.some((row) => column in row);
+    const answered = columns.every(([name, column]) => fields.includes(column) && drawn(column)
+        && !(name in stated && authored(column)));
+    if (!answered) return null;
+    const comparison = comparisonOf(chart);
+    const test = selectorPredicate(target, columns.map(([name]) => name), (field, value) => comparableValue(comparison, field, value));
+    if (!test) return null;
+    return chart.drawnRows.filter((row) => test(Object.fromEntries(columns.map(([name, column]) => [name, comparableValue(comparison, name, row[column])]))));
+}
+
+/** What a selector on a folded field gets wrong: a value the chart sums away, or the key's label where no mark holds it. */
+function foldedTailProblem(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): string | undefined {
+    for (const [name, condition] of selectorConditions(target)) {
+        const fold = chart.semantics.foldedTail?.[name];
+        if (!fold || !('in' in condition)) continue;
+        const inRows = (member: unknown) => chart.rows.some((row) => String(row[name]) === String(member));
+        if (!fold.summed) {
+            if (condition.in.some((member) => member === fold.label && !inRows(member))) {
+                return `"${fold.label}" is the key's name for the ${name} values past the palette, not a mark: each keeps its own ${name}. Select them by ${name}.`;
+            }
+            continue;
+        }
+        const summed = condition.in.find((member) => member !== fold.label
+            && !fold.kept.some((kept) => String(kept) === String(member)) && inRows(member));
+        if (summed !== undefined) return `${name} = ${cell(summed)} has no mark of its own: the chart sums it into "${fold.label}". Select ${name} = ${fold.label}.`;
+    }
+    return undefined;
+}
+
+/** Whether every value the selector names is the mark that sums a field's tail. */
+function namesSummedTail(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): boolean {
+    return selectorConditions(target).every(([name, condition]) => {
+        const fold = chart.semantics.foldedTail?.[name];
+        return !!fold?.summed && 'in' in condition && condition.in.length > 0 && condition.in.every((member) => member === fold.label);
+    });
+}
+
+/** What a selector on a field the marks span ranges of gets wrong: values the field's rows never reach. */
+function rangedFieldProblem(chart: Chart, target: Extract<UpdateTarget, { select: unknown }>): string | undefined {
+    for (const [name, condition] of selectorConditions(target)) {
+        if (!chart.semantics.rangeProvenance?.some((range) => range.field === name)) continue;
+        const values = chart.rows.map((row) => row[name]).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+        if (values.length === 0) continue;
+        const low = values.reduce((least, value) => Math.min(least, value));
+        const high = values.reduce((most, value) => Math.max(most, value));
+        const outside = (value: unknown) => typeof value === 'number' && (value < low || value > high);
+        const [from, to] = 'range' in condition ? condition.range : [];
+        const missed = 'in' in condition
+            ? condition.in.length > 0 && condition.in.every(outside)
+            : (typeof to === 'number' && to < low) || (typeof from === 'number' && from > high);
+        if (missed) return `no row has ${selectorText(target)}: ${name} runs from ${cell(low)} to ${cell(high)}.`;
+    }
+    return undefined;
+}
+
 /**
  * Advice for a note that restates a value the chart already prints on its mark — "Online leads: 61"
  * over a bar labelled 61. A note is for what the chart does not say: why the mark stands out, what
@@ -109,10 +188,8 @@ function statedNumbers(text: string): { value: number; decimals: number }[] {
 function repeatedValue(chart: Chart, op: Extract<ChartUpdateOp, { op: 'annotate-text' | 'set-annotation' }>): string | undefined {
     const text = op.value?.text;
     if (!text || !('select' in op.target) || isWhereSelector(op.target) || chart.printedFields.length === 0) return undefined;
-    const matches = selectorRowTest(op.target, chart.semantics.fields ?? [], comparisonOf(chart));
-    if (!matches) return undefined;
-    const rows = chart.rows.filter(matches);
-    if (rows.length === 0) return undefined;
+    const rows = matchedRows(chart, op.target);
+    if (!rows || rows.length === 0) return undefined;
     const stated = statedNumbers(text);
     for (const field of chart.printedFields) {
         const values = rows.map((row) => row[field]).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
@@ -143,6 +220,29 @@ function plural(count: number, noun: string): string {
     return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
+/**
+ * The rows the assembled chart draws from: the table each of its views reads, its own inline rows
+ * or named table, else the one of the view it sits in; the author's where the chart states none.
+ */
+function drawnRowsOf(assembled: unknown, authored: Row[]): Row[] {
+    const spec = assembled as { datasets?: Record<string, unknown> } | undefined;
+    const tables = new Set<Row[]>();
+    const visit = (node: any, inherited: Row[] | undefined): void => {
+        if (!node || typeof node !== 'object') return;
+        const named = typeof node.data?.name === 'string' ? spec?.datasets?.[node.data.name] : undefined;
+        const table = Array.isArray(node.data?.values) ? node.data.values as Row[] : Array.isArray(named) ? named as Row[] : inherited;
+        const views = [node.layer, node.hconcat, node.vconcat, node.concat, node.spec ? [node.spec] : []]
+            .flatMap((children) => (Array.isArray(children) ? children : []));
+        if (views.length === 0) {
+            if (table) tables.add(table);
+            return;
+        }
+        for (const view of views) visit(view, table);
+    };
+    visit(spec, undefined);
+    return tables.size > 0 ? [...tables].flat() : authored;
+}
+
 function chartOf(input: ChartAssemblyInput, assembled: unknown, interactions: readonly CanvasInteractionDef[]): Chart {
     const semantics = ((assembled as { _interactionSemantics?: Semantics } | undefined)?._interactionSemantics ?? {}) as Semantics;
     const navigationSource = interactions.find((interaction) => interaction.eventSource.type === 'navigation');
@@ -155,6 +255,7 @@ function chartOf(input: ChartAssemblyInput, assembled: unknown, interactions: re
         interaction.eventSource.type === 'element' && interaction.eventSource.gesture === 'drag');
     return {
         rows: (input.data?.values ?? []) as Row[],
+        drawnRows: drawnRowsOf(assembled, (input.data?.values ?? []) as Row[]),
         semantics,
         semanticTypes: input.semantic_types ?? {},
         navigation,
@@ -177,16 +278,17 @@ function targetProblem(chart: Chart, target: UpdateTarget): string | undefined {
     if (conditions.length === 0) return where ? 'the target\'s where is empty.' : 'the target key is empty.';
     const empty = conditions.find(([, condition]) => 'in' in condition && condition.in.length === 0);
     if (empty) return `the target lists no value for ${empty[0]}.`;
-    const fields = chart.semantics.fields ?? [];
+    const fields = selectable(chart);
     const unknown = conditions.map(([field]) => field).filter((field) => !fields.includes(field));
     if (unknown.length > 0) {
         return fields.length > 0
             ? `${unknown.join(', ')} ${unknown.length === 1 ? 'is not a field' : 'are not fields'} the marks carry; ${where ? 'select' : 'key'} on ${fields.join(', ')}.`
             : `${chart.semantics.chartType ?? 'This chart'} has no marks a ${where ? 'condition' : 'key'} can target.`;
     }
-    const matches = selectorRowTest(target, fields, comparisonOf(chart))!;
-    const hit = chart.rows.some(matches);
-    return hit ? undefined : `no row has ${selectorText(target)}.`;
+    const misfit = foldedTailProblem(chart, target) ?? rangedFieldProblem(chart, target);
+    if (misfit) return misfit;
+    const rows = matchedRows(chart, target);
+    return !rows || rows.length > 0 || namesSummedTail(chart, target) ? undefined : `no row has ${selectorText(target)}.`;
 }
 
 function targetText(target: UpdateTarget): string {

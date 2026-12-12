@@ -432,6 +432,8 @@ function ensureFilterStyles(): void {
         `.flint-filter-link:hover { color: ${TEXT} !important; }`,
         `.flint-filter-toggle:hover .flint-filter-switch:not(:checked) { background: ${HOVER_BORDER}; }`,
         '.flint-filter-chip, .flint-filter-pill, .flint-filter-item, .flint-filter-switch { transition: background-color 100ms, border-color 100ms; }',
+        '.flint-filter-options { scroll-behavior: smooth; }',
+        '@media (prefers-reduced-motion: reduce) { .flint-filter-options { scroll-behavior: auto; } }',
     ].join('\n');
     document.head.append(style);
 }
@@ -456,6 +458,16 @@ function pill(text: string, selected: boolean, segment = false): HTMLButtonEleme
         fontWeight: selected ? '500' : '400',
     });
     return element;
+}
+
+/** Scrolls a row of options sideways just far enough to show the chosen one; the page itself does not move. */
+function showChosen(row: HTMLElement): void {
+    const chosen = row.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!chosen) return;
+    const frame = row.getBoundingClientRect();
+    const box = chosen.getBoundingClientRect();
+    if (box.left < frame.left) row.scrollLeft -= frame.left - box.left;
+    else if (box.right > frame.right) row.scrollLeft += box.right - frame.right;
 }
 
 function isOrdered(values: readonly unknown[]): boolean {
@@ -506,6 +518,7 @@ function renderInline(
         // Several at once: each click adds or removes a value, and none chosen means all.
         const multiple = widget === 'checkboxes';
         const row = group(multiple ? 'group' : 'radiogroup');
+        if (!multiple) row.className = 'flint-filter-options';
         if (!multiple) applyStyles(row, { flexWrap: 'nowrap', gap: '2px', padding: '1px', border: `1px solid ${BORDER}`, borderRadius: '999px', overflowX: 'auto' });
         if (!descriptor.required) {
             const all = pill('All', !chosen, !multiple);
@@ -669,9 +682,17 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
             const focused = control.contains(document.activeElement)
                 ? (document.activeElement as HTMLElement).dataset.flintFilterOption ?? (document.activeElement as HTMLElement).getAttribute('aria-label')
                 : undefined;
+            const scrolled = control.querySelector<HTMLElement>('[role="radiogroup"]')?.scrollLeft ?? 0;
             control.replaceChildren();
             const filter = filters()[descriptor.field];
             if (renderInline(control, descriptor, filter, setField(descriptor.field))) {
+                const row = control.querySelector<HTMLElement>('[role="radiogroup"]');
+                if (row) {
+                    row.style.scrollBehavior = 'auto';
+                    row.scrollLeft = scrolled;
+                    row.style.scrollBehavior = '';
+                    showChosen(row);
+                }
                 if (focused) {
                     [...control.querySelectorAll<HTMLElement>('button, input, select')]
                         .find((element) => (element.dataset.flintFilterOption ?? element.getAttribute('aria-label')) === focused)

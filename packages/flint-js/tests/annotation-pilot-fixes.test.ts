@@ -193,9 +193,10 @@ describe('an enclosure at the edge of the plot', () => {
     it('pads the axis its outline would cross, and no other', () => {
         const enclosures = enclosuresOfUpdates([{ id: 'late', ops: [{ op: 'annotate-enclosure', name: 'late', value: { targets: [{ select: { where: { year: { range: [2021, 2023] } } } }] } }] }] as any);
         expect(enclosures).toHaveLength(1);
-        expect(xScale(chart()).padding).toBeUndefined();
+        const dots = xScale(chart()).padding;
+        expect(dots).toBeLessThan(12);
         expect(xScale(chart(enclosures)).padding).toBe(12);
         const middle = enclosuresOfUpdates([{ id: 'mid', ops: [{ op: 'annotate-enclosure', name: 'mid', value: { targets: [{ select: { where: { year: { range: [2005, 2010] } } } }] } }] }] as any);
-        expect(xScale(chart(middle)).padding).toBeUndefined();
+        expect(xScale(chart(middle)).padding).toBe(dots);
     });
 });

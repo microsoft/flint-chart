@@ -40,7 +40,7 @@ export const candlestickChartDef: ChartTemplateDef = {
                 rect: { opacity: 'contrast' },
             },
             resolve: (event, context) => {
-                const elements = elementsFromHits(event.hits, context.keyField);
+                const elements = elementsFromHits(event.hits, context);
                 return elements.length > 0
                     ? { visual: { kind: 'mark', role: 'candlestick' }, elements }
                     : null;

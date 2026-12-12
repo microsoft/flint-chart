@@ -1081,6 +1081,8 @@ export interface ChartTemplateDef {
         channelSemantics: Readonly<Record<string, ChannelSemantics>>;
     }) => {
         fields: string[];
+        /** What a mark's value states beside the chart's own columns, each name read from a column of the drawn row. */
+        value?: import('./interaction-contracts').StatedValue;
         provenanceFields?: readonly string[];
         temporalProvenanceFields?: readonly string[];
         rangeProvenance?: readonly { field: string; startField: string; endField: string }[];
@@ -1695,6 +1697,12 @@ export interface AssembleOptions {
      * decides whether they show.
      */
     liveLayoutSignal?: string;
+    /**
+     * Set by the interactive renderer when a control shows one value of these fields at a time:
+     * each value is a version of the same marks, so rows of different versions are never
+     * aggregated together.
+     */
+    versionFields?: readonly string[];
     /**
      * Fraction of each step reserved for inter-category padding (0–1).
      * VL pads *inside* the step (band = step × (1 − padding)), so this

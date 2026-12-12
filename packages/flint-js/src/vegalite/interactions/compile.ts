@@ -1,6 +1,6 @@
 import { DISPUTED_FEATURE } from '../../chart-types/boundaries';
 import { ROUTE_DATUM } from '../templates/map-routes';
-import type { ChartInteractionResolver } from '../../core/interaction-semantics';
+import type { ChartInteractionResolver, StatedValue } from '../../core/interaction-semantics';
 import type { InteractionCapability } from '../../core/interaction-spec';
 import {
     isCanvasInteraction,
@@ -63,6 +63,7 @@ interface TemplateInteractionSemantics {
     chartType?: string;
     capabilities: readonly InteractionCapability[];
     fields: string[];
+    value?: StatedValue;
     sourceRecords?: readonly Record<string, unknown>[];
     provenanceFields?: readonly string[];
     temporalProvenanceFields?: readonly string[];
@@ -647,6 +648,7 @@ export function addVegaLiteInteractions(
     }
     return {
         fields,
+        ...(templateSemantics.value ? { value: templateSemantics.value } : {}),
         sourceRecords,
         rowIndexed,
         provenanceFields: templateSemantics.provenanceFields ?? fields,

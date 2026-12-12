@@ -59,7 +59,7 @@ function buildRadarLayers(
         const a = String(row[axisField]);
         if (!axisSet.has(a)) { axisSet.add(a); axes.push(a); }
     }
-    if (axes.length < 2) return [];
+    if (axes.length < 1) return [];
 
     const groups: string[] = [];
     if (groupField) {
@@ -480,7 +480,7 @@ export const radarChartDef: ChartTemplateDef = {
         // Spokes, rings and polygons drawn in the radar's own coordinates; no axis is drawn.
         const { x, y, color } = ctx.channelSemantics;
         const axes = x?.field ? new Set(ctx.table.map((row) => String(row[x.field!]))).size : 0;
-        if (!y?.field || axes < 2) return { marks: ['point'], stacking: 'none' };
+        if (!y?.field || axes < 1) return { marks: ['point'], stacking: 'none' };
         const groups = color?.field ? new Set(ctx.table.map((row) => String(row[color.field!]))).size : 0;
         return {
             marks: ['rule', 'text', 'line', 'point'],

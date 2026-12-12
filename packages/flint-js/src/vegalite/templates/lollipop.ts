@@ -52,7 +52,7 @@ export const lollipopChartDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'lollipop' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'lollipop' });
             },
             presentUpdate: presentAnnotationUpdate(() => lollipopAnnotationCandidates(
                 resolvedEncodings.x?.type === 'quantitative' ? 'x' : 'y',

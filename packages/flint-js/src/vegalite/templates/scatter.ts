@@ -88,7 +88,7 @@ export const scatterPlotDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'point' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'point' });
             },
             presentUpdate: presentAnnotationUpdate(() => annotationCandidates(
                 'center', 'top', 'right', 'bottom', 'left',
@@ -178,7 +178,7 @@ export const regressionDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'point' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'point' });
             },
             presentUpdate: presentAnnotationUpdate(() => annotationCandidates(
                 'center', 'top', 'right', 'bottom', 'left',
@@ -302,7 +302,7 @@ export const rangedDotPlotDef: ChartTemplateDef = {
                     const unitHits = context.allHits
                         .filter((hit) => hit.datum[categoryField] === category)
                         .sort((a, b) => Number(b.markType === 'line') - Number(a.markType === 'line'));
-                    const unit = targetFromHits(unitHits, context.keyField, { kind: 'path', role: 'line' });
+                    const unit = targetFromHits(unitHits, context, { kind: 'path', role: 'line' });
                     if (unit) return unit;
                 }
                 const markType = event.hits[0]?.markType;
@@ -312,7 +312,7 @@ export const rangedDotPlotDef: ChartTemplateDef = {
                     : markType === 'symbol'
                     ? 'point'
                     : markType ?? event.role;
-                return targetFromHits(hits, context.keyField, { kind, role });
+                return targetFromHits(hits, context, { kind, role });
             },
             presentUpdate: presentAnnotationUpdate(
                 () => annotationCandidates('segment-midpoint'),
@@ -385,11 +385,25 @@ export const boxplotDef: ChartTemplateDef = {
         const categoryField = firstDiscreteEncodingField(resolvedEncodings, ['x', 'y']);
         const seriesField = firstDiscreteEncodingField(resolvedEncodings, ['color']);
         const colorField = resolvedEncodings.color?.field;
+        const measureField = (['x', 'y'] as const).map((channel) => resolvedEncodings[channel]?.field)
+            .find((field): field is string => !!field && field !== categoryField);
         return {
             fields: [...new Set([
                 ...fieldsFromEncodingChannels(resolvedEncodings, ['color']),
                 ...(categoryField ? [categoryField] : []),
             ])],
+            // The columns Vega-Lite's boxplot computes for each part of a box.
+            value: measureField ? {
+                [measureField]: {
+                    min: `min_${measureField}`,
+                    lowerWhisker: `lower_whisker_${measureField}`,
+                    q1: `lower_box_${measureField}`,
+                    median: `mid_box_${measureField}`,
+                    q3: `upper_box_${measureField}`,
+                    upperWhisker: `upper_whisker_${measureField}`,
+                    max: `max_${measureField}`,
+                },
+            } : undefined,
             categoryField,
             seriesField,
             legendFields: colorField ? { color: colorField } : undefined,
@@ -416,11 +430,11 @@ export const boxplotDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'distribution' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'distribution' });
             },
             presentUpdate: presentAnnotationUpdate(
                 () => annotationCandidates('center', 'top', 'right', 'left'),
-                boxplotAnnotationText,
+                boxplotAnnotationText(measureField),
             ),
         };
     },

@@ -329,7 +329,7 @@ export const marginalPlotDef: ChartTemplateDef = {
             seriesField,
             legendFields: colorField ? { color: colorField } : undefined,
             selectableMarks: ['circle', 'point', 'rect'],
-            resolve: (event, context) => targetFromHits(event.hits, context.keyField, { kind: 'mark', role: 'point' }),
+            resolve: (event, context) => targetFromHits(event.hits, context, { kind: 'mark', role: 'point' }),
             presentUpdate: presentAnnotationUpdate(() => annotationCandidates('center', 'top', 'right', 'bottom', 'left')),
         };
     },

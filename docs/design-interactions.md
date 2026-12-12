@@ -117,7 +117,23 @@ The chart also owns its state, and a host reads it instead of replaying the gest
 `getState()` returns a `ChartState`: the emphasized marks (`selected`, previews included, and
 `entries` to tell each update's share apart), the hidden legend values, the shown viewport, and
 the rail windows. Each mark's `value` is its meaning in field terms: a bar's category and
-measure, a legend item's channel and value, a histogram bar's field and range. `onChange(callback)`
+measure, a legend item's channel and value, a histogram bar's field and range. It holds the
+chart's own columns, never a column the renderer added to the drawn row or one the chart
+computes to tell its marks apart. Where a mark shows something computed, the chart template
+states it by name: a box's statistics under its measure (`{ Mass: { q1, median, q3 } }`), a
+calendar day and its total under the date and value fields with its `week` and `weekday`, a
+waterfall step's running total as `from` and `to`, an ECDF point's `share`, a density curve's
+measure and `density`. A slice that sums a palette's folded tail holds the folded field (`Others
+(4)`). A stated name stands in place of a column of the same name, which stays in the mark's
+`records`. A selector names a mark by the fields that tell its marks apart, under the names its
+value gives them and under any theme, and by a name that states one value (a calendar's total, a
+step's `to`). A field a mark spans a range of is named by a value in that range (a histogram bar
+by `Score: 25`); the bar that ends at the field's largest value holds it. A value a mark reports
+without being told apart by it (a waterfall step's amount, a histogram bar's `count`) and a
+group such as a box's statistics are not selected by. A theme that folds a palette's tail leaves
+the folded field as what tells the marks apart: a slice that sums the tail is selected by its
+label, and the key's label for a tail the chart does not sum names no mark.
+`onChange(callback)`
 fires after each render with a `ChartChange`: the phase (`preview` while a gesture runs, `commit`
 for a committed change or a host call, `cancel` when a gesture ends with none), the gesture's own
 hit and geometry, and the state after the change. The DOM event is the raw gesture record, fired

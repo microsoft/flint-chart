@@ -77,7 +77,7 @@ export const rangeAreaChartDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'path', role: event.role });
+                return targetFromHits(hits, context, { kind: 'path', role: event.role });
             },
             presentUpdate: presentAnnotationUpdate(
                 () => annotationCandidates('segment-midpoint', 'center', 'top', 'bottom', 'right', 'left'),

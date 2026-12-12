@@ -2,8 +2,14 @@
 // Licensed under the MIT License.
 
 import { describe, expect, it } from 'vitest';
+import { parse, View } from 'vega';
+import { compile } from 'vega-lite';
 import { assemblePlotly, assembleVegaLite } from '../src';
 import { THEME_PRESETS } from '../src/core/theme/presets';
+import { clickHighlight } from '../src/interactive/interactions';
+import { addVegaLiteInteractions, injectVegaInteractionStore } from '../src/vegalite/interactions/compile';
+import { INTERACTION_KEY, renderHit, sceneItems } from '../src/vegalite/interactions/hit-adapter';
+import { vegaResolveContext } from '../src/vegalite/interactions/runtime';
 
 const values = Array.from({ length: 25 }, (_, i) => ({
     Region: `Region ${i + 1}`,
@@ -51,5 +57,25 @@ describe('high-cardinality pie overflow', () => {
         expect(spec.transform.some((t: any) =>
             Array.isArray(t.aggregate)
             && t.groupby?.includes('__flintColorKey'))).toBe(true);
+    });
+
+    it('a merged slice reports the field it folds, under that field', async () => {
+        const spec = assembleVegaLite(input()) as any;
+        const plan = addVegaLiteInteractions(spec, [clickHighlight()] as never)!;
+        const compiled = compile(spec).spec as any;
+        injectVegaInteractionStore(compiled, plan);
+        const view = new View(parse(compiled), { renderer: 'none' });
+        await view.runAsync();
+        const hits = sceneItems(view).map(renderHit)
+            .filter((hit): hit is NonNullable<typeof hit> => hit !== null && typeof hit.datum[INTERACTION_KEY] === 'string');
+        const values = hits.map((hit) => plan.resolve!(
+            { gesture: 'click', role: 'arc', hits: [hit] } as never, vegaResolveContext(plan, hits),
+        )?.elements[0]?.value);
+        view.finalize();
+        expect(plan.fields).toEqual(['Region']);
+        expect(plan.legendFields).toEqual({ color: '__flintColorKey' });
+        expect(values).toHaveLength(13);
+        expect(values).toContainEqual({ Region: 'Others (13)', Sales: 91 });
+        expect(values).toContainEqual({ Region: 'Region 25', Sales: 25 });
     });
 });

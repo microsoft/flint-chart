@@ -105,7 +105,7 @@ function resolveBarTarget(
     const hits = event.role === 'legend-item' && legendField && event.legend
         ? legendMatchedHits(event, context, legendField)
         : event.hits;
-    const elements = elementsFromHits(hits, context.keyField);
+    const elements = elementsFromHits(hits, context);
     return elements.length > 0
         ? { visual: { kind: 'mark', role: event.role }, elements }
         : null;
@@ -125,10 +125,7 @@ function resolveHistogramTarget(
             ...element,
             value: {
                 field: sourceField,
-                range: {
-                    start: element.value.__bin_start,
-                    end: element.value.__bin_end,
-                },
+                range: element.value.range,
                 ...(seriesField && element.value[seriesField] !== undefined
                     ? { [seriesField]: element.value[seriesField] }
                     : {}),
@@ -694,6 +691,7 @@ export const histogramDef: ChartTemplateDef = {
         const seriesField = discreteField(resolvedEncodings, ['color']);
         return {
             fields: [...new Set([colorField, '__bin_start', '__bin_end'].filter((field): field is string => !!field))],
+            value: { range: { start: '__bin_start', end: '__bin_end' } },
             provenanceFields: colorField ? [colorField] : [],
             rangeProvenance: sourceField
                 ? [{ field: sourceField, startField: '__bin_start', endField: '__bin_end' }]
