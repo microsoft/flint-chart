@@ -245,7 +245,7 @@ describe('Vega-Lite semantic interactions', () => {
             },
             source: 'mark' as const,
         };
-        const sourceRecords = [{ Duration: 2.9 }, { Duration: 3.1 }, { Duration: 3.4 }, { Duration: 3.5 }];
+        const sourceRecords = [{ Duration: 2.9 }, { Duration: 3.1 }, { Duration: 3.4 }, { Duration: 3.5 }, { Duration: 4 }];
         const target = semantics.resolve(
             { gesture: 'hover', role: 'mark', hits: [hit] },
             { allHits: [hit], keyField: INTERACTION_KEY, columns: chartColumns(sourceRecords, semantics.value), stated: semantics.value },
@@ -273,6 +273,38 @@ describe('Vega-Lite semantic interactions', () => {
         expect((update.ops[0] as any).value.candidates[0]).toEqual({
             connection: 'value-end', valueAxis: 'y',
         });
+    });
+
+    it('holds the field\'s largest value in the histogram bar that ends there', () => {
+        const semantics = histogramDef.semanticInteractions!(semanticContext({
+            resolvedEncodings: { x: { field: 'Score', type: 'quantitative' } },
+        }));
+        const bars = [[80, 90], [90, 100]].map(([start, end]) => ({
+            datum: { [INTERACTION_KEY]: `${start}|${end}`, __bin_start: start, __bin_end: end },
+            source: 'mark' as const,
+        }));
+        const sourceRecords = [{ Score: 85 }, { Score: 90 }, { Score: 95 }, { Score: 100 }, { Score: 100 }];
+        const rangeProvenance = [{ field: 'Score', startField: '__bin_start', endField: '__bin_end' }];
+        const reported = bars.map((hit) => enrichTargetWithSourceProvenance(
+            semantics.resolve(
+                { gesture: 'hover', role: 'mark', hits: [hit] },
+                { allHits: bars, keyField: INTERACTION_KEY, columns: chartColumns(sourceRecords, semantics.value), stated: semantics.value },
+            ),
+            { sourceRecords, provenanceFields: [], temporalProvenanceFields: [], rangeProvenance },
+        )!.elements[0].value);
+        expect(reported).toEqual([
+            { field: 'Score', range: { start: 80, end: 90 }, count: 1 },
+            { field: 'Score', range: { start: 90, end: 100 }, count: 4 },
+        ]);
+        const chart = { fields: semantics.fields, value: semantics.value, rangeProvenance, sourceRecords };
+        const matched = (select: Record<string, unknown>) => {
+            const test = markSelectorTest({ select } as never, chart)!;
+            return bars.filter((hit) => test(hit.datum)).map((hit) => hit.datum.__bin_start);
+        };
+        expect(matched({ key: { Score: 100 } })).toEqual([90]);
+        expect(matched({ key: { Score: 90 } })).toEqual([90]);
+        expect(matched({ where: { Score: { range: [100, 120] } } })).toEqual([90]);
+        expect(matched({ where: { Score: { range: [90, 95] } } })).toEqual([90]);
     });
 
     it('combines color contrast and outlines for Boxplot hover', () => {

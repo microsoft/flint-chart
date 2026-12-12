@@ -115,16 +115,8 @@ function addTailAggregate(node: any, thetaField: string, keyField: string, field
     const transform = Array.isArray(node.transform) ? node.transform.slice() : [];
     if (transform.some((t: any) => Array.isArray(t?.aggregate) && (t?.groupby ?? []).includes(keyField))) return;
     transform.push({ aggregate: [{ op: 'sum', field: thetaField, as: thetaField }], groupby: [keyField] });
-    // A merged slice is a row of the folded field: it holds that field, as the slices it sums did.
     transform.push({ calculate: `datum[${JSON.stringify(keyField)}]`, as: field });
     node.transform = transform;
-}
-
-/** Whether the spec sums a folded palette's tail into one mark, drawn under the tail's label. */
-export function sumsFoldedTail(spec: any): boolean {
-    const nodes = [spec, ...(Array.isArray(spec?.layer) ? spec.layer : []), ...(spec?.spec ? [spec.spec] : [])];
-    return nodes.some((node) => Array.isArray(node?.transform) && node.transform.some((t: any) =>
-        Array.isArray(t?.aggregate) && (t?.groupby ?? []).includes(OVERFLOW_KEY_FIELD)));
 }
 
 /**
@@ -4194,6 +4186,9 @@ function reToneNeutral(ink: string, surface: string): string {
  */
 export const OVERFLOW_KEY_FIELD = '__flintColorKey';
 
+/** The report code of a folded tail the chart sums into one mark. */
+export const TAIL_SUMMED = 'tail-summed';
+
 /**
  * Fold a colour field's tail categories onto one key via a Vega-Lite
  * `calculate` transform: `topK` values pass through, everything else becomes
@@ -4426,7 +4421,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                         node.encoding.order = { field: '__flintArcOrder', type: 'quantitative', sort: 'ascending' };
                     }
                     if (!saidExhausted) {
-                        say('ink.series.categorical', 'colours-folded',
+                        say('ink.series.categorical', merged ? TAIL_SUMMED : 'colours-folded',
                             merged
                                 ? `${need} series past ${k} inks — the ${k} largest keep a colour, the rest sum into one "${othersLabel}" slice`
                                 : `${need} series past ${k} inks — the ${k} largest keep a colour, the rest fold into one "${othersLabel}" ink named in the legend`);

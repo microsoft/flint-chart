@@ -6,6 +6,7 @@ import type {
     SemanticTarget,
     StatedValue,
 } from './interaction-contracts';
+import { largestValue, spanHolds } from './target-selector';
 
 export type {
     ChartInteractionResolver,
@@ -175,18 +176,19 @@ export function sourceRecordsForRenderedRecords(
         const rightTime = temporalValue(right);
         return leftTime !== undefined && rightTime !== undefined && leftTime === rightTime;
     };
+    const largest = rangeProvenance.map(({ field }) => largestValue(sourceRecords, field));
     return sourceRecords.filter((sourceRecord) => renderedRecords.some((renderedRecord) => {
         const sourceFields = provenanceFields.filter((field) => field in sourceRecord);
         const equalityMatches = provenanceFields.length === 0 || (sourceFields.length > 0
             && sourceFields.every((field) =>
                 field in renderedRecord && sameValue(field, sourceRecord[field], renderedRecord[field])));
         if (!equalityMatches) return false;
-        return rangeProvenance.every(({ field, startField, endField }) => {
+        return rangeProvenance.every(({ field, startField, endField }, index) => {
             const value = sourceRecord[field];
             const start = renderedRecord[startField];
             const end = renderedRecord[endField];
             if (typeof value !== 'number' || typeof start !== 'number' || typeof end !== 'number') return false;
-            return value >= start && value < end;
+            return spanHolds(start, end, value, largest[index]);
         });
     }));
 }

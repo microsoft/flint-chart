@@ -24,12 +24,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its measure under the measure's name in place of `value`. A column the chart computes to tell its
   marks apart is reported only under a name its template states, so a mark under a theme that folds
   a palette's tail no longer reports `__flintColorKey`; a slice that sums the tail reports the
-  folded field (`{ Product: 'Others (4)' }`). A target selector names a mark by what its value
-  reports: a calendar day by its date field (in place of `__flintCalendarDate`), its `week`,
-  `weekday` or total, a waterfall step by `from`, `to` or `kind`, an ECDF point by `share`, a
-  histogram bar by the field it bins and a value in the bar's range (`Score: 25`, in place of
-  `__bin_start` and `__bin_end`). `validate_chart` checks a selector against the rows where they
-  hold its fields, and leaves a value the chart computes to be matched when the chart draws.
+  folded field (`{ Product: 'Others (4)' }`). A target selector names a mark by the fields that tell
+  its marks apart, under the names its value gives them: a calendar day by its date field (in place
+  of `__flintCalendarDate`), its `week`, `weekday` or total, a waterfall step by `from`, `to` or
+  `kind`, an ECDF point by `share`, a histogram bar by the field it bins and a value in the bar's
+  range (`Score: 25`, in place of `__bin_start` and `__bin_end`). `validate_chart` checks a selector
+  against the rows where they hold its fields, and leaves a value the chart computes to be matched
+  when the chart draws.
 - A dot chart without a theme pads a continuous axis by the dot's radius where a reading sits on the
   axis's end, as a themed chart does, so the outermost dot is no longer cut by the plot's edge. The
   axis's rounded ends and ticks are as before.
@@ -47,6 +48,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   folded field also finds the mark's rows again. A slice that sums the tail is selected by its label
   (`Region: 'Others (4)'`), and `validate_chart` says when a selector names a value that slice has
   summed.
+- A histogram bar that ends at the field's largest value holds that value, as the bar is drawn: its
+  `records` and `count` include those rows, where they were left out, and a selector on that value
+  finds the bar.
+- `validate_chart` reads a selector against the rows the chart draws from, so a position a Ridgeline
+  or Streamgraph samples and a Bar Table's "Others" row are accepted, and a row the table folds away
+  is reported. It reports a histogram value outside the field's range, and a key's "Others" label
+  that names no mark.
 - A reported element (`element.value`) holds the chart's own columns. The columns a renderer adds to
   the drawn row (sort indices, stack ends such as `sales_start`, stacking and label order) are left
   out, and a user's field that ends in `_sort_index` is kept.

@@ -199,6 +199,31 @@ describe('validateChart updates: each op on the chart', () => {
         expect(note(pie, { Region: 'Others (10)' }).ok).toBe(true);
         expect(note(pie, { Region: 'Region 16' }).reason)
             .toBe('Region = Region 16 has no mark of its own: the chart sums it into "Others (10)". Select Region = Others (10).');
+        expect(note(bars('economist'), { Region: 'Others (10)' }).reason)
+            .toBe('"Others (10)" is the key\'s name for the Region values past the palette, not a mark: each keeps its own Region. Select them by Region.');
+    });
+
+    it('reads a selector against the rows a chart draws from where its template builds them', () => {
+        const ridgeline = {
+            data: { values: Array.from({ length: 60 }, (_, index) => ({ Score: (index * 37) % 100, Group: index % 2 ? 'A' : 'B' })) },
+            semantic_types: { Score: 'Quantity', Group: 'Category' },
+            chart_spec: { chartType: 'Ridgeline Plot', encodings: { x: 'Score', y: 'Group' } },
+        } as ChartAssemblyInput;
+        const table = {
+            data: { values: Array.from({ length: 50 }, (_, index) => ({ Employee: `Employee ${index + 1}`, Sales: 500 - index * 7 })) },
+            semantic_types: { Employee: 'Category', Sales: 'Quantity' },
+            chart_spec: { chartType: 'Bar Table', encodings: { y: 'Employee', x: 'Sales' } },
+        } as ChartAssemblyInput;
+        const note = (input: ChartAssemblyInput, key: Record<string, unknown>) => only(input, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Here' },
+        } as ChartUpdateOp);
+        const drawn = (assembleVegaLite(ridgeline) as { data: { values: { Score: number }[] } }).data.values;
+        const sample = drawn.find((row) => !Number.isInteger(row.Score))!.Score;
+        expect(note(ridgeline, { Score: sample }).ok).toBe(true);
+        expect(note(ridgeline, { Score: 123456 }).reason).toBe('no row has Score = 123456.');
+        expect(note(table, { Employee: 'Employee 1' }).ok).toBe(true);
+        expect(note(table, { Employee: 'Others (+31)' }).ok).toBe(true);
+        expect(note(table, { Employee: 'Employee 50' }).reason).toBe('no row has Employee = Employee 50.');
     });
 
     it('names a histogram\'s bar by the field it bins, and a density curve\'s point by its measure', () => {
@@ -216,6 +241,12 @@ describe('validateChart updates: each op on the chart', () => {
             op: 'annotate-text', target: { select: { key } }, value: { text: 'Here' },
         } as ChartUpdateOp);
         expect(note(histogram, { Score: 25 }).ok).toBe(true);
+        expect(note(histogram, { Score: 5000 }).reason).toBe('no row has Score = 5000: Score runs from 0 to 99.');
+        const enclose = (range: [number, number]) => only(histogram, {
+            op: 'annotate-enclosure', name: 'e', value: { targets: [{ select: { where: { Score: { range } } } }], text: 'Here' },
+        } as ChartUpdateOp);
+        expect(enclose([20, 40]).ok).toBe(true);
+        expect(enclose([200, 300]).reason).toContain('Score runs from 0 to 99.');
         expect(note(histogram, { __bin_start: 20 }).reason).toContain('key on Score.');
         expect(note(density, { Score: 21.5 }).ok).toBe(true);
         expect(note(density, { value: 21.5 }).reason).toContain('key on Score, density.');

@@ -82,7 +82,7 @@ import { normalizeChartProperties } from '../core/normalize-properties';
 import { resolveChartDefaults, resolveCompileDefaults, resolveGeometry, resolveValueLabelChoice } from '../core/theme/ground';
 import { resolveThemeSpec } from '../core/theme/presets';
 import { chartChrome, withChrome } from '../core/theme/chrome';
-import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, OVERFLOW_KEY_FIELD, padScaleForDots, placeRulesBelowTitle, plannedKeyFor, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, realizeZeroLineVegaLite, sealDetailSegments, sumsFoldedTail, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
+import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, OVERFLOW_KEY_FIELD, padScaleForDots, placeRulesBelowTitle, plannedKeyFor, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, realizeZeroLineVegaLite, sealDetailSegments, TAIL_SUMMED, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
 import { applyChartValueColors, discreteDomain } from './value-colors';
 import { vlCaseKeyLabels, vlWriteKeyLayout } from './key-layout';
 import { applyStackOrder } from './stack-order';
@@ -777,8 +777,6 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
                 return !!encoding?.field && (encoding.type === 'quantitative' || encoding.type === 'temporal');
             })
             : [];
-    // A folded palette draws its colour through a working column. The marks are still told apart
-    // by the field it folds; only the key reads the working column.
     const folded = Object.entries(resolvedEncodings).flatMap(([channel, encoding]) => {
         const key = encoding?.field === OVERFLOW_KEY_FIELD ? plannedKeyFor(plan.legend.keys, channel, encoding) : undefined;
         return key?.field && key.fold ? [{ channel, field: key.field, fold: key.fold }] : [];
@@ -873,7 +871,13 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
                 : [];
         })),
         sourceRecords: values.map((record) => ({ ...record })),
-        ...(sumsFoldedTail(vgObj) ? { mergedTail: Object.fromEntries(folded.map(({ field, fold }) => [field, { kept: fold.kept, label: fold.others }])) } : {}),
+        ...(folded.length > 0 ? {
+            foldedTail: Object.fromEntries(folded.map(({ field, fold }) => [field, {
+                kept: fold.kept,
+                label: fold.others,
+                summed: !!themeDecisions?.report.some((entry: { code: string }) => entry.code === TAIL_SUMMED),
+            }])),
+        } : {}),
         provenanceFields: templateSemantics.provenanceFields ?? provenanceFields,
         temporalProvenanceFields: templateSemantics.temporalProvenanceFields ?? temporalProvenanceFields,
         rangeLegendChannels,

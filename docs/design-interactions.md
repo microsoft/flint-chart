@@ -125,11 +125,14 @@ calendar day and its total under the date and value fields with its `week` and `
 waterfall step's running total as `from` and `to`, an ECDF point's `share`, a density curve's
 measure and `density`. A slice that sums a palette's folded tail holds the folded field (`Others
 (4)`). A stated name stands in place of a column of the same name, which stays in the mark's
-`records`. A selector names a mark by what its value reports, under any theme: a field, a name
-that states one value (a calendar's total, a step's `to`), or the field a mark spans a range of,
-by a value in that range (a histogram bar by `Score: 25`); a group such as a box's statistics is
-not selected by. A theme that folds a palette's tail leaves the folded field as what tells the
-marks apart, and the slice that sums the tail is selected by its label.
+`records`. A selector names a mark by the fields that tell its marks apart, under the names its
+value gives them and under any theme, and by a name that states one value (a calendar's total, a
+step's `to`). A field a mark spans a range of is named by a value in that range (a histogram bar
+by `Score: 25`); the bar that ends at the field's largest value holds it. A value a mark reports
+without being told apart by it (a waterfall step's amount, a histogram bar's `count`) and a
+group such as a box's statistics are not selected by. A theme that folds a palette's tail leaves
+the folded field as what tells the marks apart: a slice that sums the tail is selected by its
+label, and the key's label for a tail the chart does not sum names no mark.
 `onChange(callback)`
 fires after each render with a `ChartChange`: the phase (`preview` while a gesture runs, `commit`
 for a committed change or a host call, `cancel` when a gesture ends with none), the gesture's own
