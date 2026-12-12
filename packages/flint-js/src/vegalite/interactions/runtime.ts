@@ -540,7 +540,7 @@ export function vegaResolveContext(
         keyField: INTERACTION_KEY,
         categoryField: plan.categoryField,
         seriesField: plan.seriesField,
-        columns: chartColumns(plan.sourceRecords, plan.fields),
+        columns: chartColumns(plan.sourceRecords, plan.value),
         ...(plan.value ? { stated: plan.value } : {}),
     };
 }
@@ -3369,7 +3369,7 @@ export function mountVegaInteractions(
                 rangeLegendChannels: plan.rangeLegendChannels,
                 seriesField: plan.seriesField,
                 fields: plan.fields,
-                columns: chartColumns(plan.sourceRecords, plan.fields),
+                columns: chartColumns(plan.sourceRecords, plan.value),
                 temporalFields: plan.temporalProvenanceFields,
                 scaleType: (name) => {
                     try {

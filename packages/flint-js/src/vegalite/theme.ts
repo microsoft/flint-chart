@@ -111,10 +111,12 @@ function otherEncodedFields(encoding: any, keep: Set<string>): string[] {
  * tail — all sharing the "Others (N)" key — collapse into a single summed
  * slice. Prepended after the key `calculate` so the key exists to group on.
  */
-function addTailAggregate(node: any, thetaField: string, keyField: string): void {
+function addTailAggregate(node: any, thetaField: string, keyField: string, field: string): void {
     const transform = Array.isArray(node.transform) ? node.transform.slice() : [];
     if (transform.some((t: any) => Array.isArray(t?.aggregate) && (t?.groupby ?? []).includes(keyField))) return;
     transform.push({ aggregate: [{ op: 'sum', field: thetaField, as: thetaField }], groupby: [keyField] });
+    // A merged slice is a row of the folded field: it holds that field, as the slices it sums did.
+    transform.push({ calculate: `datum[${JSON.stringify(keyField)}]`, as: field });
     node.transform = transform;
 }
 
@@ -4409,7 +4411,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                         !thetaEnc.aggregate &&
                         otherEncodedFields(node.encoding, new Set([thetaField, keyField])).length === 0
                     ) {
-                        addTailAggregate(node, thetaField, keyField);
+                        addTailAggregate(node, thetaField, keyField, field);
                         merged = true;
                     }
                     if (keyOrdered && isPartToWholeMark(node)) {

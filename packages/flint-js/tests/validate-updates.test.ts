@@ -168,9 +168,9 @@ describe('validateChart updates: each op on the chart', () => {
         } as ChartUpdateOp);
         expect(note({ Day: '2024-01-05' }).ok).toBe(true);
         expect(note({ Day: '2024-02-05' }).reason).toBe('no row has Day = 2024-02-05.');
-        expect(note({ Weekday: 'Fri' }).reason).toContain('key on __flintCalendarWeek, __flintCalendarWeekday, Day, Commits.');
+        expect(note({ Weekday: 'Fri' }).reason).toContain('key on week, weekday, Day, Commits.');
         expect(note({ Commits: 45 }).ok).toBe(true);
-        expect(note({ __flintCalendarWeekday: 'Fri' }).ok).toBe(true);
+        expect(note({ weekday: 'Fri' }).ok).toBe(true);
     });
 
     it('needs a navigation interaction for a viewport', () => {

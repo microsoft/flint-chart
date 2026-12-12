@@ -114,7 +114,7 @@ import { lineChartDef } from '../src/vegalite/templates/line';
 import { bumpChartDef } from '../src/vegalite/templates/bump';
 import { slopeChartDef } from '../src/vegalite/templates/slope';
 import { enrichTargetWithSourceProvenance, keyboardTargetItems, nearestReorderHit, vegaResolveContext } from '../src/vegalite/interactions/runtime';
-import { INTERACTION_ROW } from '../src/core/interaction-semantics';
+import { chartColumns, INTERACTION_ROW } from '../src/core/interaction-semantics';
 import { regressionDef } from '../src/vegalite/templates/scatter';
 import { mapDef, choroplethDef } from '../src/vegalite/templates/map';
 import { densityPlotDef } from '../src/vegalite/templates/density';
@@ -245,12 +245,13 @@ describe('Vega-Lite semantic interactions', () => {
             },
             source: 'mark' as const,
         };
+        const sourceRecords = [{ Duration: 2.9 }, { Duration: 3.1 }, { Duration: 3.4 }, { Duration: 3.5 }];
         const target = semantics.resolve(
             { gesture: 'hover', role: 'mark', hits: [hit] },
-            { allHits: [hit], keyField: INTERACTION_KEY },
+            { allHits: [hit], keyField: INTERACTION_KEY, columns: chartColumns(sourceRecords, semantics.value), stated: semantics.value },
         );
         const enriched = enrichTargetWithSourceProvenance(target, {
-            sourceRecords: [{ Duration: 2.9 }, { Duration: 3.1 }, { Duration: 3.4 }, { Duration: 3.5 }],
+            sourceRecords,
             provenanceFields: [],
             temporalProvenanceFields: [],
             rangeProvenance: [{ field: 'Duration', startField: '__bin_start', endField: '__bin_end' }],
@@ -354,7 +355,7 @@ describe('Vega-Lite semantic interactions', () => {
         });
         const target = plan.resolve(
             { gesture: 'hover', role: 'mark', hits: [hit] },
-            { allHits: [hit], keyField: INTERACTION_KEY },
+            vegaResolveContext(plan, [hit]),
         );
         expect(target?.elements[0].records?.[0]).toMatchObject({
             __bin_start: bar.datum.__bin_start,
@@ -4969,9 +4970,20 @@ describe('elementsFromHits', () => {
 
     it('states a value under its name, in place of the column it is read from', () => {
         const hits: RenderHit[] = [{ datum: { [key]: 'd', __day: 20240105, sum_Commits: 12, __week: 1 }, source: 'mark', markType: 'rect' }];
-        const columns = new Set(['__day', '__week']);
-        expect(elementsFromHits(hits, { keyField: key, columns, stated: { Day: '__day', Commits: 'sum_Commits' } })[0].value)
-            .toEqual({ __week: 1, Day: 20240105, Commits: 12 });
+        const stated = { Day: '__day', Commits: 'sum_Commits' };
+        const columns = chartColumns([{ Day: '2024-01-05', Commits: 12 }], stated);
+        expect(elementsFromHits(hits, { keyField: key, columns, stated })[0].value)
+            .toEqual({ Day: 20240105, Commits: 12 });
+    });
+
+    it('reports a column the chart computes to tell its marks apart only under a stated name', () => {
+        const rows = [{ Product: 'Laptop', Revenue: 2924 }];
+        const hits: RenderHit[] = [{ datum: { [key]: 'k', Product: 'Laptop', Revenue: 2924, __colourKey: 'Laptop', __week: 1 }, source: 'mark', markType: 'arc' }];
+        expect(elementsFromHits(hits, { keyField: key, columns: chartColumns(rows) })[0].value)
+            .toEqual({ Product: 'Laptop', Revenue: 2924 });
+        const stated = { week: '__week' };
+        expect(elementsFromHits(hits, { keyField: key, columns: chartColumns(rows, stated), stated })[0].value)
+            .toEqual({ Product: 'Laptop', Revenue: 2924, week: 1 });
     });
 
     it('states a group under one name, of the parts the row holds', () => {

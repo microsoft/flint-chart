@@ -137,7 +137,7 @@ export const vlCalendarHeatmapDef: ChartTemplateDef = {
         const valueName = resolvedEncodings.color?.field ?? 'count';
         return {
         fields: [WEEK_FIELD, WEEKDAY_FIELD, DATE_FIELD],
-        value: { [dateName]: DATE_FIELD, [valueName]: `sum_${valueField}` },
+        value: { week: WEEK_FIELD, weekday: WEEKDAY_FIELD, [dateName]: DATE_FIELD, [valueName]: `sum_${valueField}` },
         categoryField: WEEK_FIELD,
         legendFields: { color: valueField },
         selectableMarks: ['rect'],

@@ -80,14 +80,20 @@ export function withoutRenderIdentity(
         field !== keyField && !field.startsWith('__flint_interaction_')));
 }
 
-const columnsByRows = new WeakMap<readonly Record<string, unknown>[], { fields: readonly string[]; columns: ReadonlySet<string> }>();
+const columnsByRows = new WeakMap<readonly Record<string, unknown>[], { stated: StatedValue | undefined; columns: ReadonlySet<string> }>();
 
-/** The columns a chart's marks report: those of its rows, and the fields that identify its marks. */
-export function chartColumns(rows: readonly Record<string, unknown>[], fields: readonly string[]): ReadonlySet<string> {
+/**
+ * The columns of a drawn row that are a mark's values: those of the chart's rows, and those its
+ * statement reads. A column the chart computes to tell its marks apart is none unless stated.
+ */
+export function chartColumns(rows: readonly Record<string, unknown>[], stated?: StatedValue): ReadonlySet<string> {
     const known = columnsByRows.get(rows);
-    if (known?.fields === fields) return known.columns;
-    const columns = new Set([...rows.flatMap((row) => Object.keys(row)), ...fields]);
-    columnsByRows.set(rows, { fields, columns });
+    if (known && known.stated === stated) return known.columns;
+    const columns = new Set([
+        ...rows.flatMap((row) => Object.keys(row)),
+        ...Object.values(stated ?? {}).flatMap((source) => (typeof source === 'string' ? [source] : Object.values(source))),
+    ]);
+    columnsByRows.set(rows, { stated, columns });
     return columns;
 }
 
