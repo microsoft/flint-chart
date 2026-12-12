@@ -1271,9 +1271,15 @@ export function mountVegaInteractions(
                     : hits.filter((hit) => (element.records?.length ? element.records : [value]).some((record) =>
                         Object.entries(record).every(([field, recorded]) => sameValue(hit.datum[field], recorded))));
                 const keys = matched.map((hit) => hit.datum[INTERACTION_KEY]).filter((key): key is string => typeof key === 'string');
-                return keys.length > 0
-                    ? [associateSemanticElementRenderKeys({ ...element, value: markValue(matched[0]!.datum, resolveContext(hits)) }, keys)]
-                    : [];
+                if (keys.length === 0) return [];
+                const found = resolve
+                    ? withSourceProvenance(resolve({ gesture: 'rectangle', role: target.visual.role, hits: matched }, resolveContext(hits)))?.elements[0]
+                    : undefined;
+                const now = found
+                    ? { value: found.value, ...(found.records ? { records: found.records } : {}) }
+                    : { value: markValue(matched[0]!.datum, resolveContext(hits)) };
+                const { records: _held, ...rest } = element;
+                return [associateSemanticElementRenderKeys({ ...rest, ...now }, keys)];
             });
             return elements.length > 0 ? { ...target, elements } : null;
         }
