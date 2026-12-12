@@ -85,7 +85,7 @@ export const pieChartDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'slice' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'slice' });
             },
             presentUpdate: presentAnnotationUpdate(
                 () => annotationCandidates('radial-midpoint', 'outer-radial'),

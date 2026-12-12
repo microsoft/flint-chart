@@ -56,11 +56,25 @@ export interface SemanticResolveEvent {
     legend?: LegendTargetValue;
 }
 
+/**
+ * What a mark's value states beside the chart's own columns: each name read from a column of the
+ * drawn row, or a group of such names under one name (a box's statistics under its measure). A
+ * target selector may name a mark by a name that states one value, as it does by a column.
+ */
+export type StatedValue = Readonly<Record<string, string | Readonly<Record<string, string>>>>;
+
 export interface SemanticResolveContext {
     allHits: readonly RenderHit[];
     keyField: string;
     categoryField?: string;
     seriesField?: string;
+    /**
+     * The columns of a drawn row a mark's value keeps: the chart's own, and the fields that identify
+     * its marks. Every column when not given.
+     */
+    columns?: ReadonlySet<string>;
+    /** The values a mark states beside them, each in place of the column it is read from. */
+    stated?: StatedValue;
 }
 
 export type ChartInteractionResolver = (

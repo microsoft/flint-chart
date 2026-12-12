@@ -157,6 +157,101 @@ describe('validateChart updates: each op on the chart', () => {
         expect(note({ region: 'East' }).reason).toContain('region is not a field the marks carry');
     });
 
+    it('names a mark by the name the chart states for a computed column', () => {
+        const calendar = {
+            data: { values: [1, 2, 3, 4, 5, 6, 7, 8, 9].map((day) => ({ Day: `2024-01-0${day}`, Commits: day })) },
+            semantic_types: { Day: 'Date', Commits: 'Quantity' },
+            chart_spec: { chartType: 'Calendar Heatmap', encodings: { x: 'Day', color: 'Commits' } },
+        } as ChartAssemblyInput;
+        const note = (key: Record<string, unknown>) => only(calendar, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Release' },
+        } as ChartUpdateOp);
+        expect(note({ Day: '2024-01-05' }).ok).toBe(true);
+        expect(note({ Day: '2024-02-05' }).reason).toBe('no row has Day = 2024-02-05.');
+        expect(note({ Weekday: 'Fri' }).reason).toContain('key on week, weekday, Day, Commits.');
+        expect(note({ Commits: 45 }).ok).toBe(true);
+        expect(note({ weekday: 'Fri' }).ok).toBe(true);
+    });
+
+    it('names a folded chart\'s marks by the field its palette folds, under any theme', () => {
+        const regions = Array.from({ length: 16 }, (_, index) => `Region ${String(index + 1).padStart(2, '0')}`);
+        const bars = (theme?: string) => ({
+            data: { values: ['Q1', 'Q2'].flatMap((quarter) => regions.map((region, index) => ({ Quarter: quarter, Region: region, Revenue: 100 - index * 5 }))) },
+            semantic_types: { Quarter: 'Category', Region: 'Category', Revenue: 'Quantity' },
+            chart_spec: { chartType: 'Grouped Bar Chart', encodings: { x: 'Quarter', y: 'Revenue', group: 'Region' } },
+            ...(theme ? { theme_spec: theme } : {}),
+        } as ChartAssemblyInput);
+        const pie = {
+            data: { values: regions.map((region, index) => ({ Region: region, Revenue: 100 - index * 5 })) },
+            semantic_types: { Region: 'Category', Revenue: 'Quantity' },
+            chart_spec: { chartType: 'Pie Chart', encodings: { color: 'Region', size: 'Revenue' } },
+            theme_spec: 'economist',
+        } as ChartAssemblyInput;
+        const note = (input: ChartAssemblyInput, key: Record<string, unknown>) => only(input, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Here' },
+        } as ChartUpdateOp);
+        for (const theme of [undefined, 'economist']) {
+            expect(note(bars(theme), { Region: 'Region 16' }).ok).toBe(true);
+            expect(note(bars(theme), { Region: 'Nowhere' }).reason).toBe('no row has Region = Nowhere.');
+        }
+        expect(note(bars('economist'), { __flintColorKey: 'Region 01' }).reason).toContain('key on Quarter, Revenue, Region.');
+        expect(note(pie, { Region: 'Region 01' }).ok).toBe(true);
+        expect(note(pie, { Region: 'Others (10)' }).ok).toBe(true);
+        expect(note(pie, { Region: 'Region 16' }).reason)
+            .toBe('Region = Region 16 has no mark of its own: the chart sums it into "Others (10)". Select Region = Others (10).');
+        expect(note(bars('economist'), { Region: 'Others (10)' }).reason)
+            .toBe('"Others (10)" is the key\'s name for the Region values past the palette, not a mark: each keeps its own Region. Select them by Region.');
+    });
+
+    it('reads a selector against the rows a chart draws from where its template builds them', () => {
+        const ridgeline = {
+            data: { values: Array.from({ length: 60 }, (_, index) => ({ Score: (index * 37) % 100, Group: index % 2 ? 'A' : 'B' })) },
+            semantic_types: { Score: 'Quantity', Group: 'Category' },
+            chart_spec: { chartType: 'Ridgeline Plot', encodings: { x: 'Score', y: 'Group' } },
+        } as ChartAssemblyInput;
+        const table = {
+            data: { values: Array.from({ length: 50 }, (_, index) => ({ Employee: `Employee ${index + 1}`, Sales: 500 - index * 7 })) },
+            semantic_types: { Employee: 'Category', Sales: 'Quantity' },
+            chart_spec: { chartType: 'Bar Table', encodings: { y: 'Employee', x: 'Sales' } },
+        } as ChartAssemblyInput;
+        const note = (input: ChartAssemblyInput, key: Record<string, unknown>) => only(input, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Here' },
+        } as ChartUpdateOp);
+        const drawn = (assembleVegaLite(ridgeline) as { data: { values: { Score: number }[] } }).data.values;
+        const sample = drawn.find((row) => !Number.isInteger(row.Score))!.Score;
+        expect(note(ridgeline, { Score: sample }).ok).toBe(true);
+        expect(note(ridgeline, { Score: 123456 }).reason).toBe('no row has Score = 123456.');
+        expect(note(table, { Employee: 'Employee 1' }).ok).toBe(true);
+        expect(note(table, { Employee: 'Others (+31)' }).ok).toBe(true);
+        expect(note(table, { Employee: 'Employee 50' }).reason).toBe('no row has Employee = Employee 50.');
+    });
+
+    it('names a histogram\'s bar by the field it bins, and a density curve\'s point by its measure', () => {
+        const histogram = {
+            data: { values: Array.from({ length: 60 }, (_, index) => ({ Score: (index * 37) % 100 })) },
+            semantic_types: { Score: 'Quantity' },
+            chart_spec: { chartType: 'Histogram', encodings: { x: 'Score' } },
+        } as ChartAssemblyInput;
+        const density = {
+            data: { values: Array.from({ length: 60 }, (_, index) => ({ Score: (index * 37) % 100 })) },
+            semantic_types: { Score: 'Quantity' },
+            chart_spec: { chartType: 'Density Plot', encodings: { x: 'Score' } },
+        } as ChartAssemblyInput;
+        const note = (input: ChartAssemblyInput, key: Record<string, unknown>) => only(input, {
+            op: 'annotate-text', target: { select: { key } }, value: { text: 'Here' },
+        } as ChartUpdateOp);
+        expect(note(histogram, { Score: 25 }).ok).toBe(true);
+        expect(note(histogram, { Score: 5000 }).reason).toBe('no row has Score = 5000: Score runs from 0 to 99.');
+        const enclose = (range: [number, number]) => only(histogram, {
+            op: 'annotate-enclosure', name: 'e', value: { targets: [{ select: { where: { Score: { range } } } }], text: 'Here' },
+        } as ChartUpdateOp);
+        expect(enclose([20, 40]).ok).toBe(true);
+        expect(enclose([200, 300]).reason).toContain('Score runs from 0 to 99.');
+        expect(note(histogram, { __bin_start: 20 }).reason).toContain('key on Score.');
+        expect(note(density, { Score: 21.5 }).ok).toBe(true);
+        expect(note(density, { value: 21.5 }).reason).toContain('key on Score, density.');
+    });
+
     it('needs a navigation interaction for a viewport', () => {
         const viewport = { op: 'set-viewport', axes: 'x', value: { x: ['2022-11-01', '2022-12-01'] } } as ChartUpdateOp;
         expect(only(line(), viewport).reason).toContain('add a navigate or brush-zoom interaction');
