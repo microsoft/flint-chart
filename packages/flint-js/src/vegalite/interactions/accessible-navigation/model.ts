@@ -1,7 +1,6 @@
 import type { AccessibleElementDescription } from '../../../interactive/language/events';
 import type { AccessibleNavigationSection, AccessibleNavigationSettings } from '../../../interactive/triggers';
 import type { RenderHit } from '../../../core/interaction-contracts';
-import { isRenderColumn } from '../../../core/interaction-semantics';
 import {
     INTERACTION_KEY,
     INTERACTION_ROLE,
@@ -89,6 +88,8 @@ export interface AccessibleTreeInput {
     readonly seriesField?: string;
     /** The chart's semantic fields; a mark reads any its tooltip leaves out. */
     readonly fields?: readonly string[];
+    /** The columns the chart's marks report, the only ones of a drawn row read as a mark's values. Every column when not given. */
+    readonly columns?: ReadonlySet<string>;
     readonly temporalFields?: readonly string[];
     /** The type of a Vega scale by name, when a view is at hand. */
     readonly scaleType?: (name: string) => string | undefined;
@@ -273,8 +274,12 @@ function formatValue(value: unknown, temporal = false): string {
 
 function isInternalField(field: string): boolean {
     return field.startsWith('_')
-        || isRenderColumn(field)
         || field === 'type' || field === 'geometry' || field === 'properties';
+}
+
+/** A field of a drawn row read as a mark's value: one of the chart's columns, where they are known. */
+function isChartField(field: string, input: AccessibleTreeInput): boolean {
+    return !isInternalField(field) && (!input.columns || input.columns.has(field));
 }
 
 function isDiscreteType(type: string | undefined): boolean {
@@ -653,7 +658,7 @@ function fieldEntries(mark: AccessibleMarkRef, context: BuildContext): [string, 
     const datum = (mark.hit.datum ?? {}) as Record<string, unknown>;
     if (entries.length === 0) {
         for (const [field, value] of Object.entries(datum)) {
-            if (isInternalField(field) || field.endsWith('_start') || field.endsWith('_end')) continue;
+            if (!isChartField(field, context.input)) continue;
             const text = formatValue(value, context.temporal.has(field));
             if (text) entries.push([field, text]);
         }
@@ -675,7 +680,7 @@ function wholePathContent(mark: MarkEntry, context: BuildContext): string {
     const vertices = mark.vertices ?? [mark];
     const first = (vertices[0]?.hit.datum ?? {}) as Record<string, unknown>;
     const shared = Object.entries(first)
-        .filter(([field, value]) => !isInternalField(field) && !field.endsWith('_start') && !field.endsWith('_end')
+        .filter(([field, value]) => isChartField(field, context.input)
             && vertices.every((vertex) => sameValue(vertex.hit.datum?.[field], value)))
         .map(([field, value]) => `${field}: ${formatValue(value, context.temporal.has(field))}`)
         .filter((entry) => !entry.endsWith(': '));

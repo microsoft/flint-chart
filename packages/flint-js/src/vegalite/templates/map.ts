@@ -1075,7 +1075,7 @@ export const mapDef: ChartTemplateDef = {
                 const legs = event.role === 'leg'
                     || (event.role !== 'legend-item' && hits.length > 0 && hits.every(isLeg));
                 const own = hits.filter((hit) => isLeg(hit) === legs);
-                return targetFromHits(own.length > 0 ? own : hits, context.keyField, legs ? { kind: 'path', role: 'leg' } : { kind: 'mark', role: 'point' });
+                return targetFromHits(own.length > 0 ? own : hits, context, legs ? { kind: 'path', role: 'leg' } : { kind: 'mark', role: 'point' });
             },
             presentUpdate: presentAnnotationUpdate((_element, _context, visual) => visual?.kind === 'path'
                 ? annotationCandidates('segment-midpoint', 'top', 'bottom', 'right', 'left')
@@ -1453,7 +1453,7 @@ export const choroplethDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && colorField
                     ? legendMatchedHits(event, context, colorField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, {
+                return targetFromHits(hits, context, {
                     kind: 'region',
                     role: event.role === 'legend-item' ? 'legend-item' : 'geographic-region',
                 });
