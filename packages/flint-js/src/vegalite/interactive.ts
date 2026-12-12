@@ -649,8 +649,8 @@ export function createVegaInteractiveRenderer(
             let currentPlot = viewports.length > 0 ? undefined : drawn.plot;
             // The plot the mounted chart draws, and what a filter's re-planned rows set, by those rows.
             let framePlot = drawn.plot;
-            let stepsFor = new WeakMap<readonly Record<string, unknown>[], Record<string, number>>();
-            let plotFor = new WeakMap<readonly Record<string, unknown>[], { width: number; height: number } | undefined>();
+            const stepsFor = new WeakMap<readonly Record<string, unknown>[], Record<string, number>>();
+            const plotFor = new WeakMap<readonly Record<string, unknown>[], { width: number; height: number } | undefined>();
             let filteredRows: readonly Record<string, unknown>[] | undefined = firstRows;
             /** The rows the axis ends were last planned for, so a new room plans them again. */
             let endsRows: readonly Record<string, unknown>[] | undefined;
