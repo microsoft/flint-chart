@@ -509,6 +509,7 @@ export const ridgelinePlotDef: ChartTemplateDef = {
         return {
             fields: [...new Set([...fieldsFromEncodingChannels(resolvedEncodings, ['x', 'y', 'color']), measure])],
             identityFields: fieldsFromEncodingChannels(resolvedEncodings, ['y', 'color']).filter((field) => field !== measure),
+            value: { [measure]: measure },
             seriesField,
             selectableMarks: ['area'],
             renderHoverStyles: { area: { opacity: 'spotlight' } },

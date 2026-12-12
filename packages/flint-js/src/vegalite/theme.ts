@@ -112,10 +112,11 @@ function otherEncodedFields(encoding: any, keep: Set<string>): string[] {
  * tail — all sharing the "Others (N)" key — collapse into a single summed
  * slice. Prepended after the key `calculate` so the key exists to group on.
  */
-function addTailAggregate(node: any, thetaField: string, keyField: string): void {
+function addTailAggregate(node: any, thetaField: string, keyField: string, field: string): void {
     const transform = Array.isArray(node.transform) ? node.transform.slice() : [];
     if (transform.some((t: any) => Array.isArray(t?.aggregate) && (t?.groupby ?? []).includes(keyField))) return;
     transform.push({ aggregate: [{ op: 'sum', field: thetaField, as: thetaField }], groupby: [keyField] });
+    transform.push({ calculate: `datum[${JSON.stringify(keyField)}]`, as: field });
     node.transform = transform;
 }
 
@@ -4188,7 +4189,10 @@ function reToneNeutral(ink: string, surface: string): string {
  * categories keep their own name, the tail collapses onto one "Others (N)"
  * value so the legend can name it.
  */
-const OVERFLOW_KEY_FIELD = '__flintColorKey';
+export const OVERFLOW_KEY_FIELD = '__flintColorKey';
+
+/** The report code of a folded tail the chart sums into one mark. */
+export const TAIL_SUMMED = 'tail-summed';
 
 /**
  * Fold a colour field's tail categories onto one key via a Vega-Lite
@@ -4414,7 +4418,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                         !thetaEnc.aggregate &&
                         otherEncodedFields(node.encoding, new Set([thetaField, keyField])).length === 0
                     ) {
-                        addTailAggregate(node, thetaField, keyField);
+                        addTailAggregate(node, thetaField, keyField, field);
                         merged = true;
                     }
                     if (keyOrdered && isPartToWholeMark(node)) {
@@ -4422,7 +4426,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                         node.encoding.order = { field: '__flintArcOrder', type: 'quantitative', sort: 'ascending' };
                     }
                     if (!saidExhausted) {
-                        say('ink.series.categorical', 'colours-folded',
+                        say('ink.series.categorical', merged ? TAIL_SUMMED : 'colours-folded',
                             merged
                                 ? `${need} series past ${k} inks — the ${k} largest keep a colour, the rest sum into one "${othersLabel}" slice`
                                 : `${need} series past ${k} inks — the ${k} largest keep a colour, the rest fold into one "${othersLabel}" ink named in the legend`);

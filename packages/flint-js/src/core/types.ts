@@ -1097,6 +1097,8 @@ export interface ChartTemplateDef {
          * angle and reach about it.
          */
         polarOrigin?: { readonly x: number; readonly y: number };
+        /** What a mark's value states beside the chart's own columns, each name read from a column of the drawn row. */
+        value?: import('./interaction-contracts').StatedValue;
         provenanceFields?: readonly string[];
         temporalProvenanceFields?: readonly string[];
         rangeProvenance?: readonly { field: string; startField: string; endField: string }[];

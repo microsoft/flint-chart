@@ -37,7 +37,7 @@ function resolveAreaTarget(event: any, context: any, seriesField: string | undef
         const value = event.hits[0]?.datum?.[seriesField];
         const hits = context.allHits.filter((hit: any) =>
             hit.markType === 'area' && hit.datum?.[seriesField] === value);
-        return targetFromHits(hits, context.keyField, { kind: 'path', role: 'text-label' });
+        return targetFromHits(hits, context, { kind: 'path', role: 'text-label' });
     }
     return resolveSeriesTarget(event, context, seriesField);
 }

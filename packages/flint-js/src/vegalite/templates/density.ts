@@ -111,6 +111,7 @@ export const densityPlotDef: ChartTemplateDef = {
         return {
             fields: [...new Set(['value', 'density', ...groupFields])],
             identityFields: groupFields,
+            value: { density: 'density', [resolvedEncodings.x?.field ?? 'value']: 'value' },
             seriesField,
             legendFields: colorField ? { color: colorField } : undefined,
             selectableMarks: ['area'],

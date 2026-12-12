@@ -91,6 +91,7 @@ export const waterfallChartDef: ChartTemplateDef = {
         const legendField = '__wf_color';
         return {
             fields: fieldsFromEncodingChannels(resolvedEncodings, ['x', 'color']),
+            value: { from: '__wf_prev_sum', to: '__wf_sum', kind: '__wf_type' },
             categoryField,
             seriesField,
             resolveGroupValue: (element) => element.records?.[0]?.__wf_color,
@@ -103,14 +104,14 @@ export const waterfallChartDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && resolvedLegendField
                     ? legendMatchedHits(event, context, resolvedLegendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, {
+                return targetFromHits(hits, context, {
                     kind: 'mark',
                     role: event.role === 'text-label' ? 'text-label' : 'waterfall-step',
                 });
             },
             presentUpdate: presentAnnotationUpdate(
                 waterfallAnnotationCandidates,
-                rangeAnnotationText('__wf_prev_sum', '__wf_sum'),
+                rangeAnnotationText('from', 'to'),
             ),
         };
     },

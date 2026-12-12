@@ -1,9 +1,12 @@
 import { changeset } from 'vega';
 import {
     associateSemanticElementRenderKeys,
-    withoutRenderIdentity,
     type AxisTargetValue,
+    chartColumns,
     semanticElementRenderKeys,
+    markValue,
+    valueInColumns,
+    valueNames,
     semanticElementSourceRows,
     sourceRecordsForRenderedRecords,
     type ChartInteractionResolver,
@@ -38,8 +41,7 @@ import type {
     SemanticTargetRef,
     UpdateTarget,
 } from '../../interactive/language/updates';
-import { matchesSemanticTargetSelector } from '../../interactive/language/updates';
-import { isWhereSelector, selectorPredicate } from '../../core/target-selector';
+import { isWhereSelector, markSelectorTest } from '../../core/target-selector';
 import type { VegaInteractionPlan, VegaReorderAxis } from './contracts';
 import { toCanvasInteractionEvent } from '../../interactive/canvas-interaction';
 import { interactionsToReset, type InteractionResetGesture } from '../../interactive/reset';
@@ -605,6 +607,21 @@ export function nextKeyboardTarget(scene: readonly any[], activeKey: string | un
     return index < 0 ? items[forward ? 0 : items.length - 1] : items[index + (forward ? 1 : -1)];
 }
 
+/** The context a chart's resolver reads a hit in. */
+export function vegaResolveContext(
+    plan: Pick<VegaInteractionPlan, 'fields' | 'sourceRecords' | 'value' | 'categoryField' | 'seriesField'>,
+    hits: readonly RenderHit[],
+): SemanticResolveContext {
+    return {
+        allHits: hits,
+        keyField: INTERACTION_KEY,
+        categoryField: plan.categoryField,
+        seriesField: plan.seriesField,
+        columns: chartColumns(plan.sourceRecords, plan.value),
+        ...(plan.value ? { stated: plan.value } : {}),
+    };
+}
+
 export function enrichTargetWithSourceProvenance(
     target: SemanticTarget | null,
     plan: Pick<VegaInteractionPlan,
@@ -1065,12 +1082,7 @@ export function mountVegaInteractions(
     const focusedIdentities = (): Set<string> => new Set(allHits()
         .filter((hit) => emphasizedRenderKeys.has(String(hit.datum[INTERACTION_KEY])))
         .map((hit) => focusIdentityOf(hit.datum)));
-    const resolveContext = (hits: readonly RenderHit[]) => ({
-        allHits: hits,
-        keyField: INTERACTION_KEY,
-        categoryField: plan.categoryField,
-        seriesField: plan.seriesField,
-    });
+    const resolveContext = (hits: readonly RenderHit[]) => vegaResolveContext(plan, hits);
     const withSourceProvenance = (target: SemanticTarget | null): SemanticTarget | null =>
         enrichTargetWithSourceProvenance(target, plan);
     /** The render keys an update emphasizes, focuses or highlights. */
@@ -1181,7 +1193,7 @@ export function mountVegaInteractions(
             resolveNavigation: navigationController.resolve,
             categoryField: plan.categoryField,
             seriesField: plan.seriesField,
-            get identityFields() { return elementIdentity(); },
+            get identityFields() { return valueNames(elementIdentity(), plan.value); },
             groupHoverEmphasis: plan.groupHoverEmphasis,
             legendDomains,
             categoryAxis: reorderAxis?.axis,
@@ -1249,7 +1261,7 @@ export function mountVegaInteractions(
                 const hits = drawnHits ??= allHits();
                 const identity = elementIdentity();
                 // An element is what its identity says; a measure that changed does not make it another one.
-                const value = element.value as Record<string, unknown>;
+                const value = valueInColumns(element.value as Record<string, unknown>, plan.value);
                 const named = identity.filter((field) => field in value);
                 const byIdentity = named.length > 0
                     ? hits.filter((hit) => named.every((field) => sameValue(hit.datum[field], value[field])))
@@ -1260,13 +1272,13 @@ export function mountVegaInteractions(
                         Object.entries(record).every(([field, recorded]) => sameValue(hit.datum[field], recorded))));
                 const keys = matched.map((hit) => hit.datum[INTERACTION_KEY]).filter((key): key is string => typeof key === 'string');
                 return keys.length > 0
-                    ? [associateSemanticElementRenderKeys({ ...element, value: withoutRenderIdentity(matched[0]!.datum, INTERACTION_KEY) }, keys)]
+                    ? [associateSemanticElementRenderKeys({ ...element, value: markValue(matched[0]!.datum, resolveContext(hits)) }, keys)]
                     : [];
             });
             return elements.length > 0 ? { ...target, elements } : null;
         }
 
-        const matches = selectorPredicate(target, plan.fields, temporalValue);
+        const matches = markSelectorTest(target, plan, temporalValue);
         if (!matches) return null;
         const all = allHits();
         let hits = all.filter((hit) => matches(hit.datum));
@@ -3025,10 +3037,9 @@ export function mountVegaInteractions(
         for (const interaction of inspectInteractions) {
             const activeMode = activeInspectMode(interaction);
             const mode = activeMode.inspect;
+            const eligible = interaction.eventSource.selector && markSelectorTest(interaction.eventSource.selector, plan);
             const eligibleItems = interaction.eventSource.selector
-                ? items.filter((item) => matchesSemanticTargetSelector(
-                    interaction.eventSource.selector!, plan.fields, item.datum ?? {},
-                ))
+                ? items.filter((item) => !!eligible && eligible(item.datum ?? {}))
                 : items;
             const tolerance = interaction.eventSource.inspectTolerance ?? 0.01;
             const guide = interaction.eventSource.inspectGuide ?? normalizeInspectGuideOptions(undefined);
@@ -3993,6 +4004,7 @@ export function mountVegaInteractions(
                 rangeLegendChannels: plan.rangeLegendChannels,
                 seriesField: plan.seriesField,
                 fields: plan.fields,
+                columns: chartColumns(plan.sourceRecords, plan.value),
                 temporalFields: plan.temporalProvenanceFields,
                 scaleType: (name) => {
                     try {
