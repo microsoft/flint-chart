@@ -1101,10 +1101,11 @@ export function mountVegaInteractions(
         }
         return keys;
     };
-    const selectedByKeys = (keys: ReadonlySet<string>): SemanticElement[] =>
-        [...selectedElements].flatMap(([key, element]) => keys.has(key) ? [element] : []);
+    // An element held under several render keys (a line's point and the segment from it) is listed once.
+    const selectedByKeys = (keys?: ReadonlySet<string>): SemanticElement[] =>
+        [...new Set([...selectedElements].flatMap(([key, element]) => !keys || keys.has(key) ? [element] : []))];
     const selectedForInteraction = (interaction: CanvasInteractionDef): SemanticElement[] => {
-        if (!interaction.retainedStateGroup) return [...selectedElements.values()];
+        if (!interaction.retainedStateGroup) return selectedByKeys();
         return selectedByKeys(emphasizedKeys(mergeRetainedPreview(
             retainedUpdates.get(interaction.id),
             previewUpdates.get(interaction.id),
@@ -1184,7 +1185,7 @@ export function mountVegaInteractions(
         ]));
         return {
             chartType,
-            selected: interaction ? selectedForInteraction(interaction) : [...selectedElements.values()],
+            selected: interaction ? selectedForInteraction(interaction) : selectedByKeys(),
             get entries() { return stateEntries(); },
             get hidden() { return hiddenValues(); },
             get viewport() { return currentViewport(); },
