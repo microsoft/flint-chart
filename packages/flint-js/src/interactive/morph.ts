@@ -1,6 +1,7 @@
 import { easingCurve, mixNumbersInText, runMotion } from './transition';
 import { arrivingShown, identityOf, leavingShown, MAX_MORPHED_ITEMS, mixRgb, stageAt } from './motion-plan';
 import type { TransitionEasing } from './types';
+import { drawnRings, edgesAt, type DrawnPath } from './drawn-path';
 
 /** One drawn item of a chart, in the coordinates of the element the chart renders into. */
 export interface MorphItem {
@@ -21,6 +22,11 @@ export interface MorphItem {
     readonly rings?: readonly (readonly Point[])[];
     /** For a map's region, the geography it draws, so a map that draws the same region keeps it in place. */
     readonly region?: string;
+    /**
+     * The path the engine drew for the item, or for the mark the item draws a share of (an area its
+     * slice belongs to). A box with one follows the path's edges across its band.
+     */
+    readonly drawnPath?: DrawnPath;
 }
 
 export type MorphValueChannel = 'x' | 'y' | 'theta' | 'radius';
@@ -154,6 +160,28 @@ function polarPlace(item: MorphItem): ((u: number, v: number) => Polar) | undefi
         : (across, along) => [mix(start, end, along), mix(inner, outer, across)];
 }
 
+/**
+ * A box laid on the path it was drawn from: across its band, its value runs between the path's
+ * edges there (an area's slice, from the area's baseline to its curve). Undefined when the path
+ * does not cross the box's band.
+ */
+function drawnEdges(item: MorphItem, x: number, y: number, width: number, height: number): ((u: number, v: number) => Point) | undefined {
+    const rings = drawnRings(item.drawnPath!);
+    const across = item.valueChannel === 'x';
+    const [bandStart, bandSize] = across ? [y, height] : [x, width];
+    const edgeAt = (u: number): readonly [number, number] | undefined => edgesAt(rings, across ? 'y' : 'x', bandStart + bandSize - u * bandSize);
+    if (!edgeAt(0) || !edgeAt(1) || !edgeAt(0.5)) return undefined;
+    return across
+        ? (u, along) => {
+            const [left, right] = edgeAt(u) ?? [x, x + width];
+            return [left + along * (right - left), y + height - u * height];
+        }
+        : (u, along) => {
+            const [top, bottom] = edgeAt(u) ?? [y, y + height];
+            return [x + width - u * width, bottom - along * (bottom - top)];
+        };
+}
+
 /** Where a mark's band-by-value square lies on screen: a bar's box, a wedge, a dot's disc. */
 function place(item: MorphItem): ((u: number, v: number) => Point) | undefined {
     const v = item.values;
@@ -162,6 +190,8 @@ function place(item: MorphItem): ((u: number, v: number) => Point) | undefined {
     if (item.type === 'rect') {
         const width = num(v.width);
         const height = num(v.height);
+        const edges = item.drawnPath && drawnEdges(item, x, y, width, height);
+        if (edges) return edges;
         return item.valueChannel === 'x'
             ? (across, along) => [x + along * width, y + height - across * height]
             : (across, along) => [x + width - across * width, y + height - along * height];
@@ -466,7 +496,8 @@ function barAt(like: MorphItem, { band, value }: Extents): MorphItem {
     const values = like.valueChannel === 'x'
         ? { x: value[0], y: band[0], width: value[1] - value[0], height: band[1] - band[0] }
         : { x: band[0], y: value[0], width: band[1] - band[0], height: value[1] - value[0] };
-    return { ...like, values: { ...like.values, ...values } };
+    const { drawnPath: _drawn, ...plain } = like;
+    return { ...plain, values: { ...like.values, ...values } };
 }
 
 const overlaps = (a: readonly [number, number], b: readonly [number, number]): boolean =>

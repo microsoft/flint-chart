@@ -1,4 +1,5 @@
 import type { MorphItem, MorphScene, MorphValueChannel } from '../../interactive/morph';
+import { pathRings, type DrawnPath } from '../../interactive/drawn-path';
 import type { LegendDomain } from './contracts';
 import {
     drawnDataValue,
@@ -19,7 +20,7 @@ import {
     type MarkMotion,
     type StackExtent,
 } from './motion-transform';
-import { parseExpression } from 'vega';
+import * as vega from 'vega';
 import { INTERACTION_KEY, MARK_IDENTITY } from './stores';
 
 /** The drawn state a motion starts from: per mark name, per row key, each channel's value. */
@@ -1183,7 +1184,7 @@ function signalsRead(expression: string): Set<string> {
         }
     };
     try {
-        walk(parseExpression(expression));
+        walk(vega.parseExpression(expression));
     } catch {
         // An expression Vega cannot parse reads nothing the motion can follow.
     }
@@ -1460,34 +1461,23 @@ function shapePath(item: any): string | undefined {
     return typeof path === 'string' ? path : undefined;
 }
 
-/** A path's straight-edged rings, the one enclosing the most area first. */
+/** A path's rings, the one enclosing the most area first. */
 function ringsOf(path: string | undefined): (readonly [number, number])[][] {
-    if (!path) return [];
-    const rings: (readonly [number, number])[][] = [];
-    let ring: (readonly [number, number])[] = [];
-    for (const [, command, args] of path.matchAll(/([MLZmlz])([^MLZmlz]*)/g)) {
-        const numbers = (args!.match(/-?\d*\.?\d+(?:e-?\d+)?/gi) ?? []).map(Number);
-        if (command === 'M' || command === 'm') {
-            if (ring.length > 2) rings.push(ring);
-            ring = [];
-        }
-        if (command === 'Z' || command === 'z') {
-            if (ring.length > 2) rings.push(ring);
-            ring = [];
-            continue;
-        }
-        for (let index = 0; index + 1 < numbers.length; index += 2) {
-            const relative = command === 'm' || command === 'l';
-            const last = ring[ring.length - 1];
-            ring.push(relative && last ? [last[0] + numbers[index]!, last[1] + numbers[index + 1]!] : [numbers[index]!, numbers[index + 1]!]);
-        }
-    }
-    if (ring.length > 2) rings.push(ring);
     const area = (points: readonly (readonly [number, number])[]) => Math.abs(points.reduce((sum, [px, py], index) => {
         const [nx, ny] = points[(index + 1) % points.length]!;
         return sum + (px * ny - nx * py);
     }, 0));
-    return rings.sort((a, b) => area(b) - area(a));
+    return pathRings(path).filter((ring) => ring.length > 2).sort((a, b) => area(b) - area(a));
+}
+
+type PathMark = { attr?(emit: (name: string, value: unknown) => void, item: unknown): void };
+
+/** The SVG path Vega draws for a mark that draws all its items as one path (an area), in its group's coordinates. */
+function markPath(mark: any): string | undefined {
+    const marks = (vega as unknown as { Marks?: Record<string, PathMark> }).Marks;
+    let path: unknown;
+    if (mark.items?.length) marks?.[mark.marktype]?.attr?.((name, value) => { if (name === 'd') path = value; }, mark.items[0]);
+    return typeof path === 'string' ? path : undefined;
 }
 
 /** Each area point's span along the axis the area runs: from the midpoint with the point before to the one with the point after. */
@@ -1606,12 +1596,18 @@ export function captureMorphScene(
     if (fields.length > 0 && !identityRepeats(keyed, fields)) fields.push(...carried.filter((field) => !named.includes(field)));
     const items: MorphItem[] = [];
     const slices = new Map<any, Map<any, readonly [number, number]>>();
+    const paths = new Map<any, DrawnPath | undefined>();
     for (const { item, mark, x, y } of drawn) {
         if (fields.length === 0 || !fields.every((field) => item.datum[field] !== undefined && item.datum[field] !== null)) continue;
         if (mark.marktype === 'area') {
-            // An area keeps a point per row; each row's share is the slice between its neighbours' midpoints.
+            // An area keeps a point per row; each row's share is the slice between its neighbours' midpoints, edged by the drawn area.
             const across = item.orient === 'horizontal';
             if (!slices.has(mark)) slices.set(mark, areaSlices(mark.items ?? [], across ? 'y' : 'x'));
+            if (!paths.has(mark)) {
+                const path = markPath(mark);
+                paths.set(mark, path ? { path, x: x + origin.x, y: y + origin.y } : undefined);
+            }
+            const drawnPath = paths.get(mark);
             const [start, end] = slices.get(mark)!.get(item) ?? [0, 0];
             const low = Math.min(num(item[across ? 'x' : 'y']), num(item[across ? 'x2' : 'y2']));
             const high = Math.max(num(item[across ? 'x' : 'y']), num(item[across ? 'x2' : 'y2']));
@@ -1625,6 +1621,7 @@ export function captureMorphScene(
                 valueChannel: across ? 'x' : 'y',
                 source: item,
                 covers: mark,
+                ...(drawnPath ? { drawnPath } : {}),
             });
             continue;
         }
