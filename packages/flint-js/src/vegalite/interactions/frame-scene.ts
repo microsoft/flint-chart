@@ -33,11 +33,23 @@ const visible = (colour: unknown, opacity: unknown): boolean =>
 const paints = (item: any): boolean =>
     item.opacity !== 0 && (visible(item.fill, item.fillOpacity) || (visible(item.stroke, item.strokeOpacity) && item.strokeWidth !== 0));
 
-/** What a frame item shows, by meaning: an axis label by its text, a gridline by its value, a title by its text. */
-function partKey(role: string, item: any, orient: string): string | undefined {
-    if (AXIS_VALUE_ROLES.has(role)) return `${role}|${orient}|${valueOf(item.datum?.value)}`;
+/** The field an axis draws and the scale it draws it on. */
+interface AxisOf {
+    readonly field: string;
+    readonly scale: string;
+}
+
+/**
+ * What a frame item shows, by meaning. An axis's title and labels name the field the axis draws, so
+ * they follow it to another side; its ticks and gridlines stand across the scale's direction, so they
+ * pair only on the same scale. An axis whose field is unknown, its line, and every other part are
+ * keyed by where they sit: a label by its text, a gridline by its value, a title by its text.
+ */
+function partKey(role: string, item: any, orient: string, axis?: AxisOf): string | undefined {
+    if (AXIS_VALUE_ROLES.has(role)) return `${role}|${axis ? `${axis.field}@${axis.scale}` : orient}|${valueOf(item.datum?.value)}`;
     if (role === 'axis-domain') return `${role}|${orient}`;
     if (role === 'legend-symbol') return `${role}|${valueOf(item.datum?.value)}`;
+    if (role === 'axis-label' || role === 'axis-title') return `${role}|${axis?.field ?? orient}|${textOf(item)}`;
     if (TEXT_ROLES.has(role)) return `${role}|${orient}|${textOf(item)}`;
     return undefined;
 }
@@ -62,21 +74,26 @@ function box(bounds: any, fallbackX: number, fallbackY: number): { x: number; y:
 /**
  * Every item `view` draws, as parts placed in the element it renders into: group backgrounds,
  * axes, titles, legends and marks. A part drawing one item names it, so the mark morph can take it over.
+ * `axisFields` names the field each position scale draws, so an axis's parts are known by it.
  */
 export function captureFrameScene(
     view: any,
     origin: { x: number; y: number },
     extent: { width: number; height: number },
+    axisFields: Readonly<Partial<Record<string, string>>> = {},
 ): FrameScene | undefined {
     const root = view.scenegraph?.()?.root;
     if (!root) return undefined;
     const parts: SourcePart[] = [];
-    const visit = (mark: any, gx: number, gy: number, orient: string, path: string): void => {
+    const visit = (mark: any, gx: number, gy: number, orient: string, path: string, axis?: AxisOf): void => {
         const nested = mark.marktype === 'line' || mark.marktype === 'area' || mark.marktype === 'trail';
         const items: any[] = mark.items ?? [];
         if (mark.marktype === 'group') {
             items.forEach((item, index) => {
                 const itemOrient = mark.role === 'axis' ? String(item.orient ?? '') : orient;
+                const scale = mark.role === 'axis' ? item.datum?.scale : undefined;
+                const field = typeof scale === 'string' ? axisFields[scale] : undefined;
+                const itemAxis = mark.role === 'axis' ? (field ? { field, scale } : undefined) : axis;
                 const groupPath = `${path}/${mark.role}:${itemOrient || index}`;
                 // A group's bounds reach over its axes and legends; its own box is what it draws, and a
                 // box that paints nothing is no part.
@@ -92,7 +109,7 @@ export function captureFrameScene(
                     gy,
                     ...coloursOf(item),
                 });
-                for (const child of item.items ?? []) visit(child, gx + (item.x ?? 0), gy + (item.y ?? 0), itemOrient, groupPath);
+                for (const child of item.items ?? []) visit(child, gx + (item.x ?? 0), gy + (item.y ?? 0), itemOrient, groupPath, itemAxis);
             });
             return;
         }
@@ -118,7 +135,7 @@ export function captureFrameScene(
                     ...(item.fontStyle !== undefined ? { fontStyle: String(item.fontStyle) } : {}),
                 }
                 : undefined;
-            const key = partKey(mark.role, item, orient);
+            const key = partKey(mark.role, item, orient, axis);
             parts.push({ key, item, ...drawn, x: gx + drawn.x, y: gy + drawn.y, ...(text ? { text } : {}), ...coloursOf(item), mark, items: [item], gx, gy });
         });
     };

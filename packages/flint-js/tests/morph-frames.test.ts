@@ -123,6 +123,40 @@ describe('frame parts a chart draws', () => {
         }
     });
 
+    it('knows an axis\'s title and labels by the field it draws, so they follow it to another side', () => {
+        // Stacked columns draw Sales on the left; stacked rows draw it along the bottom.
+        const axisOf = (orient: string, scale: string, title: string, labels: string[], ticks: number[]) => ({
+            marktype: 'group',
+            role: 'axis',
+            items: [{
+                orient,
+                datum: { scale },
+                x: 0,
+                y: 0,
+                items: [
+                    { marktype: 'text', role: 'axis-title', items: [{ text: title, x: 0, y: 0 }] },
+                    { marktype: 'text', role: 'axis-label', items: labels.map((text) => ({ text, x: 0, y: 0, datum: { value: text } })) },
+                    { marktype: 'rule', role: 'axis-tick', items: ticks.map((value) => ({ x: 0, y: 0, datum: { value } })) },
+                    { marktype: 'rule', role: 'axis-domain', items: [{ x: 0, y: 0 }] },
+                ],
+            }],
+        });
+        const sceneOf = (axes: object[], fields: Record<string, string>) => {
+            const root = { marktype: 'group', role: 'root', items: [{ x: 0, y: 0, width: 260, height: 220, items: axes }] };
+            return captureFrameScene({ scenegraph: () => ({ root }) }, { x: 0, y: 0 }, { width: 260, height: 220 }, fields)!.parts.map((part) => part.key);
+        };
+        const columns = sceneOf([axisOf('left', 'y', 'Sales', ['0', '50'], [0, 50]), axisOf('bottom', 'x', 'Quarter', ['Q1'], [])], { x: 'Quarter', y: 'Sales' });
+        const rows = sceneOf([axisOf('bottom', 'x', 'Sales', ['0', '20'], [0, 20]), axisOf('left', 'y', 'Quarter', ['Q1'], [])], { x: 'Sales', y: 'Quarter' });
+        const shared = columns.filter((key) => rows.includes(key));
+        expect(shared).toEqual(expect.arrayContaining(['axis-title|Sales|Sales', 'axis-label|Sales|0', 'axis-title|Quarter|Quarter', 'axis-label|Quarter|Q1']));
+        // A tick stands across its scale's direction, so it pairs only on the same scale.
+        expect(shared.filter((key) => key?.startsWith('axis-tick'))).toEqual([]);
+        // An axis line is known by its side.
+        expect(shared).toEqual(expect.arrayContaining(['axis-domain|left', 'axis-domain|bottom']));
+        // Without the fields, an axis's parts are known by their side.
+        expect(sceneOf([axisOf('left', 'y', 'Sales', ['0'], [])], {})).toContain('axis-title|left|Sales');
+    });
+
     it('lets a frame drawn by one chart only leave while marks morph', () => {
         const poses = planFrames(chart({ fill: 'transparent', stroke: '#ddd' }).parts, chart({ fill: 'transparent' }).parts, new Set());
         expect(poses(0.5).from[0]!.opacity).toBe(0);

@@ -1495,6 +1495,27 @@ function areaSlices(points: readonly any[], axis: 'x' | 'y'): Map<any, readonly 
 const VALUE_MARKS: Record<string, 'rect' | 'arc'> = { bar: 'rect', rect: 'rect', arc: 'arc' };
 
 /**
+ * The field each position scale draws, from the encodings of the Vega-Lite spec, keyed by the scale
+ * an axis names: `x` and `y`. A scale whose layers draw different fields names none; so does a
+ * chart of several views, whose scales are its own.
+ */
+export function morphAxisFields(vlSpec: Record<string, any>): Partial<Record<'x' | 'y', string>> {
+    const found: Partial<Record<'x' | 'y', string | null>> = {};
+    const visit = (spec: any): void => {
+        if (!spec || typeof spec !== 'object') return;
+        for (const channel of ['x', 'y'] as const) {
+            const field = spec.encoding?.[channel]?.field;
+            if (typeof field !== 'string') continue;
+            found[channel] = found[channel] === undefined || found[channel] === field ? field : null;
+        }
+        for (const layer of spec.layer ?? []) visit(layer);
+        if (spec.spec) visit(spec.spec);
+    };
+    if (!vlSpec.hconcat && !vlSpec.vconcat && !vlSpec.concat) visit(vlSpec);
+    return Object.fromEntries(Object.entries(found).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+}
+
+/**
  * The channel each kind of drawn mark lays its value along, from the encodings of the Vega-Lite
  * spec: a bar's or a range's along its measure (a quantity before a time or a bin), a wedge's
  * along its sweep or, when the radius carries the quantity, along its reach.
