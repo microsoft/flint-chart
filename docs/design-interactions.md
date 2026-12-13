@@ -392,10 +392,11 @@ other: a key one item holds on each side pairs those two; a key one item holds o
 several on the other pairs it with each of them, so segments merge into their total and a total
 splits into its segments, one copy staying to the end; a key several items hold on both sides
 names no element. An area keeps a point per row, so each row takes the slice of area around its
-point. Each item is walked by role, across its band and along its value, from the channel its
-chart draws the value along, so a bar's length becomes a wedge's sweep and its base the wedge's
-first edge. In one coordinate system the outlines move point to point; between two polar charts
-about one centre they move in angle and radius.
+point. Where the coordinate system changes, each item is walked by role, across its band and
+along its value, from the channel its chart draws the value along, so a bar's length becomes a
+wedge's sweep and its base the wedge's first edge. In one coordinate system the outlines move
+point to point; between two polar charts about one centre they are walked by angle and radius,
+whichever channel carries the value, so a pie's wedge narrowing into a rose's keeps its shape.
 
 A change that needs stages gives each of them the duration. Between a cartesian and a polar chart
 there are two: the items gather into the polar chart unrolled into a straight strip, laid along

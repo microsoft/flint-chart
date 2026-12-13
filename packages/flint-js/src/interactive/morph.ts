@@ -171,6 +171,15 @@ function polarPlace(item: MorphItem): ((u: number, v: number) => Polar) | undefi
 }
 
 /**
+ * Where a polar item's square lies by geometry alone: across it along the angle, along it out
+ * from the centre, whichever channel carries the value. Two polar charts about one centre are
+ * walked this way, so a wedge narrows or widens its sweep and grows or shrinks its reach.
+ */
+function polarGeometry(item: MorphItem): ((u: number, v: number) => Polar) | undefined {
+    return item.type === 'arc' ? polarPlace({ ...item, valueChannel: 'radius' }) : polarPlace(item);
+}
+
+/**
  * A box laid on the path it was drawn from: across its band, its value runs between the path's
  * edges there (an area's slice, from the area's baseline to its curve). Undefined when the path
  * does not cross the box's band.
@@ -761,7 +770,8 @@ interface MorphShape {
  * between outlines matched by role. Between a cartesian and a polar chart the change runs in two
  * stages, each as long as the duration: the cartesian items gather into the unrolled strip of the polar
  * chart, then the strip bends into it; going back, the stages run the other way. Between two
- * polar charts about one centre the outlines move in angle and radius. `ease` shapes each stage.
+ * polar charts about one centre the outlines are matched by angle and radius, not by role, and
+ * move in angle and radius. `ease` shapes each stage.
  */
 export function planMorph(
     from: MorphScene,
@@ -836,8 +846,8 @@ export function planMorph(
                     : middle.map((point, index) => mixPoint(point, end![index]!, ease(local)));
             };
         } else if (sharedCentre && pair.from && pair.to) {
-            const a = walk(polarPlace(pair.from)!);
-            const b = walk(polarPlace(pair.to)!);
+            const a = walk(polarGeometry(pair.from)!);
+            const b = walk(polarGeometry(pair.to)!);
             const [cx, cy] = centreOfItem(pair.to);
             points = (t) => a.map(([angle, radius], index) =>
                 onScreen(cx, cy, [mix(angle, b[index]![0], ease(t)), mix(radius, b[index]![1], ease(t))]));

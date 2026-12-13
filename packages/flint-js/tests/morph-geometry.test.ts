@@ -172,6 +172,21 @@ describe('a mark morph across a change of chart', () => {
         expect(Math.min(...reach)).toBeCloseTo(0);
     });
 
+    it('narrows and shrinks each wedge between a pie and a rose, every frame a wedge', () => {
+        const from = pie().items;
+        const to = rose().items;
+        const shapes = planMorph(pie(), rose())!.shapes;
+        shapes.forEach((shape, index) => {
+            const [a, b] = [from[index]!.values, to[index]!.values] as Record<string, number>[];
+            const sweep = (a!.endAngle - a!.startAngle + b!.endAngle - b!.startAngle) / 2;
+            const reach = (a!.outerRadius + b!.outerRadius) / 2;
+            const points = shape.points(0.5);
+            // A wedge of the mixed sweep and reach: its area, and every point within that reach.
+            expect(Math.abs(area(points)) / ((sweep * reach * reach) / 2)).toBeCloseTo(1, 1);
+            for (const [x, y] of points) expect(Math.hypot(x - CENTRE.x, y - CENTRE.y)).toBeLessThanOrEqual(reach + 1e-6);
+        });
+    });
+
     it('leaves items whose key several items hold on both sides unpaired', () => {
         const strip = (fill: string): MorphScene => ({
             fields: ['Confederation'],
