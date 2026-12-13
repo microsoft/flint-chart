@@ -335,18 +335,18 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
           id="gate"
           title="Rows it fits, rows it does not"
           op="applyUpdate · clearUpdate · setUpdates"
-          note="The chart mounts with all four years stacked per country. One year of rows is another shape; a second year is the same shape as the first."
+          note="The chart mounts with all four years stacked per country. A year of rows is the same shape, so it draws in place; fourteen countries are another shape."
           input={INPUTS.gate}
           steps={[
-            ['2000', 'built again'],
-            ['2008, 2016, 2024', 'in place'],
+            ['2000, 2008, 2016, 2024', 'in place'],
+            ['Fourteen countries', 'built again'],
             ['Clear rows', 'built again, back to four years'],
-            ['Only 2016, then No updates', 'built again each time'],
+            ['Only 2016, then No updates', 'in place each time'],
           ]}
           {...shared}
           controls={(run) => (
             <>
-              {rowButtons(run, YEARS.map((year) => [`${year}`, yearRows(year)] as const))}
+              {rowButtons(run, [...YEARS.map((year) => [`${year}`, yearRows(year)] as const), ['Fourteen countries', FOURTEEN] as const])}
               {clearRows(run)}
               <button type="button" onClick={() => run('setUpdates · 2016 rows', (surface) => surface.setUpdates([hostRows(yearRows(2016))]))}>Only 2016</button>
               <button type="button" onClick={() => run('setUpdates · none', (surface) => surface.setUpdates([]))}>No updates</button>
