@@ -40,15 +40,57 @@ describe('frame parts across a change of chart', () => {
         expect(poses(1).to[1]!.opacity).toBe(1);
     });
 
-    it('turns and resizes a label about its anchor the shorter way, its two copies trading places', () => {
+    it('turns and resizes a label about its centre the shorter way, its two copies trading places', () => {
         const label = (angle: number, fontSize: number, x: number): FramePart =>
-            ({ ...part('axis-label|bottom|Cat 01', x, 0), text: { x, y: 100, angle, fontSize } });
+            ({ ...part('axis-label|bottom|Cat 01', x, 95), text: { x: x + 5, y: 100, angle, fontSize } });
         const poses = planFrames([label(0, 10, 50)], [label(270, 8, 40)], NO_MORPH);
         const half = poses(0.5);
-        expect(half.from[0]!.text).toEqual({ x: 45, y: 100, angle: -45, fontSize: 9 });
-        expect(half.to[0]!.text).toEqual(half.from[0]!.text);
+        expect(half.from[0]!.text).toMatchObject({ angle: -45, fontSize: 9 });
+        expect(half.from[0]!.text!.x).toBeCloseTo(50);
+        expect(half.from[0]!.text!.y).toBeCloseTo(100);
+        expect(half.to[0]!.text!.x).toBeCloseTo(50);
+        expect(half.to[0]!.text!.y).toBeCloseTo(100);
         expect(poses(0.25).from[0]!.opacity).toBe(0.75);
         expect(poses(0.25).to[0]!.opacity).toBe(0.25);
+    });
+
+    it('moves a title that changes its alignment as one box, both copies centred where the box is', () => {
+        // A 200-wide title centred on 150, then set flush left at 10 in the next chart.
+        const centred: FramePart = { key: 'title-text||Electricity', x: 50, y: 0, width: 200, height: 16, text: { x: 150, y: 12, angle: 0, fontSize: 14 } };
+        const flush: FramePart = { key: 'title-text||Electricity', x: 10, y: 0, width: 200, height: 16, text: { x: 10, y: 12, angle: 0, fontSize: 14 } };
+        const poses = planFrames([centred], [flush], NO_MORPH);
+        let last: number | undefined;
+        for (let step = 0; step <= 20; step += 1) {
+            const t = step / 20;
+            const { from, to } = poses(t);
+            const shown = t < 0.5 ? from[0]!.text!.x - 100 : to[0]!.text!.x;
+            // The drawn box's left edge stays within both boxes and moves without a jump.
+            expect(shown).toBeGreaterThanOrEqual(10 - 1e-9);
+            expect(shown).toBeLessThanOrEqual(50 + 1e-9);
+            if (last !== undefined) expect(Math.abs(shown - last)).toBeLessThanOrEqual(2 + 1e-9);
+            last = shown;
+            // The two copies' boxes coincide at every step.
+            expect(from[0]!.text!.x - 100).toBeCloseTo(to[0]!.text!.x);
+        }
+    });
+
+    it('mixes the colours a pair paints, and leaves a gradient or no paint alone', () => {
+        const ink = (fill?: string, stroke?: string): FramePart => ({ ...part('legend-symbol|England', 0, 0), ...(fill ? { fill } : {}), ...(stroke ? { stroke } : {}) });
+        const half = planFrames([ink('rgb(200,0,0)', 'rgb(0,0,0)')], [ink('rgb(0,0,200)')], NO_MORPH)(0.5);
+        expect(half.to[0]!.fill).toBe(planFrames([ink('rgb(200,0,0)')], [ink('rgb(0,0,200)')], NO_MORPH)(0.5).to[0]!.fill);
+        expect(half.to[0]!.fill).not.toBe('rgb(0,0,200)');
+        expect(half.to[0]!.stroke).toBeUndefined();
+    });
+
+    it('trades a label set in another typeface between its copies over the middle third', () => {
+        const label = (font: string): FramePart => ({ ...part('title-text||Six countries', 0, 0), text: { x: 0, y: 10, angle: 0, fontSize: 14, font } });
+        const poses = planFrames([label('Helvetica')], [label('Georgia')], NO_MORPH);
+        expect(poses(0.3).from[0]!.opacity).toBe(1);
+        expect(poses(0.3).to[0]!.opacity).toBe(0);
+        expect(poses(0.5).from[0]!.opacity).toBeCloseTo(0.5);
+        expect(poses(0.5).to[0]!.opacity).toBeCloseTo(0.5);
+        expect(poses(0.7).from[0]!.opacity).toBe(0);
+        expect(poses(0.7).to[0]!.opacity).toBe(1);
     });
 
     it('draws a label that only moves with one copy at a time', () => {

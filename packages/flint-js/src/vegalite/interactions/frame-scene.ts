@@ -1,5 +1,6 @@
 import { Bounds, renderModule } from 'vega';
 import type { FramePart, FramePose, FrameScene } from '../../interactive/morph';
+import { colourOf } from './motion-transform';
 
 /** Item fields a renderer keeps on an item it drew; a copy drawn by another renderer starts without them. */
 const RENDERER_FIELDS = ['_svg', 'dirty', 'mark', 'items'] as const;
@@ -11,6 +12,20 @@ const TEXT_ROLES = new Set(['axis-label', 'axis-title', 'title-text', 'title-sub
 /** A text's words, however its lines break: a label wrapped in one chart and not the other is the same label. */
 const textOf = (item: any): string => (Array.isArray(item.text) ? item.text.join(' ') : String(item.text ?? '')).replace(/\s+/g, ' ').trim();
 const valueOf = (value: unknown): string => (value instanceof Date ? String(value.getTime()) : String(value));
+
+/** A plain colour as `rgb(…)`, so two parts' colours mix; none for a gradient or no paint. */
+function plainColour(value: unknown): string | undefined {
+    if (typeof value !== 'string' || value === 'transparent' || value === 'none') return undefined;
+    const colour = colourOf(value);
+    return colour ? `rgb(${colour.r},${colour.g},${colour.b})` : undefined;
+}
+
+/** The colours a part paints, as `FramePart` holds them. */
+function coloursOf(item: any): Pick<FramePart, 'fill' | 'stroke'> {
+    const fill = plainColour(item.fill);
+    const stroke = plainColour(item.stroke);
+    return { ...(fill ? { fill } : {}), ...(stroke ? { stroke } : {}) };
+}
 
 const visible = (colour: unknown, opacity: unknown): boolean =>
     Boolean(colour) && colour !== 'transparent' && colour !== 'none' && opacity !== 0;
@@ -75,6 +90,7 @@ export function captureFrameScene(
                     items: [item],
                     gx,
                     gy,
+                    ...coloursOf(item),
                 });
                 for (const child of item.items ?? []) visit(child, gx + (item.x ?? 0), gy + (item.y ?? 0), itemOrient, groupPath);
             });
@@ -91,10 +107,19 @@ export function captureFrameScene(
         items.forEach((item) => {
             const drawn = box(item.bounds, item.x ?? 0, item.y ?? 0);
             const text = mark.marktype === 'text'
-                ? { x: gx + (item.x ?? 0), y: gy + (item.y ?? 0), angle: item.angle ?? 0, fontSize: item.fontSize ?? 11, content: textOf(item) }
+                ? {
+                    x: gx + (item.x ?? 0),
+                    y: gy + (item.y ?? 0),
+                    angle: item.angle ?? 0,
+                    fontSize: item.fontSize ?? 11,
+                    content: textOf(item),
+                    ...(item.font !== undefined ? { font: String(item.font) } : {}),
+                    ...(item.fontWeight !== undefined ? { fontWeight: item.fontWeight } : {}),
+                    ...(item.fontStyle !== undefined ? { fontStyle: String(item.fontStyle) } : {}),
+                }
                 : undefined;
             const key = partKey(mark.role, item, orient);
-            parts.push({ key, item, ...drawn, x: gx + drawn.x, y: gy + drawn.y, ...(text ? { text } : {}), mark, items: [item], gx, gy });
+            parts.push({ key, item, ...drawn, x: gx + drawn.x, y: gy + drawn.y, ...(text ? { text } : {}), ...coloursOf(item), mark, items: [item], gx, gy });
         });
     };
     visit(root, origin.x, origin.y, '', '');
@@ -115,9 +140,11 @@ function copyItem(item: any, mark: any): any {
     return copy;
 }
 
-/** Poses a copy: faded, and a rule or a box stretched to the pose's size. */
+/** Poses a copy: faded, recoloured, and a rule or a box stretched to the pose's size. */
 function poseItem(copy: any, item: any, part: SourcePart, pose: FramePose): void {
     copy.opacity = (typeof item.opacity === 'number' ? item.opacity : 1) * pose.opacity;
+    if (pose.fill !== undefined) copy.fill = pose.fill;
+    if (pose.stroke !== undefined) copy.stroke = pose.stroke;
     const sx = ratio(pose.width, part.width);
     const sy = ratio(pose.height, part.height);
     if (copy.mark.marktype === 'group') {

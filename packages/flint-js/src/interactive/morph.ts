@@ -53,6 +53,9 @@ export interface FramePart {
     readonly item?: unknown;
     /** A text part's anchor, in the same coordinates as `x` and `y`, its angle in degrees, and its font size. */
     readonly text?: FrameText;
+    /** The part's colours, as `rgb(…)`, when it paints a plain one. */
+    readonly fill?: string;
+    readonly stroke?: string;
 }
 
 export interface FrameText {
@@ -62,6 +65,10 @@ export interface FrameText {
     readonly fontSize: number;
     /** What the text says. */
     readonly content?: string;
+    /** The typeface the text is set in. */
+    readonly font?: string;
+    readonly fontWeight?: string | number;
+    readonly fontStyle?: string;
 }
 
 /** Where a part is drawn in one frame: moved by `dx`, `dy`, sized `width` by `height`, and faded by `opacity`. */
@@ -73,6 +80,9 @@ export interface FramePose {
     readonly opacity: number;
     /** Where a text part's anchor stands, how far it has turned, and how large it is drawn. */
     readonly text?: FrameText;
+    /** The colours a part is drawn in, when both charts paint it a plain one. */
+    readonly fill?: string;
+    readonly stroke?: string;
 }
 
 /** Everything a chart draws, as parts, and a way to draw them posed on another layer. */
@@ -891,21 +901,55 @@ export function buildMorph(
 }
 
 
-/** Whether a text pair turns or resizes; one that only moves is drawn by one copy at a time, at full strength. */
+/** Whether a text pair turns or resizes; it is drawn by both copies, trading places over the whole move. */
 const turns = (a: FramePart, b: FramePart): boolean =>
     Boolean(a.text && b.text && (a.text.angle !== b.text.angle || a.text.fontSize !== b.text.fontSize));
 
-/** A text's pose part-way between two: its anchor and size mixed, its angle turned the shorter way. */
-function textBetween(a: FrameText, b: FrameText, t: number): FrameText {
+/** Whether a text pair is set in another typeface; its copies trade places over the middle third. */
+const retypes = (a: FramePart, b: FramePart): boolean =>
+    Boolean(a.text && b.text && (
+        (a.text.font ?? '') !== (b.text.font ?? '')
+        || String(a.text.fontWeight ?? '') !== String(b.text.fontWeight ?? '')
+        || (a.text.fontStyle ?? '') !== (b.text.fontStyle ?? '')
+    ));
+
+/** How far over the middle third of a move `t` has come. */
+const middleThird = (t: number): number => clamp((t - 1 / 3) * 3);
+
+/** A text's angle and size part-way between two, its angle turned the shorter way. */
+function textBetween(a: FrameText, b: FrameText, t: number): Pick<FrameText, 'angle' | 'fontSize' | 'content'> {
     const turn = ((((b.angle - a.angle) % 360) + 540) % 360) - 180;
     return {
-        x: a.x + (b.x - a.x) * t,
-        y: a.y + (b.y - a.y) * t,
         angle: a.angle + turn * t,
         fontSize: a.fontSize + (b.fontSize - a.fontSize) * t,
         // Text that says the same but for its numbers counts from one to the other.
         ...(a.content !== undefined && b.content !== undefined ? { content: mixNumbersInText(a.content, b.content, t) ?? (t < 0.5 ? a.content : b.content) } : {}),
     };
+}
+
+/**
+ * Where `origin`'s copy of a text pair stands at `t`: its box centred on the pair's centres mixed,
+ * turned and sized about that centre. Each copy keeps where its anchor sits in its own box, so two
+ * copies aligned differently draw over each other.
+ */
+function textPose(a: FramePart, b: FramePart, t: number, origin: FramePart): FrameText {
+    const own = origin.text!;
+    const between = textBetween(a.text!, b.text!, t);
+    const pivot: Point = [mix(a.x + a.width / 2, b.x + b.width / 2, t), mix(a.y + a.height / 2, b.y + b.height / 2, t)];
+    const ox = own.x - (origin.x + origin.width / 2);
+    const oy = own.y - (origin.y + origin.height / 2);
+    const turn = ((between.angle - own.angle) * Math.PI) / 180;
+    const scale = own.fontSize > 0 ? between.fontSize / own.fontSize : 1;
+    return {
+        ...between,
+        x: pivot[0] + scale * (ox * Math.cos(turn) - oy * Math.sin(turn)),
+        y: pivot[1] + scale * (ox * Math.sin(turn) + oy * Math.cos(turn)),
+    };
+}
+
+/** A colour two parts both paint, mixed at `t`; none when either is not a plain colour. */
+function colourBetween(from: string | undefined, to: string | undefined, t: number): string | undefined {
+    return parseColour(from) && parseColour(to) ? mixColour(from, to, t) : undefined;
 }
 
 /**
@@ -940,16 +984,24 @@ export function planFrames(
     const leave = (t: number): number => (morphed ? leavingShown(t) : 1 - t);
     const arrive = (t: number): number => (morphed ? arrivingShown(t) : t);
     const still = (part: FramePart, opacity: number): FramePose => ({ dx: 0, dy: 0, width: part.width, height: part.height, opacity });
-    // A matched pair shares one pose, from the last chart's part at 0 to the next one's at 1. A
-    // text pair also turns and resizes about its anchor, the two copies trading places as it does.
-    const between = (a: FramePart, b: FramePart, t: number, origin: FramePart, opacity: number): FramePose => ({
-        dx: a.x + (b.x - a.x) * t - origin.x,
-        dy: a.y + (b.y - a.y) * t - origin.y,
-        width: a.width + (b.width - a.width) * t,
-        height: a.height + (b.height - a.height) * t,
-        opacity: turns(a, b) ? (origin === a ? 1 - t : t) : opacity,
-        ...(a.text && b.text ? { text: textBetween(a.text, b.text, t) } : {}),
-    });
+    // A matched pair shares one pose, from the last chart's part at 0 to the next one's at 1, its
+    // colours mixed. A text pair also turns and resizes about its centre; its two copies trade
+    // places over the move when it turns, and over the middle third when its typeface changes.
+    const between = (a: FramePart, b: FramePart, t: number, origin: FramePart, opacity: number): FramePose => {
+        const fill = colourBetween(a.fill, b.fill, t);
+        const stroke = colourBetween(a.stroke, b.stroke, t);
+        const share = turns(a, b) ? t : retypes(a, b) ? middleThird(t) : undefined;
+        return {
+            dx: a.x + (b.x - a.x) * t - origin.x,
+            dy: a.y + (b.y - a.y) * t - origin.y,
+            width: a.width + (b.width - a.width) * t,
+            height: a.height + (b.height - a.height) * t,
+            opacity: share === undefined ? opacity : origin === a ? 1 - share : share,
+            ...(a.text && b.text ? { text: textPose(a, b, t, origin) } : {}),
+            ...(fill ? { fill } : {}),
+            ...(stroke ? { stroke } : {}),
+        };
+    };
     return (t) => ({
         from: from.map((part, index) => {
             if (!drawn(part)) return still(part, 0);
