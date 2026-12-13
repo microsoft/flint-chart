@@ -48,10 +48,10 @@ export function mountChartWith(
     const { backend, renderer, expressionInterpreter, background, className, ariaLabel, chartId, availableSize, replaces } = options;
     const factory = <B extends InteractiveBackend>(name: B) => rendererFactory(loaders, options.renderers, name);
     // Loaded with the renderer: it reads the theme, which the mount entry does not bundle.
-    const sized = async (chartInput: ChartAssemblyInput): Promise<ChartAssemblyInput> => {
-        if (!availableSize) return chartInput;
+    const sized = async (chartInput: ChartAssemblyInput, room = availableSize): Promise<ChartAssemblyInput> => {
+        if (!room) return chartInput;
         const { withCanvasSize } = await import('../core/compute-layout');
-        return withCanvasSize(chartInput, availableSize);
+        return withCanvasSize(chartInput, room);
     };
     // The spec and the code are two sources of one configuration; the spec comes first.
     const { interactions, updates, assistedTargeting, keyboardTargeting, transition, defaults, warnings } =
@@ -98,7 +98,7 @@ export function mountChartWith(
                             },
                             keyboardTargeting,
                             transition,
-                        }).mount(chartContainer, await sized(chartInput), mountOptions);
+                        }).mount(chartContainer, await sized(chartInput, mountOptions?.size), mountOptions);
                     },
                 },
                 { className, ariaLabel, chartId, updates, interactions, warnings, transition, replaces },
@@ -108,9 +108,9 @@ export function mountChartWith(
                 container,
                 chart,
                 {
-                    async mount(chartContainer, chartInput) {
+                    async mount(chartContainer, chartInput, mountOptions) {
                         const createEChartsInteractiveRenderer = await factory('echarts');
-                        return createEChartsInteractiveRenderer({ renderer }).mount(chartContainer, await sized(chartInput));
+                        return createEChartsInteractiveRenderer({ renderer }).mount(chartContainer, await sized(chartInput, mountOptions?.size));
                     },
                 },
                 { className, ariaLabel, chartId, updates, interactions, warnings, transition },
@@ -120,9 +120,9 @@ export function mountChartWith(
                 container,
                 chart,
                 {
-                    async mount(chartContainer, chartInput) {
+                    async mount(chartContainer, chartInput, mountOptions) {
                         const createChartjsInteractiveRenderer = await factory('chartjs');
-                        return createChartjsInteractiveRenderer().mount(chartContainer, await sized(chartInput));
+                        return createChartjsInteractiveRenderer().mount(chartContainer, await sized(chartInput, mountOptions?.size));
                     },
                 },
                 { className, ariaLabel, chartId, updates, interactions, warnings, transition },
@@ -132,9 +132,9 @@ export function mountChartWith(
                 container,
                 chart,
                 {
-                    async mount(chartContainer, chartInput) {
+                    async mount(chartContainer, chartInput, mountOptions) {
                         const createPlotlyInteractiveRenderer = await factory('plotly');
-                        return createPlotlyInteractiveRenderer().mount(chartContainer, await sized(chartInput));
+                        return createPlotlyInteractiveRenderer().mount(chartContainer, await sized(chartInput, mountOptions?.size));
                     },
                 },
                 { className, ariaLabel, chartId, updates, interactions, warnings, transition },

@@ -584,12 +584,13 @@ replans at the new size, shapes the next Vega spec as the mount did, and compare
 one (`liveValuesChange`): where the two differ only in bound values, signal values, the view size and
 the rows of inline datasets that are otherwise unchanged (rows the plan works out for the room, such as a
 label's cut), it pushes them and runs Vega's enter set (Vega encodes key labels on enter only); otherwise
-it resolves false and the host remounts. The replan is for the rows on screen, a filter's or a host's.
-A push keeps selections, filters, zoom and updates. React tries `relayout` first and remounts on false.
-A remount keeps the host's updates but not the reader's state: a resize that crosses a decision of
-structure (a key moving below the plot and turning to a row, labels turning, a layer added) clears the
-reader's selection, hidden series and zoom once, at that step. Carrying them across waits on
-interactions that can hand over their own gesture state.
+it resolves false. The replan is for the rows on screen, a filter's or a host's. A push keeps
+selections, filters, zoom and updates. Where the renderer resolves false, the surface builds the chart
+again for the room, as it does for rows the chart was not built for: the new chart takes the host's
+updates, the filters, and what the reader selected, hid and zoomed to, and swaps in without motion.
+A resize that crosses a decision of structure (a key moving below the plot and turning to a row,
+labels turning, a layer added) keeps the reader's state. Only a chart that scrolls its categories
+cannot be built again in place; `relayout` resolves false for it and React remounts.
 
 **Rows in place.** The same rule holds when the rows change. A chart whose filter starts narrowed is
 built for the rows it first shows (`mount` takes them as `rows`), not for every row. On each later

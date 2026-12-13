@@ -53,7 +53,7 @@ A spec with no interactions renders a static chart; a chart is interactive only 
 | `spec` | The `ChartAssemblyInput`, `interaction_spec` included |
 | `interactions` | An array added to the spec's interactions, or a function that returns the full list |
 | `updates` | Host updates, diffed by id: new or changed ids apply, dropped ids clear unless the reader changed them since |
-| `width`, `height`, `fit` | The box the chart sits in, sized by the host. `fit` is `scale-down` (default: scale down to fit, never up), `crop` (natural size, clipped), or `relayout` (the box becomes `chart_spec.canvasSize` on the sides given, so Flint lays the chart out again for that room; a resize remounts once it settles). As with CSS `object-fit`, the chart is centred in any room the box leaves. With `mountChart`, pass the room as `availableSize` |
+| `width`, `height`, `fit` | The box the chart sits in, sized by the host. `fit` is `scale-down` (default: scale down to fit, never up), `crop` (natural size, clipped), or `relayout` (the box becomes `chart_spec.canvasSize` on the sides given, so Flint lays the chart out again for that room once a resize settles, keeping the reader's state). As with CSS `object-fit`, the chart is centred in any room the box leaves. With `mountChart`, pass the room as `availableSize` |
 | `onChange`, `onInteraction` | What the chart shows after a state change, and the raw gesture record |
 | `onRender`, `onWarnings` | Mount and update lifecycle |
 | `onError` | The chart failed: a compile error, a malformed `interaction_spec`, or a code interaction the chart cannot honour. The box shows a muted error in place of the chart |

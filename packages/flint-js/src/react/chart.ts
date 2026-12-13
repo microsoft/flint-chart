@@ -123,9 +123,9 @@ export interface FlintChartProps {
     height?: number | string;
     /**
      * Default `'scale-down'`. Under `relayout` each box resize lays the chart out again once it
-     * settles, in place where only its layout values change, so a selection or zoom survives; a
-     * room that changes what the chart draws (marks, axes, keys) remounts it, and reader state
-     * does not survive that.
+     * settles, keeping a selection or zoom: in place where only its layout values change, else
+     * built again for the room. A chart that scrolls its categories remounts, and its reader
+     * state does not survive that.
      */
     fit?: FlintChartFit;
     onChange?: (change: ChartChange) => void;
@@ -459,7 +459,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
             };
         }, [specKey]);
 
-        // A new room lays the chart out again in place, or remounts it when its layout changes in kind.
+        // A new room lays the chart out again, or remounts it where the surface cannot.
         useEffect(() => {
             const surface = surfaceRef.current;
             if (!surface || !relayout || !roomKey || roomKey === laidOutRef.current) return;

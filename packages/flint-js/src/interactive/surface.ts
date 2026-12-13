@@ -586,7 +586,10 @@ export function mountInteractiveChartSurface(
 
     let latestInput = 0;
     let latestRows = 0;
-    let inputQueue: Promise<void> = Promise.resolve();
+    let latestRoom = 0;
+    /** The room the host last gave the chart; a chart mounted later lays out for it. */
+    let room: { width?: number; height?: number } | undefined;
+    let inputQueue: Promise<unknown> = Promise.resolve();
     let settled = false;
     void ready.then(() => { settled = true; }, () => undefined);
     /**
@@ -632,32 +635,37 @@ export function mountInteractiveChartSurface(
         const ticket = ++latestInput;
         const run = inputQueue.then(() => (ticket === latestInput ? drawInput({ input: next }, setOptions, () => ticket !== latestInput) : undefined));
         inputQueue = run.catch(() => undefined);
-        return run;
+        return run.then(() => undefined);
     }
 
     /**
-     * `redraw` is a new input, or the input on screen built again for other rows (every row of it
-     * where none is named). A renderer that plans for its rows mounts that input for them and keeps
-     * its filters and its reader's state; any other draws the rows as its input.
+     * `redraw` is a new input, the input on screen built again for other rows (every row of it
+     * where none is named), or built again for the room it now has. A renderer that plans for its
+     * rows mounts that input for them and keeps its filters and its reader's state; any other draws
+     * the rows as its input. A chart built again for its room keeps them too. Resolves false where
+     * the chart for its room scrolls its categories, which only a new mount draws.
      */
     async function drawInput(
-        redraw: { input: ChartAssemblyInput } | { rows: Rows | undefined; by: ChangeOrigin },
+        redraw: { input: ChartAssemblyInput } | { rows: Rows | undefined; by: ChangeOrigin } | { room: true },
         setOptions: Pick<ChartUpdateApplyOptions, 'transition'>,
         superseded: () => boolean,
-    ): Promise<void> {
+    ): Promise<boolean> {
         await ready;
-        if (destroyed || !renderer) return;
+        if (destroyed || !renderer) return true;
         const rowsOnly = 'rows' in redraw;
         const planned = rowsOnly && renderer.plansRows === true;
         const next: ChartAssemblyInput = 'input' in redraw ? redraw.input
-            : planned || !redraw.rows ? currentInput
+            : !rowsOnly || planned || !redraw.rows ? currentInput
             : { ...currentInput, data: { values: [...redraw.rows] } };
         const nextAsking: typeof asking = {};
-        if (!rowsOnly && (next === currentInput || JSON.stringify(next) === JSON.stringify(currentInput))) return;
+        if ('input' in redraw && (next === currentInput || JSON.stringify(next) === JSON.stringify(currentInput))) return true;
         if (JSON.stringify(next.interaction_spec ?? null) !== JSON.stringify(currentInput.interaction_spec ?? null)) {
             throw new Error('setInput keeps the interactions the chart mounted with; mount the chart again to change interaction_spec.');
         }
-        if (rails.size > 0) throw new Error('setInput cannot replace a chart that scrolls its categories; mount it again instead.');
+        if (rails.size > 0) {
+            if ('room' in redraw) return false;
+            throw new Error('setInput cannot replace a chart that scrolls its categories; mount it again instead.');
+        }
         const stage = document.createElement('div');
         stage.dataset.flintChart = '';
         applyStyles(stage, { gridColumn: '1', gridRow: '1', minWidth: '0', position: 'relative', opacity: '0' });
@@ -678,7 +686,11 @@ export function mountInteractiveChartSurface(
             // A new input is built for the rows it will show: those the host's layers name, or else its own, as the filters narrow them.
             const named = hostRows();
             const shown = 'rows' in redraw ? (planned ? redraw.rows : undefined) : filteredRows(named ?? next.data.values ?? []) ?? named;
-            mounted = await adapter.mount(stage, versioned(next), { onRebuild: asksThrough(nextAsking), ...(shown ? { rows: shown } : {}) });
+            mounted = await adapter.mount(stage, versioned(next), {
+                onRebuild: asksThrough(nextAsking),
+                ...(shown ? { rows: shown } : {}),
+                ...(room ? { size: room } : {}),
+            });
         } catch (error) {
             stage.remove();
             release();
@@ -688,10 +700,12 @@ export function mountInteractiveChartSurface(
             mounted.destroy();
             stage.remove();
             release();
-            if (destroyed || superseded()) return;
+            if (destroyed || superseded()) return true;
+            if ('room' in redraw) return false;
             throw new Error('setInput cannot draw a chart that scrolls its categories; mount it again instead.');
         }
-        if (!planned) for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
+        const keeps = planned || ('room' in redraw && !!mounted.takeHeldUpdates);
+        if (!keeps) for (const interaction of interactions) if (!isExternalInteraction(interaction)) interaction.onReset?.();
         const jump: ChartUpdateTransition = { duration: 0 };
         const carried = new Map(hostLayers);
         const layer = document.createElement('div');
@@ -706,7 +720,7 @@ export function mountInteractiveChartSurface(
             release();
         };
         try {
-            if (planned) {
+            if (keeps) {
                 // The same chart built again for other rows holds what the one it replaces held, in
                 // that order: the host's layers, the filters, and what its reader selected, hid and zoomed to.
                 const held = renderer.getHeldUpdates?.() ?? [];
@@ -728,7 +742,7 @@ export function mountInteractiveChartSurface(
             }
             if (destroyed) {
                 discard();
-                return;
+                return true;
             }
             body.append(layer);
             release();
@@ -753,7 +767,7 @@ export function mountInteractiveChartSurface(
         }
         if (destroyed) {
             discard();
-            return;
+            return true;
         }
         layer.remove();
         release();
@@ -778,6 +792,7 @@ export function mountInteractiveChartSurface(
         // Host calls made while the two charts traded places reached the chart that left.
         for (const [id, update] of hostLayers) if (carried.get(id) !== update) await mounted.applyUpdate?.(narrowedLayer(update), { transition: jump });
         for (const id of carried.keys()) if (!hostLayers.has(id)) await mounted.clearUpdate?.(id);
+        return true;
     }
 
     return {
@@ -882,8 +897,15 @@ export function mountInteractiveChartSurface(
         },
         relayout: async (size) => {
             await ready;
-            if (destroyed || !renderer?.relayout) return false;
-            return renderer.relayout(size);
+            if (destroyed || !renderer) return false;
+            room = size;
+            if (await renderer.relayout?.(size)) return true;
+            const ticket = ++latestRoom;
+            const run = inputQueue.then(() => (ticket === latestRoom
+                ? drawInput({ room: true }, { transition: { duration: 0 } }, () => ticket !== latestRoom)
+                : undefined));
+            inputQueue = run.catch(() => undefined);
+            return (await run) ?? true;
         },
         destroy: () => {
             if (destroyed) return;

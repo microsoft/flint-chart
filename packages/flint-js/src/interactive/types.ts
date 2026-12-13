@@ -157,12 +157,14 @@ export interface InteractiveRendererAdapter {
      * `rows` are the rows the chart first shows where a filter narrows the input's, so it is built for them.
      * `onRebuild` takes the rows the chart holds (the input's where undefined) once a change leaves
      * it rows it is not built for; the chart keeps what it drew, and the caller mounts one for those rows.
+     * `size` is the room the chart lays out for, in place of the one it was first given.
      */
     mount(
         container: HTMLElement,
         input: ChartAssemblyInput,
         options?: {
             reveal?: boolean;
+            size?: { width?: number; height?: number };
             rows?: readonly Record<string, unknown>[];
             onRebuild?(rows: readonly Record<string, unknown>[] | undefined): void;
         },
@@ -277,9 +279,10 @@ export interface InteractiveChartSurface {
     refresh(): void;
     /**
      * Lays the chart out again for the room it is given, keeping what it shows: selections,
-     * filters, zoom and updates. Resolves false when the layout for that room is built
-     * differently (more or fewer marks, axes or keys) or the backend cannot lay out in place;
-     * the host then mounts the chart again with `availableSize`.
+     * filters, zoom and updates. Where the layout for that room is built differently (more or
+     * fewer marks, axes or keys), the chart is built again for it and takes what the one on screen
+     * held. Resolves false when it cannot be (a chart that scrolls its categories); the host then
+     * mounts the chart again with `availableSize`.
      */
     relayout(size: { width?: number; height?: number }): Promise<boolean>;
     destroy(): void;
