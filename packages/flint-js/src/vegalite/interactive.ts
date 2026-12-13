@@ -1074,8 +1074,11 @@ export function createVegaInteractiveRenderer(
                 getHeldUpdates() {
                     return interactionController?.getHeldUpdates() ?? [];
                 },
-                async takeHeldUpdates(updates) {
-                    return interactionController ? interactionController.takeHeldUpdates(updates) : [];
+                getShownRows() {
+                    return interactionController?.getShownRows();
+                },
+                async takeHeldUpdates(updates, from) {
+                    return interactionController ? interactionController.takeHeldUpdates(updates, from) : [];
                 },
                 async clearUpdate(id, options) {
                     await interactionController?.clearUpdate(id, options);

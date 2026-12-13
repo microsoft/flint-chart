@@ -49,6 +49,7 @@ import { interactionsToReset, type InteractionResetGesture } from '../../interac
 import { keyboardTrigger } from '../../interactive/triggers';
 import { normalizeInspectGuideOptions } from '../../interactive/guides';
 import { wheelZoomFactor } from '../../interactive/gestures/navigation';
+import { keepsWindow, rowsContinue, windowAxisRole } from '../../interactive/held-windows';
 import type { CanvasInteractionEvent, DomainGeometry } from '../../interactive/language/events';
 import type { ChartAnnotation, ChartHiddenValue, ChartStateEntry, DomainValue, PresentedAnnotationSpec } from '../../core/interaction-contracts';
 import { EMPHASIS_OPACITY, canonicalUpdateOp, isTextAnnotationOp } from '../../core/interaction-contracts';
@@ -451,8 +452,10 @@ export interface VegaInteractionController {
     setUpdates(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
     /** What the chart holds, in the order it applies: each update's id, and a reader's own update as it was given. */
     getHeldUpdates(): readonly HeldUpdate[];
-    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for. */
-    takeHeldUpdates(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
+    /** The rows the chart shows now. */
+    getShownRows(): readonly Record<string, unknown>[];
+    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for; `from` is the rows that chart showed. */
+    takeHeldUpdates(updates: readonly ChartUpdate[], from?: readonly Record<string, unknown>[]): Promise<readonly ChartUpdateResult[]>;
     /** Shows the first paint of a chart that mounted in its empty state. */
     reveal(): Promise<void>;
     clearUpdate(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
@@ -1496,11 +1499,26 @@ export function mountVegaInteractions(
     };
 
     let windowsCarried = false;
-    /** Releases each held window that lies outside what the axis spans without it; true where one was. */
-    const releaseMissedViewports = (): boolean => {
+    /** The rows a chart built in this one's place was showing, which a held window was chosen on. */
+    let carriedRows: readonly Record<string, unknown>[] | undefined;
+    /**
+     * Releases each held window the new rows no longer show: one outside what the axis spans
+     * without it, and one on a value axis where the rows do not continue `before`. True where one was.
+     */
+    const releaseMissedViewports = (before: readonly Record<string, unknown>[] | undefined): boolean => {
+        let continues: boolean | undefined;
+        const rowsContinueBefore = (): boolean => continues ??= !before
+            || rowsContinue(before, renderedDataRows, elementIdentity(), plan.fields);
+        const kept = (op: Extract<ChartUpdateOp, { op: 'set-viewport' }>): boolean => {
+            const roles = (['x', 'y'] as const)
+                .filter((axis) => op.value[axis] && plan.navigationAxes?.[axis])
+                .map((axis) => windowAxisRole(plan.navigationAxes![axis]!.type));
+            const inside = !navigationController.misses?.(op);
+            return keepsWindow(roles, { inside, continues: !inside || roles.every((role) => role === 'index') || rowsContinueBefore() });
+        };
         let released = false;
         for (const [id, update] of [...retainedUpdates]) {
-            const ops = update.ops.filter((op) => !(op.op === 'set-viewport' && navigationController.misses?.(op)));
+            const ops = update.ops.filter((op) => op.op !== 'set-viewport' || kept(op));
             if (ops.length === update.ops.length) continue;
             released = true;
             if (ops.length === 0) {
@@ -1593,6 +1611,7 @@ export function mountVegaInteractions(
                 view.change(name, changeset().remove(() => true).insert([...values]));
             }
         }
+        const rowsBefore = rowsDrawn ? renderedDataRows : carriedRows;
         if (rowsDrawn) {
             renderedDataRows = dataRows;
             layoutMayMove = true;
@@ -1604,12 +1623,13 @@ export function mountVegaInteractions(
             refreshHeldTargets();
             displayUpdates = shownUpdates();
         }
-        // A window held from other rows is kept only while it lies inside the axis these rows span.
+        // A window held from other rows stays while it frames what these rows show.
         if (rowsDrawn || windowsCarried) {
             const windows = [...retainedUpdates.values()].some(hasViewportOp);
             if (windows && !rowsDrawn) await view.runAsync();
             windowsCarried = false;
-            if (windows && releaseMissedViewports()) displayUpdates = shownUpdates();
+            carriedRows = undefined;
+            if (windows && releaseMissedViewports(rowsBefore)) displayUpdates = shownUpdates();
         }
         for (const update of displayUpdates) {
             for (const op of update.ops) {
@@ -4298,8 +4318,10 @@ export function mountVegaInteractions(
             const ops = given?.ops.filter((op) => op.op !== 'set-viewport' || hasViewportOp(held)) ?? [];
             return given && ops.length > 0 ? { id, reader: { ...given, ops } } : { id };
         }),
-        takeHeldUpdates: (updates) => {
+        getShownRows: () => renderedDataRows,
+        takeHeldUpdates: (updates, from) => {
             windowsCarried = true;
+            carriedRows = from;
             return holdUpdates(updates, { transition: { duration: 0 } });
         },
         clearUpdate,

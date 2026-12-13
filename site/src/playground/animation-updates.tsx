@@ -439,13 +439,13 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
           id="zoom"
           title="A zoom, kept or released"
           op="navigate · set-viewport · set-data"
-          note="Scroll over the plot to zoom the value axis, or use the buttons. New rows keep the window while it still lies inside their axis range, as rows streaming in do; when any of it reaches outside, the axis shows its new range."
+          note="Scroll over the plot to zoom the value axis, or use the buttons. A window on the value axis frames the values it was chosen on: new rows keep it only while every bar they share keeps its value, as rows streaming in do; new values for the same bars release it."
           input={INPUTS.zoom}
           steps={[
-            ['2024, Zoom 20 to 40, then 2016', 'in place, zoom kept'],
-            ['2024, Zoom 40 to 65, then 2016', 'in place, zoom released: 65 is past the new range'],
+            ['2024, Zoom 20 to 40, then 2016', 'in place, zoom released: new values'],
+            ['2024, Zoom 40 to 65, then 2016', 'in place, zoom released'],
             ['2024, Zoom 20 to 40, then Low rows', 'in place, zoom released'],
-            ['2024, Zoom 20 to 40, Clear rows', 'built again, zoom kept'],
+            ['2024, Zoom 20 to 40, Clear rows', 'built again, zoom kept: the 2024 rows continue'],
             ['Low rows', 'built again, zoom released'],
           ]}
           {...shared}

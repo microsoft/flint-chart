@@ -254,7 +254,11 @@ Everything that must follow an element through a change reads the same identity.
 selection, a hidden series and a note re-find their elements among the new rows: a `where` or a
 `key` runs again as the predicate it is, and an element a reader picked is found by its identity,
 so a changed value never makes it another element. One that is absent recedes the rest until it
-returns. The animation matches marks by it, so a value moves rather than fading out and in. Where
+returns. A held window follows what it frames. On a time or place axis it frames a stretch of
+things, and stays while it lies inside the range the new rows span. On a value axis it frames the
+values the rows held when it was chosen, and stays only while the rows continue them: every
+element on both sides keeps its values, and rows may be added or dropped. New values for the same
+elements release it, on a chart built again as on one changed in place. The animation matches marks by it, so a value moves rather than fading out and in. Where
 a chart has no identity (anonymous points, or several sharing a colour), each row is its own
 element, and a change of data starts it afresh; a path no key names follows a change only when it
 is its mark's one path (a regression line).

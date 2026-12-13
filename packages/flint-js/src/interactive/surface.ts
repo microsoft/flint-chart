@@ -734,7 +734,7 @@ export function mountInteractiveChartSurface(
                     return layer && layer.ops.length > 0 ? [layer] : [];
                 });
                 const layers = [...[...carried.values()].map(narrowedLayer), ...filtered, ...readerLayers(renderer)];
-                await mounted.takeHeldUpdates?.(layers.sort((a, b) => placeOf(a) - placeOf(b)));
+                await mounted.takeHeldUpdates?.(layers.sort((a, b) => placeOf(a) - placeOf(b)), renderer.getShownRows?.());
             } else {
                 if (!rowsOnly) bindFilters(next);
                 if (carried.size > 0) await mounted.setUpdates?.([...carried.values()].map(narrowedLayer), { transition: jump });

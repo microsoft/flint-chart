@@ -132,8 +132,10 @@ export interface InteractiveRenderer {
     clearUpdate?(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
     /** What the chart holds, in the order it applies: each update's id, and a reader's own update as it was given. */
     getHeldUpdates?(): readonly HeldUpdate[];
-    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for. */
-    takeHeldUpdates?(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
+    /** The rows the chart shows now, which a chart built in its place compares its own with. */
+    getShownRows?(): readonly Record<string, unknown>[] | undefined;
+    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for; `from` is the rows that chart showed. */
+    takeHeldUpdates?(updates: readonly ChartUpdate[], from?: readonly Record<string, unknown>[]): Promise<readonly ChartUpdateResult[]>;
     /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
     reveal?(): Promise<void>;
     /**
