@@ -227,12 +227,13 @@ export const ANIMATION_SLIDES: SlideDef[] = [
 
   {
     id: 'timeline', section: 'The branch', render: () => (<>
-      <h2 className="is-act">How it was built: 68 commits in four passes</h2>
-      <div className="talk-anim-cards" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <h2 className="is-act">How it was built, in five passes</h2>
+      <div className="talk-anim-cards" style={{ gridTemplateColumns: 'repeat(5, minmax(0, 1fr))' }}>
         <Card when="29 Oct – 6 Nov" title="Updates move">Identity across data changes. Commit and preview phases. One <code>transition</code>. Scales in data units. The frame moves only between resting layouts.</Card>
         <Card tone="behavior" when="6 – 9 Nov" title="Charts morph"><code>setInput</code> swaps a chart in place. Marks pair by identity and morph by role. Map outlines, dissolve and gather.</Card>
         <Card tone="look" when="20 Nov" title="Time and first paint">Each stage gets its own time. <code>reveal</code> builds marks from zero, in data order. A filter field can play.</Card>
         <Card tone="plain" when="21 – 30 Nov" title="Rebuilds">Rows that change a chart’s structure rebuild it. Reader state survives. Filters narrow host rows.</Card>
+        <Card when="11 – 12 Dec" title="Held state">Rows update in place. A held mark reports its value now and is listed once. A resize that rebuilds keeps the reader’s state.</Card>
       </div>
     </>),
   },
@@ -251,8 +252,8 @@ export const ANIMATION_SLIDES: SlideDef[] = [
     id: 'leftovers', render: () => (<>
       <h2>What is left</h2>
       <div className="talk-anim-cards" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
-        <Card tone="behavior" title="Not pushed, not current">39 local commits are not on origin; PR #159 still shows 6 November. 78 commits behind dev; a trial merge conflicts in 23 files.</Card>
-        <Card tone="look" title="Senate lab speed">An uncommitted edit makes the embedded Senate case use the page’s duration; the last commit gave it its own. One has to go.</Card>
+        <Card tone="behavior" title="Next">Named effects a change can choose: drop, dissolve, a curved move, a count-up. Which kinds of change Flint names.</Card>
+        <Card tone="look" title="Known gaps">A chart that scrolls its categories remounts on a resize and drops the reader’s state. Radar spokes run opposite to bar order.</Card>
         <Card title="Not animated yet">A faceted chart’s own scales. Updates past 2,000 items jump. Morphs past 1,000 items cross-fade. A theme change only cross-fades.</Card>
         <Card tone="plain" title="Undecided">Whether <code>setInput</code> becomes <code>setSpec</code>.</Card>
       </div>
