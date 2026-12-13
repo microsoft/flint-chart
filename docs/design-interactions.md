@@ -204,10 +204,27 @@ A change runs in stages, leave, move, arrive, and every item plays in the stage 
 axis label that arrives waits for the arriving marks. The steps inside one effect, a drop that
 overshoots and settles, are that effect's own curve over its stage.
 
-*Direction.* Some changes read better through a state in between: bars that stack before they
-merge into one. Such a keyframe is a chart of its own, so it is a planned layout like the two
-ends, and the change runs as two changes in a row. It is needed for merges, splits and some
-changes of shape, and waits for them.
+*Direction.* A change is read best one cause at a time. Every frame stays a true chart: a mark
+always moves with its axis, never ahead of it or behind it. What can be split is the cause. When
+the data changes and the axis rescales in the same update, the axis rescales first with the marks
+keeping their values, then the values change under the new axis. Simple changes keep running
+together.
+
+Three things can be chosen, each on top of what Flint decides:
+
+- **When.** The stages of a change and their order, one cause per stage.
+- **How.** The effect that draws each kind of change, and its easing. An effect is stated against
+  what every item has, never a mark type. Flint's defaults never show a value the data does not
+  hold. An author may choose otherwise.
+- **Between chart types.** A change of chart is one more kind of change: of coordinates (bars to a
+  pie), of aggregation (segments to totals) or of orientation (columns to rows). Each has named
+  effects (curl, dissolve, turn, cross-fade), not one per pair of charts.
+
+A preset names a set of these choices, as an interaction preset does.
+
+A state in between, such as bars that stack before they merge, is a chart of its own. A sequence
+of states is several changes in a row, each planned like any chart. Timing and states stay
+separate.
 
 A first paint builds each mark from its own zero. It has nothing earlier to contradict, so a bar
 may grow and a line may draw.
