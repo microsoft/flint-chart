@@ -1225,7 +1225,14 @@ export function mountVegaInteractions(
     const lastPointTargets = new WeakSet<SemanticTargetRef>();
     // The selector a resolved target came from, so it can run again over new rows.
     const selectorOf = new WeakMap<object, UpdateTarget>();
-    const resolveUpdateTarget = (target: UpdateTarget, oneMark = false): SemanticTargetRef | null => {
+    /**
+     * `oneMark` finds the one mark a note anchors to. `reread` reads an element's value again from
+     * the marks its keys name, since a mark keeps its key while its rows change (a histogram bin).
+     */
+    const resolveUpdateTarget = (
+        target: UpdateTarget,
+        { oneMark = false, reread = false }: { oneMark?: boolean; reread?: boolean } = {},
+    ): SemanticTargetRef | null => {
         if (!('select' in target)) {
             if (target.visual.kind === 'axis') {
                 const elements = target.elements.filter((element) => {
@@ -1256,21 +1263,25 @@ export function mountVegaInteractions(
             }
             const renderedKeys = drawnKeys();
             let drawnHits: RenderHit[] | undefined;
-            const elements = target.elements.flatMap((element) => {
-                const held = semanticElementRenderKeys(element);
-                if (held.some((key) => renderedKeys.has(key))) return [element];
-                const hits = drawnHits ??= allHits();
-                const identity = elementIdentity();
-                // An element is what its identity says; a measure that changed does not make it another one.
+            // An element is what its identity says; a measure that changed does not make it another one.
+            const sameElement = (element: SemanticElement, hits: readonly RenderHit[]): RenderHit[] => {
                 const value = valueInColumns(element.value as Record<string, unknown>, plan.value);
-                const named = identity.filter((field) => field in value);
+                const named = elementIdentity().filter((field) => field in value);
                 const byIdentity = named.length > 0
                     ? hits.filter((hit) => named.every((field) => sameValue(hit.datum[field], value[field])))
                     : [];
-                const matched = byIdentity.length > 0
+                return byIdentity.length > 0
                     ? byIdentity
                     : hits.filter((hit) => (element.records?.length ? element.records : [value]).some((record) =>
                         Object.entries(record).every(([field, recorded]) => sameValue(hit.datum[field], recorded))));
+            };
+            const elements = target.elements.flatMap((element) => {
+                const drawn = new Set(semanticElementRenderKeys(element).filter((key) => renderedKeys.has(key)));
+                if (drawn.size > 0 && !reread) return [element];
+                const hits = drawnHits ??= allHits();
+                const matched = drawn.size > 0
+                    ? hits.filter((hit) => drawn.has(hit.datum[INTERACTION_KEY] as string))
+                    : sameElement(element, hits);
                 const keys = matched.map((hit) => hit.datum[INTERACTION_KEY]).filter((key): key is string => typeof key === 'string');
                 if (keys.length === 0) return [];
                 const resolved = resolve
@@ -1324,7 +1335,7 @@ export function mountVegaInteractions(
      * target that finds nothing is kept, so its elements light again when they return.
      */
     const refreshHeldTargets = (): void => {
-        const refresh = (target: UpdateTarget): UpdateTarget => ('select' in target ? target : resolveUpdateTarget(target) ?? target);
+        const refresh = (target: UpdateTarget): UpdateTarget => ('select' in target ? target : resolveUpdateTarget(target, { reread: true }) ?? target);
         for (const layer of [retainedUpdates, previewUpdates]) {
             for (const [id, update] of layer) {
                 layer.set(id, {
@@ -1375,7 +1386,7 @@ export function mountVegaInteractions(
         for (const op of update.ops.map(canonicalUpdateOp)) {
             if (op.op === 'set-style') {
                 const targets = op.targets.flatMap((target) => {
-                    const resolved = resolveUpdateTarget(target);
+                    const resolved = resolveUpdateTarget(target, { reread: held });
                     if (!resolved) {
                         unresolvedTargets.push(target);
                         return [];
@@ -1386,7 +1397,7 @@ export function mountVegaInteractions(
                 if (targets.length > 0 || op.targets.length === 0) ops.push({ ...op, targets });
             } else if (op.op === 'annotate-text' && op.value !== null) {
                 // A note anchors to one mark, which a set does not name.
-                const target = 'select' in op.target && isWhereSelector(op.target) ? null : resolveUpdateTarget(op.target, true);
+                const target = 'select' in op.target && isWhereSelector(op.target) ? null : resolveUpdateTarget(op.target, { oneMark: true, reread: held });
                 if (!target || target.elements.length !== 1) unresolvedTargets.push(op.target);
                 else {
                     resolvedTargets += 1;
@@ -1405,7 +1416,7 @@ export function mountVegaInteractions(
                 else ops.push(op);
             } else if (op.op === 'annotate-enclosure' && op.value !== null) {
                 const targets = op.value.targets.flatMap((target) => {
-                    const resolved = resolveUpdateTarget(target);
+                    const resolved = resolveUpdateTarget(target, { reread: held });
                     if (!resolved || resolved.elements.length === 0) {
                         unresolvedTargets.push(target);
                         return [];
@@ -1444,7 +1455,7 @@ export function mountVegaInteractions(
                         continue;
                     }
                     const targets = component.targets.flatMap((unresolved) => {
-                        const target = resolveUpdateTarget(unresolved);
+                        const target = resolveUpdateTarget(unresolved, { reread: held });
                         if (!target) {
                             unresolvedTargets.push(unresolved);
                             return [];
