@@ -455,13 +455,34 @@ function planBend(partners: readonly { cartesian: MorphItem; polar: MorphItem }[
             backward > 0 ? Math.max(behindRoom, 0) / (radius * backward) : Infinity,
         );
     };
+    // Across the strip, the curl turns toward the ring's centre, and stays within what the two charts
+    // cover that way, or the straight strip's own depth where it reaches farther.
+    const side: Point = [-along[1], along[0]];
+    const sideOf = (point: Point): number => point[0] * side[0] + point[1] * side[1];
+    const across = Math.max(
+        sideOf([cx, cy]) + outer,
+        ...outlines.flat().map(sideOf),
+        sideOf(anchor0) + depth0,
+    );
+    // The longest scale at which a side holding `arm` of the strip, curled through `arm` of the bend,
+    // reaches no farther than `room` across: an arc of radius 1 curled through `angle` reaches
+    // `1 - cos(angle)` across, a whole diameter once it passes a half turn.
+    const narrowest = (arm: number, bent: number, room: number): number => {
+        const curled = arm * bent;
+        if (curled < 1e-6) return Infinity;
+        const reach = (length / bent) * (1 - Math.cos(Math.min(curled, Math.PI)));
+        return reach > 1e-9 ? Math.max(room, 0) / reach : Infinity;
+    };
     // The strip grows from its own length to the ring's as it curls, no faster than either side may.
     const scaleAt = (k: number): number => {
         const at = mix(alongOf(anchor0), alongOf(anchor1), k);
+        const room = across - mix(sideOf(anchor0), sideOf(anchor1), k) + 1e-6;
         return Math.min(
             mix(scale0, 1, k),
             longest(1 - anchor, sweep * k, ahead - at, at - behind),
             longest(anchor, sweep * k, at - behind, ahead - at),
+            narrowest(1 - anchor, sweep * k, room),
+            narrowest(anchor, sweep * k, room),
         );
     };
     return {

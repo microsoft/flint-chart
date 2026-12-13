@@ -130,6 +130,25 @@ describe('a mark morph across a change of chart', () => {
         }
     });
 
+    it.each([
+        ['vertical bars to a pie', () => bars('y'), pie, 0],
+        ['horizontal bars to a pie', () => bars('x'), pie, 1],
+        ['vertical bars to a rose', () => bars('y'), rose, 1],
+        ['horizontal bars to a rose', () => bars('x'), rose, 0],
+    ] as const)('keeps the curl within what the two charts cover across it: %s', (_, from, to, axis) => {
+        const plan = planMorph(from(), to())!;
+        const across = (t: number) => plan.shapes.flatMap((shape) => shape.points(t).map((point) => point[axis]));
+        const ends = [...across(0), ...across(1)];
+        const [low, high] = [Math.min(...ends), Math.max(...ends)];
+        // A strip whose straight depth already meets the charts' edge passes it a little as it starts to bend.
+        const slack = 0.15 * (high - low);
+        for (const t of steps) {
+            const points = across(t);
+            expect(Math.min(...points)).toBeGreaterThanOrEqual(low - slack);
+            expect(Math.max(...points)).toBeLessThanOrEqual(high + slack);
+        }
+    });
+
     it('lays a wedge that ends where the ring opens at the far end of the strip', () => {
         const rows = [['Aland', 72, 26], ['Borea', 81, 45], ['Corvia', 64, 9], ['Dunmar', 75, 29]] as const;
         const total = rows.reduce((sum, [, , gdp]) => sum + gdp, 0);
