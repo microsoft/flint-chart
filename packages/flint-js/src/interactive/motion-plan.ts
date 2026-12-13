@@ -78,14 +78,28 @@ export function planStages(duration: number, needs: StageNeeds, easing?: Transit
     };
 }
 
-/** The share of a change of chart over which a part with no counterpart leaves, and over which one arrives. */
-const UNPAIRED_SHARE = 0.25;
+/** A stretch of a change, as the shares of its progress where it starts and where it ends. */
+export type ChangeWindow = readonly [start: number, end: number];
 
-/** How much of a part with no counterpart in the next chart still shows at `t`. */
-export const leavingShown = (t: number): number => 1 - clamp(t / UNPAIRED_SHARE);
+/**
+ * When the parts of a change of chart play: what has no counterpart in the next chart leaves in
+ * `leave`, what both draw moves in `move`, and what has none in the last arrives in `arrive`.
+ */
+export interface ChangeWindows {
+    readonly leave: ChangeWindow;
+    readonly move: ChangeWindow;
+    readonly arrive: ChangeWindow;
+}
 
-/** How much of a part with no counterpart in the last chart shows at `t`. */
-export const arrivingShown = (t: number): number => clamp((t - (1 - UNPAIRED_SHARE)) / UNPAIRED_SHARE);
+/** How far through `window` a change stands at `t`, from 0 to 1. */
+export const through = ([start, end]: ChangeWindow, t: number): number =>
+    (end > start ? clamp((t - start) / (end - start)) : t >= end ? 1 : 0);
+
+/** A change in one stage: what has no counterpart leaves over its first quarter and arrives over its last. */
+export const ONE_STAGE: ChangeWindows = { leave: [0, 0.25], move: [0, 1], arrive: [0.75, 1] };
+
+/** A cross-fade: everything leaves, moves and arrives over the whole change. */
+export const CROSS_FADE: ChangeWindows = { leave: [0, 1], move: [0, 1], arrive: [0, 1] };
 
 /** Which of `count` equal stages the clock stands in at `t`, and how far through it. */
 export function stageAt(t: number, count: number): { index: number; local: number } {

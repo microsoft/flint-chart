@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivingShown, identityOf, leavingShown, mixRgb, planStages, stageAt, valueOrder } from '../src/interactive/motion-plan';
+import { CROSS_FADE, identityOf, mixRgb, ONE_STAGE, planStages, stageAt, through, valueOrder } from '../src/interactive/motion-plan';
 import { transitionDuration, transitionEasing, validateTransition } from '../src/interactive/transition';
 
 describe('valueOrder', () => {
@@ -44,15 +44,20 @@ describe('stageAt', () => {
     });
 });
 
-describe('parts with no counterpart in a change of chart', () => {
-    it('leave over the first quarter and arrive over the last', () => {
-        expect(leavingShown(0)).toBe(1);
-        expect(leavingShown(0.125)).toBe(0.5);
-        expect(leavingShown(0.25)).toBe(0);
-        expect(leavingShown(0.9)).toBe(0);
-        expect(arrivingShown(0.5)).toBe(0);
-        expect(arrivingShown(0.875)).toBe(0.5);
-        expect(arrivingShown(1)).toBe(1);
+describe('the windows of a change of chart', () => {
+    it('leave over the first quarter and arrive over the last in one stage', () => {
+        expect(through(ONE_STAGE.leave, 0)).toBe(0);
+        expect(through(ONE_STAGE.leave, 0.125)).toBe(0.5);
+        expect(through(ONE_STAGE.leave, 0.9)).toBe(1);
+        expect(through(ONE_STAGE.arrive, 0.5)).toBe(0);
+        expect(through(ONE_STAGE.arrive, 0.875)).toBe(0.5);
+        expect(through(ONE_STAGE.arrive, 1)).toBe(1);
+    });
+
+    it('run over the whole change in a cross-fade, and a window of no length is a step', () => {
+        expect(through(CROSS_FADE.leave, 0.3)).toBeCloseTo(0.3);
+        expect(through([0.5, 0.5], 0.4)).toBe(0);
+        expect(through([0.5, 0.5], 0.5)).toBe(1);
     });
 });
 

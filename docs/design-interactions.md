@@ -192,7 +192,8 @@ So only what exists on both sides of a change moves, and what has no counterpart
 presence changed, not its value, and a bar that shrank to its baseline would say its value fell
 to zero. Flint never picks an effect that reads as another kind of change; an author may.
 An axis label is one case of each: it glides with its band and turns to its new angle, both
-quantities, and takes its new anchor at once. A title has no meaningful in-between and does not move.
+quantities, and takes its new anchor at once. A chart's title does not move; an axis title names
+its field and follows its axis when a change of chart moves it.
 
 *Proposed.* An effect is a name in the plan, and a drawer draws the names it knows. A further effect
 (a drop, a dissolve, a curved move, a number that counts) is a further name, stated against what
@@ -387,8 +388,11 @@ the chart through `surface.setInput(input)`, which `FlintChart` calls when its `
 The next chart mounts beside the one on screen, takes the host's layers and the filters, and
 the two hand over with the same `transition`, by the same rules. While they do, neither
 chart draws; a layer draws both, part by part, with the backend's own renderer. What the two
-share moves and resizes from one to the other: an axis label by its text, a tick or gridline by
-its value, a domain line by its axis, a title by its text, a legend entry by its value, a
+share moves and resizes from one to the other. An axis's title and labels are known by the field
+the axis draws and their text, so they follow the field to another side; its ticks and gridlines
+by the field, the scale and their value, since they stand across the scale's direction; and,
+where the field is unknown, each by its side. A domain line by its axis, a title by its text,
+a legend entry by its value, a
 group's box by its place.
 
 Marks that name the same element in both charts, by the identity both share, morph into each
@@ -416,9 +420,12 @@ together; bars that stop sharing one slide apart, then drop to their places. Bet
 rows there are three: the chart squashes onto its baseline, travels to the new one, and grows
 along the new axis.
 
-What has no counterpart fades out over the first quarter of the change and in over the last.
-Otherwise the marks have no counterparts either, and what has none cross-fades over the whole
-change, so the plot never stands empty. The chart's box moves from its size to the next chart's
+What has no counterpart plays in the stages the marks play: in one stage it fades out over the
+first quarter and in over the last; in two, out during the first and in during the second, while
+what both charts draw moves through both; between columns and rows, out while the bars squash,
+and in while they grow, while what both draw moves as they travel. When no marks morph, the
+marks have no counterparts either, and what has none cross-fades over the whole change, so the
+plot never stands empty. The chart's box moves from its size to the next chart's
 with them. A reader's own selections, hidden series and zoom start afresh, and a new
 `interaction_spec` needs a new mount. Past 1,000 items or parts on either side, the two charts
 cross-fade.

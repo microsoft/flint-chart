@@ -338,6 +338,10 @@ describe('many items and one', () => {
 });
 
 describe('columns and rows', () => {
+    it('plays the frame\'s parts in the bars\' stages: leaving while they squash, moving while they travel, arriving while they grow', () => {
+        expect(planMorph(bars('y'), bars('x'))!.windows).toEqual({ leave: [0, 1 / 3], move: [1 / 3, 2 / 3], arrive: [2 / 3, 1] });
+    });
+
     it('squash onto their baseline, travel, and grow along the new axis, as boxes while they shrink and grow', () => {
         const shapes = planMorph(bars('y'), bars('x'))!.shapes;
         for (const shape of shapes) {

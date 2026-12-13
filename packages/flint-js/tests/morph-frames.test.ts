@@ -24,6 +24,20 @@ describe('frame parts across a change of chart', () => {
         expect(poses(1).to[0]!.opacity).toBe(1);
     });
 
+    it('lets parts leave, move and arrive in the windows the marks play their stages in', () => {
+        // Bars that turn: they squash, travel, and grow.
+        const turn = { leave: [0, 1 / 3], move: [1 / 3, 2 / 3], arrive: [2 / 3, 1] } as const;
+        const poses = planFrames([part('old', 0, 0), part('title', 0, 0)], [part('new', 0, 0), part('title', 30, 0)], new Set(), turn);
+        expect(poses(1 / 6).from[0]!.opacity).toBeCloseTo(0.5);
+        expect(poses(1 / 3).from[0]!.opacity).toBe(0);
+        expect(poses(1 / 3).from[1]!.dx).toBe(0);
+        expect(poses(0.5).to[1]!.dx).toBeCloseTo(-15);
+        expect(poses(2 / 3).to[1]!.dx).toBeCloseTo(0);
+        expect(poses(2 / 3).to[0]!.opacity).toBe(0);
+        expect(poses(5 / 6).to[0]!.opacity).toBeCloseTo(0.5);
+        expect(poses(1).to[0]!.opacity).toBe(1);
+    });
+
     it('cross-fades parts without a counterpart over the whole change when no marks morph', () => {
         const half = planFrames([part(undefined, 0, 0)], [part(undefined, 0, 0)], NO_MORPH)(0.5);
         expect(half.from[0]!.opacity).toBe(0.5);

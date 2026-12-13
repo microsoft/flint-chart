@@ -1,5 +1,5 @@
 import { easingCurve, mixNumbersInText, runMotion } from './transition';
-import { arrivingShown, identityOf, leavingShown, MAX_MORPHED_ITEMS, mixRgb, stageAt } from './motion-plan';
+import { CROSS_FADE, identityOf, MAX_MORPHED_ITEMS, mixRgb, ONE_STAGE, stageAt, through, type ChangeWindows } from './motion-plan';
 import type { TransitionEasing } from './types';
 import { drawnRings, edgesAt, type DrawnPath } from './drawn-path';
 
@@ -830,7 +830,7 @@ export function planMorph(
     from: MorphScene,
     to: MorphScene,
     ease: (t: number) => number = (t) => t,
-): { shapes: MorphShape[]; drawn: ReadonlySet<unknown>; stages: number } | undefined {
+): { shapes: MorphShape[]; drawn: ReadonlySet<unknown>; stages: number; windows: ChangeWindows } | undefined {
     if (from.items.length > MAX_MORPHED_ITEMS || to.items.length > MAX_MORPHED_ITEMS) return undefined;
     const pairs = pairItems(from, to);
     if (!pairs) return undefined;
@@ -855,6 +855,8 @@ export function planMorph(
     const opacityOf = (item: MorphItem | undefined) => num(item?.values.opacity, 1) * num(item?.values.fillOpacity, 1);
     const grounds = { from: groundMatcher(from.ground), to: groundMatcher(to.ground) };
     const fans = planFans(pairs, ease, grounds);
+    const stages = bends ? 2 : axisStages === 'turn' ? 3 : axisStages || fans.many.size > 0 ? 2 : 1;
+    const windows = stageWindows(stages);
     const shapes = pairs.map((pair): MorphShape => {
         const fanned = fans.many.get(pair);
         if (fanned) return fanned;
@@ -914,10 +916,12 @@ export function planMorph(
         return {
             points,
             fill: (t) => (both ? mixColour(fillOf(pair.from), fillOf(pair.to), ease(t)) : fillOf(pair.from ?? pair.to)),
-            // A lone item leaves in the first quarter or arrives in the last, as the frame's parts do.
+            // A lone item leaves while the change leaves and arrives while it arrives, as the frame's parts do.
             opacity: (t) => {
-                if (!both) return pair.from ? opacityOf(pair.from) * leavingShown(t) : opacityOf(pair.to) * arrivingShown(t);
-                const share = pair.copy === 'merge' ? 1 - arrivingShown(t) : pair.copy === 'split' ? 1 - leavingShown(t) : 1;
+                const leaving = 1 - ease(through(windows.leave, t));
+                const arriving = ease(through(windows.arrive, t));
+                if (!both) return pair.from ? opacityOf(pair.from) * leaving : opacityOf(pair.to) * arriving;
+                const share = pair.copy === 'merge' ? 1 - arriving : pair.copy === 'split' ? 1 - leaving : 1;
                 return mix(opacityOf(pair.from), opacityOf(pair.to), ease(t)) * share;
             },
         };
@@ -927,8 +931,19 @@ export function planMorph(
         ...grounds.from.taken.map((item) => item.source),
         ...grounds.to.taken.map((item) => item.source),
     ].filter((item) => item !== undefined));
-    const stages = bends ? 2 : axisStages === 'turn' ? 3 : axisStages || fans.many.size > 0 ? 2 : 1;
-    return { shapes: [...fans.one, ...shapes], drawn, stages };
+    return { shapes: [...fans.one, ...shapes], drawn, stages, windows };
+}
+
+/**
+ * When a change of `stages` leaves, moves and arrives. In one stage, what has no counterpart leaves
+ * over its first quarter and arrives over its last. In two, it leaves in the first and arrives in the
+ * second, while what both charts draw moves through both. In three (bars that turn: they squash,
+ * travel, and grow), it leaves while the bars squash, moves while they travel, and arrives while they grow.
+ */
+function stageWindows(stages: number): ChangeWindows {
+    if (stages === 3) return { leave: [0, 1 / 3], move: [1 / 3, 2 / 3], arrive: [2 / 3, 1] };
+    if (stages === 2) return { leave: [0, 1 / 2], move: [0, 1], arrive: [1 / 2, 1] };
+    return ONE_STAGE;
 }
 
 /** An SVG layer that draws `from` turning into `to`; `render(t)` draws the frame at t in [0, 1]. */
@@ -936,7 +951,7 @@ export function buildMorph(
     from: MorphScene,
     to: MorphScene,
     ease?: (t: number) => number,
-): { element: SVGSVGElement; render(t: number): void; drawn: ReadonlySet<unknown>; stages: number } | undefined {
+): { element: SVGSVGElement; render(t: number): void; drawn: ReadonlySet<unknown>; stages: number; windows: ChangeWindows } | undefined {
     const plan = planMorph(from, to, ease);
     if (!plan) return undefined;
     const element = document.createElementNS(SVG_NS, 'svg');
@@ -960,7 +975,7 @@ export function buildMorph(
     });
     const render = (t: number): void => { for (const draw of drawers) draw(t); };
     render(0);
-    return { element, render, drawn: plan.drawn, stages: plan.stages };
+    return { element, render, drawn: plan.drawn, stages: plan.stages, windows: plan.windows };
 }
 
 
@@ -1017,18 +1032,20 @@ function colourBetween(from: string | undefined, to: string | undefined, t: numb
 
 /**
  * Each part's pose at `t`, on both sides. A part with a counterpart moves from where the last
- * chart drew it to where the next one draws it, drawn by the last chart until halfway and by
- * the next after. A part showing an item in `morphDraws` is left to the mark morph. One without
- * a counterpart leaves over the first quarter or arrives over the last while the marks morph;
- * when they do not, the marks are such parts too, and those cross-fade over the whole duration
- * so the plot never stands empty.
+ * chart drew it to where the next one draws it over the marks' move, drawn by the last chart
+ * until halfway through it and by the next after. A part showing an item in `morphDraws` is left
+ * to the mark morph. One without a counterpart leaves while the marks leave and arrives while
+ * they arrive, in the `windows` the mark morph plays its stages in; when no marks morph, the
+ * marks are such parts too, and everything cross-fades over the whole duration so the plot never
+ * stands empty. `ease` shapes each window.
  */
 export function planFrames(
     from: readonly FramePart[],
     to: readonly FramePart[],
     morphDraws?: ReadonlySet<unknown>,
+    windows: ChangeWindows = morphDraws !== undefined ? ONE_STAGE : CROSS_FADE,
+    ease: (t: number) => number = (t) => t,
 ): (t: number) => { from: FramePose[]; to: FramePose[] } {
-    const morphed = morphDraws !== undefined;
     const drawn = (part: FramePart): boolean => part.item === undefined || !morphDraws?.has(part.item);
     const waiting = new Map<string, number[]>();
     from.forEach((part, index) => {
@@ -1044,8 +1061,9 @@ export function planFrames(
         fromMatch.set(match, index);
         toMatch.set(index, match);
     });
-    const leave = (t: number): number => (morphed ? leavingShown(t) : 1 - t);
-    const arrive = (t: number): number => (morphed ? arrivingShown(t) : t);
+    const leave = (t: number): number => 1 - ease(through(windows.leave, t));
+    const arrive = (t: number): number => ease(through(windows.arrive, t));
+    const moved = (t: number): number => ease(through(windows.move, t));
     const still = (part: FramePart, opacity: number): FramePose => ({ dx: 0, dy: 0, width: part.width, height: part.height, opacity });
     // A matched pair shares one pose, from the last chart's part at 0 to the next one's at 1, its
     // colours mixed. A text pair also turns and resizes about its centre; its two copies trade
@@ -1065,20 +1083,23 @@ export function planFrames(
             ...(stroke ? { stroke } : {}),
         };
     };
-    return (t) => ({
-        from: from.map((part, index) => {
-            if (!drawn(part)) return still(part, 0);
-            const match = fromMatch.get(index);
-            if (match === undefined) return still(part, leave(t));
-            return between(part, to[match]!, t, part, t < 0.5 ? 1 : 0);
-        }),
-        to: to.map((part, index) => {
-            if (!drawn(part)) return still(part, 0);
-            const match = toMatch.get(index);
-            if (match === undefined) return still(part, arrive(t));
-            return between(from[match]!, part, t, part, t < 0.5 ? 0 : 1);
-        }),
-    });
+    return (t) => {
+        const m = moved(t);
+        return {
+            from: from.map((part, index) => {
+                if (!drawn(part)) return still(part, 0);
+                const match = fromMatch.get(index);
+                if (match === undefined) return still(part, leave(t));
+                return between(part, to[match]!, m, part, m < 0.5 ? 1 : 0);
+            }),
+            to: to.map((part, index) => {
+                if (!drawn(part)) return still(part, 0);
+                const match = toMatch.get(index);
+                if (match === undefined) return still(part, arrive(t));
+                return between(from[match]!, part, m, part, m < 0.5 ? 0 : 1);
+            }),
+        };
+    };
 }
 
 export interface ChartSwap {
@@ -1122,13 +1143,13 @@ export async function transitionBetween({ from, to, stage, duration, easing, onF
     const toScene = to.source?.morphScene?.();
     const ease = easingCurve(easing);
     const morph = fromScene && toScene ? buildMorph(fromScene, toScene, ease) : undefined;
-    const poses = planFrames(fromFrame.parts, toFrame.parts, morph?.drawn);
+    const poses = planFrames(fromFrame.parts, toFrame.parts, morph?.drawn, morph?.windows, ease);
     const size = { width: Math.max(fromFrame.width, toFrame.width), height: Math.max(fromFrame.height, toFrame.height) };
     const fromLayer = fromFrame.draw(stage, size, true);
     const toLayer = toFrame.draw(stage, size, false);
     // The morph eases each of its stages itself, so it takes the clock's own progress.
     const drawFrame = (t: number): void => {
-        const pose = poses(ease(t));
+        const pose = poses(t);
         fromLayer.render(pose.from);
         toLayer.render(pose.to);
         morph?.render(t);
