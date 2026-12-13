@@ -904,12 +904,16 @@ function turnLabels(vegaSpec: Record<string, any>, axis: Record<string, any>, en
     };
 }
 
-/** The tick values a motion holds a continuous axis at: both sides' values, each label's text, and which side each is on. */
+/**
+ * The tick values a motion holds a continuous axis at: both sides' values, which side each tick is
+ * on, and the text each label shows on each side. A label with no text on a side is not shown there.
+ */
 export interface HeldTicks {
     readonly values: readonly unknown[];
-    readonly text: Readonly<Record<string, string>>;
     readonly from: Readonly<Record<string, true>>;
     readonly to: Readonly<Record<string, true>>;
+    readonly fromText: Readonly<Record<string, string>>;
+    readonly toText: Readonly<Record<string, string>>;
 }
 
 export const axisTicksSignal = (scale: string): string => `__flint_ticks_${scale.replace(/\W/g, '_')}`;
@@ -917,8 +921,9 @@ export const axisTicksSignal = (scale: string): string => `__flint_ticks_${scale
 /**
  * Lets a committed change carry each continuous axis's ticks across: while it runs, an axis draws
  * the values on both sides, placed by the moving scale. A value on both sides moves; one on a
- * single side fades with the move, out or in; each label keeps the text it shows at rest. At
- * rest the hold is null and the axis draws its own ticks.
+ * single side fades with the move, out or in. A label fades by the sides it shows on, apart from
+ * its tick, and a label whose text differs between the sides says the old text until the middle
+ * of the move, then the new. At rest the hold is null and the axis draws its own ticks.
  */
 export function injectAxisTickMotion(vegaSpec: Record<string, any>): string[] {
     if (!compiledWithMotion(vegaSpec)) return [];
@@ -945,7 +950,13 @@ export function injectAxisTickMotion(vegaSpec: Record<string, any>): string[] {
             const own = restOf(axis.values, `${place}_values`);
             axis.values = { signal: `${hold} ? ${hold}.values : ${own}` };
             const key = 'toString(toNumber(datum.value))';
-            const side = `(${hold}.from[${key}] && ${hold}.to[${key}] ? 1 : ${hold}.to[${key}] ? ${SCENE_T_SIGNAL} : ${hold}.from[${key}] ? 1 - ${SCENE_T_SIGNAL} : 1)`;
+            const sides = (from: string, to: string, neither: string): string =>
+                `(${from} && ${to} ? 1 : ${to} ? ${SCENE_T_SIGNAL} : ${from} ? 1 - ${SCENE_T_SIGNAL} : ${neither})`;
+            const tickSide = sides(`${hold}.from[${key}]`, `${hold}.to[${key}]`, '1');
+            const fromText = `${hold}.fromText[${key}]`;
+            const toText = `${hold}.toText[${key}]`;
+            const labelSide = sides(`isString(${fromText})`, `isString(${toText})`, '0');
+            const said = `(isString(${fromText}) && (${SCENE_T_SIGNAL} < 0.5 || !isString(${toText})) ? ${fromText} : ${toText})`;
             const encode: Record<string, any> = { ...(axis.encode ?? {}) };
             // The fade is laid on the fill or stroke opacity, which Vega's overlap removal leaves alone.
             for (const part of ['labels', 'ticks', 'grid'] as const) {
@@ -953,10 +964,10 @@ export function injectAxisTickMotion(vegaSpec: Record<string, any>): string[] {
                 const channel = part === 'labels' ? 'fillOpacity' : 'strokeOpacity';
                 const base = update[channel] === undefined ? '1' : ruleExpression(update[channel]);
                 if (base === undefined) continue;
-                update[channel] = { signal: `(${base}) * (${hold} ? ${side} : 1)` };
+                update[channel] = { signal: `(${base}) * (${hold} ? ${part === 'labels' ? labelSide : tickSide} : 1)` };
                 if (part === 'labels') {
                     const text = update.text === undefined ? 'datum.label' : ruleExpression(update.text);
-                    if (text !== undefined) update.text = { signal: `${hold} && isString(${hold}.text[${key}]) ? ${hold}.text[${key}] : (${text})` };
+                    if (text !== undefined) update.text = { signal: `${hold} && isString(${said}) ? ${said} : (${text})` };
                 }
                 encode[part] = { ...(encode[part] ?? {}), update };
             }

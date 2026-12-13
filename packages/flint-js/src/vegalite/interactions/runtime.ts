@@ -85,6 +85,7 @@ import {
     axisExtentsAtRest,
     axisTicksShown,
     axisTicksSignal,
+    type HeldTicks,
     viewRoom,
     type ViewRoom,
 } from './scene-motion';
@@ -2045,10 +2046,11 @@ export function mountVegaInteractions(
             const values = new Map([...before.values, ...after.values]);
             view.signal(axisTicksSignal(scale), {
                 values: [...values.values()].sort((a, b) => +(a as number) - +(b as number)),
-                text: { ...before.text, ...after.text },
                 from: Object.fromEntries([...before.values.keys()].map((key) => [key, true])),
                 to: Object.fromEntries([...after.values.keys()].map((key) => [key, true])),
-            });
+                fromText: before.text,
+                toText: after.text,
+            } satisfies HeldTicks);
         }
     };
     let outlineGeneration = 0;

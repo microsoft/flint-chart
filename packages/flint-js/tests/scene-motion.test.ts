@@ -529,7 +529,13 @@ describe('scene motion', () => {
         expect(rest).toEqual((plain.scenegraph() as any).root.items[0].items[0].items[0].items
             .find((mark: any) => mark.role === 'axis-label').items.map((item: any) => `${item.text}:${item.opacity}`));
 
-        const hold = { values: [0, 40, 50, 80, 100, 120], text: { 40: 'forty' }, from: { 0: true, 50: true, 100: true }, to: { 0: true, 40: true, 80: true, 120: true } };
+        const hold = {
+            values: [0, 40, 50, 80, 100, 120],
+            from: { 0: true, 50: true, 100: true },
+            to: { 0: true, 40: true, 80: true, 120: true },
+            fromText: { 0: '0', 50: '50', 100: '100' },
+            toText: { 0: '0', 40: 'forty', 80: '80', 120: '120' },
+        };
         view.signal(axisTicksSignal('y'), hold).signal(SCENE_T_SIGNAL, 0.25);
         await view.runAsync();
         expect(faded()).toEqual(['0:1', 'forty:0.25', '50:0.75', '80:0.25', '100:0.75', '120:0.25']);
@@ -538,6 +544,39 @@ describe('scene motion', () => {
         view.signal(axisTicksSignal('y'), null).signal(SCENE_T_SIGNAL, 1);
         await view.runAsync();
         expect(labels()).toEqual(rest);
+    });
+
+    it('fades a held label by the sides it shows on, apart from its tick, and switches its words at the middle', async () => {
+        const spec: Record<string, any> = {
+            width: 100,
+            height: 100,
+            signals: [{ name: SCENE_T_SIGNAL, value: 1 }],
+            scales: [{ name: 'y', type: 'linear', domain: [0, 100], range: 'height' }],
+            axes: [{ scale: 'y', orient: 'left', values: [0, 50, 100] }],
+        };
+        injectAxisTickMotion(spec);
+        const view = new View(parse(spec), { renderer: 'none' });
+        await view.runAsync();
+        const items = (role: string): any[] => (view.scenegraph() as any).root.items[0].items[0].items[0].items
+            .find((mark: any) => mark.role === role).items;
+        const labels = (): string[] => items('axis-label').map((item: any) => `${item.text}:${item.fillOpacity}`);
+        const ticks = (): number[] => items('axis-tick').map((item: any) => item.strokeOpacity);
+        const hold = {
+            values: [0, 50, 100],
+            from: { 0: true, 50: true, 100: true },
+            to: { 0: true, 50: true, 100: true },
+            fromText: { 0: '0', 50: '50', 100: '100' },
+            toText: { 0: '0', 100: 'one hundred' },
+        };
+        view.signal(axisTicksSignal('y'), hold).signal(SCENE_T_SIGNAL, 0.25);
+        await view.runAsync();
+        expect(labels()).toEqual(['0:1', '50:0.75', '100:1']);
+        expect(ticks()).toEqual([1, 1, 1]);
+
+        view.signal(SCENE_T_SIGNAL, 0.75);
+        await view.runAsync();
+        expect(labels()).toEqual(['0:1', '50:0.25', 'one hundred:1']);
+        expect(ticks()).toEqual([1, 1, 1]);
     });
 
     it('keeps a planned tick count in a signal of its own, so a new room sets it in place', () => {
