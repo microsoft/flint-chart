@@ -296,7 +296,9 @@ function pairItems(from: MorphScene, to: MorphScene): Pair[] | undefined {
  * their bands); the strip then curls about the polar centre until it closes into the wedges.
  */
 interface Bend {
-    /** Where a polar point stands at bend `k`: 0 the straight strip, 1 the polar chart. */
+    /** A polar item's outline, its angles laid out from where the ring opens. */
+    place(item: MorphItem): (u: number, v: number) => Polar;
+    /** Where a point of a placed outline stands at bend `k`: 0 the straight strip, 1 the polar chart. */
     at(point: Polar, k: number): Point;
 }
 
@@ -332,7 +334,21 @@ function planBend(partners: readonly { cartesian: MorphItem; polar: MorphItem }[
         while (at > a0 + 2 * Math.PI + 1e-6) at -= 2 * Math.PI;
         return at;
     };
-    const corners = wedges.flatMap(cornersOf).map(([angle, radius]): Polar => [unwrap(angle), radius]);
+    // A wedge is laid out about its middle, which never lies on the opening, so a wedge that ends
+    // where the ring opens ends at the far end of the strip, not the near one.
+    const place = (item: MorphItem): ((u: number, v: number) => Polar) => {
+        const at = polarPlace(item)!;
+        const middle = at(0.5, 0.5)[0];
+        const shift = unwrap(middle) - middle;
+        return (u, v) => {
+            const [angle, radius] = at(u, v);
+            return [angle + shift, radius];
+        };
+    };
+    const corners = wedges.flatMap((item) => {
+        const at = place(item);
+        return [at(0, 0), at(1, 0), at(0, 1), at(1, 1)];
+    });
     const a1 = Math.max(...corners.map(([angle]) => angle));
     const outer = Math.max(...corners.map(([, radius]) => radius));
     const inner = Math.min(...corners.map(([, radius]) => radius));
@@ -369,11 +385,42 @@ function planBend(partners: readonly { cartesian: MorphItem; polar: MorphItem }[
     const turn0 = Math.atan2(along[0], -along[1]);
     const turn1 = a0 + anchor * sweep + Math.PI / 2;
     const turn = ((((turn1 - turn0) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    // Along the strip, the curl stays within what the two charts cover, or the straight strip where it is longer.
+    const alongOf = (point: Point): number => point[0] * along[0] + point[1] * along[1];
+    const covered = along[axis]! > 0 ? [low, high] : [-high, -low];
+    const ahead = Math.max(covered[1]!, alongOf(anchor0) + (1 - anchor) * span);
+    const behind = Math.min(covered[0]!, alongOf(anchor0) - anchor * span);
+    // An arc of radius 1 leaving along its tangent and curling through `angle` reaches this far ahead,
+    // and, once it curls past a half turn, this far back.
+    const forth = (angle: number): number => Math.sin(Math.min(angle, Math.PI / 2));
+    const back = (angle: number): number => (angle > Math.PI ? Math.sin(Math.min(angle, 1.5 * Math.PI) - Math.PI) : 0);
+    // The longest scale at which a side holding `arm` of the strip, curled through `arm` of the bend,
+    // reaches no farther than `room` ahead of it and `behindRoom` behind.
+    const longest = (arm: number, bent: number, room: number, behindRoom: number): number => {
+        const curled = arm * bent;
+        if (curled < 1e-6) return Infinity;
+        const radius = length / bent;
+        const backward = back(curled);
+        return Math.min(
+            Math.max(room, 0) / (radius * forth(curled)),
+            backward > 0 ? Math.max(behindRoom, 0) / (radius * backward) : Infinity,
+        );
+    };
+    // The strip grows from its own length to the ring's as it curls, no faster than either side may.
+    const scaleAt = (k: number): number => {
+        const at = mix(alongOf(anchor0), alongOf(anchor1), k);
+        return Math.min(
+            mix(scale0, 1, k),
+            longest(1 - anchor, sweep * k, ahead - at, at - behind),
+            longest(anchor, sweep * k, at - behind, ahead - at),
+        );
+    };
     return {
+        place,
         at([angle, radius], k) {
-            const scale = mix(scale0, 1, k);
+            const scale = scaleAt(k);
             const reach = mix(reach0, 1, k);
-            const share = (unwrap(angle) - a0) / sweep - anchor;
+            const share = (angle - a0) / sweep - anchor;
             const depth = outer - radius;
             // In the strip's own frame the anchor on its outer edge sits at the origin, its angle runs
             // up and its centre of curvature lies to the right, `outer / k` away at this bend.
@@ -717,7 +764,7 @@ export function planMorph(
         const bend = polarItem && bends?.get(polarItem);
         if (bend && pair.from && pair.to) {
             const cartesian = backwards ? end! : start!;
-            const wedge = walk(polarPlace(backwards ? pair.from : pair.to)!);
+            const wedge = walk(bend.place(polarItem));
             const strip = wedge.map((point) => bend.at(point, 0));
             // Forward: gather into the strip over the first half, bend over the second.
             const forward = (t: number): Point[] => {

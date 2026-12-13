@@ -12,6 +12,12 @@ const TEXT_ROLES = new Set(['axis-label', 'axis-title', 'title-text', 'title-sub
 const textOf = (item: any): string => (Array.isArray(item.text) ? item.text.join(' ') : String(item.text ?? '')).replace(/\s+/g, ' ').trim();
 const valueOf = (value: unknown): string => (value instanceof Date ? String(value.getTime()) : String(value));
 
+const visible = (colour: unknown, opacity: unknown): boolean =>
+    Boolean(colour) && colour !== 'transparent' && colour !== 'none' && opacity !== 0;
+/** Whether a group's box shows on screen: a fill or a stroke that is not transparent. */
+const paints = (item: any): boolean =>
+    item.opacity !== 0 && (visible(item.fill, item.fillOpacity) || (visible(item.stroke, item.strokeOpacity) && item.strokeWidth !== 0));
+
 /** What a frame item shows, by meaning: an axis label by its text, a gridline by its value, a title by its text. */
 function partKey(role: string, item: any, orient: string): string | undefined {
     if (AXIS_VALUE_ROLES.has(role)) return `${role}|${orient}|${valueOf(item.datum?.value)}`;
@@ -57,8 +63,9 @@ export function captureFrameScene(
             items.forEach((item, index) => {
                 const itemOrient = mark.role === 'axis' ? String(item.orient ?? '') : orient;
                 const groupPath = `${path}/${mark.role}:${itemOrient || index}`;
-                // A group's bounds reach over its axes and legends; its own box is what it draws.
-                parts.push({
+                // A group's bounds reach over its axes and legends; its own box is what it draws, and a
+                // box that paints nothing is no part.
+                if (paints(item)) parts.push({
                     key: `group|${groupPath}`,
                     x: gx + (item.x ?? 0),
                     y: gy + (item.y ?? 0),
@@ -171,16 +178,16 @@ function drawParts(
         wrapperItem.items.push(mark);
         return { part, wrapper, wrapperItem, copies: mark.items as any[] };
     });
+    // Every part stays in the scene, a hidden one at no opacity: Vega's renderer clears a group's
+    // children by count, so a part taken out of the list could stay drawn.
+    rootItem.items = posed.map(({ wrapper }) => wrapper);
     return {
         render(poses) {
-            rootItem.items = [];
-            posed.forEach(({ part, wrapper, wrapperItem, copies }, index) => {
-                const pose = poses[index];
-                if (!pose || pose.opacity <= 0) return;
+            posed.forEach(({ part, wrapperItem, copies }, index) => {
+                const pose = poses[index] ?? { dx: 0, dy: 0, width: part.width, height: part.height, opacity: 0 };
                 wrapperItem.x = part.gx + pose.dx;
                 wrapperItem.y = part.gy + pose.dy;
                 copies.forEach((copy, at) => poseItem(copy, part.items[at], part, pose));
-                rootItem.items.push(wrapper);
             });
             renderer.render(rootMark);
         },

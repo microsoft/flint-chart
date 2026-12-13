@@ -114,6 +114,46 @@ describe('a mark morph across a change of chart', () => {
     });
 
     it.each([
+        ['vertical bars to a pie', () => bars('y'), pie, 1],
+        ['horizontal bars to a pie', () => bars('x'), pie, 0],
+        ['vertical bars to a rose', () => bars('y'), rose, 0],
+        ['horizontal bars to a rose', () => bars('x'), rose, 1],
+    ] as const)('keeps the strip within what the two charts cover along it as it curls: %s', (_, from, to, axis) => {
+        const plan = planMorph(from(), to())!;
+        const along = (t: number) => plan.shapes.flatMap((shape) => shape.points(t).map((point) => point[axis]));
+        const ends = [...along(0), ...along(1)];
+        const [low, high] = [Math.min(...ends), Math.max(...ends)];
+        for (const t of steps) {
+            const points = along(t);
+            expect(Math.min(...points)).toBeGreaterThanOrEqual(low - 0.5);
+            expect(Math.max(...points)).toBeLessThanOrEqual(high + 0.5);
+        }
+    });
+
+    it('lays a wedge that ends where the ring opens at the far end of the strip', () => {
+        const rows = [['Aland', 72, 26], ['Borea', 81, 45], ['Corvia', 64, 9], ['Dunmar', 75, 29]] as const;
+        const total = rows.reduce((sum, [, , gdp]) => sum + gdp, 0);
+        const dots: MorphScene = {
+            fields: ['Country'],
+            items: rows.map(([country, life], index): MorphItem => ({
+                type: 'symbol', datum: { Country: country }, valueChannel: 'y', values: { x: 50 + index * 34, y: 234 - life * 2, size: 100 },
+            })),
+        };
+        let at = 0;
+        const wedges: MorphScene = {
+            fields: ['Country'],
+            items: rows.map(([country, , gdp]): MorphItem => {
+                const startAngle = at;
+                at += (gdp / total) * 2 * Math.PI;
+                return { type: 'arc', datum: { Country: country }, valueChannel: 'theta', values: { x: 157, y: 154, startAngle, endAngle: at, innerRadius: 0, outerRadius: 120 } };
+            }),
+        };
+        const strip = planMorph(dots, wedges)!.shapes.flatMap((shape) => shape.points(0.5).map(([, y]) => y));
+        expect(Math.min(...strip)).toBeGreaterThanOrEqual(34 - 0.5);
+        expect(Math.max(...strip)).toBeLessThanOrEqual(274 + 0.5);
+    });
+
+    it.each([
         ['vertical bars to a pie', () => bars('y'), pie],
         ['horizontal bars to a pie', () => bars('x'), pie],
         ['vertical bars to a rose', () => bars('y'), rose],

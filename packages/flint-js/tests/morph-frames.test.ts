@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { planFrames, type FramePart } from '../src/interactive/morph';
+import { captureFrameScene } from '../src/vegalite/interactions/frame-scene';
 
 const part = (key: string | undefined, x: number, y: number, size = 10, item?: object): FramePart =>
     ({ key, x, y, width: size, height: size, ...(item ? { item } : {}) });
@@ -60,5 +61,29 @@ describe('frame parts across a change of chart', () => {
     it('pairs repeated keys in order', () => {
         const poses = planFrames([part('tick', 0, 0), part('tick', 0, 10)], [part('tick', 0, 20), part('tick', 0, 30)], NO_MORPH);
         expect(poses(0.4).from.map((pose) => pose.dy)).toEqual([8, 8]);
+    });
+});
+
+describe('frame parts a chart draws', () => {
+    const chart = (frame: object) => {
+        const label = { marktype: 'text', role: 'title-text', items: [{ text: 'Six countries', x: 10, y: 5 }] };
+        const cell = { marktype: 'group', role: 'cell', items: [{ x: 20, y: 30, width: 200, height: 150, ...frame, items: [label] }] };
+        const root = { marktype: 'group', role: 'root', items: [{ x: 0, y: 0, width: 260, height: 220, items: [cell] }] };
+        return captureFrameScene({ scenegraph: () => ({ root }) }, { x: 0, y: 0 }, { width: 260, height: 220 })!;
+    };
+
+    it('keeps a box only when it paints a fill or a stroke, and keeps what the box holds either way', () => {
+        const keys = (frame: object) => chart(frame).parts.map((part) => part.key);
+        expect(keys({ fill: 'transparent', stroke: '#ddd' })).toEqual(['group|/root:0/cell:0', 'title-text||Six countries']);
+        expect(keys({ fill: '#f4f1ea' })).toEqual(['group|/root:0/cell:0', 'title-text||Six countries']);
+        for (const bare of [{}, { fill: 'transparent' }, { stroke: '#ddd', strokeOpacity: 0 }, { fill: '#f4f1ea', opacity: 0 }]) {
+            expect(keys(bare)).toEqual(['title-text||Six countries']);
+        }
+    });
+
+    it('lets a frame drawn by one chart only leave while marks morph', () => {
+        const poses = planFrames(chart({ fill: 'transparent', stroke: '#ddd' }).parts, chart({ fill: 'transparent' }).parts, new Set());
+        expect(poses(0.5).from[0]!.opacity).toBe(0);
+        expect(poses(0.1).from[0]!.opacity).toBeLessThan(1);
     });
 });
