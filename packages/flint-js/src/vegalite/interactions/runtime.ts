@@ -525,6 +525,55 @@ export function longPressMovedBeyond(
     return Math.hypot(current.x - start.x, current.y - start.y) > tolerance;
 }
 
+/** Resolves one target an op carries; `oneMark` asks for the one mark a note anchors to. */
+export type OpTargetResolver = (target: UpdateTarget, how: { oneMark: boolean }) => UpdateTarget | null;
+
+/**
+ * An op with each target it carries resolved: a style's targets, a note's target, an enclosure's
+ * targets and a freeform overlay's component targets. A target that resolves to nothing is dropped,
+ * and an op left with nothing to draw is null. `report` hears each target and what it resolved to.
+ * An op that carries no targets comes back as it is.
+ */
+export function mapOpTargets(
+    op: ChartUpdateOp,
+    resolve: OpTargetResolver,
+    report: (given: UpdateTarget, resolved: UpdateTarget | null) => void = () => {},
+): ChartUpdateOp | null {
+    const elementCount = (target: UpdateTarget): number | undefined => ('select' in target ? undefined : target.elements.length);
+    const all = (targets: readonly UpdateTarget[], accept: (target: UpdateTarget) => boolean = () => true): UpdateTarget[] =>
+        targets.flatMap((given) => {
+            const found = resolve(given, { oneMark: false });
+            const resolved = found && accept(found) ? found : null;
+            report(given, resolved);
+            return resolved ? [resolved] : [];
+        });
+    if (op.op === 'set-style') {
+        const targets = all(op.targets);
+        return targets.length > 0 || op.targets.length === 0 ? { ...op, targets } as ChartUpdateOp : null;
+    }
+    if (op.op === 'annotate-text' && op.value !== null) {
+        // A note anchors to one mark, which a set does not name.
+        const found = 'select' in op.target && isWhereSelector(op.target) ? null : resolve(op.target, { oneMark: true });
+        const count = found ? elementCount(found) : 0;
+        const target = found && (count === undefined || count === 1) ? found : null;
+        report(op.target, target);
+        return target ? { ...op, target } : null;
+    }
+    if (op.op === 'annotate-enclosure' && op.value !== null) {
+        const targets = all(op.value.targets, (target) => elementCount(target) !== 0);
+        return targets.length > 0 ? { ...op, value: { ...op.value, targets } } as ChartUpdateOp : null;
+    }
+    if (op.op === 'set-freeform-overlay' && op.value !== null) {
+        const body = op.value.body.flatMap((component): (typeof op.value.body)[number][] => {
+            if (component.type === 'svg') return [component];
+            const targets = all(component.targets);
+            return targets.length > 0 ? [{ ...component, targets }] : [];
+        });
+        return body.length > 0 ? { ...op, value: { ...op.value, body } } as ChartUpdateOp : null;
+    }
+    return op;
+}
+
 export interface EffectiveAnnotationEntry {
     key: string;
     element: SemanticTarget['elements'][number];
@@ -1259,10 +1308,7 @@ export function mountVegaInteractions(
                 } : null;
             }
             const selector = selectorOf.get(target);
-            if (selector) {
-                const again = resolveUpdateTarget(selector);
-                return again ?? null;
-            }
+            if (selector) return resolveUpdateTarget(selector, { oneMark });
             const renderedKeys = drawnKeys();
             let drawnHits: RenderHit[] | undefined;
             // An element is what its identity says; a measure that changed does not make it another one.
@@ -1332,22 +1378,17 @@ export function mountVegaInteractions(
         .map((hit) => hit.datum[INTERACTION_KEY])
         .filter((key): key is string => typeof key === 'string'));
     /**
-     * After new rows, every held target finds its elements again: a selector re-runs as the
-     * predicate it is, and a target made from marks finds the marks with the same identity. A
-     * target that finds nothing is kept, so its elements light again when they return.
+     * After new rows, every held target finds its elements again, walked as `mapOpTargets` walks an
+     * update when it is applied: a selector re-runs as the predicate it is, a target made from marks
+     * finds the marks with the same identity, and a note finds its one mark. A target that finds
+     * nothing is kept, so its elements light again when they return.
      */
     const refreshHeldTargets = (): void => {
-        const refresh = (target: UpdateTarget): UpdateTarget => ('select' in target ? target : resolveUpdateTarget(target, { reread: true }) ?? target);
+        const refresh: OpTargetResolver = (target, { oneMark }) =>
+            ('select' in target ? target : resolveUpdateTarget(target, { oneMark, reread: true }) ?? target);
         for (const layer of [retainedUpdates, previewUpdates]) {
             for (const [id, update] of layer) {
-                layer.set(id, {
-                    ...update,
-                    ops: update.ops.map((op) => {
-                        if (op.op === 'set-style') return { ...op, targets: op.targets.map(refresh) };
-                        if (op.op === 'set-annotation') return { ...op, target: refresh(op.target) };
-                        return op;
-                    }),
-                });
+                layer.set(id, { ...update, ops: update.ops.map((op) => mapOpTargets(op, refresh) ?? op) });
             }
         }
     };
@@ -1385,27 +1426,20 @@ export function mountVegaInteractions(
         const unsupportedOps: ChartUpdateOp['op'][] = [];
         let resolvedTargets = 0;
         const ops: ChartUpdateOp[] = [];
+        const resolveTarget: OpTargetResolver = (target, { oneMark }) => resolveUpdateTarget(target, { oneMark, reread: held });
+        const reportTarget = (given: UpdateTarget, resolved: UpdateTarget | null): void => {
+            if (!resolved) unresolvedTargets.push(given);
+            else resolvedTargets += 'select' in resolved ? 0 : resolved.elements.length;
+        };
         for (const op of update.ops.map(canonicalUpdateOp)) {
-            if (op.op === 'set-style') {
-                const targets = op.targets.flatMap((target) => {
-                    const resolved = resolveUpdateTarget(target, { reread: held });
-                    if (!resolved) {
-                        unresolvedTargets.push(target);
-                        return [];
-                    }
-                    resolvedTargets += resolved.elements.length;
-                    return [resolved];
-                });
-                if (targets.length > 0 || op.targets.length === 0) ops.push({ ...op, targets });
-            } else if (op.op === 'annotate-text' && op.value !== null) {
-                // A note anchors to one mark, which a set does not name.
-                const target = 'select' in op.target && isWhereSelector(op.target) ? null : resolveUpdateTarget(op.target, { oneMark: true, reread: held });
-                if (!target || target.elements.length !== 1) unresolvedTargets.push(op.target);
-                else {
-                    resolvedTargets += 1;
-                    ops.push({ ...op, target, value: lastPointTargets.has(target) ? { ...op.value, anchor: 'point' } : op.value });
-                }
-            } else if (op.op === 'annotate-region' && op.value !== null) {
+            const walked = mapOpTargets(op, resolveTarget, reportTarget);
+            if (walked !== op) {
+                if (walked?.op === 'annotate-text' && walked.value && !('select' in walked.target) && lastPointTargets.has(walked.target)) {
+                    ops.push({ ...walked, value: { ...walked.value, anchor: 'point' } });
+                } else if (walked) ops.push(walked);
+                continue;
+            }
+            if (op.op === 'annotate-region' && op.value !== null) {
                 // A region is read off the chart's scales: it shades only where they name its stretch.
                 const problem = markupOverlay.check(op.value);
                 if (problem) unsupportedOps.push(op.op);
@@ -1416,17 +1450,6 @@ export function mountVegaInteractions(
                 const problem = markupOverlay.checkReference(axis, op.value[axis]);
                 if (problem) unsupportedOps.push(op.op);
                 else ops.push(op);
-            } else if (op.op === 'annotate-enclosure' && op.value !== null) {
-                const targets = op.value.targets.flatMap((target) => {
-                    const resolved = resolveUpdateTarget(target, { reread: held });
-                    if (!resolved || resolved.elements.length === 0) {
-                        unresolvedTargets.push(target);
-                        return [];
-                    }
-                    resolvedTargets += resolved.elements.length;
-                    return [resolved];
-                });
-                if (targets.length > 0) ops.push({ ...op, value: { ...op.value, targets } });
             } else if (op.op === 'set-viewport') {
                 const bound = (axis: 'x' | 'y') => {
                     const domain = op.value[axis];
@@ -1449,31 +1472,6 @@ export function mountVegaInteractions(
                 const overlay = { ...op, value: withTemporalOverlayRows(op.value) };
                 if (!plan.overlayScales?.x || !plan.overlayScales?.y || !overlayProjects(overlay.value)) unsupportedOps.push(op.op);
                 else ops.push(overlay);
-            } else if (op.op === 'set-freeform-overlay' && op.value !== null) {
-                const body: (typeof op.value.body)[number][] = [];
-                for (const component of op.value.body) {
-                    if (component.type === 'svg') {
-                        body.push(component);
-                        continue;
-                    }
-                    const targets = component.targets.flatMap((unresolved) => {
-                        const target = resolveUpdateTarget(unresolved, { reread: held });
-                        if (!target) {
-                            unresolvedTargets.push(unresolved);
-                            return [];
-                        }
-                        resolvedTargets += target.elements.length;
-                        return [target];
-                    });
-                    if (targets.length > 0) {
-                        body.push({ ...component, targets });
-                    }
-                }
-                if (body.length > 0) {
-                    ops.push({ ...op, value: { ...op.value, body } });
-                }
-            } else if (op.op === 'set-freeform-overlay') {
-                ops.push(op);
             } else if (op.op === 'set-data') {
                 if ((!plan.mutableDataSource && !plan.reshapeRows) || op.source !== 'main'
                     || (!plan.mutableDataSource && plan.reshapeRows?.(op.value.rows) === null)
