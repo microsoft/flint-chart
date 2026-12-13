@@ -4,7 +4,10 @@ import {
     type AxisTargetValue,
     chartColumns,
     semanticElementRenderKeys,
+    markValue,
     valueInColumns,
+    valueNames,
+    heldElementNow,
     semanticElementSourceRows,
     sourceRecordsForRenderedRecords,
     type ChartInteractionResolver,
@@ -50,7 +53,43 @@ import type { CanvasInteractionEvent, DomainGeometry } from '../../interactive/l
 import type { ChartAnnotation, ChartHiddenValue, ChartStateEntry, DomainValue, PresentedAnnotationSpec } from '../../core/interaction-contracts';
 import { EMPHASIS_OPACITY, canonicalUpdateOp, isTextAnnotationOp } from '../../core/interaction-contracts';
 import { DEFAULT_DIM_OPACITY } from '../../interactive/presets/utils';
-import type { ChartChangeReport, ChartUpdateApplyOptions } from '../../interactive/types';
+import type { ChartChangeReport, ChartTransition, ChartUpdateApplyOptions, ChartUpdateTransition, HeldUpdate } from '../../interactive/types';
+import { runMotion, transitionDuration, transitionEasing, type Motion, type ResolvedTransition } from '../../interactive/transition';
+import { MAX_MOVING_ITEMS, planOrder, planStages, valueOrder, type ItemOrder } from '../../interactive/motion-plan';
+import {
+    captureGhosts,
+    captureScene,
+    EMPTY_SNAPSHOT,
+    drawnItemCount,
+    domainPath,
+    hasSceneMotion,
+    identityRepeats,
+    legendDomainOf,
+    placeOutlineStarts,
+    SCENE_CLIP_SIGNAL,
+    type SceneGhosts,
+    SCENE_EFFECT_SIGNAL,
+    SCENE_ORDER_SIGNAL,
+    SCENE_REVEAL_SIGNAL,
+    SCENE_ENTER_SIGNAL,
+    SCENE_EXIT_SIGNAL,
+    SCENE_FROM_SIGNAL,
+    SCENE_OUTLINE_SIGNAL,
+    SCENE_T_SIGNAL,
+    setSceneExits,
+    SUBTITLE_DY_SIGNAL,
+    TITLE_ORIENT_SIGNAL,
+    TITLE_X_SIGNAL,
+    TITLE_Y_SIGNAL,
+    titlePosition,
+    axisExtentsAtRest,
+    axisTicksShown,
+    axisTicksSignal,
+    viewRoom,
+    type ViewRoom,
+} from './scene-motion';
+import { identityKey, resetSceneMoves, sceneMoves } from './motion-transform';
+
 import {
     INTERACTION_KEY,
     PATH_KEY_SUFFIX,
@@ -97,7 +136,7 @@ import {
     eligibleReorderAxesForAxis,
     eligibleReorderAxesForHit,
 } from './presentation/drag-reorder-overlay';
-import { createFocusOverlay } from './presentation/focus-overlay';
+import { createFocusOverlay, type FocusFade } from './presentation/focus-overlay';
 import { createFreeformOverlay } from './presentation/freeform-overlay';
 import { createHoverDotOverlay, type HoverDot } from './presentation/hover-dot-overlay';
 import { createTargetFeedbackOverlay } from './presentation/target-feedback-overlay';
@@ -119,8 +158,41 @@ import {
     LEGEND_SELECTION_STORE,
     STYLE_SIGNAL,
     DIM_SIGNAL,
+    MARK_IDENTITY,
     DIM_RELATIVE_SIGNAL,
 } from './stores';
+
+/** How long a note or overlay takes to fade in once the marks it points at have landed. */
+const REVEAL_MS = 200;
+/** An update's content as text, to tell a repeat from a change; undefined when it cannot be written out. */
+function updateKey(update: ChartUpdate): string | undefined {
+    try {
+        return JSON.stringify(update, (_key, value) => (value instanceof Date ? value.getTime() : value));
+    } catch {
+        return undefined;
+    }
+}
+
+/** Whether two field values are the same value; a date and its time in ms are. */
+function sameValue(a: unknown, b: unknown): boolean {
+    if (Object.is(a, b)) return true;
+    const time = (value: unknown): number | undefined =>
+        value instanceof Date ? value.getTime() : typeof value === 'number' ? value : undefined;
+    const left = time(a);
+    return left !== undefined && left === time(b);
+}
+
+function sameRows(a: readonly Record<string, unknown>[], b: readonly Record<string, unknown>[]): boolean {
+    if (a.length !== b.length) return false;
+    const same = (x: unknown, y: unknown): boolean => Object.is(x, y)
+        || (x instanceof Date && y instanceof Date && x.getTime() === y.getTime());
+    return a.every((row, index) => {
+        const other = b[index]!;
+        if (row === other) return true;
+        const keys = Object.keys(row);
+        return keys.length === Object.keys(other).length && keys.every((key) => same(row[key], other[key]));
+    });
+}
 
 const EMPTY_SEMANTIC_SELECTION_KEY = '__flint_empty_semantic_selection';
 
@@ -375,8 +447,14 @@ export interface VegaInteractionController {
     /** Reports a change the renderer made outside the controller, such as a rail scroll. */
     reportChange(change: Omit<ChartChangeReport, 'state'>): void;
     applyUpdate(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
-    setUpdates(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
-    clearUpdate(id: string): Promise<void>;
+    setUpdates(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
+    /** What the chart holds, in the order it applies: each update's id, and a reader's own update as it was given. */
+    getHeldUpdates(): readonly HeldUpdate[];
+    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for. */
+    takeHeldUpdates(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
+    /** Shows the first paint of a chart that mounted in its empty state. */
+    reveal(): Promise<void>;
+    clearUpdate(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
     refresh(): void;
     /** Draws the retained updates again, as after a rail scroll moves the category window. */
     rerender(): Promise<void>;
@@ -700,9 +778,15 @@ export function mountVegaInteractions(
         assisted: import('../../interactive/types').TargetFeedbackOptions | false;
         keyboard: import('../../interactive/types').TargetFeedbackOptions | false;
     } | undefined = undefined,
+    defaultTransition: ChartTransition | false | undefined = undefined,
     readout: ProximityReadout | undefined = undefined,
 ): VegaInteractionController {
     const canvasInteractions = interactions.filter(isCanvasInteraction);
+    /** The transition a committed change runs with, or undefined when it jumps. */
+    const commitTransition = (...sources: (ChartUpdateTransition | false | undefined)[]): ResolvedTransition | undefined => {
+        const duration = transitionDuration(...sources, defaultTransition);
+        return duration > 0 ? { duration, easing: transitionEasing(...sources, defaultTransition) } : undefined;
+    };
     const clickInteractions = resolve
         ? canvasInteractions.filter((interaction) => interaction.eventSource.gesture === 'click')
         : [];
@@ -755,14 +839,17 @@ export function mountVegaInteractions(
         resolveAssistDistance(eligible, assistDistance);
     const retainedUpdates = new Map<string, ChartUpdate>();
     const previewUpdates = new Map<string, ChartUpdate>();
+    /** Each update as it was given, by its id in the layer that holds it, so the chart built in this one's place can take it again. */
+    const givenRetained = new Map<string, ChartUpdate>();
+    const givenPreviewed = new Map<string, ChartUpdate>();
     const hiddenLegendDomains = new Map<string, { legend: LegendTargetValue; opacity: number; dimmed?: boolean }>();
     const changeListeners = new Set<(change: ChartChangeReport) => void>();
     let lastPreviewKey: string | undefined;
     let hoverCueActive = false;
-    // A pointer move on the same mark is not a change. Two previews with one
+    // A pointer move on the same mark is not a change. Two reader previews with one
     // interaction, one target and one domain report once.
     const notifyChange = (change: Omit<ChartChangeReport, 'state'>): void => {
-        if (change.phase === 'preview') {
+        if (change.phase === 'preview' && change.source === 'reader') {
             const key = JSON.stringify([
                 change.interactionId,
                 change.action,
@@ -916,7 +1003,7 @@ export function mountVegaInteractions(
         }
         return prepared;
     };
-    let renderedDataRows: readonly Record<string, unknown>[] = initialDataRows;
+    let renderedDataRows: readonly Record<string, unknown>[] = plan.drawnDataRows ?? initialDataRows;
     const reorderResetControls = createReorderResetControls({
         container,
         axes: plan.reorderAxes ?? (plan.reorderAxis ? [plan.reorderAxis] : []),
@@ -960,13 +1047,42 @@ export function mountVegaInteractions(
         )
         : createVegaNavigationController(view, plan.navigationAxes ?? {});
     const selectedKeys = (): Set<string> => new Set(emphasizedRenderKeys);
-    const renderPathFocus = (): void => focusOverlay.render(selectedKeys(), hoveredPathKeys, hoveredMarkKeys);
+    // While a transition runs, the selection drawn on top cross-fades from the one drawn before.
+    let focusFade: FocusFade | undefined;
+    const renderPathFocus = (): void => focusOverlay.render(selectedKeys(), hoveredPathKeys, hoveredMarkKeys, focusFade);
     const renderLegendRange = (): void => legendRangeOverlay.render(selectedLegend, hoveredLegend);
     renderPathFocus();
 
     const allHits = (): RenderHit[] => sceneItems(view)
         .map(renderHit)
         .filter((hit): hit is RenderHit => hit !== null);
+    /**
+     * The fields that say which element a drawn row is: the chart type's identity, joined by each
+     * field typed as a name of things that tells the drawn rows of every mark apart. `element` is
+     * that identity unless it still names several rows within a mark. Both change only with the
+     * rows, so they are kept until the rows change.
+     */
+    let identityCache: { drawn: readonly string[]; element: readonly string[] } | undefined;
+    const identities = () => identityCache ??= (() => {
+        const base = plan.identityFields ?? [];
+        const marks = allHits().filter((hit) => hit.source === 'mark').map((hit) => ({ mark: hit.markName, datum: hit.datum }));
+        const named = (plan.identityCandidates ?? []).filter((field) => !base.includes(field)
+            && marks.length > 0
+            && marks.every((entry) => entry.datum[field] !== null && entry.datum[field] !== undefined)
+            && !identityRepeats(marks, [field]));
+        const drawn = [...base, ...named];
+        return { drawn, element: identityRepeats(marks, drawn) ? [] : drawn };
+    })();
+    const elementIdentity = (): readonly string[] => identities().element;
+    // A mark that states what its items are (a series' end dot) is named by that, as the motion names it.
+    const focusIdentityOf = (datum: Record<string, unknown>): string => {
+        const stated = datum[MARK_IDENTITY];
+        return typeof stated === 'string' ? stated : String(identityKey(datum, elementIdentity()));
+    };
+    /** The identities of the elements emphasized now, so a selection is followed across a change of rows. */
+    const focusedIdentities = (): Set<string> => new Set(allHits()
+        .filter((hit) => emphasizedRenderKeys.has(String(hit.datum[INTERACTION_KEY])))
+        .map((hit) => focusIdentityOf(hit.datum)));
     const resolveContext = (hits: readonly RenderHit[]) => vegaResolveContext(plan, hits);
     const withSourceProvenance = (target: SemanticTarget | null): SemanticTarget | null =>
         enrichTargetWithSourceProvenance(target, plan);
@@ -985,10 +1101,11 @@ export function mountVegaInteractions(
         }
         return keys;
     };
-    const selectedByKeys = (keys: ReadonlySet<string>): SemanticElement[] =>
-        [...selectedElements].flatMap(([key, element]) => keys.has(key) ? [element] : []);
+    // An element held under several render keys (a line's point and the segment from it) is listed once.
+    const selectedByKeys = (keys?: ReadonlySet<string>): SemanticElement[] =>
+        [...new Set([...selectedElements].flatMap(([key, element]) => !keys || keys.has(key) ? [element] : []))];
     const selectedForInteraction = (interaction: CanvasInteractionDef): SemanticElement[] => {
-        if (!interaction.retainedStateGroup) return [...selectedElements.values()];
+        if (!interaction.retainedStateGroup) return selectedByKeys();
         return selectedByKeys(emphasizedKeys(mergeRetainedPreview(
             retainedUpdates.get(interaction.id),
             previewUpdates.get(interaction.id),
@@ -1068,7 +1185,7 @@ export function mountVegaInteractions(
         ]));
         return {
             chartType,
-            selected: interaction ? selectedForInteraction(interaction) : [...selectedElements.values()],
+            selected: interaction ? selectedForInteraction(interaction) : selectedByKeys(),
             get entries() { return stateEntries(); },
             get hidden() { return hiddenValues(); },
             get viewport() { return currentViewport(); },
@@ -1078,6 +1195,7 @@ export function mountVegaInteractions(
             resolveNavigation: navigationController.resolve,
             categoryField: plan.categoryField,
             seriesField: plan.seriesField,
+            get identityFields() { return valueNames(elementIdentity(), plan.value); },
             groupHoverEmphasis: plan.groupHoverEmphasis,
             legendDomains,
             categoryAxis: reorderAxis?.axis,
@@ -1106,7 +1224,16 @@ export function mountVegaInteractions(
     };
     /** Targets resolved through a line's last point, which a note marks at its point. */
     const lastPointTargets = new WeakSet<SemanticTargetRef>();
-    const resolveUpdateTarget = (target: UpdateTarget, oneMark = false): SemanticTargetRef | null => {
+    // The selector a resolved target came from, so it can run again over new rows.
+    const selectorOf = new WeakMap<object, UpdateTarget>();
+    /**
+     * `oneMark` finds the one mark a note anchors to. `reread` reads an element's value again from
+     * the marks its keys name, since a mark keeps its key while its rows change (a histogram bin).
+     */
+    const resolveUpdateTarget = (
+        target: UpdateTarget,
+        { oneMark = false, reread = false }: { oneMark?: boolean; reread?: boolean } = {},
+    ): SemanticTargetRef | null => {
         if (!('select' in target)) {
             if (target.visual.kind === 'axis') {
                 const elements = target.elements.filter((element) => {
@@ -1130,19 +1257,39 @@ export function mountVegaInteractions(
                     elements: [...resolved.elements, ...target.elements],
                 } : null;
             }
-            const renderedKeys = new Set(allHits()
-                .map((hit) => hit.datum[INTERACTION_KEY])
-                .filter((key): key is string => typeof key === 'string'));
-            const hits = allHits();
+            const selector = selectorOf.get(target);
+            if (selector) {
+                const again = resolveUpdateTarget(selector);
+                return again ?? null;
+            }
+            const renderedKeys = drawnKeys();
+            let drawnHits: RenderHit[] | undefined;
+            // An element is what its identity says; a measure that changed does not make it another one.
+            const sameElement = (element: SemanticElement, hits: readonly RenderHit[]): RenderHit[] => {
+                const value = valueInColumns(element.value as Record<string, unknown>, plan.value);
+                const named = elementIdentity().filter((field) => field in value);
+                const byIdentity = named.length > 0
+                    ? hits.filter((hit) => named.every((field) => sameValue(hit.datum[field], value[field])))
+                    : [];
+                return byIdentity.length > 0
+                    ? byIdentity
+                    : hits.filter((hit) => (element.records?.length ? element.records : [value]).some((record) =>
+                        Object.entries(record).every(([field, recorded]) => sameValue(hit.datum[field], recorded))));
+            };
             const elements = target.elements.flatMap((element) => {
-                const associated = semanticElementRenderKeys(element).filter((key) => renderedKeys.has(key));
-                if (associated.length > 0) return [element];
-                const semanticRecords = element.records?.length ? element.records : [valueInColumns(element.value, plan.value)];
-                const matched = hits.flatMap((hit) => semanticRecords.some((record) =>
-                    Object.entries(record).every(([field, value]) => Object.is(hit.datum[field], value)))
-                    ? [hit.datum[INTERACTION_KEY]] : []);
-                const keys = matched.filter((key): key is string => typeof key === 'string');
-                return keys.length > 0 ? [associateSemanticElementRenderKeys(element, keys)] : [];
+                const drawn = new Set(semanticElementRenderKeys(element).filter((key) => renderedKeys.has(key)));
+                if (drawn.size > 0 && !reread) return [element];
+                const hits = drawnHits ??= allHits();
+                const matched = drawn.size > 0
+                    ? hits.filter((hit) => drawn.has(hit.datum[INTERACTION_KEY] as string))
+                    : sameElement(element, hits);
+                const keys = matched.map((hit) => hit.datum[INTERACTION_KEY]).filter((key): key is string => typeof key === 'string');
+                if (keys.length === 0) return [];
+                const resolved = resolve
+                    ? withSourceProvenance(resolve({ gesture: 'rectangle', role: target.visual.role, hits: matched }, resolveContext(hits)))
+                    : null;
+                const now = heldElementNow(element, target.visual, resolved, () => markValue(matched[0]!.datum, resolveContext(hits)));
+                return [associateSemanticElementRenderKeys(now, keys)];
             });
             return elements.length > 0 ? { ...target, elements } : null;
         }
@@ -1175,7 +1322,33 @@ export function mountVegaInteractions(
         if (target.select.visual?.kind && target.select.visual.kind !== resolved.visual.kind) return null;
         if (target.select.visual?.role && target.select.visual.role !== resolved.visual.role) return null;
         if (lastPoint) lastPointTargets.add(resolved);
+        selectorOf.set(resolved, target);
         return resolved;
+    };
+    // The render keys the chart draws now; they change only with the rows.
+    let drawnKeyCache: Set<string> | undefined;
+    const drawnKeys = (): Set<string> => drawnKeyCache ??= new Set(allHits()
+        .map((hit) => hit.datum[INTERACTION_KEY])
+        .filter((key): key is string => typeof key === 'string'));
+    /**
+     * After new rows, every held target finds its elements again: a selector re-runs as the
+     * predicate it is, and a target made from marks finds the marks with the same identity. A
+     * target that finds nothing is kept, so its elements light again when they return.
+     */
+    const refreshHeldTargets = (): void => {
+        const refresh = (target: UpdateTarget): UpdateTarget => ('select' in target ? target : resolveUpdateTarget(target, { reread: true }) ?? target);
+        for (const layer of [retainedUpdates, previewUpdates]) {
+            for (const [id, update] of layer) {
+                layer.set(id, {
+                    ...update,
+                    ops: update.ops.map((op) => {
+                        if (op.op === 'set-style') return { ...op, targets: op.targets.map(refresh) };
+                        if (op.op === 'set-annotation') return { ...op, target: refresh(op.target) };
+                        return op;
+                    }),
+                });
+            }
+        }
     };
 
     /** Whether a map overlay's rows each name a place for every channel its mark reads. */
@@ -1205,6 +1378,7 @@ export function mountVegaInteractions(
 
     const resolveUpdate = (
         update: ChartUpdate,
+        held = false,
     ): { update: ChartUpdate; result: ChartUpdateResult } => {
         const unresolvedTargets: UpdateTarget[] = [];
         const unsupportedOps: ChartUpdateOp['op'][] = [];
@@ -1213,7 +1387,7 @@ export function mountVegaInteractions(
         for (const op of update.ops.map(canonicalUpdateOp)) {
             if (op.op === 'set-style') {
                 const targets = op.targets.flatMap((target) => {
-                    const resolved = resolveUpdateTarget(target);
+                    const resolved = resolveUpdateTarget(target, { reread: held });
                     if (!resolved) {
                         unresolvedTargets.push(target);
                         return [];
@@ -1224,7 +1398,7 @@ export function mountVegaInteractions(
                 if (targets.length > 0 || op.targets.length === 0) ops.push({ ...op, targets });
             } else if (op.op === 'annotate-text' && op.value !== null) {
                 // A note anchors to one mark, which a set does not name.
-                const target = 'select' in op.target && isWhereSelector(op.target) ? null : resolveUpdateTarget(op.target, true);
+                const target = 'select' in op.target && isWhereSelector(op.target) ? null : resolveUpdateTarget(op.target, { oneMark: true, reread: held });
                 if (!target || target.elements.length !== 1) unresolvedTargets.push(op.target);
                 else {
                     resolvedTargets += 1;
@@ -1243,7 +1417,7 @@ export function mountVegaInteractions(
                 else ops.push(op);
             } else if (op.op === 'annotate-enclosure' && op.value !== null) {
                 const targets = op.value.targets.flatMap((target) => {
-                    const resolved = resolveUpdateTarget(target);
+                    const resolved = resolveUpdateTarget(target, { reread: held });
                     if (!resolved || resolved.elements.length === 0) {
                         unresolvedTargets.push(target);
                         return [];
@@ -1282,7 +1456,7 @@ export function mountVegaInteractions(
                         continue;
                     }
                     const targets = component.targets.flatMap((unresolved) => {
-                        const target = resolveUpdateTarget(unresolved);
+                        const target = resolveUpdateTarget(unresolved, { reread: held });
                         if (!target) {
                             unresolvedTargets.push(unresolved);
                             return [];
@@ -1300,7 +1474,9 @@ export function mountVegaInteractions(
             } else if (op.op === 'set-freeform-overlay') {
                 ops.push(op);
             } else if (op.op === 'set-data') {
-                if (!plan.mutableDataSource || op.source !== 'main') unsupportedOps.push(op.op);
+                if ((!plan.mutableDataSource && !plan.reshapeRows) || op.source !== 'main'
+                    || (!plan.mutableDataSource && plan.reshapeRows?.(op.value.rows) === null)
+                    || (!(held && plan.onRebuild) && plan.rebuildsFor?.(op.value.rows))) unsupportedOps.push(op.op);
                 else ops.push(op);
             } else {
                 ops.push(op);
@@ -1320,22 +1496,40 @@ export function mountVegaInteractions(
         };
     };
 
+    let windowsCarried = false;
+    /** Releases each held window that lies outside what the axis spans without it; true where one was. */
+    const releaseMissedViewports = (): boolean => {
+        let released = false;
+        for (const [id, update] of [...retainedUpdates]) {
+            const ops = update.ops.filter((op) => !(op.op === 'set-viewport' && navigationController.misses?.(op)));
+            if (ops.length === update.ops.length) continue;
+            released = true;
+            if (ops.length === 0) {
+                retainedUpdates.delete(id);
+                continue;
+            }
+            retainedUpdates.set(id, { ...update, ops });
+        }
+        return released;
+    };
     // A retained region survives a pan or zoom; new rows or a new category order clear it.
     let shownLayout: { rows: unknown; order: string } | undefined;
     // Assigned once the surface is built, below; `renderUpdates` may run before then, so it cannot be a const.
     // eslint-disable-next-line prefer-const
     let onLayoutChange: (() => void) | undefined;
-    const renderUpdates = async (): Promise<void> => {
+    let renderedHidden = '[[],[]]';
+    const drawUpdates = async (): Promise<void> => {
         // A preview overlays the same interaction's retained state. It replaces
         // only operation identities that it supplies, so a transient drag ghost
         // does not discard the category order committed by an earlier drag.
-        const displayUpdates = [
+        const shownUpdates = (): ChartUpdate[] => [
             ...[...retainedUpdates]
                 .map(([id, update]) => mergeRetainedPreview(update, previewUpdates.get(id))!),
             ...[...previewUpdates]
                 .filter(([id]) => !retainedUpdates.has(id))
                 .map(([, update]) => update),
         ];
+        let displayUpdates = shownUpdates();
         hiddenLegendDomains.clear();
         const activeHiddenLegendDomains = new Set<string>();
         const stylesByKey: Record<string, Pick<import('../../core/interaction-contracts').StyleSpec,
@@ -1366,6 +1560,60 @@ export function mountVegaInteractions(
         }
         for (const update of displayUpdates) {
             for (const op of update.ops) {
+                if (op.op !== 'set-data') continue;
+                hostRows = op.value.rows;
+                dataRows = preparedRows(op.value.rows);
+            }
+        }
+        // A windowed chart shows only the rows inside its category window, cut from whatever rows are current.
+        if (plan.windowDataRows) dataRows = preparedRows(plan.windowDataRows(hostRows));
+        const rowsChange = dataRows !== renderedDataRows && !sameRows(dataRows, renderedDataRows);
+        if (rowsChange) {
+            for (const pin of plan.legendDomains ?? []) {
+                const domain = pin.signal ? legendDomainOf(pin, dataRows) : undefined;
+                if (domain) view.signal(pin.signal!, domain);
+            }
+        }
+        const rowsDrawn = rowsChange && (plan.mutableDataSource || plan.reshapeRows);
+        const rowsLayout = rowsDrawn ? plan.layoutFor?.(hostRows) : undefined;
+        if (rowsLayout) {
+            for (const [name, value] of Object.entries(rowsLayout.signals)) view.signal(name, value);
+            if (rowsLayout.width !== undefined) view.width(rowsLayout.width);
+            if (rowsLayout.height !== undefined) view.height(rowsLayout.height);
+            if (rowsLayout.padding !== undefined) view.padding(rowsLayout.padding as any);
+            if (rowsLayout.width !== undefined || rowsLayout.height !== undefined || rowsLayout.padding !== undefined) view.resize();
+        }
+        if (plan.mutableDataSource && rowsChange) {
+            view.change(
+                plan.mutableDataSource,
+                changeset().remove(() => true).insert([...dataRows]),
+            );
+            plan.sourceRecords = dataRows;
+        } else if (plan.reshapeRows && rowsChange) {
+            for (const [name, values] of Object.entries(plan.reshapeRows(hostRows) ?? {})) {
+                view.change(name, changeset().remove(() => true).insert([...values]));
+            }
+        }
+        if (rowsDrawn) {
+            renderedDataRows = dataRows;
+            layoutMayMove = true;
+            // Held targets name elements, not marks: they find their elements among the new rows.
+            // Vega encodes some guide parts on enter only; the enter set lets them read the values set.
+            await (rowsLayout?.enter ? (view as unknown as { runAsync(encode: string): Promise<unknown> }).runAsync('enter') : view.runAsync());
+            drawnKeyCache = undefined;
+            identityCache = undefined;
+            refreshHeldTargets();
+            displayUpdates = shownUpdates();
+        }
+        // A window held from other rows is kept only while it lies inside the axis these rows span.
+        if (rowsDrawn || windowsCarried) {
+            const windows = [...retainedUpdates.values()].some(hasViewportOp);
+            if (windows && !rowsDrawn) await view.runAsync();
+            windowsCarried = false;
+            if (windows && releaseMissedViewports()) displayUpdates = shownUpdates();
+        }
+        for (const update of displayUpdates) {
+            for (const op of update.ops) {
                 if (op.op === 'set-overlay') {
                     if (op.value === null) overlays.delete(op.name);
                     else overlays.set(op.name, op.value);
@@ -1376,11 +1624,7 @@ export function mountVegaInteractions(
                     else freeformOverlays.set(op.name, op.value);
                     continue;
                 }
-                if (op.op === 'set-data') {
-                    hostRows = op.value.rows;
-                    dataRows = preparedRows(op.value.rows);
-                    continue;
-                }
+                if (op.op === 'set-data') continue;
                 if (op.op === 'set-style' && op.value.state === 'muted' && op.value.visible !== false) {
                     // A muted legend value fades its legend entry as a hidden one does; its marks take the style's opacity.
                     for (const target of op.targets) {
@@ -1438,12 +1682,14 @@ export function mountVegaInteractions(
                     }
                 }
                 if (op.op === 'set-style') {
-                    if (op.value.state === 'emphasized' || op.value.state === 'focused') {
+                    const emphasis = op.value.state === 'emphasized' || op.value.state === 'focused';
+                    if (emphasis) {
                         if (op.value.mutedOpacity !== undefined) recede(op.value.mutedOpacity, false);
                         else recede(EMPHASIS_OPACITY[op.value.emphasis ?? 'light'] ?? EMPHASIS_OPACITY.light, true);
                     }
-                    if (op.targets.length === 0
-                        && (op.value.state === 'emphasized' || op.value.state === 'focused')) {
+                    // An emphasis whose elements are absent from the rows recedes the rest until they return.
+                    if (emphasis && op.targets.every((target) => 'select' in target
+                        || target.elements.every((element) => !semanticElementRenderKeys(element).some((key) => drawnKeys().has(key))))) {
                         emptyEmphasisActive = true;
                     }
                     for (const target of op.targets) {
@@ -1488,7 +1734,7 @@ export function mountVegaInteractions(
                     navigationController.apply(op, transitionOptionsFor(update.id));
                 } else if (op.op === 'set-order' && op.scope === 'category') {
                     const axis = reorderAxes.find((candidate) => candidate.field === op.field);
-                    if (axis) view.signal(axis.signal, op.values);
+                    if (axis) view.signal(axis.signal, orderWithin(op.values, dataRows.map((row) => row[op.field])));
                 }
             }
         }
@@ -1524,17 +1770,6 @@ export function mountVegaInteractions(
         const layoutChanged = shownLayout !== undefined
             && (shownLayout.rows !== layout.rows || shownLayout.order !== layout.order);
         shownLayout = layout;
-        // A windowed chart shows only the rows inside its category window, cut from whatever rows are current.
-        if (plan.windowDataRows) dataRows = preparedRows(plan.windowDataRows(hostRows));
-        if (plan.mutableDataSource && dataRows !== renderedDataRows) {
-            for (const [name, value] of Object.entries(plan.dataSignals?.(hostRows) ?? {})) view.signal(name, value);
-            view.change(
-                plan.mutableDataSource,
-                changeset().remove(() => true).insert([...dataRows]),
-            );
-            renderedDataRows = dataRows;
-            plan.sourceRecords = dataRows;
-        }
         for (const identity of retainedLegendTargets.keys()) {
             if (!activeHiddenLegendDomains.has(identity)) retainedLegendTargets.delete(identity);
         }
@@ -1566,6 +1801,14 @@ export function mountVegaInteractions(
                 HIDDEN_STORE,
                 changeset().remove(() => true).insert([...hiddenKeys].map((key) => ({ key }))),
             );
+            // Hidden items leave what is drawn: the drawn keys and identities are found again, and the room may move.
+            const hidden = JSON.stringify([[...hiddenKeys].sort(), [...hiddenLegendDomains.keys()].sort()]);
+            if (hidden !== renderedHidden) {
+                renderedHidden = hidden;
+                drawnKeyCache = undefined;
+                identityCache = undefined;
+                layoutMayMove = true;
+            }
             view.change(
                 LEGEND_HIDDEN_STORE,
                 changeset().remove(() => true).insert([...hiddenLegendDomains]
@@ -1660,9 +1903,406 @@ export function mountVegaInteractions(
             });
         }
     };
+    // One draw at a time: a call during a draw waits for it, then draws the state as it is by then,
+    // once for every call that waited.
+    let drawing: Promise<void> | undefined;
+    let redraw: Promise<void> | undefined;
+    const renderUpdates = (): Promise<void> => {
+        if (!drawing) {
+            drawing = drawUpdates().finally(() => { drawing = undefined; });
+            return drawing;
+        }
+        redraw ??= drawing.catch(() => undefined).then(() => {
+            redraw = undefined;
+            return renderUpdates();
+        });
+        return redraw;
+    };
+
+    const sceneMovable = hasSceneMotion(view);
+    const heldHostUpdates = new Map<string, { key: string; presented: ChartUpdate; result: ChartUpdateResult }>();
+    // Notes and overlays an update adds wait for the marks they point at to land, then fade in.
+    const REVEAL_ATTRIBUTE = 'data-flint-reveal';
+    const holdWaiting = (): void => {
+        for (const element of container.querySelectorAll<HTMLElement | SVGElement>(`[${REVEAL_ATTRIBUTE}]`)) {
+            element.style.transition = 'none';
+            element.style.opacity = '0';
+        }
+    };
+    /** A note an update removes fades out where it stood, as a note an update adds fades in. */
+    const fadeOutNote = (note: HTMLElement): void => {
+        const ghost = note.cloneNode(true) as HTMLElement;
+        ghost.removeAttribute('data-flint-annotation');
+        ghost.removeAttribute(REVEAL_ATTRIBUTE);
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.pointerEvents = 'none';
+        container.append(ghost);
+        if (typeof ghost.animate !== 'function') {
+            ghost.remove();
+            return;
+        }
+        ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: REVEAL_MS, easing: 'ease-in' }).finished
+            .then(() => ghost.remove(), () => ghost.remove());
+    };
+    const revealWaiting = (): void => {
+        for (const element of container.querySelectorAll<HTMLElement | SVGElement>(`[${REVEAL_ATTRIBUTE}]`)) {
+            element.removeAttribute(REVEAL_ATTRIBUTE);
+            element.style.transition = `opacity ${REVEAL_MS}ms ease-out`;
+            element.style.opacity = '';
+        }
+    };
+    let sceneMotion: Motion | undefined;
+    /** Whether the chart still stands in the empty state it mounted in, its first paint not yet shown. */
+    let revealPending = plan.reveal !== undefined;
+    /** Ends the running motion where it was heading, once a change can no longer move from it. */
+    let settleRunning: (() => void) | undefined;
+    /** When the running motion ends, and how it eases, so a change that would jump during it is carried there instead. */
+    let motionEnd: { at: number; easing?: ChartUpdateTransition['easing'] } | undefined;
+    /** Rows or hidden items changed since the resting layout was last read, so the room around them may move. */
+    let layoutMayMove = false;
+    const axisExtents = plan.axisExtents ?? [];
+    const tickAxes = plan.tickAxes ?? [];
+    type TicksShown = ReturnType<typeof axisTicksShown>;
+    /** The frame a resting layout draws: where its title stands, the room each axis and the plot take, and the ticks it shows. */
+    interface FramePlace {
+        readonly title?: { x: number; y: number; subtitle: number };
+        readonly extents?: ReadonlyMap<string, number>;
+        readonly room?: ViewRoom;
+        readonly ticks?: TicksShown;
+    }
+    /** The frame of the last resting layout, which a change moves from. */
+    let rest: FramePlace = {};
+    /** The frame a running motion holds now and the one it heads to; a change during it starts from the first. */
+    let held: FramePlace | undefined;
+    let heading: FramePlace | undefined;
+    const autosizeOf = (value: any): Record<string, any> => (typeof value === 'string' ? { type: value } : value ?? {});
+    let restSizing: { autosize: any; padding: { left: number; top: number; right: number; bottom: number } } | undefined;
+    const roomMovable = (): boolean => {
+        const autosize = autosizeOf(restSizing?.autosize ?? view.autosize());
+        return Boolean(plan.plotRoom) && (autosize.type ?? 'pad') === 'pad' && !autosize.resize && autosize.contains !== 'padding';
+    };
+    const readFrame = (): FramePlace => ({
+        title: plan.titleMotion ? titlePosition(view) : undefined,
+        extents: axisExtents.length > 0 ? axisExtentsAtRest(view, axisExtents) : undefined,
+        room: roomMovable() ? viewRoom(view) : undefined,
+        ticks: tickAxes.length > 0 ? axisTicksShown(view, tickAxes) : undefined,
+    });
+    const mixFrame = (from: FramePlace, to: FramePlace, move: number): FramePlace => {
+        const mix = (a: number, b: number) => a + (b - a) * move;
+        return {
+            title: from.title && to.title
+                ? { x: mix(from.title.x, to.title.x), y: mix(from.title.y, to.title.y), subtitle: mix(from.title.subtitle, to.title.subtitle) }
+                : to.title,
+            extents: from.extents && to.extents
+                ? new Map([...from.extents].map(([key, value]) => [key, mix(value, to.extents!.get(key) ?? value)]))
+                : undefined,
+            room: from.room && to.room
+                ? { left: mix(from.room.left, to.room.left), top: mix(from.room.top, to.room.top), right: mix(from.room.right, to.room.right), bottom: mix(from.room.bottom, to.room.bottom) }
+                : undefined,
+        };
+    };
+    /**
+     * Holds the frame at a place while a motion runs; with nothing to hold, the title stands at the
+     * resting layout's place and Vega lays out the axes' room and the room around the plot again.
+     */
+    const holdFrame = (frame: FramePlace | undefined): void => {
+        held = frame;
+        const title = frame?.title ?? rest.title;
+        if (plan.titleMotion && title) {
+            view.signal(TITLE_ORIENT_SIGNAL, 'none').signal(TITLE_X_SIGNAL, title.x).signal(TITLE_Y_SIGNAL, title.y).signal(SUBTITLE_DY_SIGNAL, title.subtitle);
+        }
+        for (const entry of axisExtents) {
+            const extent = frame?.extents?.get(entry.key);
+            view.signal(entry.min, extent ?? entry.restMin).signal(entry.max, extent ?? entry.restMax);
+        }
+        const room = frame?.room;
+        if (room) {
+            restSizing ??= { autosize: view.autosize(), padding: view.padding() };
+            const pad = restSizing.padding;
+            view.autosize({ ...autosizeOf(restSizing.autosize), type: 'none' }).padding({
+                left: pad.left + room.left,
+                top: pad.top + room.top,
+                right: pad.right + room.right,
+                bottom: pad.bottom + room.bottom,
+            });
+        } else {
+            if (restSizing) view.autosize(restSizing.autosize).padding(restSizing.padding);
+            restSizing = undefined;
+            view.resize();
+        }
+    };
+    /** The ticks a motion carries across, both sides of it, while one does. */
+    let ticksSides: [TicksShown, TicksShown] | undefined;
+    const holdTicks = (from?: TicksShown, to?: TicksShown): void => {
+        ticksSides = from && to ? [from, to] : undefined;
+        for (const scale of tickAxes) {
+            const before = from?.get(scale);
+            const after = to?.get(scale);
+            if (!before || !after) {
+                view.signal(axisTicksSignal(scale), null);
+                continue;
+            }
+            const values = new Map([...before.values, ...after.values]);
+            view.signal(axisTicksSignal(scale), {
+                values: [...values.values()].sort((a, b) => +(a as number) - +(b as number)),
+                text: { ...before.text, ...after.text },
+                from: Object.fromEntries([...before.values.keys()].map((key) => [key, true])),
+                to: Object.fromEntries([...after.values.keys()].map((key) => [key, true])),
+            });
+        }
+    };
+    let outlineGeneration = 0;
+    /**
+     * Settles the resting layout drawn now: Vega lays out the title and the room around the plot
+     * once, the frame is read, and the title stands at that place until the next committed layout.
+     * A preview never moves the frame.
+     */
+    const settleLayout = async (): Promise<void> => {
+        if (sceneMotion) return;
+        holdFrame(undefined);
+        if (plan.titleMotion) view.signal(TITLE_ORIENT_SIGNAL, 'top').signal(SUBTITLE_DY_SIGNAL, 0);
+        await view.runAsync();
+        rest = readFrame();
+        layoutMayMove = false;
+        // The title now stands by place where Vega drew it, so the next run draws it unmoved.
+        holdFrame(undefined);
+    };
+    /** Ends the running motion at the frame it was heading to. */
+    const endMotion = (): void => {
+        const running = sceneMotion;
+        const settle = settleRunning;
+        sceneMotion = undefined;
+        settleRunning = undefined;
+        motionEnd = undefined;
+        running?.cancel();
+        settle?.();
+    };
+    /** The order a first paint's items start in: the author's field in its own order, else the field the data orders them by. */
+    const revealOrder = (by: string | undefined): ItemOrder | undefined => {
+        const field = by ?? plan.orderField;
+        if (!field) return undefined;
+        const values = allHits().filter((hit) => hit.source === 'mark').map((hit) => hit.datum[field])
+            .filter((value) => value !== undefined && value !== null);
+        return planOrder(field, valueOrder(values), by !== undefined);
+    };
+    /** Arriving items fade in and start together again, as in any change that is not a first paint. */
+    const restArrivals = (): void => {
+        view.signal(SCENE_EFFECT_SIGNAL, 'fade').signal(SCENE_ORDER_SIGNAL, null).signal(SCENE_REVEAL_SIGNAL, null);
+    };
+    /**
+     * Renders a committed change. Over a positive duration, what is drawn now moves to what the
+     * change draws: the scene is captured, the change renders at progress 0, then the progress
+     * runs to 1. A change during a motion starts from the frame on screen, and one that would jump
+     * is carried to where the motion was heading over the time it had left. `first` is the first
+     * paint of a chart that mounted in its empty state: the change from a scene that holds nothing,
+     * whose items are built. Resolves with the render; `settled` resolves when the motion ends.
+     */
+    const startTransition = async (
+        duration: number,
+        easing?: ChartUpdateTransition['easing'],
+        committed = true,
+        first = false,
+    ): Promise<{ settled: Promise<void> }> => {
+        if (first && !revealPending) return { settled: sceneMotion?.done ?? Promise.resolve() };
+        const carried = committed && duration <= 0 && Boolean(sceneMotion && motionEnd);
+        if (carried) {
+            duration = Math.max(0, motionEnd!.at - performance.now());
+            easing ??= motionEnd!.easing;
+        }
+        if (!sceneMovable || duration <= 0 || drawnItemCount(view, identities().drawn) > MAX_MOVING_ITEMS) {
+            if (first) {
+                revealPending = false;
+                view.signal(SCENE_FROM_SIGNAL, null).signal(SCENE_ENTER_SIGNAL, 1);
+                restArrivals();
+            }
+            if (committed) endMotion();
+            await renderUpdates();
+            if (committed) await settleLayout();
+            if (!sceneMotion) revealWaiting();
+            return { settled: sceneMotion?.done ?? Promise.resolve() };
+        }
+        if (first) await settleLayout();
+        // The old frame and the new one are keyed alike, by the identity the old rows were drawn with.
+        const identity = identities().drawn;
+        const from = first ? EMPTY_SNAPSHOT : captureScene(view, identity);
+        const ghosts: SceneGhosts = first ? { items: new Map(), paths: [] } : captureGhosts(view, identity);
+        const order = first ? revealOrder(plan.reveal?.by) : undefined;
+        // Lines and areas are revealed along their axis, unless the author's groups arrive in turn.
+        const revealed = first && !order?.groups;
+        const scales = plan.movingScales ?? [];
+        const domainsBefore = scales.map((scale) => [...(view.scale(scale.name)?.domain() ?? [])]);
+        const sizes = plan.movingSizes ?? [];
+        const sizesBefore = sizes.map((size) => Number(view.signal(size.dimension)));
+        // On a first paint every note and overlay is new, so each waits for the marks to land.
+        const overlaysBefore = new Set(first ? [] : [...container.querySelectorAll('[data-flint-overlay]')]
+            .map((element) => element.getAttribute('data-flint-overlay')));
+        const notesBefore = new Set<Element>(first ? [] : container.querySelectorAll('[data-flint-annotation]'));
+        const focusFrom = focusedIdentities();
+        focusFade = { from: focusFrom, identityOf: focusIdentityOf, progress: 0 };
+        // The motion this one interrupts hands over the frame it holds and where it was heading.
+        const interrupted = sceneMotion;
+        const frameFrom = held ?? rest;
+        const headingBefore = interrupted ? heading : undefined;
+        const ticksBefore = ticksSides ? ticksSides[Number(view.signal(SCENE_T_SIGNAL)) < 0.5 ? 0 : 1] : rest.ticks;
+        sceneMotion = undefined;
+        settleRunning = undefined;
+        interrupted?.cancel();
+        revealPending = false;
+        view.signal(SCENE_EFFECT_SIGNAL, first ? 'build' : 'fade').signal(SCENE_ORDER_SIGNAL, order ?? null).signal(SCENE_REVEAL_SIGNAL, revealed ? 0 : null);
+        resetSceneMoves(view);
+        for (const scale of scales) view.signal(scale.signal, null);
+        for (const size of sizes) view.signal(size.signal, null);
+        view.signal(SCENE_FROM_SIGNAL, from);
+        view.signal(SCENE_T_SIGNAL, 0);
+        view.signal(SCENE_ENTER_SIGNAL, 0);
+        view.signal(SCENE_EXIT_SIGNAL, 0);
+        await renderUpdates();
+        for (const note of notesBefore) if (!note.isConnected) fadeOutNote(note as HTMLElement);
+        const focusNow = focusedIdentities();
+        if (focusNow.size === focusFrom.size && [...focusNow].every((key) => focusFrom.has(key))) focusFade = undefined;
+        outlineGeneration += 1;
+        const outlinesStay = placeOutlineStarts(view, from, identity);
+        view.signal(SCENE_OUTLINE_SIGNAL, outlinesStay ? outlineGeneration : null);
+        const moving = scales.flatMap((scale, index) => {
+            const before = domainsBefore[index]!;
+            const after = [...(view.scale(scale.name)?.domain() ?? [])];
+            const same = before.length === after.length && before.every((value, at) => +value === +after[at]);
+            return same || before.length < 2 || before.length !== after.length ? [] : [{ scale, path: domainPath(scale.type, before, after) }];
+        });
+        const resizing = sizes.flatMap((size, index) => {
+            const before = sizesBefore[index]!;
+            const after = Number(view.signal(size.dimension));
+            return Number.isFinite(before) && Number.isFinite(after) && Math.abs(after - before) > 0.5 ? [{ size, before, after }] : [];
+        });
+        // The frame moves only by the difference between the two resting layouts. When the rows, the
+        // hidden items, a scale or a size changed, the next one is read by drawing the change's last
+        // frame, before the leaving rows' copies are added; otherwise the frame keeps its heading.
+        const next = layoutMayMove || moving.length > 0 || resizing.length > 0 ? await (async () => {
+            view.signal(SCENE_T_SIGNAL, 1).signal(SCENE_ENTER_SIGNAL, 1).signal(SCENE_EXIT_SIGNAL, 1);
+            holdTicks();
+            holdFrame(undefined);
+            if (plan.titleMotion) view.signal(TITLE_ORIENT_SIGNAL, 'top').signal(SUBTITLE_DY_SIGNAL, 0);
+            if (revealed) view.signal(SCENE_REVEAL_SIGNAL, null);
+            await view.runAsync();
+            const frame = readFrame();
+            view.signal(SCENE_T_SIGNAL, 0).signal(SCENE_ENTER_SIGNAL, 0).signal(SCENE_EXIT_SIGNAL, 0);
+            if (revealed) view.signal(SCENE_REVEAL_SIGNAL, 0);
+            return frame;
+        })() : undefined;
+        layoutMayMove = false;
+        const target: FramePlace = next ?? headingBefore ?? rest;
+        heading = target;
+        const ticksAfter = next?.ticks ?? headingBefore?.ticks;
+        const ghostsAfter = captureGhosts(view, identity);
+        const leaving = setSceneExits(view, ghosts, ghostsAfter) > 0;
+        const drawnBefore = new Set(ghosts.paths.flatMap((path) => path.keys.map((key) => `${path.name}\u0000${key}`)));
+        const arriving = [...ghostsAfter.items.keys()].some((id) => !ghosts.items.has(id))
+            || ghostsAfter.paths.some((path) => !path.keys.some((key) => drawnBefore.has(`${path.name}\u0000${key}`)));
+        holdFrame(mixFrame(frameFrom, target, 0));
+        holdTicks(ticksBefore, ticksAfter);
+        for (const { scale, path } of moving) view.signal(scale.signal, path(0));
+        view.signal(SCENE_CLIP_SIGNAL, moving.length > 0 || leaving || arriving);
+        const drawnSize = ({ before, after }: typeof resizing[number], move: number): number => (before + (after - before) * move) / after;
+        for (const entry of resizing) view.signal(entry.size.signal, drawnSize(entry, 0));
+        if (!arriving) view.signal(SCENE_ENTER_SIGNAL, 1);
+        await view.runAsync();
+        for (const element of container.querySelectorAll<HTMLElement | SVGElement>('[data-flint-overlay], [data-flint-annotation]')) {
+            const added = element.hasAttribute('data-flint-annotation')
+                ? !notesBefore.has(element)
+                : !overlaysBefore.has(element.getAttribute('data-flint-overlay'));
+            if (added) element.setAttribute(REVEAL_ATTRIBUTE, '');
+        }
+        holdWaiting();
+        // The move stage has time only when something that stays is drawn differently, or a scale or a size moves.
+        const stages = planStages(
+            duration,
+            { leaving, moving: sceneMoves(view) || moving.length > 0 || resizing.length > 0, arriving, building: first },
+            easing,
+            carried,
+        );
+        let settled = false;
+        /** Lays the change's resting layout: the frame at its new rest, every held scale, size and copy released. */
+        const settle = (): void => {
+            if (settled) return;
+            settled = true;
+            rest = { ...target, ticks: ticksAfter ?? rest.ticks };
+            heading = undefined;
+            holdTicks();
+            holdFrame(undefined);
+            for (const { scale } of moving) view.signal(scale.signal, null);
+            for (const { size } of resizing) view.signal(size.signal, null);
+            setSceneExits(view, null);
+            view.signal(SCENE_FROM_SIGNAL, null);
+            view.signal(SCENE_OUTLINE_SIGNAL, null);
+            view.signal(SCENE_CLIP_SIGNAL, false);
+            view.signal(SCENE_T_SIGNAL, 1);
+            view.signal(SCENE_ENTER_SIGNAL, 1);
+            view.signal(SCENE_EXIT_SIGNAL, 1);
+            restArrivals();
+            focusFade = undefined;
+        };
+        const motion = runMotion(stages.duration, async (t) => {
+            if (t >= 1) settle();
+            else {
+                const { leave, move, arrive } = stages.at(t);
+                view.signal(SCENE_EXIT_SIGNAL, leave);
+                view.signal(SCENE_T_SIGNAL, move);
+                view.signal(SCENE_ENTER_SIGNAL, arrive);
+                if (revealed) view.signal(SCENE_REVEAL_SIGNAL, arrive);
+                for (const { scale, path } of moving) view.signal(scale.signal, path(move));
+                holdFrame(mixFrame(frameFrom, target, move));
+                for (const entry of resizing) view.signal(entry.size.signal, drawnSize(entry, move));
+                if (focusFade) focusFade = { ...focusFade, progress: move };
+            }
+            await view.runAsync();
+            renderPathFocus();
+            syncOverlays();
+            holdWaiting();
+        }, (t) => t);
+        sceneMotion = motion;
+        settleRunning = settle;
+        motionEnd = { at: performance.now() + stages.duration, easing };
+        // However the motion ends (run out, or a frame that throws), the chart comes to rest; a
+        // motion a newer one interrupted hands its frame over instead.
+        const ended = (): void => {
+            if (sceneMotion !== motion) return;
+            sceneMotion = undefined;
+            settleRunning = undefined;
+            motionEnd = undefined;
+            revealWaiting();
+            if (!settled) {
+                settle();
+                void view.runAsync();
+            }
+            renderPathFocus();
+        };
+        void motion.done.then(ended, ended);
+        return { settled: motion.done };
+    };
+    // Changes that start together take turns: each waits until the one before has drawn its first
+    // frame, then starts from that frame and cancels it, so the chart moves once to where both lead.
+    let transitionTurn: Promise<unknown> = Promise.resolve();
+    const renderTransition = (duration: number, easing?: ChartUpdateTransition['easing'], committed = true, first = false): Promise<{ settled: Promise<void> }> => {
+        const turn = transitionTurn.then(() => startTransition(duration, easing, committed, first));
+        transitionTurn = turn.catch(() => undefined);
+        return turn;
+    };
+    /**
+     * Shows the first paint of a chart that mounted in its empty state, as the change from a scene
+     * that holds nothing. A chart too dense to move, or one with motion off, shows at once.
+     */
+    const reveal = async (): Promise<void> => {
+        if (!revealPending) return;
+        const transition = commitTransition();
+        const { settled } = await renderTransition(transition?.duration ?? 0, transition?.easing, true, true);
+        await settled.catch(() => undefined);
+    };
+    /** The duration of a change that moves marks; a viewport alone moves its domain instead. An empty layer clears what it held. */
+    const sceneDuration = (update: ChartUpdate, transition: ResolvedTransition | undefined): number =>
+        transition && (update.ops.length === 0 || update.ops.some((op) => op.op !== 'set-viewport')) ? transition.duration : 0;
 
     // A host may ask for one update's viewport to animate. Only that update's
-    // op gets the tween; the render still re-applies every retained viewport.
+    // op gets the motion; the render still re-applies every retained viewport.
     let pendingTransition: { id: string; duration: number } | undefined;
     const transitionOptionsFor = (id: string): NavigationApplyOptions | undefined =>
         pendingTransition && pendingTransition.id === id
@@ -1673,10 +2313,12 @@ export function mountVegaInteractions(
         update: ChartUpdate,
         destination: Map<string, ChartUpdate>,
         legendSelection: LegendHitIdentity | null = null,
-        options?: ChartUpdateApplyOptions,
+        options?: Omit<ChartUpdateApplyOptions, 'transition'> & { transition?: ResolvedTransition },
         waitForTransition = true,
     ): Promise<ChartUpdateResult> => {
-        const resolved = resolveUpdate(update);
+        const resolved = resolveUpdate(update, destination === retainedUpdates);
+        // Nothing in it the chart can take: it holds what it drew, and there is nothing to move.
+        if (resolved.result.status === 'unsupported' && resolved.result.unsupportedOps.length > 0) return resolved.result;
         // A viewport-only update presents nothing that needs the scene's
         // available elements; skipping that scan keeps navigation frames cheap
         // on dense charts (a county map has thousands of shapes).
@@ -1688,18 +2330,25 @@ export function mountVegaInteractions(
         // update, so the newest viewport retires every other retained one.
         if (hasViewportOp(update)) supersedeRetainedViewports(retainedUpdates, update.id);
         destination.set(update.id, presented);
+        (destination === retainedUpdates ? givenRetained : givenPreviewed).set(update.id, update);
         if (legendSelection) selectedLegend = legendSelection;
-        pendingTransition = options?.transition
+        pendingTransition = options?.transition && options.transition.duration > 0
             ? { id: update.id, duration: options.transition.duration }
             : undefined;
+        const pendingTransitionUsed = pendingTransition !== undefined;
+        let rendered: { settled: Promise<void> };
         try {
-            await renderUpdates();
+            const committed = destination === retainedUpdates;
+            rendered = await renderTransition(committed ? sceneDuration(update, options?.transition) : 0, options?.transition?.easing, committed);
         } finally {
             pendingTransition = undefined;
         }
         // A host's update settles with its last frame, so it can chain on it;
-        // a gesture's tween runs on, so the next gesture is not held behind it.
-        if (options?.transition && waitForTransition) await navigationController.settled?.();
+        // a gesture's motion runs on, so the next gesture is not held behind it.
+        if (waitForTransition) {
+            if (pendingTransitionUsed) await navigationController.settled?.();
+            await rendered.settled;
+        }
         return resolved.result;
     };
 
@@ -1712,9 +2361,9 @@ export function mountVegaInteractions(
         return undefined;
     };
     // A held viewport flies home the way a navigate reset does: the home
-    // update tweens, then leaves, so nothing stays retained once it lands.
+    // update moves, then leaves, so nothing stays retained once it lands.
     const flyViewportHome = (interaction: CanvasInteractionDef): boolean => {
-        const transition = interaction.navigationResetTransition;
+        const transition = commitTransition(interaction.transition);
         const axes = heldViewportAxes(interaction.id);
         if (!transition || axes === undefined) return false;
         previewUpdates.delete(interaction.id);
@@ -1734,7 +2383,7 @@ export function mountVegaInteractions(
         phase: import('../../interactive/interactions').InteractionPhase,
         update: ChartUpdate | null,
         legendSelection: LegendHitIdentity | null = null,
-        options?: ChartUpdateApplyOptions,
+        options?: { transition?: ResolvedTransition },
     ): Promise<void> => {
         if (phase === 'cancel') {
             if (previewUpdates.delete(interaction.id)) await renderUpdates();
@@ -1757,6 +2406,8 @@ export function mountVegaInteractions(
             const pending = previewUpdates.get(interaction.id);
             if (pending) {
                 retainedUpdates.set(interaction.id, pending);
+                const given = givenPreviewed.get(interaction.id);
+                if (given) givenRetained.set(interaction.id, given);
                 previewUpdates.delete(interaction.id);
                 await renderUpdates();
             }
@@ -1876,9 +2527,8 @@ export function mountVegaInteractions(
         const request = applyHandler && interaction.handle
             ? interaction.handle(canvasEvent, context(!interaction.eventSource.viewport, interaction))
             : null;
-        // A committed viewport, a brush zoom, may tween into place.
-        const transition = event.phase === 'commit' && request && hasViewportOp(request)
-            ? interaction.navigationTransition
+        const transition = event.phase === 'commit' && request
+            ? commitTransition(interaction.transition)
             : undefined;
         await applyInteractionUpdate(interaction, event.phase, request, legendSelection, transition ? { transition } : undefined);
         notifyChange({
@@ -1917,9 +2567,9 @@ export function mountVegaInteractions(
         const run = async (event: NavigationInteractionEvent): Promise<void> => {
             const base = toCanvasInteractionEvent(event, interaction.eventSource);
             const request = interaction.handle?.(base, context(false)) ?? null;
-            // A reset may tween home; its frames then report themselves.
+            // A reset may move home; its frames then report themselves.
             const transition = event.operation === 'reset' && event.phase === 'commit' && request
-                ? interaction.navigationResetTransition
+                ? commitTransition(interaction.transition)
                 : undefined;
             await applyInteractionUpdate(interaction, event.phase, request, null, transition ? { transition } : undefined);
             if (transition) return;
@@ -2692,7 +3342,8 @@ export function mountVegaInteractions(
             return;
         }
         selectedLegend = null;
-        void renderUpdates().then(() => notifyChange({ phase: 'commit', source: 'reader', reset: gesture }));
+        const transition = commitTransition(interactionsToReset(canvasInteractions, gesture)[0]?.transition);
+        void renderTransition(transition?.duration ?? 0, transition?.easing).then(() => notifyChange({ phase: 'commit', source: 'reader', reset: gesture }));
     };
     onLayoutChange = () => {
         if (!regionInteraction || !retainedUpdates.has(regionInteraction.id)) return;
@@ -3534,6 +4185,9 @@ export function mountVegaInteractions(
         reorderResetControls.destroy();
         viewportResetControl.destroy();
         resizeObserver?.disconnect();
+        sceneMotion?.cancel();
+        sceneMotion = undefined;
+        settleRunning = undefined;
         observedRenderer = undefined;
         if (syncFrame !== undefined && typeof cancelAnimationFrame !== 'undefined') {
             cancelAnimationFrame(syncFrame);
@@ -3543,26 +4197,64 @@ export function mountVegaInteractions(
         if (longPressInteractions.length > 0) container.style.touchAction = previousTouchAction;
         if (!regionInteraction && !navigationInteraction) container.style.cursor = previousCursor;
     };
-    const clearUpdate = async (id: string): Promise<void> => {
+    const mainRows = (updates: Iterable<ChartUpdate>): readonly Record<string, unknown>[] | undefined => {
+        let rows: readonly Record<string, unknown>[] | undefined;
+        for (const update of updates) {
+            for (const op of update.ops) if (op.op === 'set-data' && op.source === 'main') rows = op.value.rows;
+        }
+        return rows;
+    };
+    /** Where holding `next` leaves the chart rows it is not built for, hands them on and reports true: the chart keeps what it holds. */
+    const outgrown = (next: readonly ChartUpdate[]): boolean => {
+        if (!plan.onRebuild || !plan.rebuildsFor) return false;
+        const rows = mainRows(next);
+        if (rows === mainRows(retainedUpdates.values()) || !plan.rebuildsFor(rows)) return false;
+        plan.onRebuild(rows);
+        return true;
+    };
+    const heldWithout = (id: string): ChartUpdate[] =>
+        [...retainedUpdates].filter(([held]) => held !== id).map(([, update]) => update);
+    const heldWith = (update: ChartUpdate): ChartUpdate[] => (retainedUpdates.has(update.id)
+        ? [...retainedUpdates].map(([id, held]) => (id === update.id ? update : held))
+        : [...retainedUpdates.values(), update]);
+    const clearUpdate = async (id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void> => {
+        if (outgrown(heldWithout(id))) return;
         if (id === regionInteraction?.id) regionGesture?.reset();
-        if (!retainedUpdates.delete(id)) return;
-        await renderUpdates();
+        const previewed = previewUpdates.delete(id);
+        if (!retainedUpdates.delete(id) && !previewed) return;
+        const transition = commitTransition(options?.transition);
+        const { settled } = await renderTransition(transition?.duration ?? 0, transition?.easing);
+        await settled;
         notifyChange({ phase: 'commit', source: 'host' });
     };
     const replaceUpdates = async (
         nextUpdates: readonly ChartUpdate[],
+        options?: Pick<ChartUpdateApplyOptions, 'transition'>,
+    ): Promise<readonly ChartUpdateResult[]> => {
+        if (outgrown(nextUpdates)) return nextUpdates.map((update) => resolveUpdate(update, true).result);
+        return holdUpdates(nextUpdates, options);
+    };
+    const holdUpdates = async (
+        nextUpdates: readonly ChartUpdate[],
+        options?: Pick<ChartUpdateApplyOptions, 'transition'>,
     ): Promise<readonly ChartUpdateResult[]> => {
         retainedUpdates.clear();
         const results: ChartUpdateResult[] = [];
         for (const update of nextUpdates) {
-            const resolved = resolveUpdate(update);
-            retainedUpdates.set(update.id, presentUpdate(resolved.update, context()));
+            const resolved = resolveUpdate(update, true);
+            const presented = presentUpdate(resolved.update, context());
+            retainedUpdates.set(update.id, presented);
+            givenRetained.set(update.id, update);
             results.push(resolved.result);
         }
-        await renderUpdates();
+        const transition = commitTransition(options?.transition);
+        const { settled } = await renderTransition(transition?.duration ?? 0, transition?.easing);
+        await settled;
         notifyChange({ phase: 'commit', source: 'host' });
         return results;
     };
+    // From the first frame the title stands at its resting layout, so a first preview cannot move it.
+    void settleLayout();
     return {
         getInteractionContext: context,
         onChange: (listener) => {
@@ -3571,17 +4263,70 @@ export function mountVegaInteractions(
         },
         reportChange: notifyChange,
         applyUpdate: async (update, options) => {
-            const result = await storeUpdate(update, retainedUpdates, null, options);
-            notifyChange({ phase: 'commit', source: options?.source ?? 'host', interactionId: options?.interactionId });
+            const phase = options?.phase ?? 'commit';
+            const source = options?.source ?? 'host';
+            if (phase === 'cancel') {
+                if (previewUpdates.delete(update.id)) await renderUpdates();
+                notifyChange({ phase, source, interactionId: options?.interactionId });
+                return { status: 'applied', resolvedTargets: 0, unresolvedTargets: [], unsupportedOps: [] };
+            }
+            if (phase === 'preview') {
+                const result = await storeUpdate(update, previewUpdates, null, { ...options, transition: undefined });
+                notifyChange({ phase, source, interactionId: options?.interactionId });
+                return result;
+            }
+            // An update the chart already holds, as it holds it, changes nothing: no render, no motion.
+            const key = updateKey(update);
+            const held = heldHostUpdates.get(update.id);
+            if (key !== undefined && held && held.key === key && retainedUpdates.get(update.id) === held.presented
+                && !previewUpdates.has(update.id)) {
+                return held.result;
+            }
+            if (outgrown(heldWith(update))) return resolveUpdate(update, true).result;
+            previewUpdates.delete(update.id);
+            const transition = commitTransition(options?.transition);
+            const result = await storeUpdate(update, retainedUpdates, null, { ...options, transition });
+            const presented = retainedUpdates.get(update.id);
+            if (key !== undefined && presented) heldHostUpdates.set(update.id, { key, presented, result });
+            notifyChange({ phase, source, interactionId: options?.interactionId });
             return result;
         },
         setUpdates: replaceUpdates,
+        getHeldUpdates: () => [...retainedUpdates].map(([id, held]) => {
+            const given = canvasInteractions.some((interaction) => interaction.id === id) ? givenRetained.get(id) : undefined;
+            // A window the chart let go of since is not the reader's any more.
+            const ops = given?.ops.filter((op) => op.op !== 'set-viewport' || hasViewportOp(held)) ?? [];
+            return given && ops.length > 0 ? { id, reader: { ...given, ops } } : { id };
+        }),
+        takeHeldUpdates: (updates) => {
+            windowsCarried = true;
+            return holdUpdates(updates, { transition: { duration: 0 } });
+        },
         clearUpdate,
+        reveal,
         rerender: renderUpdates,
         refresh: () => {
             observeRenderer();
             syncOverlays();
+            // A new room is a new resting layout.
+            void settleLayout();
         },
         destroy,
     };
+}
+
+const orderKey = (value: unknown): string => (value instanceof Date ? String(value.getTime()) : String(value));
+
+/**
+ * A held order applied to the categories drawn now: those it lists that are still present, in its
+ * order, then any it does not list, in the order the rows bring them. Without rows to read, the
+ * order stands as given.
+ */
+export function orderWithin(order: readonly unknown[], present: readonly unknown[]): unknown[] {
+    const drawn = new Map<string, unknown>();
+    for (const value of present) if (value !== undefined && !drawn.has(orderKey(value))) drawn.set(orderKey(value), value);
+    if (drawn.size === 0) return [...order];
+    const listed = order.filter((value) => drawn.has(orderKey(value))).map((value) => drawn.get(orderKey(value)));
+    const kept = new Set(listed.map(orderKey));
+    return [...listed, ...[...drawn.values()].filter((value) => !kept.has(orderKey(value)))];
 }

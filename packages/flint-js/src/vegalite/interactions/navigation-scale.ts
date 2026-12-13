@@ -3,9 +3,13 @@ import type {
     NavigationRequest,
     NavigationUpdate,
 } from '../../interactive/interactions';
+import { runMotion } from '../../interactive/transition';
 import type { VegaNavigationAxis } from './contracts';
 
 type Axis = 'x' | 'y';
+
+/** How far past an end of the axis a window may reach and still lie inside it, as a share of the axis: rounding at the very end. */
+const WINDOW_SLACK = 0.005;
 
 interface AxisState extends VegaNavigationAxis {
     initialDomain: [unknown, unknown];
@@ -85,19 +89,9 @@ function guardZoomFactor(
     return Math.min(most, Math.max(least, factor));
 }
 
-/** Frame timing shared by the viewport tweens of the scale and geo controllers. */
-export const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
-
-export const nextFrame = (callback: () => void): void => {
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => callback());
-    else setTimeout(callback, 16);
-};
-
-export const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2);
-
 export interface NavigationApplyOptions {
     /**
-     * Tween the viewport to the update over `duration` ms. `onFrame` reports
+     * Moves the viewport to the update over `duration` ms. `onFrame` reports
      * each rendered frame, as a zoom or, when the target is the base fit, a reset.
      */
     transition?: {
@@ -108,15 +102,17 @@ export interface NavigationApplyOptions {
          */
         onFrame?: (phase: 'preview' | 'commit', operation: 'zoom' | 'reset', moved?: 'moved') => void;
     };
-    /** The runtime's own reset before it re-applies retained viewports; must not end a running tween. */
+    /** The runtime's own reset before it re-applies retained viewports; must not end a running motion. */
     baseline?: boolean;
 }
 
 export interface VegaNavigationController {
     resolve(event: NavigationRequest, guard: NavigationDomainGuard): NavigationUpdate | null;
     apply(update: NavigationUpdate, options?: NavigationApplyOptions): boolean;
-    /** Resolves once a running viewport tween has rendered its last frame. */
+    /** Resolves once a running viewport motion has rendered its last frame. */
     settled?(): Promise<void>;
+    /** True where the update's window, on an axis it sets, reaches outside the domain the axis shows now. */
+    misses?(update: NavigationUpdate): boolean;
     /** Scale-like inverters for navigation axes that have no Vega scale (geo). */
     scale?(name: string): { invert?(value: number): unknown } | undefined;
     /** The detail level the chart draws now, on projected charts with runtime levels. */
@@ -143,7 +139,7 @@ export function createVegaNavigationController(
     };
     const valueKey = (update: NavigationUpdate): string => JSON.stringify([update.axes, update.value]);
 
-    // A viewport tween renders one domain per animation frame. The centre
+    // A viewport motion renders one domain per animation frame. The centre
     // moves linearly and the span geometrically, in the axis's transformed
     // space, so a log axis and a zoom both read as one steady motion.
     interface ActiveTransition {
@@ -186,36 +182,26 @@ export function createVegaNavigationController(
             return { axis, state, path: domainPath(state, liveDomain(state), update.value[axis] ?? state.initialDomain) };
         });
         const operation = axes.every((axis) => update.value[axis] === undefined) ? 'reset' : 'zoom';
-        let cancelled = false;
-        let finish!: () => void;
-        const done = new Promise<void>((resolve) => { finish = resolve; });
-        const startedAt = now();
         const entry: ActiveTransition = {
             key: valueKey(update),
             frame: Object.fromEntries(paths.map(({ axis, path }) => [axis, path(0)])),
-            done,
-            cancel: () => { cancelled = true; finish(); },
+            done: Promise.resolve(),
+            cancel: () => motion.cancel(),
         };
         active = entry;
-        // The render that starts the tween draws the domain on screen, not the target.
+        // The render that starts the motion draws the domain on screen, not the target.
         for (const { axis, state } of paths) view.signal(state.signal, entry.frame[axis]);
-        const step = (): void => {
-            if (cancelled) return;
-            const t = transition.duration > 0 ? Math.min(1, (now() - startedAt) / transition.duration) : 1;
+        const motion = runMotion(transition.duration, async (t) => {
             const last = t >= 1;
             for (const { axis, state, path } of paths) {
-                entry.frame[axis] = last ? update.value[axis] ?? null : path(easeInOut(t));
+                entry.frame[axis] = last ? update.value[axis] ?? null : path(t);
                 view.signal(state.signal, entry.frame[axis]);
             }
             if (last && active === entry) active = undefined;
-            void Promise.resolve(view.runAsync()).then(() => {
-                if (cancelled) return;
-                transition.onFrame?.(last ? 'commit' : 'preview', operation);
-                if (last) finish();
-                else nextFrame(step);
-            });
-        };
-        nextFrame(step);
+            await view.runAsync();
+            transition.onFrame?.(last ? 'commit' : 'preview', operation);
+        });
+        entry.done = motion.done;
     };
 
     return {
@@ -264,8 +250,8 @@ export function createVegaNavigationController(
             if (axes.length === 0) return false;
             if (active && (options?.baseline || active.key === valueKey(update))) {
                 // The runtime re-applies retained viewports, after its own
-                // reset, on every render: a render during a tween keeps the
-                // tween's frame on the axes it moves.
+                // reset, on every render: a render during a motion keeps the
+                // motion's frame on the axes it moves.
                 for (const axis of axes) {
                     const frame = active.frame[axis];
                     view.signal(states[axis]!.signal, frame === undefined ? update.value[axis] ?? null : frame);
@@ -282,5 +268,17 @@ export function createVegaNavigationController(
             return true;
         },
         settled: () => active?.done ?? Promise.resolve(),
+        misses(update): boolean {
+            if (active) return false;
+            return affectedAxes(update.axes).some((axis) => {
+                const window = update.value[axis]?.map(numericValue);
+                if (!window) return false;
+                const shown = liveDomain(states[axis]!).map(numericValue);
+                const low = Math.min(...shown);
+                const high = Math.max(...shown);
+                const slack = (high - low) * WINDOW_SLACK;
+                return Math.min(...window) < low - slack || Math.max(...window) > high + slack;
+            });
+        },
     };
 }

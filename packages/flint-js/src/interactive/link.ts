@@ -298,34 +298,54 @@ export function linkCharts(charts: Record<string, LinkedChart>, spec: LinkSpec, 
     const links = options.links ? Promise.resolve(options.links) : loadLinks(inputs, spec);
     const listeners = new Set<(snapshot: LinkSnapshot) => void>();
     const layered = new Set<string>();
+    const previewed = new Set<string>();
     let state: LinkState | null = null;
     let destroyed = false;
 
-    const show = () => {
+    /**
+     * Shows the link's state on every chart. A hover is a preview, as on the chart it comes from:
+     * it follows the pointer, and when it ends it is cancelled, leaving any committed link as it was.
+     */
+    const show = (preview = false) => {
         if (!state || destroyed) return;
         const snapshot = state.snapshot();
         const updates = conditionUpdates(state.links, snapshot.shown);
         for (const [id, chart] of Object.entries(charts)) {
             const layer = updates.get(id);
+            if (layer && preview) {
+                previewed.add(id);
+                void chart.surface.applyUpdate(layer, { phase: 'preview' });
+                continue;
+            }
+            if (previewed.delete(id) && !layer) void chart.surface.applyUpdate({ id: LINK_LAYER, ops: [] }, { phase: 'cancel' });
             if (layer) {
                 layered.add(id);
                 void chart.surface.applyUpdate(layer);
-            } else if (layered.delete(id)) {
+            } else if (!preview && layered.delete(id)) {
                 void chart.surface.clearUpdate(LINK_LAYER);
             }
         }
         for (const listener of listeners) listener(snapshot);
     };
 
-    const unsubscribers = Object.entries(charts).map(([id, chart]) => chart.surface.onChange((change) => {
+    // A commit made while the link still loads what each chart sends waits for it; only the latest counts.
+    const waiting = new Map<string, ChartChange>();
+    const read = (id: string, change: ChartChange): void => {
         if (!state) return;
         const { changed, dropOwn } = state.read(id, change);
-        if (dropOwn) void chart.surface.clearUpdate(dropOwn);
-        if (changed) show();
+        if (dropOwn) void charts[id]!.surface.clearUpdate(dropOwn);
+        if (changed) show(change.phase === 'preview');
+    };
+    const unsubscribers = Object.entries(charts).map(([id, chart]) => chart.surface.onChange((change) => {
+        if (state) read(id, change);
+        else if (change.source !== 'host' && change.phase !== 'preview') waiting.set(id, change);
     }));
 
     const ready = links.then((resolved) => {
-        if (!destroyed) state = createLinkState(resolved);
+        if (destroyed) return;
+        state = createLinkState(resolved);
+        for (const [id, change] of waiting) read(id, change);
+        waiting.clear();
     });
 
     return {

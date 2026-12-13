@@ -96,6 +96,23 @@ a shape; `navigate` moves continuously, `brush-zoom` jumps into a box;
 `double-activate`, `long-press`, and `context-activate` are three spellings of
 "hand this mark to the app" for a mouse, a finger, and a menu.
 
+A viewport a gesture commits, and a reset, fly over 300 ms. Every preset takes
+`"transition": { "duration": ms }`, and `interaction_spec.transition` sets the
+chart's default; `false` or `{ "duration": 0 }` jumps. The duration is how long
+what stays takes to move; rows that fade out or in add half of it each. The
+chart's own transition also takes `"reveal": true`, which animates the first
+paint (bars grow from their base, lines draw along their axis, dots grow where
+they stand, in the order the data has), or `"reveal": { "by": field }`, which
+brings that field's values in one group after another. A `filter-controls`
+field that holds one value (`"all": false`) takes `"play": true` for a play and
+pause button that steps through its values. Panning and wheel zooming follow
+the pointer. A committed change of rows moves each element that is the same
+thing on both sides and fades the rest. The chart type names what an element
+is; a column whose semantic type names a thing (`ID`, `Name`, `Category`,
+`Country`, …) joins it where it tells the rows apart, drawn or not. So when
+points should follow their row across versions (a scatter of countries by
+year), type that column as what it names, not as a plain string.
+
 **`filter-controls`.** It draws real controls beside the chart and changes the
 rows the chart shows, so it answers a request that names a field to filter by
 ("filter by region", "one year at a time", "let me pick the group"), or a data

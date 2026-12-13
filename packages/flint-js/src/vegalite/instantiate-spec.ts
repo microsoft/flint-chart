@@ -161,6 +161,8 @@ export function vlApplyLayoutToSpec(
     for (const [ch, ruler] of Object.entries(rulers) as Array<['x' | 'y', AxisRuler]>) {
         for (const enc of collectEncodingTargets(ch)) {
             if ((enc.type && enc.type !== 'quantitative') || enc.bin) continue;
+            // A template that states its own ticks (a ridgeline marking its rounds) lines other marks up with them.
+            if (Array.isArray(enc.axis?.values)) continue;
             const scale = { ...(enc.scale ?? {}), nice: false };
             const drawn = ruler.scale ?? ruler.domain;
             if (scale.domain != null) scale.domain = drawn;
@@ -751,6 +753,22 @@ export function temporalAxisPlanInputs(encoding: object): TemporalAxisPlanInputs
     return temporalAxisPlans.get(encoding)?.inputs;
 }
 
+/** The ticks a plan placed (ms), the text each labelled one shows, and the left-edge offset of each label set from its edge. */
+export interface PlannedTemporalTicks {
+    values: number[];
+    labels: Record<string, string | string[]>;
+    offsets: Record<string, number>;
+}
+
+/** The ticks an axis draws as its plan wrote them, and whether it stacks them; nothing where a template stated its own over them. */
+export function plannedTemporalTicks(encoding: { axis?: { labelExpr?: unknown } | null }): { ticks: PlannedTemporalTicks; stacked: boolean } | undefined {
+    const plan = temporalAxisPlans.get(encoding);
+    return plan && encoding.axis?.labelExpr === plan.labelExpr ? { ticks: plan.ticks, stacked: plan.stacked } : undefined;
+}
+
+const ticksOf = (plan: TemporalTickPlan): PlannedTemporalTicks =>
+    ({ values: plan.values.map((value) => +new Date(value)), labels: plan.labels, offsets: plan.offsets });
+
 /** Shared bottom axes in a wrapped facet must not label the unused slots of its final row. */
 export function vlHideEmptyFacetLabels(spec: any, table: Record<string, unknown>[]): void {
     const visit = (node: any): void => {
@@ -803,6 +821,7 @@ export function planTemporalTickValues(
 
 const temporalAxisPlans = new WeakMap<object, {
     start: number; end: number; semanticType: string | undefined; labelExpr: string;
+    ticks: PlannedTemporalTicks;
     /** The pixels the ticks were planned across. */
     span: number;
     stacked: boolean;
@@ -884,6 +903,7 @@ export function vlFinalizeTemporalAxes(spec: any, context: InstantiateContext): 
             }
             Object.assign(encoding.axis, axisPropertiesOf(plan));
             original.labelExpr = plan.labelExpr;
+            original.ticks = ticksOf(plan);
             original.span = span;
             original.stacked = plan.stacked;
             if (axisSeam !== undefined) original.inputs = { ...original.inputs, seam: axisSeam };
@@ -970,6 +990,7 @@ function vlApplyDefaultAxisFormat(
                 if (!plan) continue;
                 temporalAxisPlans.set(enc, {
                     start: earliest, end: latest,
+                    ticks: ticksOf(plan),
                     semanticType,
                     labelExpr: plan.labelExpr,
                     span,

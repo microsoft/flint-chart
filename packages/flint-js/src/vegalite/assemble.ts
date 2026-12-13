@@ -62,6 +62,7 @@ import type { ThemeReport } from '../core/theme/types';
 import { declaredInteractionCapabilities, type InteractionCapability } from '../core/interaction-spec';
 import { analysisReadsProperty, analyzeChart, type ChartAnalysis } from '../core/analyze';
 import { planLayout, type BackendLayoutProfile, type LayoutPlan, type PlanContext } from '../core/plan';
+import { givesOrder, namesElement } from '../core/type-registry';
 import { chartTable, type ChartTable } from '../core/chart-table';
 import { groupDodge } from '../core/band-dodge';
 import { applyPivot, type PivotSurface, type TransformSurface } from '../core/pivot';
@@ -786,6 +787,7 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
         : resolvedEncodings;
     const declaredSemantics = chartTemplate.semanticInteractions?.({ resolvedEncodings: markEncodings, encodings, channelSemantics }) ?? {
         fields: [],
+        identityFields: undefined,
         provenanceFields: undefined,
         temporalProvenanceFields: undefined,
         rangeProvenance: undefined,
@@ -871,6 +873,22 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
                 : [];
         })),
         sourceRecords: values.map((record) => ({ ...record })),
+        // The panel an element is drawn in is part of what it is about, whatever the template keys on.
+        identityFields: [...new Set([
+            ...(templateSemantics.identityFields ?? templateSemantics.fields.filter((field) => !Object.values(resolvedEncodings)
+                .some((encoding: any) => encoding?.field === field && encoding.type === 'quantitative'))),
+            ...(['column', 'row', 'facet'] as const).map((channel) => resolvedEncodings[channel]?.field).filter((field): field is string => typeof field === 'string'),
+        ])],
+        // Fields typed as names of things; one joins the identity where it tells the drawn rows apart.
+        identityCandidates: Object.entries(input.semantic_types ?? {})
+            .filter(([, annotation]) => namesElement(typeof annotation === 'string' ? annotation : (annotation as { semanticType?: string })?.semanticType ?? ''))
+            .map(([field]) => field),
+        orderField: (['x', 'y'] as const).map((axis) => resolvedEncodings[axis]).find((encoding: any) => {
+            if (typeof encoding?.field !== 'string') return false;
+            const annotation = input.semantic_types?.[encoding.field];
+            const semanticType = typeof annotation === 'string' ? annotation : (annotation as { semanticType?: string })?.semanticType ?? '';
+            return encoding.type === 'temporal' || givesOrder(semanticType);
+        })?.field as string | undefined,
         ...(folded.length > 0 ? {
             foldedTail: Object.fromEntries(folded.map(({ field, fold }) => [field, {
                 kept: fold.kept,

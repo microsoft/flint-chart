@@ -2,10 +2,13 @@ import type { CategoryViewport, ChartAssemblyInput, ChartWarning } from '../core
 import type { ChartState, FlintInteractionEventDetail, InteractionContext, InteractionDef, SemanticTarget } from './interactions';
 import type { CanvasInteractionAction, CanvasInteractionEvent } from './language/events';
 import type { ChartUpdate, ChartUpdateResult } from './language/updates';
-import type { AssistedTargetingOptions, InteractionDefaults } from '../core/interaction-spec';
+import type { AssistedTargetingOptions, ChartTransition, ChartUpdateTransition, InteractionDefaults } from '../core/interaction-spec';
+
+export type { ChartTransition, ChartUpdateTransition, TransitionEasing } from '../core/interaction-spec';
 import type { InteractionResetGesture } from './reset';
 import type { VegaInteractiveRendererOptions } from '../vegalite/interactive';
 import type { EChartsInteractiveRendererOptions } from '../echarts/interactive';
+import type { FrameScene, MorphScene } from './morph';
 
 export type {
     AssistedTargetingOptions,
@@ -28,18 +31,20 @@ export interface ViewportGeometry {
 
 export type ChartUpdateComposition = 'auto';
 
-/** Animates a viewport change over `duration` milliseconds; projected charts honour it. */
-export interface ChartUpdateTransition {
-    duration: number;
-}
-
 export interface ChartUpdateApplyOptions {
     composition?: ChartUpdateComposition;
-    transition?: ChartUpdateTransition;
+    /** How this call's change animates, ahead of the interaction's and the chart's; `false` jumps. */
+    transition?: ChartUpdateTransition | false;
     /** The external interaction behind the update, reported as the change's `interactionId`. */
     interactionId?: string;
     /** Who asked for the update, reported as the change's `source`. Defaults to `host`. */
     source?: ChartChangeSource;
+    /**
+     * Where the update stands, as a reader's gesture does. `preview` shows it at once and
+     * replaces the last preview with its id; `commit` keeps it and animates; `cancel` drops the
+     * preview with its id. Defaults to `commit`.
+     */
+    phase?: ChartChangePhase;
 }
 
 export type ChartChangePhase = 'preview' | 'commit' | 'cancel';
@@ -54,7 +59,7 @@ export type ChartStateFacet = 'selected' | 'hidden' | 'viewport' | 'windows' | '
 export interface ChartChange {
     /** `preview` while a gesture runs, `commit` for a committed change, `cancel` when a gesture ends with none. */
     phase: ChartChangePhase;
-    /** `host` for `updates`, `applyUpdate`, `clearUpdate` and `dispatch`; always `commit`. */
+    /** `host` for `updates`, `applyUpdate`, `clearUpdate` and `dispatch`. */
     source: ChartChangeSource;
     changed: readonly ChartStateFacet[];
     /** The interaction behind the change: a reader's gesture, or an external interaction run by `dispatch`. */
@@ -98,6 +103,12 @@ export interface ChartLayout {
     block?: LayoutBox;
 }
 
+/** An update a chart holds: its id, and where its reader made it on the chart, the update as it was given. */
+export interface HeldUpdate {
+    readonly id: string;
+    readonly reader?: ChartUpdate;
+}
+
 export interface InteractiveRenderer {
     /** The layout the chart was drawn with, where the backend plans one. */
     readonly layout?: ChartLayout;
@@ -117,13 +128,47 @@ export interface InteractiveRenderer {
     /** Re-project overlays after the host rescales the chart in a way CSS cannot report. */
     refresh?(): void;
     applyUpdate?(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
-    setUpdates?(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
-    clearUpdate?(id: string): Promise<void>;
+    setUpdates?(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
+    clearUpdate?(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
+    /** What the chart holds, in the order it applies: each update's id, and a reader's own update as it was given. */
+    getHeldUpdates?(): readonly HeldUpdate[];
+    /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for. */
+    takeHeldUpdates?(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
+    /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
+    reveal?(): Promise<void>;
+    /**
+     * True where the renderer plans its whole input for the rows it shows: rows it is built again
+     * for are handed to `mount` as `rows`, and it asks through `onRebuild` for a chart built for
+     * rows it is left with.
+     */
+    readonly plansRows?: boolean;
+    /** What the chart draws, for a morph to another chart. */
+    morphScene?(): MorphScene | undefined;
+    /** Everything the chart draws, as parts another layer can draw, for a change of chart. */
+    frameScene?(): FrameScene | undefined;
+    /** Stops drawing while another layer draws the chart's parts. */
+    setDrawnHidden?(hidden: boolean): void;
     destroy(): void;
 }
 
 export interface InteractiveRendererAdapter {
-    mount(container: HTMLElement, input: ChartAssemblyInput): Promise<InteractiveRenderer>;
+    /**
+     * `reveal` mounts the chart in its empty state where its transition asks for a first paint; `renderer.reveal()` then shows it.
+     * `rows` are the rows the chart first shows where a filter narrows the input's, so it is built for them.
+     * `onRebuild` takes the rows the chart holds (the input's where undefined) once a change leaves
+     * it rows it is not built for; the chart keeps what it drew, and the caller mounts one for those rows.
+     * `size` is the room the chart lays out for, in place of the one it was first given.
+     */
+    mount(
+        container: HTMLElement,
+        input: ChartAssemblyInput,
+        options?: {
+            reveal?: boolean;
+            size?: { width?: number; height?: number };
+            rows?: readonly Record<string, unknown>[];
+            onRebuild?(rows: readonly Record<string, unknown>[] | undefined): void;
+        },
+    ): Promise<InteractiveRenderer>;
 }
 
 export interface InteractiveChartSurfaceOptions {
@@ -139,6 +184,10 @@ export interface InteractiveChartSurfaceOptions {
     defaults?: InteractionDefaults;
     /** Warnings known before the mount; the surface reports them with the mount's own. */
     warnings?: readonly ChartWarning[];
+    /** How every committed change animates unless an interaction or a call names its own, and whether the first paint does. Defaults to 300 ms; `false` jumps. */
+    transition?: ChartTransition | false;
+    /** True where the chart takes the place of one already on screen (a remount), so its first paint does not play again. */
+    replaces?: boolean;
 }
 
 export type InteractiveBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly';
@@ -202,10 +251,25 @@ export interface InteractiveChartSurface {
     readonly layout: ChartLayout | undefined;
     getViewportState(): ViewportState;
     setViewport(channel: ViewportChannel, start: number): void;
-    dispatch(interactionId: string, payload: unknown): Promise<ChartUpdateResult | null>;
+    /**
+     * Runs an external interaction; `options.phase` marks a change still in progress, as `applyUpdate`
+     * does, and `options.transition` animates this call, ahead of the interaction's own.
+     */
+    dispatch(
+        interactionId: string,
+        payload: unknown,
+        options?: Pick<ChartUpdateApplyOptions, 'phase' | 'transition'>,
+    ): Promise<ChartUpdateResult | null>;
     applyUpdate(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult>;
-    setUpdates(updates: readonly ChartUpdate[]): Promise<readonly ChartUpdateResult[]>;
-    clearUpdate(id: string): Promise<void>;
+    setUpdates(updates: readonly ChartUpdate[], options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<readonly ChartUpdateResult[]>;
+    clearUpdate(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
+    /**
+     * Draws a new input in place, keeping this surface and its element. The host's updates and
+     * the filters carry over; a reader's selections, hidden series and zoom start afresh. Marks
+     * that name the same elements in both charts morph into each other and the rest cross-fades,
+     * over `transition` (the chart's by default). `interaction_spec` must not change.
+     */
+    setInput(input: ChartAssemblyInput, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
     /** What the chart shows now, previews included; undefined before the mount or after destroy. */
     getState(): ChartState | undefined;
     /** Hears every change to what the chart shows, after the render; returns the unsubscribe. */
@@ -215,9 +279,10 @@ export interface InteractiveChartSurface {
     refresh(): void;
     /**
      * Lays the chart out again for the room it is given, keeping what it shows: selections,
-     * filters, zoom and updates. Resolves false when the layout for that room is built
-     * differently (more or fewer marks, axes or keys) or the backend cannot lay out in place;
-     * the host then mounts the chart again with `availableSize`.
+     * filters, zoom and updates. Where the layout for that room is built differently (more or
+     * fewer marks, axes or keys), the chart is built again for it and takes what the one on screen
+     * held. Resolves false when it cannot be (a chart that scrolls its categories); the host then
+     * mounts the chart again with `availableSize`.
      */
     relayout(size: { width?: number; height?: number }): Promise<boolean>;
     destroy(): void;

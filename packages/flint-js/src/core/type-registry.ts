@@ -184,6 +184,18 @@ export function getRegistryEntry(semanticType: string): TypeRegistryEntry {
     return TYPE_REGISTRY[semanticType] ?? UNKNOWN_ENTRY;
 }
 
+/** Whether a type's values name a thing (an ID, a place, a person or product), so a field of it can say which element a row is. */
+export function namesElement(semanticType: string): boolean {
+    const entry = getRegistryEntry(semanticType);
+    return entry.t0 === 'Identifier' || entry.t1 === 'GeoPlace' || entry.t1 === 'Entity';
+}
+
+/** Whether a type's values come in an order a reader follows: a date, a rank, a bin. */
+export function givesOrder(semanticType: string): boolean {
+    const entry = getRegistryEntry(semanticType);
+    return (entry.t0 === 'Temporal' && entry.t1 !== 'Duration') || entry.t1 === 'Rank' || entry.t1 === 'Binned';
+}
+
 /** Check whether a semantic type string is explicitly registered. */
 export function isRegistered(semanticType: string): boolean {
     return semanticType in TYPE_REGISTRY;

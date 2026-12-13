@@ -1,0 +1,166 @@
+.sm-page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 32px 16px 64px;
+  color: #17181c;
+}
+
+.sm-embedded {
+  grid-column: 1 / -1;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.sm-embedded .sm-toolbar {
+  margin-top: 0;
+}
+
+.sm-header h1 {
+  margin: 0 0 6px;
+  font-size: 28px;
+  line-height: 1.2;
+}
+
+.sm-header p {
+  margin: 0;
+  max-width: 720px;
+  color: #5b5f68;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.sm-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0 16px;
+}
+
+.sm-views {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: #f1f2f4;
+}
+
+.sm-views button,
+.sm-tour {
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #3c4049;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sm-views button[aria-pressed='true'] {
+  background: #17181c;
+  color: #fff;
+  font-weight: 600;
+}
+
+.sm-tour {
+  border: 1px solid #d5d8de;
+  background: #fff;
+  color: #17181c;
+  font-weight: 600;
+}
+
+.sm-views button:disabled,
+.sm-tour:disabled {
+  cursor: progress;
+}
+
+.sm-speed {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #5b5f68;
+  font-size: 13px;
+}
+
+.sm-speed select {
+  height: 32px;
+  border: 1px solid #d5d8de;
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+}
+
+.sm-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.sm-stage {
+  flex: 999 1 560px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #e3e5e9;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.sm-mount {
+  position: relative;
+  min-height: 460px;
+  overflow-x: auto;
+}
+
+.sm-caption {
+  margin: 12px 0 0;
+  color: #17181c;
+  font-size: 14px;
+}
+
+.sm-side {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.sm-side h2 {
+  margin: 0 0 6px;
+  color: #5b5f68;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.sm-side p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sm-big {
+  font-size: 22px !important;
+  font-weight: 700;
+}
+
+.sm-muted {
+  color: #5b5f68;
+}
+
+.sm-card {
+  padding: 14px;
+  border: 1px solid #e3e5e9;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.sm-rule {
+  color: #2563d1;
+  font-weight: 600;
+}

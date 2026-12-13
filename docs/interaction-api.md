@@ -53,7 +53,7 @@ A spec with no interactions renders a static chart; a chart is interactive only 
 | `spec` | The `ChartAssemblyInput`, `interaction_spec` included |
 | `interactions` | An array added to the spec's interactions, or a function that returns the full list |
 | `updates` | Host updates, diffed by id: new or changed ids apply, dropped ids clear unless the reader changed them since |
-| `width`, `height`, `fit` | The box the chart sits in, sized by the host. `fit` is `scale-down` (default: scale down to fit, never up), `crop` (natural size, clipped), or `relayout` (the box becomes `chart_spec.canvasSize` on the sides given, so Flint lays the chart out again for that room; a resize remounts once it settles). As with CSS `object-fit`, the chart is centred in any room the box leaves. With `mountChart`, pass the room as `availableSize` |
+| `width`, `height`, `fit` | The box the chart sits in, sized by the host. `fit` is `scale-down` (default: scale down to fit, never up), `crop` (natural size, clipped), or `relayout` (the box becomes `chart_spec.canvasSize` on the sides given, so Flint lays the chart out again for that room once a resize settles, keeping the reader's state). As with CSS `object-fit`, the chart is centred in any room the box leaves. With `mountChart`, pass the room as `availableSize` |
 | `onChange`, `onInteraction` | What the chart shows after a state change, and the raw gesture record |
 | `onRender`, `onWarnings` | Mount and update lifecycle |
 | `onError` | The chart failed: a compile error, a malformed `interaction_spec`, or a code interaction the chart cannot honour. The box shows a muted error in place of the chart |
@@ -61,7 +61,7 @@ A spec with no interactions renders a static chart; a chart is interactive only 
 | `ariaLabel`, `chartId` | `ariaLabel` applies in place; a new `chartId` remounts the chart. `expressionInterpreter` is read at mount |
 | `backend`, `renderers` | The backend to draw with (default `vegalite`), and renderer factories by backend for backends the entry does not load. Read at mount |
 
-A ref gives a `FlintChartHandle` with `surface` (the mounted `InteractiveChartSurface`, or `null`), `applyUpdate`, `clearUpdate`, `dispatch`, `getState`, and `refresh`. The `selectionUpdate(id, selection)` and `viewportUpdate(id, viewport)` helpers build the updates a selection or navigation preset writes: `selection` takes elements or a field key, and `viewport` takes `[start, end]` per axis or a `ChartState.viewport`. `null` clears the selection or returns the viewport home.
+A new `spec` draws in place through `surface.setInput`, morphing the marks that name the same elements in both charts and cross-fading the rest; only new interactions or a new `interaction_spec` mount the chart again. A ref gives a `FlintChartHandle` with `surface` (the mounted `InteractiveChartSurface`, or `null`), `applyUpdate`, `clearUpdate`, `dispatch`, `getState`, and `refresh`. The `selectionUpdate(id, selection)` and `viewportUpdate(id, viewport)` helpers build the updates a selection or navigation preset writes: `selection` takes elements or a field key, and `viewport` takes `[start, end]` per axis or a `ChartState.viewport`. `null` clears the selection or returns the viewport home.
 
 For a static image without a DOM, `renderSvg(input, { backend })` from `flint-chart/render` returns an SVG string for `vegalite` or `echarts`.
 
@@ -227,7 +227,7 @@ container.addEventListener('flint-interaction', (event) => {
 
 `set-style` controls emphasis or visibility, `annotate-text` adds or clears a label, and `set-viewport` changes the visible domains. Other operators reorder categories, add overlays, or replace data. A single handler can return multiple operators in one update.
 
-The container emits `flint-interaction` events with the interaction id and semantic target. Your application can listen to those events to filter a table or update other widgets; Flint renders only the canvas updates. Applications can also submit operators directly through `surface.applyUpdate()` or `surface.setUpdates()`. See [Components](interaction-components.md) for the event envelope, action families, listener examples, and chart update API.
+The container emits `flint-interaction` events with the interaction id and semantic target. Your application can listen to those events to filter a table or update other widgets; Flint renders only the canvas updates. Applications can also submit operators directly through `surface.applyUpdate()` or `surface.setUpdates()`. A committed update eases from what the chart draws (300 ms unless `transition` says otherwise); a host that streams a drag or a scrub passes `{ phase: 'preview' }` on each step and commits where it lets go. See [Interaction Design](design-interactions.md#25-motion). See [Components](interaction-components.md) for the event envelope, action families, listener examples, and chart update API.
 
 ## Read the chart
 

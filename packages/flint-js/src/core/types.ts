@@ -1081,6 +1081,22 @@ export interface ChartTemplateDef {
         channelSemantics: Readonly<Record<string, ChannelSemantics>>;
     }) => {
         fields: string[];
+        /**
+         * The fields that say what an element is about, which hold across changes of data: a bar's
+         * category and series, a line vertex's x and series. Defaults to `fields` less those any
+         * channel draws as a quantity; a template whose roles differ (a Gantt's dates) states them.
+         */
+        identityFields?: readonly string[];
+        /** Fields typed as names of things, which join the identity where each tells the drawn rows apart. */
+        identityCandidates?: readonly string[];
+        /** The field on a position axis whose values come in an order (a date, a rank, a bin), which a first paint follows. */
+        orderField?: string;
+        /**
+         * Where a template that lays its marks out in polar coordinates of its own (a radar) puts
+         * their centre, in the data its x and y scales read; a change of chart reads each point's
+         * angle and reach about it.
+         */
+        polarOrigin?: { readonly x: number; readonly y: number };
         /** What a mark's value states beside the chart's own columns, each name read from a column of the drawn row. */
         value?: import('./interaction-contracts').StatedValue;
         provenanceFields?: readonly string[];

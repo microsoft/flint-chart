@@ -19,9 +19,11 @@ import type {
     HoverStyle,
     SelectionBoundaryStyle,
     ContinuousColorFocusStyle,
+    LegendDomain,
     SelectionStyle,
     VegaInteractionPlan,
 } from './contracts';
+import { injectSceneMotion } from './scene-motion';
 import {
     INTERACTION_KEY,
     INTERACTION_LEGEND_CHANNEL,
@@ -63,6 +65,9 @@ interface TemplateInteractionSemantics {
     chartType?: string;
     capabilities: readonly InteractionCapability[];
     fields: string[];
+    identityFields?: readonly string[];
+    identityCandidates?: readonly string[];
+    orderField?: string;
     value?: StatedValue;
     sourceRecords?: readonly Record<string, unknown>[];
     provenanceFields?: readonly string[];
@@ -200,7 +205,6 @@ function instrumentNode(
     node: Record<string, any>,
     inherited: Record<string, any>,
     semanticFields: readonly string[],
-    dimOpacity: number,
     continuousColorFocus: ContinuousColorFocusStyle | undefined,
     selectableMarks: ReadonlySet<string>,
     config: Record<string, any> | undefined,
@@ -224,7 +228,7 @@ function instrumentNode(
             : provenance.identity.fields;
         node.transform = [
             ...(Array.isArray(node.transform) ? node.transform : []),
-            ...keyTransforms(identityFields),
+            ...keyTransforms(identityFields, !aggregatesRows(node, inherited)),
             { calculate: `'${provenance.role}'`, as: INTERACTION_ROLE },
             ...(legendLabel && provenance.legend ? [
                 { calculate: JSON.stringify(provenance.legend.channel), as: INTERACTION_LEGEND_CHANNEL },
@@ -335,7 +339,6 @@ function instrumentMarks(
     spec: Record<string, any>,
     inherited: Record<string, any>,
     semanticFields: readonly string[],
-    dimOpacity: number,
     continuousColorFocus: ContinuousColorFocusStyle | undefined,
     selectableMarks: ReadonlySet<string>,
     config: Record<string, any> | undefined,
@@ -346,7 +349,6 @@ function instrumentMarks(
         spec,
         inherited,
         semanticFields,
-        dimOpacity,
         continuousColorFocus,
         selectableMarks,
         config,
@@ -359,7 +361,6 @@ function instrumentMarks(
                 child,
                 encoding,
                 semanticFields,
-                dimOpacity,
                 continuousColorFocus,
                 selectableMarks,
                 config,
@@ -372,7 +373,6 @@ function instrumentMarks(
             spec.spec,
             encoding,
             semanticFields,
-            dimOpacity,
             continuousColorFocus,
             selectableMarks,
             config,
@@ -429,6 +429,7 @@ function pinChannelDomain(
     channel: string,
     field: string,
     rows: readonly Record<string, any>[],
+    live: LegendDomain[],
 ): void {
     const encoding = spec.encoding?.[channel];
     if (encoding && encoding.field === field && encoding.scale?.domain === undefined) {
@@ -468,12 +469,15 @@ function pinChannelDomain(
             ? [values[0], values[values.length - 1]]
             : values;
         encoding.scale = { ...(encoding.scale ?? {}), domain };
+        if (encoding.type === 'quantitative' && values.length > 1 && !live.some((entry) => entry.channel === channel)) {
+            live.push({ channel, field, descending: Number(values[0]) > Number(values[values.length - 1]) });
+        }
     }
     for (const property of ['layer', 'hconcat', 'vconcat', 'concat'] as const) {
         if (!Array.isArray(spec[property])) continue;
-        for (const child of spec[property]) pinChannelDomain(child, channel, field, rows);
+        for (const child of spec[property]) pinChannelDomain(child, channel, field, rows, live);
     }
-    if (spec.spec && typeof spec.spec === 'object') pinChannelDomain(spec.spec, channel, field, rows);
+    if (spec.spec && typeof spec.spec === 'object') pinChannelDomain(spec.spec, channel, field, rows, live);
 }
 
 /**
@@ -483,23 +487,60 @@ function pinChannelDomain(
 function pinLegendDomains(
     spec: Record<string, any>,
     legendFields: Readonly<Record<string, string>> | undefined,
-): void {
+): LegendDomain[] {
+    const live: LegendDomain[] = [];
     const rows = inlineRows(spec);
-    if (rows.length === 0) return;
+    if (rows.length === 0) return live;
     for (const [channel, field] of Object.entries(legendFields ?? {})) {
         if (channel === 'size' || channel === 'opacity') continue;
         const values = [...new Set(rows.map((row) => row?.[field]).filter((value) => value !== undefined))];
         if (values.length === 0 || values.some((value) => typeof value !== 'string' && typeof value !== 'number')) continue;
-        pinChannelDomain(spec, channel, field, rows);
+        pinChannelDomain(spec, channel, field, rows, live);
         // A theme can draw the same field again as a mark's edge or fill (a faint ink's darker
         // outline): it must keep the colour's order, or each mark takes another series' edge.
-        if (channel === 'color') for (const twin of ['stroke', 'fill']) pinChannelDomain(spec, twin, field, rows);
+        if (channel === 'color') for (const twin of ['stroke', 'fill']) pinChannelDomain(spec, twin, field, rows, []);
     }
+    return live;
 }
 
-function keyTransforms(fields: readonly string[]): Record<string, any>[] {
+/** A row's key fields joined, and where it stands among the rows of its mark that they cannot tell apart. */
+const INTERACTION_KEY_FIELDS = '__flint_interaction_key_fields';
+const INTERACTION_TWIN = '__flint_interaction_twin';
+
+/** Marks Vega-Lite draws one of per group of rows, whatever transforms come before them. */
+const AGGREGATING_MARKS = new Set(['boxplot', 'errorbar', 'errorband']);
+
+/** Whether a unit draws one mark per group of its rows: a composite that summarizes them, or an encoding that aggregates. */
+function aggregatesRows(spec: Record<string, any>, inherited: Record<string, any> = {}): boolean {
+    const type = markType(spec.mark);
+    if (type && AGGREGATING_MARKS.has(type)) return true;
+    return Object.values({ ...inherited, ...(spec.encoding ?? {}) }).some((encoding: any) => !!encoding?.aggregate);
+}
+
+/** Whether any unit of the spec draws one mark per group of its rows. */
+function anyUnitAggregates(spec: Record<string, any>, inherited: Record<string, any> = {}): boolean {
+    const encoding = { ...inherited, ...(spec.encoding ?? {}) };
+    if (spec.mark !== undefined && aggregatesRows(spec, inherited)) return true;
+    const children = (['layer', 'hconcat', 'vconcat', 'concat'] as const).flatMap((property) => (Array.isArray(spec[property]) ? spec[property] : []));
+    return children.some((child) => anyUnitAggregates(child, encoding))
+        || (!!spec.spec && typeof spec.spec === 'object' && anyUnitAggregates(spec.spec, encoding));
+}
+
+/**
+ * A row's key. Where each row is its own mark, rows equal in every key field are still separate
+ * marks: each after the first is named by its place among them. Where the mark summarizes groups
+ * of rows, rows equal in every key field are one mark and share one key.
+ */
+function keyTransforms(fields: readonly string[], rowPerMark = true): Record<string, any>[] {
     return [
-        { calculate: keyExpression(fields), as: INTERACTION_KEY },
+        { calculate: keyExpression(fields), as: INTERACTION_KEY_FIELDS },
+        ...(rowPerMark ? [
+            { window: [{ op: 'row_number', as: INTERACTION_TWIN }], groupby: [INTERACTION_KEY_FIELDS] },
+            {
+                calculate: `datum.${INTERACTION_TWIN} > 1 ? datum.${INTERACTION_KEY_FIELDS} + '#' + datum.${INTERACTION_TWIN} : datum.${INTERACTION_KEY_FIELDS}`,
+                as: INTERACTION_KEY,
+            },
+        ] : [{ calculate: `datum.${INTERACTION_KEY_FIELDS}`, as: INTERACTION_KEY }]),
         // Hiding filters rows rather than blanking marks, so implicit domains, stacks and
         // aggregates redraw against what is left. Domains Flint pinned explicitly are unaffected.
         { filter: `!(length(data('${HIDDEN_STORE}')) && indata('${HIDDEN_STORE}', 'key', datum.${INTERACTION_KEY}))` },
@@ -510,6 +551,7 @@ function addLocalKeyTransforms(
     spec: Record<string, any>,
     fields: readonly string[],
     selectableMarks: ReadonlySet<string>,
+    inherited: Record<string, any> = {},
 ): void {
     const type = markType(spec.mark);
     const provenance = spec[INTERACTION_PROVENANCE] as InteractionProvenance | undefined;
@@ -519,15 +561,16 @@ function addLocalKeyTransforms(
     if (type && SUPPORTED_SPEC_MARKS.has(type) && isSelectable(type, selectableMarks)) {
         spec.transform = [
             ...(Array.isArray(spec.transform) ? spec.transform : []),
-            ...keyTransforms(fields),
+            ...keyTransforms(fields, !aggregatesRows(spec, inherited)),
         ];
     }
+    const encoding = { ...inherited, ...(spec.encoding ?? {}) };
     for (const property of ['layer', 'hconcat', 'vconcat', 'concat'] as const) {
         if (!Array.isArray(spec[property])) continue;
-        for (const child of spec[property]) addLocalKeyTransforms(child, fields, selectableMarks);
+        for (const child of spec[property]) addLocalKeyTransforms(child, fields, selectableMarks, encoding);
     }
     if (spec.spec && typeof spec.spec === 'object') {
-        addLocalKeyTransforms(spec.spec, fields, selectableMarks);
+        addLocalKeyTransforms(spec.spec, fields, selectableMarks, encoding);
     }
 }
 
@@ -625,7 +668,7 @@ export function addVegaLiteInteractions(
 
     const instrumented = needsSemanticPresentation
         ? instrumentMarks(
-            spec, {}, fields, dimOpacity,
+            spec, {}, fields,
             templateSemantics.neutralizeContinuousColor ? templateSemantics.continuousColorFocus : undefined,
             selectableMarks,
             spec.config,
@@ -636,18 +679,21 @@ export function addVegaLiteInteractions(
     const sourceRecords = templateSemantics.sourceRecords ?? inlineRows(spec).map((record) => ({ ...record }));
     const rowIndexed = instrumented ? stampSourceRows(spec, sourceRecords) : false;
     if (instrumented) addLocalKeyTransforms(spec, fields, selectableMarks);
-    if (instrumented && admitted.some((interaction) => affordsTarget(interaction, 'legend-item'))) {
-        pinLegendDomains(spec, templateSemantics.legendFields);
-    }
+    const legendDomains = instrumented && admitted.some((interaction) => affordsTarget(interaction, 'legend-item'))
+        ? pinLegendDomains(spec, templateSemantics.legendFields)
+        : [];
     stripInteractionProvenance(spec);
     if (instrumented) {
         spec.transform = [
             ...(Array.isArray(spec.transform) ? spec.transform : []),
-            ...keyTransforms(fields),
+            ...keyTransforms(fields, !anyUnitAggregates(spec)),
         ];
     }
     return {
         fields,
+        identityFields: templateSemantics.identityFields,
+        identityCandidates: templateSemantics.identityCandidates,
+        orderField: templateSemantics.orderField,
         ...(templateSemantics.value ? { value: templateSemantics.value } : {}),
         sourceRecords,
         rowIndexed,
@@ -660,6 +706,7 @@ export function addVegaLiteInteractions(
         groupHoverEmphasis: templateSemantics.renderHoverStyles?.line ? 'highlight' : 'spotlight',
         resolveGroupValue: templateSemantics.resolveGroupValue,
         legendFields: templateSemantics.legendFields,
+        ...(legendDomains.length > 0 ? { legendDomains } : {}),
         axisFields: templateSemantics.axisFields,
         indexAxis: templateSemantics.indexAxis,
         rangeLegendChannels: templateSemantics.rangeLegendChannels,
@@ -1090,7 +1137,7 @@ function applyCompiledStyleChannels(marks: Record<string, any>[]): void {
 
 export function injectVegaInteractionStore(
     vegaSpec: Record<string, any>,
-    plan?: Pick<VegaInteractionPlan, 'dimOpacity' | 'renderHoverStyles' | 'selectionBoundary'>,
+    plan?: Pick<VegaInteractionPlan, 'dimOpacity' | 'renderHoverStyles' | 'selectionBoundary' | 'identityFields' | 'valueChannels' | 'revealPaths'>,
 ): void {
     // Stores go first: transforms are parsed in data order, so a filter that reads a store
     // cannot resolve one declared after it.
@@ -1153,7 +1200,7 @@ export function injectVegaInteractionStore(
                         opacity: hiddenLegendItem ? [
                             { test: hiddenLegendItem, signal: `data('${LEGEND_HIDDEN_STORE}')[0].opacity` },
                             ...(peerOfSelectedLegend ? [
-                            { test: peerOfSelectedLegend, value: plan?.dimOpacity ?? DEFAULT_DIM_OPACITY },
+                            { test: peerOfSelectedLegend, signal: DIM_SIGNAL },
                             ] : []),
                             ...(kind === 'symbol' && hoveredLegendItem
                                 ? [{ test: hoveredLegendItem, value: 0.72 }]
@@ -1213,6 +1260,7 @@ export function injectVegaInteractionStore(
     if (!Array.isArray(vegaSpec.marks)) return;
     if (plan?.renderHoverStyles) applyCompiledHoverStyles(vegaSpec.marks, plan.renderHoverStyles, vegaSpec.config);
     applyCompiledStyleChannels(vegaSpec.marks);
+    injectSceneMotion(vegaSpec, plan?.identityFields ?? [], { valueChannels: plan?.valueChannels, revealPaths: plan?.revealPaths });
     vegaSpec.marks.unshift({
         type: 'rect',
         name: CLEAR_MARK,

@@ -29,6 +29,7 @@ import {
     type ChartChange,
     type ChartUpdate,
     type ChartUpdateApplyOptions,
+    type ChartTransition,
     type ChartUpdateResult,
     type ChartState,
     type ExternalInteractionDef,
@@ -112,21 +113,26 @@ export interface FlintChartProps {
     expressionInterpreter?: unknown;
     /** Changing it re-renders the chart. */
     background?: string;
+    /**
+     * How every committed change animates unless an interaction or a call names its own; defaults to
+     * 300 ms. Updates read it at mount; a new spec reads the value it has when the spec changes.
+     */
+    transition?: ChartTransition | false;
     /** The box the chart sits in, in pixels or a CSS length. Omitted: the chart's natural size. */
     width?: number | string;
     height?: number | string;
     /**
      * Default `'scale-down'`. Under `relayout` each box resize lays the chart out again once it
-     * settles, in place where only its layout values change, so a selection or zoom survives; a
-     * room that changes what the chart draws (marks, axes, keys) remounts it, and reader state
-     * does not survive that.
+     * settles, keeping a selection or zoom: in place where only its layout values change, else
+     * built again for the room. A chart that scrolls its categories remounts, and its reader
+     * state does not survive that.
      */
     fit?: FlintChartFit;
     onChange?: (change: ChartChange) => void;
     onInteraction?: (detail: FlintInteractionEventDetail) => void;
     /** After each mount, each applied host update, and each relayout in place. */
     onRender?: (chart: InteractiveChartSurface) => void;
-    /** After each mount: that mount's warnings, possibly none. */
+    /** After each mount and each new spec drawn in place: that chart's warnings, possibly none. */
     onWarnings?: (warnings: readonly ChartWarning[]) => void;
     /**
      * The chart failed: a compile error, a malformed `interaction_spec`, or a code interaction
@@ -147,8 +153,8 @@ export interface FlintChartProps {
 export interface FlintChartHandle {
     readonly surface: InteractiveChartSurface | null;
     applyUpdate(update: ChartUpdate, options?: ChartUpdateApplyOptions): Promise<ChartUpdateResult | null>;
-    clearUpdate(id: string): Promise<void>;
-    dispatch(interactionId: string, payload: unknown): Promise<ChartUpdateResult | null>;
+    clearUpdate(id: string, options?: Pick<ChartUpdateApplyOptions, 'transition'>): Promise<void>;
+    dispatch(interactionId: string, payload: unknown, options?: Pick<ChartUpdateApplyOptions, 'phase' | 'transition'>): Promise<ChartUpdateResult | null>;
     getState(): ChartState | undefined;
     refresh(): void;
 }
@@ -304,8 +310,12 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
         // The room the chart on screen was laid out for, and a count that remounts it when a room cannot be laid out in place.
         const laidOutRef = useRef('');
         const [remounts, setRemounts] = useState(0);
+        const paintedRef = useRef(false);
 
         const specKey = useMemo(() => flintSpecKey(spec), [spec]);
+        // A new spec draws in place through `setInput`; only a new `interaction_spec` mounts the chart again.
+        const interactionSpecKey = useMemo(() => JSON.stringify(spec.interaction_spec ?? null), [specKey]);
+        const drawnSpecRef = useRef(specKey);
         // Once per spec content, so an inline `interactions` function receives the same definitions each render.
         const fromSpec = useMemo(() => specInteractions(spec), [specKey]);
 
@@ -357,6 +367,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                 } };
                 return canvas;
             });
+            drawnSpecRef.current = specKey;
             const initialUpdates = propsRef.current.updates ?? [];
             appliedRef.current = new Map(initialUpdates.map((update) => [update.id, flintUpdateKey(update)]));
             ownersRef.current = new Map(initialUpdates.map((update) => [update.id, 'host' as const]));
@@ -385,6 +396,8 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                     renderers: propsRef.current.renderers,
                     expressionInterpreter: propsRef.current.expressionInterpreter,
                     ariaLabel: propsRef.current.ariaLabel,
+                    transition: propsRef.current.transition,
+                    replaces: paintedRef.current,
                     interactions: definitions,
                     updates: initialUpdates,
                     semanticUpdates: updatable,
@@ -397,6 +410,7 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                 return undefined;
             }
             surfaceRef.current = surface;
+            paintedRef.current = true;
             const offChange = surface.onChange((change) => {
                 if (change.source === 'reader' && change.interactionId) ownersRef.current.set(change.interactionId, 'reader');
                 propsRef.current.onChange?.(change);
@@ -423,9 +437,29 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                 stage.style.pointerEvents = 'none';
                 retiringRef.current.push({ surface, stage });
             };
-        }, [specKey, definitionsKey, updatable, backend, renderer, background, chartId, waiting, relayout, remounts]);
+        }, [interactionSpecKey, definitionsKey, updatable, backend, renderer, background, chartId, waiting, relayout, remounts]);
 
-        // A new room lays the chart out again in place, or remounts it when its layout changes in kind.
+        useEffect(() => {
+            const surface = surfaceRef.current;
+            if (!surface || drawnSpecRef.current === specKey) return undefined;
+            drawnSpecRef.current = specKey;
+            let live = true;
+            const transition = propsRef.current.transition;
+            void surface.setInput(resolved.input, transition !== undefined ? { transition } : {}).then(
+                async () => {
+                    const warnings = await surface.warnings;
+                    if (!live) return;
+                    propsRef.current.onWarnings?.(warnings);
+                    propsRef.current.onRender?.(surface);
+                },
+                () => { if (live) setRemounts((count) => count + 1); },
+            );
+            return () => {
+                live = false;
+            };
+        }, [specKey]);
+
+        // A new room lays the chart out again, or remounts it where the surface cannot.
         useEffect(() => {
             const surface = surfaceRef.current;
             if (!surface || !relayout || !roomKey || roomKey === laidOutRef.current) return;
@@ -550,10 +584,10 @@ export function createFlintChart(loaders: InteractiveRendererLoaders) {
                 ownersRef.current.set(update.id, 'host');
                 return surface.applyUpdate(update, options);
             },
-            clearUpdate: async (id) => {
-                await surfaceRef.current?.clearUpdate(id);
+            clearUpdate: async (id, options) => {
+                await surfaceRef.current?.clearUpdate(id, options);
             },
-            dispatch: async (interactionId, payload) => surfaceRef.current?.dispatch(interactionId, payload) ?? null,
+            dispatch: async (interactionId, payload, options) => surfaceRef.current?.dispatch(interactionId, payload, options) ?? null,
             getState: () => surfaceRef.current?.getState(),
             refresh: () => surfaceRef.current?.refresh(),
         }), []);

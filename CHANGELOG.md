@@ -11,6 +11,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A first paint can animate: `transition: { reveal: true }` on the chart (`interaction_spec.transition`,
+  `mountChart({ transition })`, `FlintChart`) mounts it empty and builds each mark from its own
+  zero, read from what the mark draws: a line or an area is revealed along its axis, a bar grows
+  from its base (a stack as one), a wedge sweeps open, a dot grows where it stands, and anything
+  else fades in. Items follow the order the data has (a date, a rank or a bin on a position axis)
+  and arrive together where it has none; `reveal: { by: field }` brings a field's values in one
+  group after another.
+- A `filterControls` field that holds one value takes `play: true`: a play and pause button steps
+  through its values, one second each at one speed; touching the control pauses it.
+- `transition: false` jumps, wherever a transition is taken, and a transition may leave its
+  duration out.
+- Committed chart updates animate: marks move by their identity, scales and axes move with
+  them, rows that leave fade out and rows that arrive fade in, in 300 ms by default. Every
+  interaction, `interaction_spec.transition`, `mountChart({ transition })` and each host call
+  take a `transition` (`duration`, `easing`); `{ duration: 0 }` jumps, and reduced motion turns
+  motion off. Host calls take `phase: 'preview' | 'commit' | 'cancel'`.
+- `surface.setInput(input)` draws a new input in place; `FlintChart` routes a new `spec`
+  through it and takes `transition`. Marks that name the same elements in both charts morph
+  into each other, edge to edge by the role each edge plays (a bar's length becomes a wedge's
+  sweep). Between a cartesian and a polar chart they first gather into the polar chart
+  unrolled, then curl into it, one ring per panel; between side-by-side and stacked bars they
+  move one axis at a time; between columns and rows the chart squashes onto its baseline and
+  grows along the other axis. Segments merge into totals and totals split into segments, and
+  an area's rows take the slices around their points.
+- Templates may declare `polarOrigin`, the centre a template that lays its points out in polar
+  coordinates of its own (the radar) places them about.
+- Templates may declare `identityFields`, the fields that name an element across data changes.
+  A field whose semantic type names a thing (`ID`, `Name`, `Category`, a place) joins an
+  element's identity, drawn or not, where it tells the drawn rows apart, so a scatter of
+  countries coloured by region moves each country. Density, ridgeline and bump charts name
+  their elements by group (and week) rather than by sample point or rank.
+- When nothing stays and no scale moves, leaving rows fade out over the first half of a change
+  and arriving rows over the second, instead of leaving the plot idle in between. Rows a chart
+  cannot take in place (a KPI card per row) draw it again, each part handing over to the one in
+  its place. A text that differs only in its numbers counts from one to the other.
+
 ### Changed
 
 - **Breaking (interactions):** A reported mark (`element.value`) names what it shows, where it used
@@ -34,6 +72,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A dot chart without a theme pads a continuous axis by the dot's radius where a reading sits on the
   axis's end, as a themed chart does, so the outermost dot is no longer cut by the plot's edge. The
   axis's rounded ends and ticks are as before.
+- **Changed timing:** each stage of a change takes its own time instead of sharing the duration.
+  `duration` is how long what stays takes to move; rows that fade out or in take half of it each,
+  so a filter that drops rows and adds others takes twice the duration (150, 300 and 150 ms by
+  default). A change of chart gives each of its stages the duration (bars to a pie: twice; columns
+  to rows: three times). A `linear` transition still takes exactly its duration.
+- `setUpdates` and `clearUpdate` take `{ transition }` as `applyUpdate` does, so a layer can be
+  cleared at once without an empty update standing in for it.
+- A linked chart shows another chart's hover as a preview and cancels it when the hover ends,
+  instead of committing each pointer move.
+- A change that would jump while a motion runs is carried to where the motion was heading over the
+  time it had left; a change too dense to move ends the running motion and settles the layout.
+- A discrete axis lands where Vega places it (`tickBand`, `tickOffset`, `labelOffset` and the
+  rest), and a user field named like a Vega-Lite sort index is no longer dropped from reports.
+- Axis ends a layout plan decides from the rows (a themed ruler's rounded domain and ticks, a dot
+  axis's padded domain) are planned again for the rows a chart is sent, so a filter's version or
+  a host's `set-data` moves the axis to its own ends. They were pinned from every row the chart
+  mounted with: a themed bar chart with a year filter drew both years against the sum of the two.
+- Planned axis ends are always written as `domainMin`/`domainMax`, so the ends planned for later
+  rows land in the signals the chart mounted with. An end the later rows plan no value for is
+  cleared and left to the backend, and a resize plans the ends again for the rows on screen.
+- A continuous colour key follows the rows in every theme: where a layer read the same field through
+  a scale of its own (cell labels choosing their ink), the key kept the mounted domain.
+- A mark whose items one identity field tells apart (a label at each series' end) is matched by that
+  field, and a mark derived by a rule states what its items are (a theme's first and last point per
+  series), so both move with their series instead of fading out and in.
+- **Breaking:** `brushZoom` and `navigate` drop `resetTransition`; their `transition` covers the
+  reset too. The `NavigationTransition` type export is replaced by `TransitionOption`. The
+  default viewport motion is 300 ms (was 400 ms).
 
 ### Fixed
 

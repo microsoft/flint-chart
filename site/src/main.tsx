@@ -49,6 +49,8 @@ import { OverflowViewportLab } from './playground/OverflowViewportLab';
 import { ZoomClippingLab } from './playground/ZoomClippingLab';
 import { OverlayContainmentLab } from './playground/OverlayContainmentLab';
 import { LayoutInspector } from './playground/LayoutInspector';
+import { AnimationLab } from './playground/AnimationLab';
+import { AnimationDesign } from './playground/AnimationDesign';
 import { LayoutPlanLab } from './playground/LayoutPlanLab';
 import { GridlineRoundingLab } from './playground/GridlineRoundingLab';
 import { ValueStopsLab } from './playground/ValueStopsLab';
@@ -213,6 +215,13 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="interaction-test-cases" element={<ClickFocusLab />} />
           <Route path="click-focus" element={<Navigate to="../interaction-test-cases" replace />} />
           <Route path="annotation-lab" element={<AnnotationLab />} />
+          <Route path="animation" element={<AnimationDesign />} />
+          <Route path="animation/principles" element={<AnimationLab view="principles" />} />
+          <Route path="animation/chart-change" element={<AnimationLab view="chart-change" />} />
+          <Route path="animation/updates" element={<AnimationLab view="updates" />} />
+          <Route path="animation/wall" element={<AnimationLab view="wall" />} />
+          <Route path="senate-morph" element={<Navigate to="../animation/chart-change" replace />} />
+          <Route path="update-animation" element={<Navigate to="../animation" replace />} />
           <Route path="interaction-coverage" element={<InteractionCoverageLab />} />
           <Route path="interaction-conflicts" element={<InteractionConflictsLab />} />
           <Route path="chart-api-design" element={<ChartApiDesign />} />

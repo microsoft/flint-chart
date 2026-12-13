@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     currentFilters,
     describeFilterFields,
+    fieldPlayer,
     filterControls,
+    requiredDefaults,
     rowMatchesFilters,
     valueMatchesFilter,
 } from '../src/interactive/filter-controls';
@@ -283,5 +285,113 @@ describe('single-choice fields that split the marks', () => {
         definition.handle({ field: 'group', value: { in: ['Women'] } }, context());
         definition.handle({ reset: true }, context());
         expect(definition.filterControls.getFilters()).toEqual({ group: { in: ['All people'] } });
+    });
+});
+
+describe('the rows a chart first shows', () => {
+    const panel = [2000, 2010].flatMap((year) => ['China', 'India', 'France'].map((country, at) => ({ year, country, gdp: (at + 1) * (year - 1990) })));
+    const bars: ChartAssemblyInput = {
+        data: { values: panel },
+        semantic_types: { year: 'Year', country: 'Country', gdp: 'Amount' },
+        chart_spec: { chartType: 'Bar Chart', encodings: { x: 'country', y: 'gdp' } },
+        theme_spec: 'economist',
+    };
+    const held = { fields: [{ field: 'year', all: false }] };
+
+    it('holds a required field at its first value, or at the one the author starts on', () => {
+        const descriptors = describeFilterFields(bars, held);
+        expect(requiredDefaults(descriptors, {})).toEqual({ year: { in: [2000] } });
+        expect(requiredDefaults(descriptors, { year: { in: [2010] } })).toEqual({ year: { in: [2010] } });
+        expect(requiredDefaults(describeFilterFields(input, { fields: ['region'] }), {})).toEqual({});
+    });
+
+    it('are the rows the starting filters leave, and none where the control narrows no rows', () => {
+        const { filterControls: control } = filterControls(held);
+        const starting = requiredDefaults(describeFilterFields(bars, held), control.getFilters());
+        expect(control.shownRows(starting, panel)).toEqual(panel.slice(0, 3));
+        expect(control.shownRows({}, panel)).toBeUndefined();
+        expect(control.shownRows({ year: { in: [1990] } }, panel)).toBe(panel);
+        expect(filterControls({ mode: 'highlight' }).filterControls.shownRows(starting, panel)).toBeUndefined();
+    });
+
+    it('are the rows a later filter change swaps in', () => {
+        const definition = filterControls(held);
+        definition.filterControls.bindRows(panel);
+        const update = definition.handle({ field: 'year', value: { in: [2000] } }, { available: [] } as never);
+        expect(update?.ops).toEqual([{ op: 'set-data', source: 'main', value: { rows: definition.filterControls.shownRows() } }]);
+        expect(definition.filterControls.shownRows()).toEqual(panel.slice(0, 3));
+    });
+
+    it('plan a label on every bar, where all the rows together would stack and drop the short ones', { timeout: 30_000 }, async () => {
+        const { openVegaLiteSession } = await import('../src/vegalite/assemble');
+        const labelled = { ...bars.chart_spec, chartProperties: { showValueLabels: true } };
+        const session = openVegaLiteSession({ ...bars, chart_spec: labelled, options: { versionFields: ['year'] } });
+        const labels = (planned: { plan: { valueLabels?: unknown } }) => planned.plan.valueLabels as { form: string; segmentMinValue?: number };
+        expect(labels(session)).toMatchObject({ form: 'segments', segmentMinValue: expect.any(Number) });
+        const first = labels(session.replan({ rows: panel.slice(0, 3) }));
+        expect(first.form).toBe('ends');
+        expect(first.segmentMinValue).toBeUndefined();
+    });
+});
+
+describe('playing a filter field', () => {
+    const steps = (values: readonly unknown[], current: unknown) => {
+        const shown: [unknown, boolean][] = [];
+        let held = current;
+        const changes: boolean[] = [];
+        const player = fieldPlayer({
+            values,
+            current: () => held,
+            step: (value, jump) => { held = value; shown.push([value, jump]); },
+            onChange: (playing) => changes.push(playing),
+            wait: () => Promise.resolve(),
+        });
+        return { player, shown, changes };
+    };
+
+    it('steps from the value held to the last, then stops', async () => {
+        const { player, shown, changes } = steps([2000, 2005, 2010, 2015], 2005);
+        await player.start();
+        expect(shown).toEqual([[2010, false], [2015, false]]);
+        expect(changes).toEqual([true, false]);
+        expect(player.playing).toBe(false);
+    });
+
+    it('starts over from the first value, at once, when it holds the last', async () => {
+        const { player, shown } = steps([2000, 2005, 2010], 2010);
+        await player.start();
+        expect(shown).toEqual([[2000, true], [2005, false], [2010, false]]);
+    });
+
+    it('stops where a pause leaves it', async () => {
+        const shown: unknown[] = [];
+        let held: unknown = 1;
+        let release: (() => void) | undefined;
+        const player = fieldPlayer({
+            values: [1, 2, 3, 4],
+            current: () => held,
+            step: (value) => { held = value; shown.push(value); },
+            wait: () => new Promise<void>((resolve) => { release = resolve; }),
+        });
+        const done = player.start();
+        await Promise.resolve();
+        player.stop();
+        release?.();
+        await done;
+        expect(shown).toEqual([2]);
+    });
+
+    it('marks a one-value field that asks to play', () => {
+        const input = {
+            data: { values: [{ Year: 2000, Country: 'A', Value: 1 }, { Year: 2005, Country: 'A', Value: 2 }] },
+            semantic_types: { Year: 'Year', Country: 'Country', Value: 'Amount' },
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: 'Country', y: 'Value' } },
+        } as never;
+        const [playing] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false, play: true }] }, []);
+        expect(playing).toMatchObject({ field: 'Year', required: true, play: true });
+        const [still] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false }] }, []);
+        expect(still.play).toBeUndefined();
+        const [unstated] = describeFilterFields(input, { fields: [{ field: 'Year', all: false, play: true }] }, []);
+        expect(unstated).toMatchObject({ widget: 'select', required: true, play: true });
     });
 });

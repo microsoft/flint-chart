@@ -283,9 +283,20 @@ describe('a dot scale pads only where the dots need it', () => {
         // both ends, and padding would only push the baseline below the lowest tick.
         const rows = Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, x: 50 + i * 4, y: 9 + (i * 0.94) }));
         const scale = yScale(rows);
-        expect(scale.domainMin).toBeLessThan(9);
-        expect(scale.domainMax).toBeGreaterThan(9 + 39 * 0.94);
-        expect(scale.padding).toBeUndefined();
+        const [min, max] = scale.domain ?? [scale.domainMin, scale.domainMax];
+        expect(min).toBeLessThan(9);
+        expect(max).toBeGreaterThan(9 + 39 * 0.94);
+        expect(scale.padding ?? 0).toBe(0);
+    });
+
+    it('states its planned ends as domainMin and domainMax, padded or not, so rows sent later re-plan the same form', () => {
+        const roomy = yScale(Array.from({ length: 40 }, (_, i) => ({ id: `p${i}`, x: 50 + i * 4, y: 9 + (i * 0.94) })));
+        const tight = yScale(Array.from({ length: 41 }, (_, i) => ({ id: `p${i}`, x: 50 + i * 4, y: 10 + i })));
+        for (const scale of [roomy, tight]) {
+            expect(scale.domain).toBeUndefined();
+            expect([typeof scale.domainMin, typeof scale.domainMax]).toEqual(['number', 'number']);
+            expect(typeof scale.padding).toBe('number');
+        }
     });
 
     it('still pads where a reading sits on the domain\'s end', () => {
@@ -301,7 +312,7 @@ describe('a dot scale pads only where the dots need it', () => {
         const rows = [5.5, 21, 35, 47].map((x, at) => ({ id: `c${at}`, x, y: 60 + at * 5 }));
         const spec = scatter(rows, undefined);
         const scales = spec.encoding ?? spec.layer.find((l: any) => l.encoding?.y?.field)?.encoding;
-        expect(scales.x.scale.padding).toBeUndefined();
+        expect(scales.x.scale.padding).toBe(0);
         expect(scales.x.scale.domainMin).toBeLessThan(5.5);
         expect(scales.y.scale.domainMin).toBe(60);
         expect(scales.y.scale.padding).toBeGreaterThan(0);
@@ -316,7 +327,7 @@ describe('a dot scale pads only where the dots need it', () => {
         const spec = scatter(rows, 'datawrapper');
         const xScale = (spec.encoding ?? spec.layer.find((l: any) => l.encoding?.x?.field)?.encoding).x.scale;
         expect(xScale.domainMin).toBe(0);
-        expect(xScale.padding).toBeUndefined();
+        expect(xScale.padding).toBe(0);
     });
 
     it('leaves the open end of a zero-anchored axis a sliver past its last gridline', () => {
@@ -329,7 +340,7 @@ describe('a dot scale pads only where the dots need it', () => {
         const spec = scatter(rows, 'datawrapper');
         const x = (spec.encoding ?? spec.layer.find((l: any) => l.encoding?.x?.field)?.encoding).x;
         expect(x.scale.domainMin).toBe(0);
-        expect(x.scale.padding).toBeUndefined();
+        expect(x.scale.padding).toBe(0);
         expect(Math.max(...x.axis.values)).toBe(200);
         expect(x.scale.domainMax).toBeGreaterThan(200);
         expect(x.scale.domainMax).toBeLessThan(205);

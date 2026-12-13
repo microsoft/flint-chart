@@ -1,0 +1,48 @@
+/* The animation walkthrough: the lab's live cases, laid out on slides. */
+.talk-anim { font-size: 14px; line-height: 1.4; color: var(--ink); }
+.talk-anim-row { display: grid; gap: 20px; align-items: start; }
+.talk-anim-row [data-case] { display: none; }
+.talk-anim-row :not([data-case]):not([data-case] *):has([data-case]) { display: contents; }
+.talk-anim-row :not([data-case]):not([data-case] *):not(:has([data-case])) { display: none; }
+.talk-anim-row .cf-probe-wide { grid-column: auto; }
+.talk-anim .ua-stage { padding: 12px 8px 10px; }
+.talk-anim .cf-probe { margin: 0; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: none; overflow: hidden; }
+.talk-anim .cf-probe-header { padding: 12px 16px 0; border: 0; }
+.talk-slide .talk-anim .cf-probe-header h2 { font-size: 15px; line-height: 1.3; font-weight: 650; letter-spacing: 0; margin: 0; }
+.talk-anim .cf-probe-header p, .talk-anim .ua-op, .talk-anim .cf-status { display: none; }
+.talk-slide .talk-anim p { margin: 0; }
+.talk-slide .talk-anim li { margin: 0; }
+.talk-slide .talk-anim code { font-size: 11px; }
+.talk-anim .cf-stage { overflow: hidden; }
+.talk-anim .sm-header { display: none; }
+
+/* Words beside the charts: few, and large. */
+.talk-anim-points { display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.talk-anim-points p { margin: 0; font-size: 27px; line-height: 1.35; color: var(--ink-2); }
+.talk-anim-points strong { display: block; color: var(--ink); }
+.talk-anim-points .meaning strong { color: var(--meaning); }
+.talk-anim-points .look strong { color: var(--look); }
+.talk-anim-points .behavior strong { color: var(--behavior); }
+.talk-slide .talk-anim-sub { flex: none; margin: -14px 0 20px; font-size: 27px; color: var(--ink-2); }
+
+/* Stage timing, drawn to scale. */
+.talk-anim-timing { flex: none; display: grid; grid-template-columns: max-content 1fr; gap: 10px 20px; align-items: center; font-size: 22px; color: var(--ink-2); margin: 0 0 14px; }
+.talk-anim-bar { display: flex; gap: 4px; }
+.talk-anim-bar span { height: 34px; border-radius: 6px; color: #fff; font-size: 17px; font-weight: 600; display: grid; place-items: center; }
+.talk-anim-bar .out { background: #8a939c; }
+.talk-anim-bar .move { background: var(--meaning); }
+.talk-anim-bar .in { background: var(--behavior); }
+
+.talk-anim-cards { flex: 1 1 auto; min-height: 0; display: grid; gap: 28px; align-content: center; }
+.talk-anim-card { padding: 22px 24px; border-radius: 12px; background: var(--panel); border-top: 6px solid var(--meaning); }
+.talk-anim-card.look { border-top-color: var(--look); }
+.talk-anim-card.behavior { border-top-color: var(--behavior); }
+.talk-anim-card.plain { border-top-color: #8a939c; }
+.talk-slide .talk-anim-card h3 { font-size: 28px; margin: 0 0 4px; }
+.talk-slide .talk-anim-card .when { font-size: 19px; font-weight: 600; color: var(--ink-3); margin: 0 0 10px; }
+.talk-slide .talk-anim-card p { font-size: 22px; line-height: 1.4; margin: 0; }
+.talk-slide .talk-anim-card code { font-size: 0.8em; }
+
+.talk-slide .talk-anim h3 { font-size: 11px; line-height: 1.3; margin: 0 0 6px; }
+.talk-slide .talk-anim ul, .talk-slide .talk-anim ol { color: inherit; }
+.talk-slide .talk-anim .sm-side h2 { font-size: 11px; line-height: 1.3; margin: 0 0 6px; }

@@ -27,12 +27,10 @@ export { GEO_LEVEL_SIGNAL, GEO_ROTATE_SIGNAL, geoLevelGate, isGlobeProjection, t
 import type { UpdateRegionSelector } from '../../core/interaction-contracts';
 import type { NavigationDomainGuard, NavigationUpdate } from '../../interactive/interactions';
 import type { VegaNavigationAxis } from './contracts';
+import { runMotion } from '../../interactive/transition';
 import {
-    easeInOut,
     guardNavigationDomain,
     type NavigationApplyOptions,
-    nextFrame,
-    now,
     type VegaNavigationController,
 } from './navigation-scale';
 
@@ -747,7 +745,7 @@ export function createVegaGeoNavigationController(
         return { extent, level };
     };
 
-    // A viewport tween renders one extent per animation frame and flips the
+    // A viewport motion renders one extent per animation frame and flips the
     // level only on the last, so no intermediate frame draws the finer level.
     interface ActiveTransition {
         key: string;
@@ -761,7 +759,7 @@ export function createVegaGeoNavigationController(
     let active: ActiveTransition | undefined;
     // The runtime's baseline reset (one per axis) flips the level to the
     // coarsest before it re-applies the retained viewport in the same
-    // synchronous pass; a tween that starts in that pass must still begin at
+    // synchronous pass; a motion that starts in that pass must still begin at
     // the level that was on screen. The record lives until the pass ends.
     let levelBeforeBaseline: string | undefined;
     const rememberLevelBeforeBaseline = (): void => {
@@ -839,17 +837,15 @@ export function createVegaGeoNavigationController(
         // What is on screen: while moving, Vega's scene stays at `from` until the last frame.
         let shown = from;
         let cancelled = false;
-        let finish!: () => void;
-        const done = new Promise<void>((resolve) => { finish = resolve; });
-        const startedAt = now();
         const entry: ActiveTransition = {
             key,
             frame: from,
             ...(toRotation ? { frameRotation: fromRotation } : {}),
             startLevel,
-            done,
+            done: Promise.resolve(),
             cancel: () => {
                 cancelled = true;
+                motion.cancel();
                 if (moved) {
                     // Interrupted mid-tween: the scene is drawn where it stands on screen, so what follows
                     // starts there rather than back at the tween's start.
@@ -860,42 +856,35 @@ export function createVegaGeoNavigationController(
                     // The frame drawn is reported as this tween's end, so what was hidden over it is placed again.
                     void Promise.resolve(view.runAsync()).then(() => transition.onFrame?.('commit', to === null ? 'reset' : 'zoom'));
                 }
-                finish();
             },
         };
         active = entry;
-        const step = (): void => {
-            if (cancelled) return;
-            const t = transition.duration > 0 ? Math.min(1, (now() - startedAt) / transition.duration) : 1;
+        const motion = runMotion(transition.duration, async (t) => {
             const last = t >= 1;
             if (moving && !moved && !last) moved = sceneTransform(view);
             if (moved && !last) {
-                shown = extentOf(path(easeInOut(t)));
+                shown = extentOf(path(t));
                 moved.apply(from, shown);
                 transition.onFrame?.('preview', to === null ? 'reset' : 'zoom', 'moved');
-                nextFrame(step);
                 return;
             }
-            entry.frame = last ? target : extentOf(path(easeInOut(t)));
+            entry.frame = last ? target : extentOf(path(t));
             view.signal(GEO_EXTENT_SIGNAL, last ? to : entry.frame);
             if (toRotation) {
-                entry.frameRotation = last ? toRotation : interpolateRotation(fromRotation, toRotation, easeInOut(t));
+                entry.frameRotation = last ? toRotation : interpolateRotation(fromRotation, toRotation, t);
                 view.signal(GEO_ROTATE_SIGNAL, entry.frameRotation);
             }
             if (last) {
                 if (active === entry) active = undefined;
                 setLevel(level);
             }
-            void Promise.resolve(view.runAsync()).then(() => {
-                // Vega has drawn the target over the moved scene; the moving styles come off before the paint.
-                moved?.restore();
-                if (cancelled) return;
-                transition.onFrame?.(last ? 'commit' : 'preview', to === null ? 'reset' : 'zoom');
-                if (last) finish();
-                else nextFrame(step);
-            });
-        };
-        nextFrame(step);
+            await view.runAsync();
+            // Vega has drawn the target over the moved scene; the moving styles come off before the paint.
+            moved?.restore();
+            if (cancelled && moved) return;
+            transition.onFrame?.(last ? 'commit' : 'preview', to === null ? 'reset' : 'zoom');
+        });
+        entry.done = motion.done;
     };
 
     return {
@@ -965,8 +954,8 @@ export function createVegaGeoNavigationController(
             const key = valueKey(update.value);
             if (active && (options?.baseline || active.key === key)) {
                 // The runtime re-applies retained viewports, after its own
-                // reset, on every render: a render during a tween keeps the
-                // tween's frame and its starting level.
+                // reset, on every render: a render during a motion keeps the
+                // motion's frame and its starting level.
                 view.signal(GEO_EXTENT_SIGNAL, active.frame);
                 if (active.frameRotation) view.signal(GEO_ROTATE_SIGNAL, active.frameRotation);
                 setLevel(active.startLevel);

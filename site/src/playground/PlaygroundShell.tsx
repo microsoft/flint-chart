@@ -80,6 +80,16 @@ const pages: NavEntry[] = [
     ],
   },
   {
+    group: 'Animation',
+    children: [
+      { to: 'animation', label: 'Design', end: true },
+      { to: 'animation/principles', label: 'Principled demos' },
+      { to: 'animation/chart-change', label: 'Chart to chart' },
+      { to: 'animation/updates', label: 'Updates and rebuilds' },
+      { to: 'animation/wall', label: 'Demo wall' },
+    ],
+  },
+  {
     group: 'Themes',
     children: [
       { to: 'theme-labs', label: 'Theme lab' },

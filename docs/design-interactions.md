@@ -140,6 +140,267 @@ hit and geometry, and the state after the change. The DOM event is the raw gestu
 before the chart reacts; `onChange` is what the chart shows, fired after. The rows stay with the
 host: it queries its own data from the values and the geometry, and the chart hands over no copy.
 
+## §2.5 Motion
+
+A committed update eases from what the chart draws to what the update says; a preview shows at
+once. The phase decides, not the source: a click, a legend toggle, a brush release, a reset, and a
+host's `applyUpdate`, `setUpdates`, `clearUpdate`, or `dispatch` commit and move, while a hover, a
+pan, a wheel zoom, a brush in progress, and a host call with `phase: 'preview'` follow the hand.
+A host that streams a drag sends previews and commits where it lets go; `phase: 'cancel'` drops
+the preview with that id.
+
+`transition` is the one knob. The first one named wins: the call's, the interaction's (every
+preset takes `transition`), the chart's (`interaction_spec.transition` or
+`mountChart({ transition })`), else 300 ms. `{ duration: 0 }` or `false` jumps, and
+`prefers-reduced-motion` turns every duration off. The same transition names its easing,
+`ease-in-out` by default or `linear`, and the chart's own transition takes `reveal`, which
+animates the first paint. Motion is interaction state, not style: `theme_spec` does not carry it,
+the assemblers never read it, and a static render has none.
+
+### One model
+
+Every animation is a change from one drawn scene to another. A committed update changes the chart
+on screen into itself with the update applied; a new chart type changes it into the next chart; a
+first paint changes an empty chart into the chart. In each, an item leaves, stays or arrives,
+matched by meaning: an element by its identity, a scale by its name, an axis label by its value, a
+legend entry by its value, a note by its target. One plan states what names an item and how the
+stages of a change are timed. Two drawers read it, and each pairs the items it draws: one moves a
+chart in place, pairing each mark with where it stood; the other draws two charts on a layer while
+they hand over, pairing their outlines. The plan says whether an arriving item fades in or is built; a further
+effect would be a further name there, read by the drawer that draws it.
+
+### What moves and what fades
+
+What moves follows from why it moves: so the reader can follow what changed. Three rules decide.
+
+A mark and the axis it is read against move through the same scale; what is animated is the
+mapping.
+
+A change is read in two steps. Flint first says what kind of change each item went through, and
+that is not a choice: an item arrived, an item left, a quantity changed (a position, a length, an
+angle, a size, a colour), or a word changed (the side a label hangs from, its text). Each kind is
+then drawn by an effect, and the effect is a choice with a default.
+
+| Kind of change | Default effect |
+|---|---|
+| Arrive, leave | fades in or out where it stands |
+| A quantity changes | moves from the old value to the new one |
+| A word changes | switches once, set back by what the switch moved it, less as the change runs |
+
+The defaults follow one reading: a move says a value changed and a fade says a thing came or went.
+So only what exists on both sides of a change moves, and what has no counterpart fades: its
+presence changed, not its value, and a bar that shrank to its baseline would say its value fell
+to zero. Flint never picks an effect that reads as another kind of change; an author may.
+An axis label is one case of each: it glides with its band and turns to its new angle, both
+quantities, and takes its new anchor at once. A title has no meaningful in-between and does not move.
+
+*Proposed.* An effect is a name in the plan, and a drawer draws the names it knows. A further effect
+(a drop, a dissolve, a curved move, a number that counts) is a further name, stated against what
+every item has (opacity, an offset, a size about an anchor, a clip, the path of a position) and not
+against a mark type, so one definition serves every chart type. `transition` names the effect of a
+kind (`{ arrive: 'drop' }`) where it names the duration and the easing today.
+
+A change runs in stages, leave, move, arrive, and every item plays in the stage of its kind: an
+axis label that arrives waits for the arriving marks. The steps inside one effect, a drop that
+overshoots and settles, are that effect's own curve over its stage.
+
+*Direction.* Some changes read better through a state in between: bars that stack before they
+merge into one. Such a keyframe is a chart of its own, so it is a planned layout like the two
+ends, and the change runs as two changes in a row. It is needed for merges, splits and some
+changes of shape, and waits for them.
+
+A first paint builds each mark from its own zero. It has nothing earlier to contradict, so a bar
+may grow and a line may draw.
+
+### Identity
+
+An element's identity is what it is about, not what it says: a bar's category and series, a line
+vertex's x and series, a radar vertex's axis and series, a Gantt bar's task. Its values (a bar's
+height, a vertex's position along its spoke, a task's dates) are what change. The chart type
+declares it: by default the fields it keys on, less those a channel draws as a quantity; a type
+whose roles differ (a Gantt's dates are values, a line's dates are its index, a bump chart's
+rank is its value, a density's curve is its group) states its own. The data's own types add to
+it: a field typed as a name of things (an ID, a place, a person or product, by the type's family
+in the type registry) joins the identity, drawn or not, where it tells apart the drawn rows of
+every mark, so a scatter of countries coloured by region follows each country. The check runs on
+the drawn rows, and both frames of a change are keyed by the identity the old rows were drawn
+with. A mark whose items one identity field tells apart on its own (a label at each series' end)
+is matched by that field (unless the new items repeat it, when they are matched by their whole
+identity), and a mark derived by a rule (a theme's first and last point of each series) states
+what each of its items is, so both move with their series. Rows the chart's fields cannot tell
+apart (two years of one country with the same value, on a chart that draws no year) are still
+separate marks: each after the first is named by its place among them, so every drawn mark can
+be selected, listed in the state and matched on its own. A mark that summarizes rows (a box, an
+aggregated bar) is one mark for all of them, and keeps one name.
+
+Everything that must follow an element through a change reads the same identity. A held
+selection, a hidden series and a note re-find their elements among the new rows: a `where` or a
+`key` runs again as the predicate it is, and an element a reader picked is found by its identity,
+so a changed value never makes it another element. One that is absent recedes the rest until it
+returns. The animation matches marks by it, so a value moves rather than fading out and in. Where
+a chart has no identity (anonymous points, or several sharing a colour), each row is its own
+element, and a change of data starts it afresh; a path no key names follows a change only when it
+is its mark's one path (a regression line).
+
+### A committed update
+
+A committed change moves each continuous scale an axis reads from the domain drawn to the new
+one, linearly or, on a log scale, geometrically, and axes, ticks and gridlines ride it. Marks
+move in data units: each frame mixes a row's value toward its new one and places it through the
+scale as that frame draws it, so a bar sits on its gridline mid-way. What a scale does not
+explain moves in screen units: a new order (the labels and ticks of a discrete axis glide with
+it, landing where the backend places them), a stack re-forming, sizes, angles, colours. A chart
+whose size follows its data (a bar per category) moves to its new size with the change, and while
+it moves a line clips to its plot: a stretch it lost slides out through the edge with the scale,
+and a stretch it gained slides in. After a change of rows the chart at rest is the chart a
+first paint of those rows would draw: the plan is made again for them, and what it decides from
+the rows (a band's step, the plot's size, the ends of an axis, a colour key's entries) is set in
+place. Under a filter a colour keeps its place among every row of the chart instead. Legend entries fade between shown, dimmed and hidden. A text
+that says the same but for its numbers counts from one to the other ("72" to "88", "90% of 80" to
+"104% of 85"), in place or across a handover. A binned colour key (a quantize or threshold scale)
+moves its bins the same way, so its labels count. A mark drawn from aggregated rows is matched by
+the identity fields its rows kept, and the group that clips a stack of rounded bars to its ends
+moves with its bars.
+
+A continuous axis carries its ticks across a committed change: it draws the values on both sides
+through the moving scale, a value on both sides moves, one on a single side fades out or in with
+the move, and each label keeps the text it shows at rest. A tick is drawn only inside its scale's
+range, so one at the range's end leaves or arrives through the plot's edge as the range moves.
+Axis ends the layout plan decides from the rows (a ruler's rounded domain and ticks, a dot axis's
+padded domain) are planned again for the rows a chart is sent, so the scale moves to them rather
+than keeping the ends of the rows it mounted with. An end the new rows plan no value for is left
+to the backend, and a new room plans the ends again for the rows on screen.
+
+The chart's title, the room each axis takes for its ticks and labels, which places the axis
+title, and the room around the plot, move from one resting layout to the next, starting from the
+last one, never from a preview on screen; a faceted or concatenated chart lays out its own room,
+which is fitted to the new layout once the change comes to rest. Legend entries within a legend
+and the boxes of facet and concatenated panels take their new place at once.
+
+A post-encoding transform on each mark does the mixing from a frame captured before the render,
+so no data transform re-runs per frame, SVG and canvas move alike, and a change mid-flight starts
+from the frame on screen. A change that would jump while a motion runs (a zoom during an animated
+sort) is carried to where the motion was heading, over the time it had left. At rest the
+transform passes the marks through untouched, so a chart that is not moving costs what it would
+without motion. `set-viewport` moves the same scales through its own domain path. `getState()`
+reports where an update goes, never a frame, and a host's call resolves when the motion ends.
+
+Rows a chart cannot take in place, because they change what it is built of (a KPI card per row),
+draw it again with them, and the two charts trade places as a new input's do: marks naming the
+same elements morph, the rest fade. Past 2,000 drawn items a
+committed change jumps. Scales in the chart's top scope move; a faceted or concatenated chart's
+own scales do not yet, and its marks move in screen units. A line in a facet cell clips to its
+panel at rest too, since a clip changes the bounds the panels are laid out by.
+
+### Stages and time
+
+The stages of an update run in order: rows that leave fade out where they stood, what stays
+moves, rows that arrive fade in; a note or an overlay the update adds waits for the marks to
+land. Each stage has its own time. `duration` names the move; a fade stage takes half of it; a
+stage with nothing to do takes none. So a change of values takes the duration, and a filter that
+drops some rows and adds others takes twice that (150, 300 and 150 ms). When nothing stays and no
+scale or size moves, the old rows fade out and the new ones fade in, each over half the duration,
+so the plot never stands idle.
+
+`linear` holds one speed and runs the leave, move and arrive stages together over exactly the
+duration, so data that streams in at a steady interval slides on without stopping at each update.
+
+The plan gives each item its own stage, so the items of one stage may start one after another
+(the order of arrival, below) and still end within the stage.
+
+### First paint
+
+With `reveal`, the first paint is the change from an empty chart. The frame (title, axes,
+legends) stands at its planned place from the first frame and the marks arrive; since nothing
+leaves or stays, arriving takes the whole duration. Without `reveal` the chart appears at once.
+
+Each mark is built from its own zero, read from what the mark draws and not from its chart type,
+so a new chart type needs no rule of its own. A mark is built by the first of these it has:
+
+| The mark has | It is built by | For example |
+|---|---|---|
+| An index it runs along | being revealed along that axis | a line, an area |
+| An extent on a scale | growing from its base, toward zero where the scale includes it | a bar, a stack growing as one, a wedge sweeping open |
+| A size | growing where it stands | a dot |
+| None of these | fading in | a label, a region, a heatmap cell |
+
+Items arrive in the order the data has. Where a field on a position axis orders them (a date, a
+rank, a bin, by its type) they arrive along it, as a wave spread across the duration, so ten
+items and a thousand both end on time: a line draws along its axis and points appear one after
+another. Where no field orders them (countries plotted by two measures) they arrive together,
+since an invented order would suggest a sequence the data does not have. `reveal: { by: field }`
+states an order that is the author's: items that share a value arrive together, and the values
+follow the field's own order.
+
+### Playback
+
+Data played over time is not a kind of motion but a source of changes: a timer, as a click is
+one. A filter field that shows one value at a time (`all: false`) takes `play: true`. Its control
+gains a play and pause button, the timer steps through the field's values in their own order, and
+each step commits as a reader's choice would. While it plays, a step moves linearly over the
+interval, one second, so the chart never stops between values; a reader who touches the control pauses it,
+and it stops at the last value.
+
+### What decides it
+
+| Decided by | What |
+|---|---|
+| The data's semantic types | which fields name an element; whether a field gives an order of arrival (a date, a rank, a bin) |
+| What a mark draws | how a first paint builds it (an index, an extent, a size) |
+| The chart type | the identity fields; the channel a mark draws its value along; a polar origin |
+| The spec | `transition` (whether, how long, which easing); `reveal` and `reveal.by`; `play` on a filter field |
+
+A field whose type is unknown takes the safe choice: its items arrive together.
+
+### Out of scope
+
+Out of scope by the same rules: a preview, which follows the hand (a linked chart shows another
+chart's hover as a preview too, cancelled when the hover ends); a resize of the room the
+host gives the chart, which changes room, not meaning; a theme, which changes style, not meaning,
+and so cross-fades at most.
+
+### A new chart type
+
+A new chart type is not an update: it changes `chart_spec`, what the chart means, so it reaches
+the chart through `surface.setInput(input)`, which `FlintChart` calls when its `spec` changes.
+The next chart mounts beside the one on screen, takes the host's layers and the filters, and
+the two hand over with the same `transition`, by the same rules. While they do, neither
+chart draws; a layer draws both, part by part, with the backend's own renderer. What the two
+share moves and resizes from one to the other: an axis label by its text, a tick or gridline by
+its value, a domain line by its axis, a title by its text, a legend entry by its value, a
+group's box by its place.
+
+Marks that name the same element in both charts, by the identity both share, morph into each
+other: a key one item holds on each side pairs those two; a key one item holds on one side and
+several on the other pairs it with each of them, so segments merge into their total and a total
+splits into its segments, one copy staying to the end; a key several items hold on both sides
+names no element. An area keeps a point per row, so each row takes the slice of area around its
+point. Each item is walked by role, across its band and along its value, from the channel its
+chart draws the value along, so a bar's length becomes a wedge's sweep and its base the wedge's
+first edge. In one coordinate system the outlines move point to point; between two polar charts
+about one centre they move in angle and radius.
+
+A change that needs stages gives each of them the duration. Between a cartesian and a polar chart
+there are two: the items gather into the polar chart unrolled into a straight strip, laid along
+the cartesian axis that plays the angle's role (a pie's sweep along the bars' values, a rose's or
+a radar's along their bands, its reach then scaled to the bars' lengths), opened before the wedge
+paired with the first item along the strip; then the strip curls about the point where the ring
+faces the way it does until it closes, one strip per ring when there is a pie per panel. The
+other way, the stages run backwards. A template that lays its points out about a centre of its
+own (a radar) states it (`polarOrigin`), so its points are read by angle and reach. Between bars
+side by side and the same bars stacked there are two as well, and a bar moves one axis at a time,
+so none sweeps through another: bars that come to share a band rise to their places, then slide
+together; bars that stop sharing one slide apart, then drop to their places. Between columns and
+rows there are three: the chart squashes onto its baseline, travels to the new one, and grows
+along the new axis.
+
+What has no counterpart fades out over the first quarter of the change and in over the last.
+Otherwise the marks have no counterparts either, and what has none cross-fades over the whole
+change, so the plot never stands empty. The chart's box moves from its size to the next chart's
+with them. A reader's own selections, hidden series and zoom start afresh, and a new
+`interaction_spec` needs a new mount. Past 1,000 items or parts on either side, the two charts
+cross-fade.
+
 # §3 The specification
 
 ```json
@@ -335,8 +596,8 @@ runs the gestures. A gesture resets only the interactions whose list holds it, e
 id: retained updates are cleared, a stateful brush clears through its controller, `navigate`
 and `brush-zoom` fly home through the navigation controller, and a preset with closure state
 drops it through `onReset()`. The flight home, like the zoom a brush commits, animates over
-400 ms by default; `resetTransition: { duration: 0 }` jumps. Panning and wheel zooming follow
-the pointer and never animate.
+the interaction's `transition`, 300 ms by default; `transition: { duration: 0 }` jumps.
+Panning and wheel zooming follow the pointer and never animate.
 
 A chart with an `escape` reset becomes focusable and takes focus on a pointer press, so Escape
 reaches the chart the reader touched last and no other. Host updates applied through the surface

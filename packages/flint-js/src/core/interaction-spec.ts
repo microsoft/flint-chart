@@ -11,6 +11,27 @@
  * envelope around them, so the core stays free of the interactive runtime.
  */
 
+/** How a change moves over its duration: `ease-in-out` starts and lands softly, `linear` holds one speed. */
+export const TRANSITION_EASINGS = ['ease-in-out', 'linear'] as const;
+export type TransitionEasing = typeof TRANSITION_EASINGS[number];
+
+/** How a committed change animates; `false` in its place jumps. */
+export interface ChartUpdateTransition {
+    /** How long what stays takes to move, in milliseconds; 0 jumps. Defaults to 300. A stage that fades takes half as long. */
+    duration?: number;
+    /** Defaults to `ease-in-out`; `linear` suits data that streams in, a change as long as its interval. */
+    easing?: TransitionEasing;
+}
+
+/** The chart's own transition, which also says how its first paint shows. */
+export interface ChartTransition extends ChartUpdateTransition {
+    /**
+     * Animates the first paint: each mark is built from its own zero, in the order the data has.
+     * `by` names a field whose values arrive one group after another.
+     */
+    reveal?: boolean | { by?: string };
+}
+
 /** The shipped interaction presets. Each name is also that preset's default id. */
 export const INTERACTION_PRESET_TYPES = [
     'click-highlight',
@@ -202,6 +223,8 @@ export interface InteractionSpec {
     /** Presets assist by default; false requires direct hits, maxDistance overrides eligible presets. */
     assistedTargeting?: boolean | AssistedTargetingOptions;
     keyboardTargeting?: boolean;
+    /** How every committed change animates unless an interaction names its own. Defaults to 300 ms; `false` or `{ duration: 0 }` jumps. */
+    transition?: ChartTransition | false;
     /**
      * The behaviour every mounted chart has without an entry: a tooltip that reads the nearest mark,
      * a legend click that dims a group, and on a dense chart a Ctrl/⌘-wheel zoom and drag pan.

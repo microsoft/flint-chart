@@ -44,6 +44,7 @@ import { groupPadding } from '../core/group-gaps';
 import { coupledPointOpacity, crowdedPointOpacity, MIN_HALO_DOT, pointHaloWidth, pointOutlineWidth, type LayoutPlan } from '../core/plan';
 import type { FurniturePlan } from '../core/furniture-plan';
 import type { SeriesEndLayout } from '../core/series-end';
+import { MARK_IDENTITY } from './interactions/stores';
 import type { LegendPlan, PlannedKey } from '../core/legend-plan';
 import { sampledKeyLegend } from './exact-labels';
 import { stepColorScale } from './color-classes';
@@ -3913,12 +3914,16 @@ export function padScaleForDots(spec: any, points: LayoutPlan['points'], table: 
                     ? [enc.scale.domainMin, enc.scale.domainMax] : undefined);
             const closed = !!ends && (ends[0] === 0 || ends[1] === 0);
             const roomy = closed || domainClearsDots(ends, plainFieldExtent(enc, table), points.lengths?.[ch], radius);
+            // Planned ends are stated as domainMin and domainMax, as the ruler states them, so rows sent later re-plan the same form.
+            const pinnedEnds = rounded ?? ends;
             enc.scale = {
                 ...(enc.scale ?? {}),
-                ...(roomy ? {} : { padding: radius }),
-                ...(rounded ? { domainMin: rounded[0], domainMax: rounded[1] } : {}),
+                // Stated even when the ends leave room, so the rows a chart is sent later can need it.
+                padding: roomy ? 0 : radius,
+                ...(pinnedEnds ? { domainMin: pinnedEnds[0], domainMax: pinnedEnds[1] } : {}),
                 nice: false,
             };
+            if (pinnedEnds) pinned[ch] = pinnedEnds;
             padded = true;
         }
     }
@@ -5097,6 +5102,18 @@ function placeArc(units: any[], markDef: any, arc: NonNullable<ValueLabelPlan['a
     Object.assign(markDef, { x: arc.center.x, y: arc.center.y });
 }
 
+/**
+ * A number the plan decides for the room (a label's fit threshold) stated as a top-level param,
+ * so a plan for another room sets it in place rather than rewriting the expression that reads it.
+ */
+function planParam(spec: any, purpose: string, value: number): string {
+    const params: any[] = spec.params ?? (spec.params = []);
+    let name = `__flint_plan_${purpose}`;
+    for (let n = 1; params.some((param) => param.name === name); n += 1) name = `__flint_plan_${purpose}_${n}`;
+    params.push({ name, value });
+    return name;
+}
+
 function labelOneBody(
     spec: any, body: any, d: DesignDecisions, table: any[], say: ReportDeparture, planned: ValueLabelPlan,
 ): any {
@@ -5313,7 +5330,7 @@ function labelOneBody(
             if (total > 0 && labelRadius > 0) {
                 const minValue = (minArc * total) / (labelRadius * 2 * Math.PI);
                 if (minValue > 0) {
-                    radialLabelKeepTest = `abs(datum[${JSON.stringify(measure.field)}]) >= ${minValue}`;
+                    radialLabelKeepTest = `abs(datum[${JSON.stringify(measure.field)}]) >= ${planParam(spec, 'label_min', minValue)}`;
                     const dropped = table.filter((row) => {
                         const v = row?.[measure.field];
                         return typeof v === 'number' && Math.abs(v) < minValue;
@@ -5450,11 +5467,11 @@ function labelOneBody(
                 // number that goes in the segment is the share itself.
                 labelEncoding.text = { field: '__flintStackShare', type: 'quantitative', format: '.0%' };
                 say('dataLabels', 'value-labels-print-share', 'each segment prints its share — on a normalized bar the segment\'s length is its share, not its value');
-                stackedKeepTest = `datum.__flintStackTotal > 0 && ${v} / datum.__flintStackTotal >= ${minShare}`;
+                stackedKeepTest = `datum.__flintStackTotal > 0 && ${v} / datum.__flintStackTotal >= ${planParam(spec, 'label_share', minShare)}`;
             } else {
                 const minValue = planned.segmentMinValue;
                 if (minValue !== undefined) {
-                    stackedKeepTest = live ? `${v} >= ${live}.labels.minValue` : `${v} >= ${minValue}`;
+                    stackedKeepTest = live ? `${v} >= ${live}.labels.minValue` : `${v} >= ${planParam(spec, 'label_min', minValue)}`;
                     const dropped = table.filter((row) => {
                         const val = row?.[measure.field];
                         return typeof val === 'number' && Math.abs(val) < minValue;
@@ -5628,8 +5645,9 @@ function labelOneBody(
     // that reads on the plot (a house's white inside ink does not), and drops the per-series ink.
     const plotSurface = d.surface.plot ?? d.surface.canvas;
     const onPlot = (ink: string) => (contrastRatio(ink, plotSurface) >= 3 ? ink : readableOn(plotSurface, d.text.inverse, d.text.primary));
-    const split = (threshold: number, comparison: '<' | '>', message: string) => {
+    const split = (value: number, comparison: '<' | '>', message: string) => {
         const v = `abs(datum[${JSON.stringify(measure.field)}])`;
+        const threshold = planParam(spec, 'label_split', value);
         const flipped = !inside;
         layer.transform = [...segmentTotals, ...(anchorTransform ? [anchorTransform] : []), { filter: `${v} ${comparison === '<' ? '>=' : '<='} ${threshold}` }];
         const { color: insideInk, ...rest } = labelEncoding;
@@ -6234,7 +6252,7 @@ function applyBarMinLength(spec: any, min: number, table: any[], plotWidth: numb
             void _m;
             added.push({
                 __themeSynthetic: true,
-                transform: [{ filter: `${v} != 0 && abs(${v}) < ${threshold}` }, { calculate: '0', as: '__flintStubZero' }],
+                transform: [{ filter: `${v} != 0 && abs(${v}) < ${planParam(spec, 'bar_min', threshold)}` }, { calculate: '0', as: '__flintStubZero' }],
                 mark: { ...normalizeMark(node.mark), [`${measure}2Offset`]: { expr: offset }, cornerRadiusEnd: 0 },
                 encoding: {
                     ...others,
@@ -7124,6 +7142,12 @@ function applyPointEmphasis(spec: any, d: DesignDecisions, say: ReportDeparture)
                 { filter: 'datum.__peFirst === 1 || datum.__peLast === 1' },
             ];
     }
+    // Each marker is its series' low or high, or first or last point: that, not the row, is what it
+    // is across a change of data, so it moves with its series' new end.
+    const series = seriesField ? `datum[${JSON.stringify(seriesField)}] + '|'` : `''`;
+    const end = policy.where === 'extremes' ? `(${v} === datum.__peLow ? 'low' : 'high')`
+        : policy.where === 'latest' ? `'last'` : `(datum.__peFirst === 1 ? 'first' : 'last')`;
+    transform = [...transform, { calculate: `${series} + ${end}`, as: MARK_IDENTITY }];
 
     // The colour encoding is repeated, not re-declared: in a layered spec the
     // scales are shared, and a `legend: null` on any one layer takes the key
