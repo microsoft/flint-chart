@@ -134,9 +134,9 @@ function walk<P>(place: (u: number, v: number) => P): P[] {
     return out;
 }
 
-/** How far a dot reaches from its centre: a symbol's size, a line vertex's stroke. */
+/** How far a dot reaches from its centre: half the width Vega draws a symbol of its size at, a line vertex's stroke. */
 const dotRadius = (item: MorphItem): number =>
-    (item.type === 'line' ? Math.max(1.5, num(item.values.strokeWidth, 2)) : Math.sqrt(num(item.values.size, 64) / Math.PI));
+    (item.type === 'line' ? Math.max(1.5, num(item.values.strokeWidth, 2)) : Math.sqrt(num(item.values.size, 64)) / 2);
 
 /** The centre a polar item stands about: a wedge's own, or the one a point states. */
 const centreOfItem = (item: MorphItem): Point => item.centre ?? [num(item.values.x), num(item.values.y)];
@@ -160,14 +160,46 @@ function polarPlace(item: MorphItem): ((u: number, v: number) => Polar) | undefi
         return (across, along) => [mix(angle + half, angle - half, across), Math.max(0, mix(reach - dot, reach + dot, along))];
     }
     if (item.type !== 'arc') return undefined;
+    const at = wedgeAt(item);
+    return item.valueChannel === 'radius'
+        ? (across, along) => at(1 - across, along)
+        : (across, along) => at(along, across);
+}
+
+/**
+ * A wedge's point `sweep` of the way from its start angle to its end and `out` of the way from its
+ * inner radius to its outer, as Vega draws it: a pad angle takes off each side the width it gives
+ * at the pad radius, so a padded side is a straight line between the arcs, not a ray.
+ */
+function wedgeAt(item: MorphItem): (sweep: number, out: number) => Polar {
     const v = item.values;
     const start = num(v.startAngle);
     const end = num(v.endAngle);
     const inner = num(v.innerRadius);
     const outer = num(v.outerRadius);
-    return item.valueChannel === 'radius'
-        ? (across, along) => [mix(end, start, across), mix(inner, outer, along)]
-        : (across, along) => [mix(start, end, along), mix(inner, outer, across)];
+    const pad = num(v.padAngle);
+    if (!(pad > 1e-9)) return (sweep, out) => [mix(start, end, sweep), mix(inner, outer, out)];
+    const turn = Math.sign(end - start) || 1;
+    const middle = (start + end) / 2;
+    const padRadius = Math.hypot(inner, outer);
+    // The angles an arc of `radius` keeps once each side gives up the pad's width; none left, it meets in the middle.
+    const kept = (radius: number): readonly [number, number] => {
+        const inset = radius > 1e-9 ? Math.asin((padRadius / radius) * Math.sin(pad / 2)) : NaN;
+        return Math.abs(end - start) - 2 * inset > 1e-9 ? [start + turn * inset, end - turn * inset] : [middle, middle];
+    };
+    const [innerStart, innerEnd] = kept(inner);
+    const [outerStart, outerEnd] = kept(outer);
+    return (sweep, out) => {
+        const a = mix(innerStart, innerEnd, sweep);
+        const b = mix(outerStart, outerEnd, sweep);
+        const x = mix(inner * Math.sin(a), outer * Math.sin(b), out);
+        const y = mix(inner * Math.cos(a), outer * Math.cos(b), out);
+        const radius = Math.hypot(x, y);
+        const near = mix(a, b, out);
+        if (radius < 1e-9) return [near, 0];
+        const angle = Math.atan2(x, y);
+        return [angle + 2 * Math.PI * Math.round((near - angle) / (2 * Math.PI)), radius];
+    };
 }
 
 /**

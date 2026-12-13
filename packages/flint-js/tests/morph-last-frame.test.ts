@@ -145,22 +145,12 @@ function stray(shapes: readonly Point[][], scene: MorphScene): { outside: number
     return { outside, areaGap: drawnArea > 0 ? Math.abs(shapeArea - drawnArea) / drawnArea : 0 };
 }
 
-/**
- * Charts a morph is known to start or end off what Vega draws, with the reason, so the other end
- * of a change with them is still compared. Each has a change below that fails until it is fixed.
- */
-const KNOWN: Record<string, { reason: string; change: readonly [string, string, string] }> = {
-    'months/Lollipop': { reason: 'a dot is read at the radius of a disc of its size; Vega draws a circle of that size as its width', change: ['months', 'Bars', 'Lollipop'] },
-    'teams/Rose': { reason: 'a wedge is read without the pad angle Vega leaves between wedges', change: ['teams', 'Bars', 'Rose'] },
-    'months/Rose': { reason: 'a wedge is read without the pad angle Vega leaves between wedges', change: ['months', 'Bars', 'Rose'] },
-};
-
 const changes = Object.entries(TOURS).flatMap(([tour, stops]) => {
     const names = Object.keys(stops);
     return names.flatMap((from) => names.filter((to) => to !== from).map((to) => [tour, from, to] as const));
 });
 
-async function compare(tour: string, fromName: string, toName: string, skipKnown: boolean): Promise<void> {
+async function compare(tour: string, fromName: string, toName: string): Promise<void> {
     const from = await sceneOf(TOURS[tour]![fromName]!);
     const to = await sceneOf(TOURS[tour]![toName]!);
     const plan = planMorph(from, to);
@@ -170,7 +160,6 @@ async function compare(tour: string, fromName: string, toName: string, skipKnown
     for (const [side, name, scene, t] of sides) {
         // A line is drawn as a stroke and morphs as dots at its points, so only the other end is compared.
         if (scene.items.some((item) => item.type === 'line')) continue;
-        if (skipKnown && KNOWN[`${tour}/${name}`]) continue;
         const report = stray(shown(t), scene);
         expect(report.outside, `${side}: ${JSON.stringify(report)}`).toBeLessThan(1);
         expect(report.areaGap, `${side}: ${JSON.stringify(report)}`).toBeLessThan(0.02);
@@ -178,11 +167,5 @@ async function compare(tour: string, fromName: string, toName: string, skipKnown
 }
 
 describe('a morph\'s first and last frames are the charts Vega draws', () => {
-    it.each(changes)('%s: %s → %s', (tour, fromName, toName) => compare(tour, fromName, toName, true), 30_000);
-
-    it.fails.each(Object.entries(KNOWN).map(([chart, { reason, change }]) => [chart, reason, ...change] as const))(
-        'known: %s, %s',
-        (_chart, _reason, tour, fromName, toName) => compare(tour, fromName, toName, false),
-        30_000,
-    );
+    it.each(changes)('%s: %s → %s', (tour, fromName, toName) => compare(tour, fromName, toName), 30_000);
 });
