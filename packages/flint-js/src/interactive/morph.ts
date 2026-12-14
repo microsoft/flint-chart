@@ -1332,8 +1332,9 @@ function axisMapping(parts: readonly FramePart[]): ((value: number) => number) |
  * Moves each axis on the scale the marks are drawn on at `t`. An axis both charts draw in one
  * direction stands, for each value, between where the two charts draw it, as far as the marks have
  * moved; a tick only one chart draws moves along with it, fading as the other's arrive, and is hidden
- * outside the plot. In a turn each chart's value axis squashes about its bars' baseline as they do. A
- * label fades as a neighbour comes nearer than it stood, or than its own extent.
+ * outside the plot. In a turn each chart's value axis squashes about its bars' baseline as they do,
+ * drawn while its bars stand on it and hidden while they lie flat. A label fades as a neighbour comes
+ * nearer than it stood, or than its own extent.
  */
 function onAxisScales(
     from: readonly FramePart[],
@@ -1464,8 +1465,13 @@ function onAxisScales(
                 } else if (axes.squash) {
                     const partner = partners[side].get(index);
                     const mine = squashed(part, side, t);
-                    if (partner === undefined) pose = shift(pose, ...mine);
-                    else {
+                    if (partner === undefined) {
+                        pose = shift(pose, ...mine);
+                        if (squashOf(part, side)) {
+                            const shown = side === 'from' ? t < windows.leave[1] : t >= windows.arrive[0];
+                            pose = { ...pose, opacity: shown ? 1 : 0 };
+                        }
+                    } else {
                         const theirs = squashed(sides[other(side)][partner]!, other(side), t);
                         const [fromMove, toMove] = side === 'from' ? [mine, theirs] : [theirs, mine];
                         pose = shift(pose, mix(fromMove[0], toMove[0], m), mix(fromMove[1], toMove[1], m));

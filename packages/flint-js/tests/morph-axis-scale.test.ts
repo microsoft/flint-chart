@@ -70,6 +70,23 @@ describe('a value axis on the scale its bars are drawn on', () => {
         expect((tops[tallest]! - base) / (restTops[tallest]! - base)).toBeCloseTo(scale, 5);
     });
 
+    it('stays drawn while its bars squash or grow, and hides while they lie flat', async () => {
+        const from = await scenesOf(STACKED);
+        const to = await scenesOf(ACROSS);
+        const plan = planMorph(from.morph, to.morph, linear)!;
+        const poses = planFrames(from.parts, to.parts, plan.drawn, plan.windows, linear, plan.axes);
+        const ruleOf = (parts: readonly FramePart[], value: number) =>
+            parts.findIndex((part) => (part.key?.startsWith('axis-tick|Sales') || part.key?.startsWith('axis-grid|Sales')) && part.axis?.value === value);
+        const fromRule = ruleOf(from.parts, 100);
+        const toRule = ruleOf(to.parts, 100);
+        expect(fromRule).toBeGreaterThanOrEqual(0);
+        expect(toRule).toBeGreaterThanOrEqual(0);
+        for (const t of [0.05, 0.15, 0.3]) expect(poses(t).from[fromRule]!.opacity).toBe(1);
+        for (const t of [0.4, 0.5, 0.6, 0.9]) expect(poses(t).from[fromRule]!.opacity).toBe(0);
+        for (const t of [0.1, 0.4, 0.6]) expect(poses(t).to[toRule]!.opacity).toBe(0);
+        for (const t of [0.7, 0.85, 0.95]) expect(poses(t).to[toRule]!.opacity).toBe(1);
+    });
+
     it('stands each value between where the two charts draw it, as far as the bars have moved', async () => {
         const from = await scenesOf(GROUPED);
         const to = await scenesOf(STACKED);
