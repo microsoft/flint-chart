@@ -1,5 +1,5 @@
 import { Bounds, renderModule } from 'vega';
-import type { FramePart, FramePose, FrameScene } from '../../interactive/morph';
+import type { FrameAxis, FramePart, FramePose, FrameScene } from '../../interactive/morph';
 import { colourOf } from './motion-transform';
 
 /** Item fields a renderer keeps on an item it drew; a copy drawn by another renderer starts without them. */
@@ -54,6 +54,31 @@ function partKey(role: string, item: any, orient: string, axis?: AxisOf): string
     return undefined;
 }
 
+const LINEAR_SCALES = new Set(['linear', 'time', 'utc']);
+const AXIS_PLACED_ROLES = new Set(['axis-tick', 'axis-grid', 'axis-label']);
+const numberOf = (value: unknown): number | undefined => {
+    const number = value instanceof Date ? value.getTime() : value;
+    return typeof number === 'number' && Number.isFinite(number) ? number : undefined;
+};
+
+/** The axis an axis group draws, when its scale is linear or a time scale. */
+function frameAxisOf(view: any, item: any, field: string | undefined): Omit<FrameAxis, 'value'> | undefined {
+    const name = item.datum?.scale;
+    const orient = String(item.orient ?? '');
+    if (typeof name !== 'string' || !['left', 'right', 'top', 'bottom'].includes(orient)) return undefined;
+    const scale = view.scale?.(name);
+    if (!scale || !LINEAR_SCALES.has(scale.type)) return undefined;
+    const ends = (scale.domain?.() ?? []).map(numberOf);
+    const domain = ends.length >= 2 && ends[0] !== undefined && ends[ends.length - 1] !== undefined
+        ? [ends[0], ends[ends.length - 1]] as const
+        : undefined;
+    return {
+        key: field ? `${field}@${name}` : `@${name}`,
+        direction: orient === 'left' || orient === 'right' ? 'y' : 'x',
+        ...(domain ? { domain } : {}),
+    };
+}
+
 interface SourcePart extends FramePart {
     /** The scene node the part's items belong to. */
     readonly mark: any;
@@ -85,7 +110,7 @@ export function captureFrameScene(
     const root = view.scenegraph?.()?.root;
     if (!root) return undefined;
     const parts: SourcePart[] = [];
-    const visit = (mark: any, gx: number, gy: number, orient: string, path: string, axis?: AxisOf): void => {
+    const visit = (mark: any, gx: number, gy: number, orient: string, path: string, axis?: AxisOf, placed?: Omit<FrameAxis, 'value'>): void => {
         const nested = mark.marktype === 'line' || mark.marktype === 'area' || mark.marktype === 'trail';
         const items: any[] = mark.items ?? [];
         if (mark.marktype === 'group') {
@@ -94,6 +119,7 @@ export function captureFrameScene(
                 const scale = mark.role === 'axis' ? item.datum?.scale : undefined;
                 const field = typeof scale === 'string' ? axisFields[scale] : undefined;
                 const itemAxis = mark.role === 'axis' ? (field ? { field, scale } : undefined) : axis;
+                const itemPlaced = mark.role === 'axis' ? frameAxisOf(view, item, field) : placed;
                 const groupPath = `${path}/${mark.role}:${itemOrient || index}`;
                 // A group's bounds reach over its axes and legends; its own box is what it draws, and a
                 // box that paints nothing is no part.
@@ -109,7 +135,7 @@ export function captureFrameScene(
                     gy,
                     ...coloursOf(item),
                 });
-                for (const child of item.items ?? []) visit(child, gx + (item.x ?? 0), gy + (item.y ?? 0), itemOrient, groupPath, itemAxis);
+                for (const child of item.items ?? []) visit(child, gx + (item.x ?? 0), gy + (item.y ?? 0), itemOrient, groupPath, itemAxis, itemPlaced);
             });
             return;
         }
@@ -136,7 +162,9 @@ export function captureFrameScene(
                 }
                 : undefined;
             const key = partKey(mark.role, item, orient, axis);
-            parts.push({ key, item, ...drawn, x: gx + drawn.x, y: gy + drawn.y, ...(text ? { text } : {}), ...coloursOf(item), mark, items: [item], gx, gy });
+            const value = placed && AXIS_PLACED_ROLES.has(mark.role) ? numberOf(item.datum?.value) : undefined;
+            const onAxis = placed && value !== undefined ? { axis: { ...placed, value } } : {};
+            parts.push({ key, item, ...drawn, x: gx + drawn.x, y: gy + drawn.y, ...(text ? { text } : {}), ...coloursOf(item), ...onAxis, mark, items: [item], gx, gy });
         });
     };
     visit(root, origin.x, origin.y, '', '');

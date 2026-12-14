@@ -58,6 +58,36 @@ export interface FramePart {
     /** The part's colours, as `rgb(…)`, when it paints a plain one. */
     readonly fill?: string;
     readonly stroke?: string;
+    /** The axis a part belongs to, when it draws a linear or a time scale. */
+    readonly axis?: FrameAxis;
+}
+
+/** A part of an axis on a linear or a time scale, and the value it stands at. */
+export interface FrameAxis {
+    /** The axis, by the field it draws on its scale, or by its scale alone. */
+    readonly key: string;
+    /** The direction the axis's values run in. */
+    readonly direction: 'x' | 'y';
+    /** The value a tick, a gridline or a label stands at, a time as milliseconds. */
+    readonly value?: number;
+    /** The scale's domain, a time as milliseconds. */
+    readonly domain?: readonly [number, number];
+}
+
+/**
+ * How the marks move along x and y, so an axis moves on the scale they are drawn on. `weight` is how
+ * far they have moved at `t` from where the last chart draws them to where the next one does. In a
+ * turn, each side's bars squash about their baseline in `direction` by `scale(t)`.
+ */
+export interface AxisMotion {
+    readonly weight: (t: number, direction: 'x' | 'y') => number;
+    readonly squash?: { readonly from: AxisSquash; readonly to: AxisSquash };
+}
+
+export interface AxisSquash {
+    readonly direction: 'x' | 'y';
+    readonly base: number;
+    readonly scale: (t: number) => number;
 }
 
 export interface FrameText {
@@ -644,20 +674,22 @@ const FLAT = 2;
 /**
  * A chart's bars squashed onto the baseline they share (the value-span end most bars meet at; on a
  * tie, the bottom of a column or the left of a row), scaled about it until the farthest end is
- * `FLAT` away, so each frame on the way down is the same chart on a shrinking scale.
+ * `FLAT` away, so each frame on the way down is the same chart on a shrinking scale; with the
+ * baseline, the scale and the direction the bars' value runs in, which the value axis shares.
  */
-function squash(bars: readonly MorphItem[]): Map<MorphItem, MorphItem> {
+function squash(bars: readonly MorphItem[]): { items: Map<MorphItem, MorphItem>; base: number; scale: number; direction: 'x' | 'y' } {
     const counts = new Map<number, number>();
     for (const bar of bars) for (const end of extentsOf(bar).value) counts.set(Math.round(end), (counts.get(Math.round(end)) ?? 0) + 1);
     const across = bars[0]?.valueChannel === 'x';
     const base = [...counts.entries()].sort(([a, ca], [b, cb]) => cb - ca || (across ? a - b : b - a))[0]?.[0] ?? 0;
     const reach = Math.max(FLAT, ...bars.flatMap((bar) => extentsOf(bar).value.map((end) => Math.abs(end - base))));
     const scale = FLAT / reach;
-    return new Map(bars.map((bar) => {
+    const items = new Map(bars.map((bar) => {
         const { band, value } = extentsOf(bar);
         const squashed = value.map((end) => base + (end - base) * scale) as [number, number];
         return [bar, barAt(bar, { band, value: [Math.min(...squashed), Math.max(...squashed)] })];
     }));
+    return { items, base, scale, direction: across ? 'x' : 'y' };
 }
 
 /**
@@ -896,7 +928,7 @@ export function planMorph(
     from: MorphScene,
     to: MorphScene,
     ease: (t: number) => number = (t) => t,
-): { shapes: MorphShape[]; drawn: ReadonlySet<unknown>; stages: number; windows: ChangeWindows } | undefined {
+): { shapes: MorphShape[]; drawn: ReadonlySet<unknown>; stages: number; windows: ChangeWindows; axes?: AxisMotion } | undefined {
     if (from.items.length > MAX_MORPHED_ITEMS || to.items.length > MAX_MORPHED_ITEMS) return undefined;
     const pairs = pairItems(from, to);
     if (!pairs) return undefined;
@@ -989,8 +1021,8 @@ export function planMorph(
             };
             points = backwards ? (t) => forward(1 - t) : forward;
         } else if (axisStages === 'turn' && pair.from && pair.to) {
-            const low = walk(place(fromSquashed.get(pair.from)!)!);
-            const high = walk(place(toSquashed.get(pair.to)!)!);
+            const low = walk(place(fromSquashed.items.get(pair.from)!)!);
+            const high = walk(place(toSquashed.items.get(pair.to)!)!);
             const between = (a: Point[], b: Point[], t: number) => a.map((point, index) => mixPoint(point, b[index]!, ease(t)));
             points = (t) => {
                 const { index: stage, local } = stageAt(t, 3);
@@ -1044,7 +1076,48 @@ export function planMorph(
         ...grounds.from.taken.map((item) => item.source),
         ...grounds.to.taken.map((item) => item.source),
     ].filter((item) => item !== undefined));
-    return { shapes: [...fans.one, ...shapes], drawn, stages, windows };
+    return { shapes: [...fans.one, ...shapes], drawn, stages, windows, axes: axisMotion() };
+
+    /** How the axes move with the marks, for the changes whose marks move on one scale per axis. */
+    function axisMotion(): AxisMotion | undefined {
+        if (bends || fans.many.size > 0 || stacks) return undefined;
+        if (axisStages === 'turn') {
+            const stageOf = (t: number) => stageAt(t, 3);
+            return {
+                weight: (t) => ease(t),
+                squash: {
+                    from: {
+                        direction: fromSquashed.direction,
+                        base: fromSquashed.base,
+                        scale: (t) => {
+                            const { index, local } = stageOf(t);
+                            return index === 0 ? mix(1, fromSquashed.scale, ease(local)) : fromSquashed.scale;
+                        },
+                    },
+                    to: {
+                        direction: toSquashed.direction,
+                        base: toSquashed.base,
+                        scale: (t) => {
+                            const { index, local } = stageOf(t);
+                            return index === 2 ? mix(toSquashed.scale, 1, ease(local)) : toSquashed.scale;
+                        },
+                    },
+                },
+            };
+        }
+        if (axisStages) {
+            const valueDirection = kept[0]!.from.valueChannel === 'x' ? 'x' : 'y';
+            const valueFirst = axisStages === 'value-first';
+            return {
+                weight: (t, direction) => {
+                    const { index, local } = stageAt(t, 2);
+                    const first = (direction === valueDirection) === valueFirst;
+                    return first ? (index === 0 ? ease(local) : 1) : (index === 0 ? 0 : ease(local));
+                },
+            };
+        }
+        return stages === 1 ? { weight: (t) => ease(t) } : undefined;
+    }
 }
 
 /**
@@ -1064,7 +1137,7 @@ export function buildMorph(
     from: MorphScene,
     to: MorphScene,
     ease?: (t: number) => number,
-): { element: SVGSVGElement; render(t: number): void; drawn: ReadonlySet<unknown>; stages: number; windows: ChangeWindows } | undefined {
+): { element: SVGSVGElement; render(t: number): void; drawn: ReadonlySet<unknown>; stages: number; windows: ChangeWindows; axes?: AxisMotion } | undefined {
     const plan = planMorph(from, to, ease);
     if (!plan) return undefined;
     const element = document.createElementNS(SVG_NS, 'svg');
@@ -1088,7 +1161,7 @@ export function buildMorph(
     });
     const render = (t: number): void => { for (const draw of drawers) draw(t); };
     render(0);
-    return { element, render, drawn: plan.drawn, stages: plan.stages, windows: plan.windows };
+    return { element, render, drawn: plan.drawn, stages: plan.stages, windows: plan.windows, axes: plan.axes };
 }
 
 
@@ -1158,6 +1231,19 @@ export function planFrames(
     morphDraws?: ReadonlySet<unknown>,
     windows: ChangeWindows = morphDraws !== undefined ? ONE_STAGE : CROSS_FADE,
     ease: (t: number) => number = (t) => t,
+    axes?: AxisMotion,
+): (t: number) => { from: FramePose[]; to: FramePose[] } {
+    const plain = planPartPoses(from, to, morphDraws, windows, ease);
+    if (!axes) return plain;
+    return onAxisScales(from, to, plain, axes, morphDraws, ease, windows);
+}
+
+function planPartPoses(
+    from: readonly FramePart[],
+    to: readonly FramePart[],
+    morphDraws: ReadonlySet<unknown> | undefined,
+    windows: ChangeWindows,
+    ease: (t: number) => number,
 ): (t: number) => { from: FramePose[]; to: FramePose[] } {
     const drawn = (part: FramePart): boolean => part.item === undefined || !morphDraws?.has(part.item);
     const waiting = new Map<string, number[]>();
@@ -1215,6 +1301,201 @@ export function planFrames(
     };
 }
 
+type Side = 'from' | 'to';
+const other = (side: Side): Side => (side === 'from' ? 'to' : 'from');
+const isLabel = (part: FramePart): boolean => part.key?.startsWith('axis-label|') ?? false;
+const isRule = (part: FramePart): boolean => (part.key?.startsWith('axis-tick|') || part.key?.startsWith('axis-grid|')) ?? false;
+
+/** Where a part stands along `direction` at rest: a text by its anchor, any other part by its centre. */
+function restAlong(part: FramePart, direction: 'x' | 'y'): number {
+    if (part.text) return part.text[direction];
+    return direction === 'x' ? part.x + part.width / 2 : part.y + part.height / 2;
+}
+
+/** Where an axis draws each value, fitted to its ticks (else its labels); none unless they lie on one line. */
+function axisMapping(parts: readonly FramePart[]): ((value: number) => number) | undefined {
+    const fit = (chosen: readonly FramePart[]) => {
+        const points = chosen.map((part) => [part.axis!.value!, restAlong(part, part.axis!.direction)] as const);
+        if (new Set(points.map(([value]) => value)).size < 2) return undefined;
+        const meanV = points.reduce((sum, [value]) => sum + value, 0) / points.length;
+        const meanP = points.reduce((sum, [, at]) => sum + at, 0) / points.length;
+        const spread = points.reduce((sum, [value]) => sum + (value - meanV) ** 2, 0);
+        const slope = points.reduce((sum, [value, at]) => sum + (value - meanV) * (at - meanP), 0) / spread;
+        const map = (value: number): number => meanP + (value - meanV) * slope;
+        return points.every(([value, at]) => Math.abs(map(value) - at) <= 1) ? map : undefined;
+    };
+    const valued = parts.filter((part) => part.axis?.value !== undefined);
+    return fit(valued.filter(isRule)) ?? fit(valued.filter(isLabel));
+}
+
+/**
+ * Moves each axis on the scale the marks are drawn on at `t`. An axis both charts draw in one
+ * direction stands, for each value, between where the two charts draw it, as far as the marks have
+ * moved; a tick only one chart draws moves along with it, fading as the other's arrive, and is hidden
+ * outside the plot. In a turn each chart's value axis squashes about its bars' baseline as they do. A
+ * label fades as a neighbour comes nearer than it stood, or than its own extent.
+ */
+function onAxisScales(
+    from: readonly FramePart[],
+    to: readonly FramePart[],
+    plain: (t: number) => { from: FramePose[]; to: FramePose[] },
+    axes: AxisMotion,
+    morphDraws: ReadonlySet<unknown> | undefined,
+    ease: (t: number) => number,
+    windows: ChangeWindows,
+): (t: number) => { from: FramePose[]; to: FramePose[] } {
+    const sides = { from, to };
+    const mappings = { from: new Map<string, (value: number) => number>(), to: new Map<string, (value: number) => number>() };
+    for (const side of ['from', 'to'] as const) {
+        const byAxis = new Map<string, FramePart[]>();
+        for (const part of sides[side]) if (part.axis) byAxis.set(part.axis.key, [...(byAxis.get(part.axis.key) ?? []), part]);
+        for (const [key, parts] of byAxis) {
+            const map = axisMapping(parts);
+            if (map) mappings[side].set(key, map);
+        }
+    }
+    const directions = { from: new Map<string, 'x' | 'y'>(), to: new Map<string, 'x' | 'y'>() };
+    for (const side of ['from', 'to'] as const) for (const part of sides[side]) if (part.axis) directions[side].set(part.axis.key, part.axis.direction);
+    // An axis both charts draw in one direction, with each chart's place for every value.
+    const shared = (part: FramePart, side: Side) => {
+        const axis = part.axis!;
+        const own = mappings[side].get(axis.key);
+        const theirs = mappings[other(side)].get(axis.key);
+        return own && theirs && directions[other(side)].get(axis.key) === axis.direction
+            ? { from: side === 'from' ? own : theirs, to: side === 'to' ? own : theirs }
+            : undefined;
+    };
+    const squashOf = (part: FramePart, side: Side) => {
+        const squash = axes.squash?.[side];
+        const map = part.axis && mappings[side].get(part.axis.key);
+        return squash && map && part.axis!.value !== undefined && part.axis!.direction === squash.direction ? { squash, map } : undefined;
+    };
+    const rangeOf = (side: Side, key: string): [number, number] | undefined => {
+        const domain = sides[side].find((part) => part.axis?.key === key && part.axis.domain)?.axis?.domain;
+        const map = mappings[side].get(key);
+        return domain && map ? [map(domain[0]), map(domain[1])] : undefined;
+    };
+    const drawn = (part: FramePart): boolean => part.item === undefined || !morphDraws?.has(part.item);
+    // The pairs `planPartPoses` matches, found the same way.
+    const partners = { from: new Map<number, number>(), to: new Map<number, number>() };
+    const waiting = new Map<string, number[]>();
+    from.forEach((part, index) => {
+        if (part.key !== undefined && drawn(part)) waiting.set(part.key, [...(waiting.get(part.key) ?? []), index]);
+    });
+    to.forEach((part, index) => {
+        if (part.key === undefined || !drawn(part)) return;
+        const match = waiting.get(part.key)?.shift();
+        if (match === undefined) return;
+        partners.from.set(match, index);
+        partners.to.set(index, match);
+    });
+    const moved = (t: number): number => ease(through(windows.move, t));
+    const shift = (pose: FramePose, dx: number, dy: number): FramePose => ({
+        ...pose,
+        dx: pose.dx + dx,
+        dy: pose.dy + dy,
+        ...(pose.text ? { text: { ...pose.text, x: pose.text.x + dx, y: pose.text.y + dy } } : {}),
+    });
+    const along = (direction: 'x' | 'y', amount: number): [number, number] => (direction === 'x' ? [amount, 0] : [0, amount]);
+    /** How far a squashed part has moved from its rest at `t`, along its own axis. */
+    const squashed = (part: FramePart, side: Side, t: number): [number, number] => {
+        const found = squashOf(part, side);
+        if (!found) return [0, 0];
+        const at = found.map(part.axis!.value!);
+        return along(found.squash.direction, (at - found.squash.base) * (found.squash.scale(t) - 1));
+    };
+    /** Where an axis part's value stands along its own axis at `t`, for spacing its labels. */
+    const placeAt = (part: FramePart, side: Side, t: number): number | undefined => {
+        const axis = part.axis;
+        if (axis?.value === undefined) return undefined;
+        const both = shared(part, side);
+        if (both) return mix(both.from(axis.value), both.to(axis.value), axes.weight(t, axis.direction));
+        const found = squashOf(part, side);
+        if (found) {
+            const at = found.map(axis.value);
+            return found.squash.base + (at - found.squash.base) * found.squash.scale(t);
+        }
+        return mappings[side].get(axis.key)?.(axis.value);
+    };
+    const restGap = new Map<FramePart, number>();
+    const labelsOf = (side: Side) => {
+        const byAxis = new Map<string, FramePart[]>();
+        for (const part of sides[side]) {
+            if (isLabel(part) && part.axis?.value !== undefined && drawn(part)) byAxis.set(part.axis.key, [...(byAxis.get(part.axis.key) ?? []), part]);
+        }
+        return [...byAxis.values()];
+    };
+    const labelGroups = { from: labelsOf('from'), to: labelsOf('to') };
+    for (const side of ['from', 'to'] as const) {
+        for (const group of labelGroups[side]) {
+            for (const part of group) {
+                const at = placeAt(part, side, side === 'from' ? 0 : 1)!;
+                const gaps = group.filter((otherPart) => otherPart !== part).map((otherPart) => Math.abs(placeAt(otherPart, side, side === 'from' ? 0 : 1)! - at));
+                restGap.set(part, gaps.length > 0 ? Math.min(...gaps) : Infinity);
+            }
+        }
+    }
+    return (t) => {
+        const base = plain(t);
+        const m = moved(t);
+        const poses = { from: [...base.from], to: [...base.to] };
+        for (const side of ['from', 'to'] as const) {
+            sides[side].forEach((part, index) => {
+                const axis = part.axis;
+                if (axis?.value === undefined || !drawn(part)) return;
+                let pose = poses[side][index]!;
+                const both = shared(part, side);
+                if (both) {
+                    const target = mix(both.from(axis.value), both.to(axis.value), axes.weight(t, axis.direction));
+                    const own = side === 'from' ? both.from(axis.value) : both.to(axis.value);
+                    const now = pose.text && part.text ? pose.text[axis.direction] - part.text[axis.direction] : axis.direction === 'x' ? pose.dx : pose.dy;
+                    pose = shift(pose, ...along(axis.direction, target - own - now));
+                    if (!partners[side].has(index)) {
+                        const w = axes.weight(t, axis.direction);
+                        const range = [rangeOf('from', axis.key), rangeOf('to', axis.key)];
+                        let inside = 1;
+                        if (range[0] && range[1]) {
+                            const ends = [mix(range[0][0], range[1][0], w), mix(range[0][1], range[1][1], w)];
+                            const outside = Math.max(0, Math.min(...ends) - target, target - Math.max(...ends));
+                            inside = clamp(1 - outside / 3);
+                        }
+                        pose = { ...pose, opacity: (side === 'from' ? 1 - w : w) * inside };
+                    }
+                } else if (axes.squash) {
+                    const partner = partners[side].get(index);
+                    const mine = squashed(part, side, t);
+                    if (partner === undefined) pose = shift(pose, ...mine);
+                    else {
+                        const theirs = squashed(sides[other(side)][partner]!, other(side), t);
+                        const [fromMove, toMove] = side === 'from' ? [mine, theirs] : [theirs, mine];
+                        pose = shift(pose, mix(fromMove[0], toMove[0], m), mix(fromMove[1], toMove[1], m));
+                    }
+                }
+                poses[side][index] = pose;
+            });
+            for (const group of labelGroups[side]) {
+                const places = group.map((part) => placeAt(part, side, t)!);
+                const squash = axes.squash?.[side];
+                const nearestBase = squash && squash.direction === group[0]!.axis!.direction
+                    ? group.reduce((best, part, index) => (Math.abs(places[index]! - squash.base) < Math.abs(places[best]! - squash.base) ? index : best), 0)
+                    : -1;
+                group.forEach((part, index) => {
+                    if (index === nearestBase) return;
+                    const gaps = places.filter((_, at) => at !== index).map((place) => Math.abs(place - places[index]!));
+                    if (gaps.length === 0) return;
+                    const extent = part.axis!.direction === 'x' ? part.width : part.height;
+                    const room = Math.min(extent, restGap.get(part) ?? Infinity);
+                    if (!(room > 0)) return;
+                    const at = sides[side].indexOf(part);
+                    const pose = poses[side][at]!;
+                    poses[side][at] = { ...pose, opacity: pose.opacity * clamp(Math.min(...gaps) / room + 1e-6) };
+                });
+            }
+        }
+        return poses;
+    };
+}
+
 export interface ChartSwap {
     /** The element the outgoing chart renders into, and its renderer. */
     readonly from: { element: HTMLElement; source?: MorphSource };
@@ -1256,7 +1537,7 @@ export async function transitionBetween({ from, to, stage, duration, easing, onF
     const toScene = to.source?.morphScene?.();
     const ease = easingCurve(easing);
     const morph = fromScene && toScene ? buildMorph(fromScene, toScene, ease) : undefined;
-    const poses = planFrames(fromFrame.parts, toFrame.parts, morph?.drawn, morph?.windows, ease);
+    const poses = planFrames(fromFrame.parts, toFrame.parts, morph?.drawn, morph?.windows, ease, morph?.axes);
     const size = { width: Math.max(fromFrame.width, toFrame.width), height: Math.max(fromFrame.height, toFrame.height) };
     const fromLayer = fromFrame.draw(stage, size, true);
     const toLayer = toFrame.draw(stage, size, false);

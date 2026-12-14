@@ -431,7 +431,12 @@ they fuse or divide.
 What has no counterpart plays in the stages the marks play: in one stage it fades out over the
 first quarter and in over the last; in two, out during the first and in during the second, while
 what both charts draw moves through both; between columns and rows, out while the bars squash,
-and in while they grow, while what both draw moves as they travel. When no marks morph, the
+and in while they grow, while what both draw moves as they travel. An axis on a linear or a time
+scale moves on the scale the marks are drawn on: drawn in one direction by both charts, each value
+stands between where the two draw it, as far as the marks have moved, and a tick only one chart
+draws moves with it, fading as the other's arrive and hidden outside the plot; between columns and
+rows, each chart's value axis squashes about the bars' baseline as they do. A label fades as a
+neighbour comes nearer than it stood, or than its own extent. When no marks morph, the
 marks have no counterparts either, and what has none cross-fades over the whole change, so the
 plot never stands empty. The chart's box moves from its size to the next chart's
 with them. A reader's own selections, hidden series and zoom start afresh, and a new
