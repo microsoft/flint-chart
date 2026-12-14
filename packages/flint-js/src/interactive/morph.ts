@@ -208,9 +208,14 @@ function wedgeAt(item: MorphItem): (sweep: number, out: number) => Polar {
  * Where a polar item's square lies by geometry alone: across it along the angle, along it out
  * from the centre, whichever channel carries the value. Two polar charts are walked this way, so a
  * wedge narrows or widens its sweep and grows or shrinks its reach while its centre moves to the new one.
+ * Every wedge runs from its smaller angle to its larger, whichever way its chart drew it.
  */
 function polarGeometry(item: MorphItem): ((u: number, v: number) => Polar) | undefined {
-    return item.type === 'arc' ? polarPlace({ ...item, valueChannel: 'radius' }) : polarPlace(item);
+    if (item.type !== 'arc') return polarPlace(item);
+    const start = num(item.values.startAngle);
+    const end = num(item.values.endAngle);
+    const values = start > end ? { ...item.values, startAngle: end, endAngle: start } : item.values;
+    return polarPlace({ ...item, values, valueChannel: 'radius' });
 }
 
 /**

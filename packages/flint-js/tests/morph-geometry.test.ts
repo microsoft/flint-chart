@@ -221,6 +221,30 @@ describe('a mark morph across a change of chart', () => {
         });
     });
 
+    it('walks a wedge drawn from its larger angle to its smaller as the same wedge, so it never pinches', () => {
+        const reversed: MorphScene = {
+            ...pie(),
+            items: pie().items.map((item) => ({ ...item, values: { ...item.values, startAngle: item.values.endAngle, endAngle: item.values.startAngle } })),
+        };
+        const from = pie().items;
+        const to = rose().items;
+        const spans = planMorph(reversed, rose())!.shapes.map((shape, index) => {
+            const [a, b] = [from[index]!.values, to[index]!.values] as Record<string, number>[];
+            const sweep = (a!.endAngle - a!.startAngle + b!.endAngle - b!.startAngle) / 2;
+            const reach = (a!.outerRadius + b!.outerRadius) / 2;
+            const points = shape.points(0.5);
+            expect(Math.abs(area(points)) / ((sweep * reach * reach) / 2)).toBeCloseTo(1, 1);
+            const middle = (a!.startAngle + a!.endAngle + b!.startAngle + b!.endAngle) / 4;
+            const angles = points
+                .filter(([x, y]) => Math.hypot(x - CENTRE.x, y - CENTRE.y) > 1e-6)
+                .map(([x, y]) => Math.atan2(x - CENTRE.x, -(y - CENTRE.y)))
+                .map((angle) => angle + 2 * Math.PI * Math.round((middle - angle) / (2 * Math.PI)));
+            return [Math.min(...angles), Math.max(...angles)] as const;
+        }).sort((left, right) => left[0] - right[0]);
+        // The wedges tile the turn: each ends where the next begins, none over another.
+        spans.slice(1).forEach(([start], index) => expect(start).toBeGreaterThanOrEqual(spans[index]![1] - 1e-6));
+    });
+
     it('leaves items whose key several items hold on both sides unpaired', () => {
         const strip = (fill: string): MorphScene => ({
             fields: ['Confederation'],
