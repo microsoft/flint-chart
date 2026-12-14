@@ -390,6 +390,22 @@ describe('scene motion', () => {
         expect(subtitle.y + subtitle.dy).toBe(rest.subtitle);
     });
 
+    it('reads a held subtitle at the offset it is drawn at', async () => {
+        const spec: any = {
+            width: 200, height: 100,
+            title: { text: 'Units by product', subtitle: 'Units', anchor: 'start', frame: 'group', offset: 10 },
+            signals: [],
+            marks: [{ type: 'rect', encode: { update: { x: { value: 0 }, y: { value: 0 }, width: { value: 10 }, height: { value: 10 } } } }],
+        };
+        injectTitleMotion(spec);
+        const view = new View(parse(spec), { renderer: 'none' });
+        await view.runAsync();
+        const rest = titlePosition(view)!;
+        view.signal(TITLE_ORIENT_SIGNAL, 'none').signal(TITLE_X_SIGNAL, rest.x).signal(TITLE_Y_SIGNAL, rest.y).signal(SUBTITLE_DY_SIGNAL, rest.subtitle);
+        await view.runAsync();
+        expect(titlePosition(view)).toEqual(rest);
+    });
+
     it('matches the new items by the identity the old frame was captured with', async () => {
         const spec = barSpec(['a', 'b', 'c']);
         // A row key that changes with the value, as one built from every field does.

@@ -191,13 +191,13 @@ export function axisExtentsAtRest(view: any, extents: readonly AxisExtent[]): Ma
     return found;
 }
 
-/** Where the title's group stands as Vega lays it out, and how far below it the subtitle sits; nothing for a chart without a top title. */
+/** Where the title's group stands and how far below it the subtitle is drawn, laid out by Vega or held; nothing for a chart without a top title. */
 export function titlePosition(view: any): { x: number; y: number; subtitle: number } | undefined {
     const root = view.scenegraph?.()?.root?.items?.[0];
     const group = root?.items?.find((mark: any) => mark.role === 'title')?.items?.[0];
     if (!group || typeof group.x !== 'number' || typeof group.y !== 'number') return undefined;
     const subtitle = group.items?.find((mark: any) => mark.role === 'title-subtitle')?.items?.[0];
-    return { x: group.x, y: group.y, subtitle: typeof subtitle?.y === 'number' ? subtitle.y : 0 };
+    return { x: group.x, y: group.y, subtitle: (Number(subtitle?.y) || 0) + (Number(subtitle?.dy) || 0) };
 }
 
 /** How far a scene reaches past its plot on each side, which pad autosize gives it as room. */
