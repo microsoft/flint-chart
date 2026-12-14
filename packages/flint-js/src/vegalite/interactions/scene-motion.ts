@@ -208,15 +208,18 @@ export interface ViewRoom {
     readonly bottom: number;
 }
 
-/** The room the scene drawn now takes around its plot, as Vega's pad autosize lays it out (Vega's `viewSizeLayout`, read from the root group's bounds). */
+/** The room the scene drawn now takes around its plot, as Vega's pad autosize laid it out: the view's size less its plot and origin. */
 export function viewRoom(view: any): ViewRoom | undefined {
-    const root = view.scenegraph?.()?.root?.items?.[0];
-    const bounds = root?.bounds;
-    if (!root || !bounds) return undefined;
-    const width = Math.max(0, root.width || 0);
-    const height = Math.max(0, root.height || 0);
+    const viewWidth = view._viewWidth;
+    const viewHeight = view._viewHeight;
+    if (typeof viewWidth !== 'number' || typeof viewHeight !== 'number') return undefined;
     const [left, top] = view.origin();
-    return { left, top, right: Math.max(0, Math.ceil(bounds.x2 - width)), bottom: Math.max(0, Math.ceil(bounds.y2 - height)) };
+    return {
+        left,
+        top,
+        right: Math.max(0, viewWidth - Number(view.width()) - left),
+        bottom: Math.max(0, viewHeight - Number(view.height()) - top),
+    };
 }
 
 const outlineEntry = (name: string): string => `__outline:${name}`;

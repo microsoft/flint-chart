@@ -656,6 +656,36 @@ describe('scene motion', () => {
         expect([view.width(), view.height()]).toEqual([200, 100]);
     });
 
+    it('holds a titled chart with a legend at the size pad autosize drew it', async () => {
+        const spec = compileVegaLite({
+            data: { values: [{ r: 'North', v: 186 }, { r: 'East', v: 171 }, { r: 'South', v: 142 }, { r: 'West', v: 120 }] },
+            mark: 'bar',
+            title: 'Sales by region',
+            encoding: { x: { field: 'r', type: 'nominal' }, y: { field: 'v', type: 'quantitative' }, color: { field: 'r' } },
+            width: 148,
+            height: 200,
+            padding: 4,
+        } as any).spec;
+        const view = new View(parse(spec), { renderer: 'none' });
+        await view.runAsync();
+        const drawn = view as any;
+        const size = (): number[] => {
+            const padding = view.padding() as { left: number; top: number; right: number; bottom: number };
+            return [drawn._viewWidth + padding.left + padding.right, drawn._viewHeight + padding.top + padding.bottom];
+        };
+        const rest = size();
+        const room = viewRoom(view)!;
+        const padding = view.padding() as { left: number; top: number; right: number; bottom: number };
+        (view as any).autosize({ type: 'none' }).padding({
+            left: padding.left + room.left,
+            top: padding.top + room.top,
+            right: padding.right + room.right,
+            bottom: padding.bottom + room.bottom,
+        });
+        await view.runAsync();
+        expect(size()).toEqual(rest);
+    });
+
     it('moves the bins of a binned colour key, so its labels count with the change', () => {
         const spec = areaSpec([{ i: 0, v: 40, w: 10 }, { i: 1, v: 60, w: 20 }], 'toString(datum.i)');
         spec.scales.push(

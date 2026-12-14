@@ -2161,7 +2161,8 @@ export function mountVegaInteractions(
         focusFade = { from: focusFrom, identityOf: focusIdentityOf, progress: 0 };
         // The motion this one interrupts hands over the frame it holds and where it was heading.
         const interrupted = sceneMotion;
-        const frameFrom = held ?? rest;
+        const restNow = held ? undefined : readFrame();
+        const frameFrom = held ?? restNow!;
         const headingBefore = interrupted ? heading : undefined;
         const ticksBefore = ticksSides ? ticksSides[Number(view.signal(SCENE_T_SIGNAL)) < 0.5 ? 0 : 1] : rest.ticks;
         sceneMotion = undefined;
@@ -2210,7 +2211,7 @@ export function mountVegaInteractions(
             return frame;
         })() : undefined;
         layoutMayMove = false;
-        const target: FramePlace = next ?? headingBefore ?? rest;
+        const target: FramePlace = next ?? headingBefore ?? restNow ?? rest;
         heading = target;
         const ticksAfter = next?.ticks ?? headingBefore?.ticks;
         const ghostsAfter = captureGhosts(view, identity);
@@ -2275,6 +2276,7 @@ export function mountVegaInteractions(
                 if (focusFade) focusFade = { ...focusFade, progress: move };
             }
             await view.runAsync();
+            if (t >= 1 && sceneMotion === motion) rest = { ...readFrame(), ticks: rest.ticks };
             renderPathFocus();
             syncOverlays();
             holdWaiting();
