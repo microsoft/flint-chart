@@ -141,24 +141,45 @@ export function createCanvasXpressInteractiveRenderer(
                     if (destroyed) return;
                     destroyed = true;
                     const canvasId = canvas.id;
-                    // CanvasXpress binds a ResizeObserver that re-renders on container
-                    // resize; stop it so a torn-down instance can't keep painting.
-                    try {
-                        const observing = chart as { resizeObserver?: { disconnect(): void } } | undefined;
-                        if (observing?.resizeObserver) {
-                            observing.resizeObserver.disconnect();
-                            observing.resizeObserver = undefined;
+                    const teardown = () => {
+                        // CanvasXpress binds a ResizeObserver that re-renders on container
+                        // resize; stop it so a torn-down instance can't keep painting.
+                        try {
+                            const observing = chart as { resizeObserver?: { disconnect(): void } } | undefined;
+                            if (observing?.resizeObserver) {
+                                observing.resizeObserver.disconnect();
+                                observing.resizeObserver = undefined;
+                            }
+                        } catch {
+                            // ignore — best-effort teardown
                         }
-                    } catch {
-                        // ignore — best-effort teardown
+                        chart?.destroy?.();
+                        chart = undefined;
+                        // The engine reparents its DOM to body-level nodes named after the
+                        // canvas id, which neither destroy() nor clearing the container removes.
+                        document.getElementById('CanvasXpress-ParentNode-' + canvasId)?.remove();
+                        document.querySelectorAll(`body > [id^="${canvasId}-cX-"]`).forEach((node) => node.remove());
+                    };
+                    if (canvas.parentNode !== container) {
+                        teardown();
+                        container.replaceChildren();
+                        return;
                     }
-                    chart?.destroy?.();
-                    chart = undefined;
+                    // The engine starts once its stylesheet loads, and draws on a new
+                    // canvas on body when its own is gone. Until it starts, the canvas
+                    // waits in a hidden holder.
+                    const holder = document.createElement('div');
+                    holder.hidden = true;
+                    holder.appendChild(canvas);
+                    document.body.appendChild(holder);
                     container.replaceChildren();
-                    // The engine reparents its DOM to body-level nodes named after the
-                    // canvas id, which neither destroy() nor clearing the container removes.
-                    document.getElementById('CanvasXpress-ParentNode-' + canvasId)?.remove();
-                    document.querySelectorAll(`body > [id^="${canvasId}-cX-"]`).forEach((node) => node.remove());
+                    const started = new MutationObserver(() => {
+                        if (canvas.parentNode === holder) return;
+                        started.disconnect();
+                        teardown();
+                        holder.remove();
+                    });
+                    started.observe(holder, { childList: true, subtree: true });
                 },
             };
         },
