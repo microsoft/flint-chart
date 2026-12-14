@@ -584,7 +584,15 @@ export interface EffectiveAnnotationEntry {
     value: PresentedAnnotationSpec;
 }
 
-function annotationEntryKey(id: string, element: SemanticTarget['elements'][number]): string {
+/**
+ * A note's key: its update and the element it points at, named by the chart's identity fields when
+ * the element carries them all, so the same element keeps its note when the rows change; else by
+ * the rows drawn for it.
+ */
+function annotationEntryKey(id: string, element: SemanticTarget['elements'][number], identity: readonly string[] = []): string {
+    if (identity.length > 0 && identity.every((name) => element.value[name] !== undefined)) {
+        return `${id}\u001e${JSON.stringify(identity.map((name) => element.value[name]))}`;
+    }
     const renderKeys = semanticElementRenderKeys(element);
     const targetIdentity = renderKeys.length > 0
         ? renderKeys.join('\u001f')
@@ -592,14 +600,14 @@ function annotationEntryKey(id: string, element: SemanticTarget['elements'][numb
     return `${id}\u001e${targetIdentity}`;
 }
 
-export function effectiveAnnotationEntries(updates: readonly ChartUpdate[]): EffectiveAnnotationEntry[] {
+export function effectiveAnnotationEntries(updates: readonly ChartUpdate[], identity: readonly string[] = []): EffectiveAnnotationEntry[] {
     const entries = new Map<string, EffectiveAnnotationEntry>();
     for (const update of updates) {
         for (const op of update.ops) {
             if (!isTextAnnotationOp(op) || 'select' in op.target) continue;
             const element = op.target.elements[0];
             if (!element) continue;
-            const key = annotationEntryKey(update.id, element);
+            const key = annotationEntryKey(update.id, element, identity);
             if (op.value === null) entries.delete(key);
             else entries.set(key, { key, element, value: op.value });
         }
@@ -1127,6 +1135,8 @@ export function mountVegaInteractions(
         return { drawn, element: identityRepeats(marks, drawn) ? [] : drawn };
     })();
     const elementIdentity = (): readonly string[] => identities().element;
+    /** The names a note's element carries its identity under, which key its note. */
+    const noteIdentity = (): readonly string[] => valueNames(elementIdentity(), plan.value);
     // A mark that states what its items are (a series' end dot) is named by that, as the motion names it.
     const focusIdentityOf = (datum: Record<string, unknown>): string => {
         const stated = datum[MARK_IDENTITY];
@@ -1189,7 +1199,7 @@ export function mountVegaInteractions(
             for (const op of update?.ops ?? []) {
                 if (op.op !== 'annotate-text' || !op.value) continue;
                 const element = 'select' in op.target ? undefined : op.target.elements[0];
-                const inView = element ? annotationOverlays.get(annotationEntryKey(id, element))?.inView() : undefined;
+                const inView = element ? annotationOverlays.get(annotationEntryKey(id, element, noteIdentity()))?.inView() : undefined;
                 annotations.push({
                     id,
                     target: op.target,
@@ -1901,7 +1911,7 @@ export function mountVegaInteractions(
             }
         }
         markupOverlay.render(regions, enclosures, references);
-        const annotations = effectiveAnnotationEntries(displayUpdates)
+        const annotations = effectiveAnnotationEntries(displayUpdates, noteIdentity())
             .filter((entry) => entry.value.text !== undefined && entry.value.candidates);
         const annotationKeys = new Set(annotations.map((entry) => entry.key));
         for (const [key, overlay] of annotationOverlays) {

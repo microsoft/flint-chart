@@ -2999,6 +2999,38 @@ describe('effective annotation composition', () => {
     });
 });
 
+describe('a note named by the element it points at', () => {
+    const rows = (country: string, output: number, year: number, key: string) => {
+        const element = associateSemanticElementRenderKeys({ value: { Country: country, Output: output }, records: [{ Country: country, Output: output, Year: year }] }, [key]);
+        return [{
+            id: 'note',
+            ops: [{
+                op: 'annotate-text' as const,
+                target: { visual: { kind: 'mark' as const, role: 'bar' }, elements: [element] },
+                value: { text: country, candidates: [{ connection: 'top' as const }] },
+            }],
+        }];
+    };
+
+    it('keeps one key for the same country across new rows', () => {
+        const before = effectiveAnnotationEntries(rows('Japan', 41, 2008, 'row-3'), ['Country']);
+        const after = effectiveAnnotationEntries(rows('Japan', 47, 2016, 'row-9'), ['Country']);
+        expect(after[0]!.key).toBe(before[0]!.key);
+    });
+
+    it('gives another country another key', () => {
+        const japan = effectiveAnnotationEntries(rows('Japan', 41, 2008, 'row-3'), ['Country']);
+        const chile = effectiveAnnotationEntries(rows('Chile', 41, 2008, 'row-3'), ['Country']);
+        expect(chile[0]!.key).not.toBe(japan[0]!.key);
+    });
+
+    it('falls back to the drawn row without an identity', () => {
+        const before = effectiveAnnotationEntries(rows('Japan', 41, 2008, 'row-3'));
+        const after = effectiveAnnotationEntries(rows('Japan', 41, 2008, 'row-9'));
+        expect(after[0]!.key).not.toBe(before[0]!.key);
+    });
+});
+
 describe('lasso capture semantics', () => {
     const mark = (key: string, x1: number, y1: number, x2: number, y2: number) => ({
         mark: { marktype: 'rect' },
