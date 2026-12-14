@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { assembleCanvasXpress, type ChartAssemblyInput } from 'flint-chart';
 import { TEST_GENERATORS, type TestCase } from 'flint-chart/test-data';
 import { FlintView } from '../../components/FlintView';
 import { BACKENDS, type PreviewBackend } from '../../shared/supported-backends';
 import { testCaseToAssemblyInput } from '../../shared/test-case-utils';
 import { siteTheme } from '../../shared/theme';
-import { Block, chart, mono, muted, Pane, Row, Section, Slider, useSettled } from './parts';
+import { Block, Choice, chart, mono, muted, Pane, Row, Section, Slider, useSettled } from './parts';
 
 const PR_URL = 'https://github.com/microsoft/flint-chart/pull/183';
 const PEERS: PreviewBackend[] = ['vegalite', 'echarts', 'chartjs', 'plotly'];
@@ -36,8 +36,31 @@ function Cx({ input, label = 'CanvasXpress' }: { input: ChartAssemblyInput; labe
   return <Pane label={label}><FlintView spec={input} backend="canvasxpress" compact /></Pane>;
 }
 
-function Peer({ backend, input }: { backend: PreviewBackend; input: ChartAssemblyInput }) {
-  return <Pane label={BACKENDS[backend].label}><FlintView spec={input} backend={backend} renderer="svg" compact /></Pane>;
+const ReferenceOn = createContext(true);
+
+function Reference({ input }: { input: ChartAssemblyInput }) {
+  if (!useContext(ReferenceOn)) return null;
+  return <Pane label="Vega-Lite reference"><FlintView spec={input} backend="vegalite" renderer="svg" compact /></Pane>;
+}
+
+type Assembled = { _width?: number; _height?: number; config: Record<string, unknown> };
+
+function Decided({ input, keys }: { input: ChartAssemblyInput; keys: string[] }) {
+  const lines = useMemo(() => {
+    try {
+      const spec = assembleCanvasXpress(input) as unknown as Assembled;
+      const values: Record<string, unknown> = { canvas: spec._width && spec._height ? `${spec._width} × ${spec._height}` : undefined, ...spec.config };
+      return keys.filter((key) => values[key] !== undefined).map((key) => `${key}: ${typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key])}`);
+    } catch {
+      return [];
+    }
+  }, [input, keys]);
+  return (
+    <div style={{ flex: '1 1 240px', minWidth: 220 }}>
+      <div style={{ ...muted, fontSize: 11, marginBottom: 3 }}>Set by Flint</div>
+      <div style={{ ...mono, lineHeight: 1.7, wordBreak: 'break-word' }}>{lines.map((line) => <div key={line}>{line}</div>)}</div>
+    </div>
+  );
 }
 
 function CanvasSize() {
@@ -45,19 +68,26 @@ function CanvasSize() {
   const settled = useSettled(count);
   const input = useMemo(() => chart('Bar Chart', { x: 'product', y: 'units' }, categories(settled)), [settled]);
   return (
-    <Block title="Canvas size" note="The layout sets the canvas from the number of bands, so 100 categories get more room than 5. The engine on its own draws every chart in one fixed box." controls={<Slider label="Categories" value={count} min={5} max={100} onChange={setCount} />}>
-      <Row><Cx input={input} /><Peer backend="chartjs" input={input} /></Row>
+    <Block title="Canvas size" note="The layout sets the canvas and the type sizes from the number of bands, so 100 categories get more room than 5." controls={<Slider label="Categories" value={count} min={5} max={100} onChange={setCount} />}>
+      <Row><Cx input={input} /><Reference input={input} /><Decided input={input} keys={['canvas', 'setPlotX', 'setPlotY', 'smpTextFontSize', 'smpTextRotate']} /></Row>
     </Block>
   );
 }
 
+const SCHEMES = ['tableau20', 'set2', 'dark2', 'paired'] as const;
+
 function Colour() {
-  const [count, setCount] = useState(18);
+  const [count, setCount] = useState(12);
+  const [scheme, setScheme] = useState<(typeof SCHEMES)[number]>('tableau20');
   const settled = useSettled(count);
-  const input = useMemo(() => chart('Bar Chart', { x: 'product', y: 'units', color: 'series' }, manySeries(settled)), [settled]);
+  const input = useMemo(() => chart('Bar Chart', { x: 'product', y: 'units', color: { field: 'series', scheme } }, manySeries(settled)), [settled, scheme]);
   return (
-    <Block title="Colour" note="Colours come from the core’s colour decision, the same palette on every backend. Templates no longer pick their own ramp." controls={<Slider label="Series" value={count} min={2} max={24} onChange={setCount} />}>
-      <Row><Cx input={input} /><Peer backend="echarts" input={input} /></Row>
+    <Block
+      title="Colour"
+      note="A named scheme, or colours bound to values, reach the engine through the core’s colour decision. With neither, CanvasXpress keeps its own palette."
+      controls={<><Choice options={SCHEMES} value={scheme} onChange={setScheme} /><Slider label="Series" value={count} min={2} max={24} onChange={setCount} /></>}
+    >
+      <Row><Cx input={input} /><Reference input={input} /><Decided input={input} keys={['colors', 'legendPosition', 'legendColumns']} /></Row>
     </Block>
   );
 }
@@ -71,8 +101,8 @@ function TextAndFormat() {
     field_display_names: { product: 'Product line', share: 'Market share' },
   }) as ChartAssemblyInput, []);
   return (
-    <Block title="Title, sort, display names, number format" note="The assembler applies the spec’s title and subtitle, the sort, field display names and the measure’s number format, as the other backends do.">
-      <Row><Cx input={input} /><Peer backend="chartjs" input={input} /></Row>
+    <Block title="Title, sort, display names, number format" note="The spec’s title and subtitle, the sort, field display names and the measure’s number format.">
+      <Row><Cx input={input} /><Reference input={input} /><Decided input={input} keys={['title', 'subtitle', 'smpTitle', 'xAxisTitle', 'xAxisNumberFormat', 'tooltipNumberFormat']} /></Row>
     </Block>
   );
 }
@@ -83,7 +113,7 @@ function Facets() {
   const input = chart('Bar Chart', { x: 'month', y: 'units', column: 'region' }, sales3);
   return (
     <Block title="Facets" note="One shared panel builder replaces a facet routine in each template. A bar chart with dates on x and a facet used to freeze the tab.">
-      <Row><Cx input={input} /><Peer backend="chartjs" input={input} /></Row>
+      <Row><Cx input={input} /><Reference input={input} /><Decided input={input} keys={['segregateVariablesBy', 'segregateSamplesBy', 'smpLabelFormat']} /></Row>
     </Block>
   );
 }
@@ -110,8 +140,8 @@ function Frame() {
   const settled = useSettled(width);
   const input = useMemo(() => chart('Bar Chart', { x: 'product', y: 'units' }, north, { title: 'Units by product' }, { width: settled, height: 260 }), [settled]);
   return (
-    <Block title="Plot frame" note="The adapter pins the plot to the rectangle Flint planned, at any width, so axes and titles sit where they do on the other backends." controls={<Slider label="Width" value={width} min={240} max={640} step={20} onChange={setWidth} />}>
-      <Row><FramedCx input={input} /><Peer backend="chartjs" input={input} /></Row>
+    <Block title="Plot frame" note="The adapter pins the plot to the rectangle Flint planned, at any width." controls={<Slider label="Width" value={width} min={240} max={640} step={20} onChange={setWidth} />}>
+      <Row><FramedCx input={input} /><Reference input={input} /><Decided input={input} keys={['canvas', 'setPlotLeft', 'setPlotTop', 'setPlotX', 'setPlotY']} /></Row>
     </Block>
   );
 }
@@ -145,8 +175,8 @@ function Brings() {
           {cards.map((card) => <Cx key={card.chartType} input={card.input} label={card.chartType} />)}
         </div>
       </Block>
-      <Block title="Statistics computed by the engine" note="CanvasXpress computes quartiles, densities, fits and stream layouts itself, following R’s methods. The same rows as a box plot on CanvasXpress and on Vega-Lite.">
-        <Row><Cx input={BOX} /><Peer backend="vegalite" input={BOX} /></Row>
+      <Block title="Statistics computed by the engine" note="CanvasXpress computes quartiles, densities, fits and stream layouts itself, following R’s methods.">
+        <Row><Cx input={BOX} /><Reference input={BOX} /></Row>
       </Block>
     </Section>
   );
@@ -258,11 +288,11 @@ function Limits() {
   return (
     <Section title="Limitations and next steps">
       <FontReset />
-      <Block title="Dates west of UTC" note="The engine reads ISO dates in local time. In a zone behind UTC, 2015-01-01 shows as 12/31/2014.">
-        <Row><Cx input={DATE_CASE} /><Peer backend="chartjs" input={DATE_CASE} /></Row>
+      <Block title="Dates west of UTC" note="The engine reads ISO dates in local time. The data starts at 2015-01-01; in a zone behind UTC it shows as 12/31/2014.">
+        <Row><Cx input={DATE_CASE} /><Reference input={DATE_CASE} /></Row>
       </Block>
-      <Block title="Large values without a format" note="When the spec gives no number format, each engine uses its own default. CanvasXpress writes large values in exponent form.">
-        <Row><Cx input={LARGE_CASE} /><Peer backend="chartjs" input={LARGE_CASE} /></Row>
+      <Block title="Large values without a format" note="Values run from 1,400,000 to 3,650,000. When the spec gives no number format, the engine writes them in exponent form.">
+        <Row><Cx input={LARGE_CASE} /><Reference input={LARGE_CASE} /></Row>
       </Block>
       <Requests />
       <div style={{ borderTop: `1px solid ${siteTheme.border}`, paddingTop: 14, display: 'flex', gap: 32, flexWrap: 'wrap' }}>
@@ -275,13 +305,17 @@ function Limits() {
 }
 
 export function CanvasXpressBackend() {
+  const [reference, setReference] = useState(true);
   return (
+    <ReferenceOn.Provider value={reference}>
     <section style={{ padding: '12px 0 48px' }}>
       <h1 style={{ margin: '0 0 8px' }}>CanvasXpress</h1>
       <p style={{ fontSize: 14, lineHeight: 1.6, margin: '0 0 32px', maxWidth: 760 }}>
         A canvas engine for scientific charts, added in <a href={PR_URL} target="_blank" rel="noreferrer">#183</a> with 29 chart types.
-        Each example below draws the same spec on CanvasXpress and on another backend.
       </p>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, margin: '-20px 0 24px' }}>
+        <input type="checkbox" checked={reference} onChange={(event) => setReference(event.target.checked)} /> Vega-Lite reference
+      </label>
       <Section title="What Flint brings to CanvasXpress">
         <CanvasSize />
         <Colour />
@@ -293,5 +327,6 @@ export function CanvasXpressBackend() {
       <TypeTable />
       <Limits />
     </section>
+    </ReferenceOn.Provider>
   );
 }
