@@ -258,7 +258,7 @@ function buildAreaInstantiate(graphType: 'Area' | 'Streamgraph') {
             Object.assign(spec.config, facetConfig(facet, 'variables'), {
                 colors: spec.data.y.vars.map((_: string, vi: number) =>
                     CX_PALETTE[colorField ? seriesOrder.indexOf(series[vi]) % CX_PALETTE.length : 0]),
-                ...(colorField ? { setMaxX: Math.max(...stackTop.values()) } : {}),
+                ...(colorField && stackTop.size ? { setMaxX: Math.max(...stackTop.values()) } : {}),
             });
         }
     };

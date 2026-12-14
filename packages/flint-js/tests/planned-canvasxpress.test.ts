@@ -229,6 +229,29 @@ describe('CanvasXpress frame and bar actions', () => {
         expect(spec.config.xAxisTitle.endsWith('…')).toBe(true);
     });
 
+    it('sizes the value axis by its values when a display name renames it', () => {
+        const big = rows.map((row) => ({ c: row.c, n: row.n * 1000000 }));
+        const at = (names?: Record<string, string>) => assembleCanvasXpress({
+            data: { values: big }, semantic_types: { c: 'Category', n: { semanticType: 'Amount', unit: 'USD' } },
+            ...(names ? { field_display_names: names } : {}),
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'c' }, y: { field: 'n' } } },
+        } as any) as any;
+        const plain = at();
+        const renamed = at({ n: 'Revenue (USD)' });
+        expect(renamed.config.xAxisTitle).toBe('Revenue (USD)');
+        expect(renamed.config.setPlotLeft).toBe(plain.config.setPlotLeft);
+        expect(renamed.config.xAxisNumberFormat).toEqual(plain.config.xAxisNumberFormat);
+        expect(renamed.config.xAxisNumberFormat).toMatchObject({ prefix: '$' });
+    });
+
+    it('writes no stack bound for a faceted stacked area with no rows', () => {
+        const spec = assembleCanvasXpress({
+            data: { values: [] }, semantic_types: { d: 'Date', r: 'Category', f: 'Category', n: 'Quantity' },
+            chart_spec: { chartType: 'Area Chart', encodings: { x: { field: 'd' }, y: { field: 'n' }, color: { field: 'r' }, column: { field: 'f' } } },
+        } as any) as any;
+        expect(Number.isFinite(spec.config.setMaxX ?? 0)).toBe(true);
+    });
+
     it('leaves a faceted chart to the engine', () => {
         const spec = assembleCanvasXpress({
             data: { values: rows.flatMap((row) => ['p', 'q'].map((f) => ({ ...row, f }))) }, semantic_types: {},

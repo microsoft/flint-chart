@@ -8,7 +8,8 @@
  */
 
 import { denseLineWidth, linesPerPanel } from '../core/line-density';
-import { InstantiateContext, LayoutResult } from '../core/types';
+import { ChannelSemantics, InstantiateContext, LayoutResult } from '../core/types';
+import { detectBandedAxisFromSemantics } from '../core/axis-detection';
 import type { FormatSpec } from '../core/field-semantics';
 import { authoredColorScale, resampleStops } from '../core/color-controls';
 import { CATEGORICAL_SCHEMES, chartValueColors, valueKey } from '../core/value-colors';
@@ -96,11 +97,23 @@ function numberFormat(format: FormatSpec | undefined): Record<string, unknown> |
     };
 }
 
-/** The engine axis the template drew a field on, read from the config it wrote. */
-function engineAxisOf(config: Record<string, unknown>, field: string): 'X' | 'Y' | undefined {
+/** Graph types with one value axis, which the engine names X whatever its orientation. */
+export const ONE_D = new Set(['Bar', 'Stacked', 'Line', 'Area', 'Boxplot', 'Violin']);
+
+/** On a one-value-axis graph, the channel across the band axis Flint detected. */
+export function valueChannelOf(ctx: InstantiateContext): ChannelSemantics | undefined {
+    const band = detectBandedAxisFromSemantics(ctx.channelSemantics, ctx.table)?.axis ?? 'x';
+    return ctx.channelSemantics[band === 'x' ? 'y' : 'x'];
+}
+
+/** The engine axis the template drew a field on. */
+function engineAxisOf(config: Record<string, unknown>, ctx: InstantiateContext, field: string): 'X' | 'Y' | undefined {
     const listed = (key: string) => ([] as unknown[]).concat(config[key] ?? []).includes(field);
-    if (listed('yAxis') || config.yAxisTitle === field) return 'Y';
-    if (listed('xAxis') || config.xAxisTitle === field) return 'X';
+    if (listed('yAxis')) return 'Y';
+    if (listed('xAxis')) return 'X';
+    if (ONE_D.has(config.graphType as string)) return valueChannelOf(ctx)?.field === field ? 'X' : undefined;
+    if (config.yAxisTitle === field) return 'Y';
+    if (config.xAxisTitle === field) return 'X';
     return undefined;
 }
 
@@ -114,7 +127,7 @@ export function plannedValueAxes(spec: CanvasXpressSpec, ctx: InstantiateContext
     const tooltips: Record<string, unknown>[] = [];
     for (const channel of ['x', 'y'] as const) {
         const cs = ctx.channelSemantics[channel];
-        const axis = cs?.type === 'quantitative' ? engineAxisOf(config, cs.field) : undefined;
+        const axis = cs?.type === 'quantitative' ? engineAxisOf(config, ctx, cs.field) : undefined;
         if (!axis) continue;
         const format = numberFormat(cs.format);
         const formatKey = axis === 'X' ? 'xAxisNumberFormat' : 'yAxisNumberFormat';

@@ -12,12 +12,11 @@ import type { ReservePart } from '../core/furniture-reserve';
 import { printFormatted } from '../core/sample-format';
 import { tableTextMeasurer } from '../core/text-width';
 import type { CanvasXpressSpec } from './spec';
-import { CX_FONT } from './planned';
+import { CX_FONT, ONE_D, valueChannelOf } from './planned';
 
 /** The gaps the engine draws around text, in px. */
 const CX_GAPS = { edge: 8, valueAxis: 8, bandAxis: 14, title: 6, plotEnd: 4 };
 
-const ONE_D = new Set(['Bar', 'Stacked', 'Line', 'Area', 'Boxplot', 'Violin']);
 const TWO_D = new Set(['Scatter2D', 'Streamgraph', 'Density', 'Contour']);
 
 /** Tick labels of an axis whose values the engine computes or prints as dates. */
@@ -123,7 +122,7 @@ export function plannedFrame(
     let head: Side | undefined;
     if (oneD) {
         const horizontal = config.graphOrientation === 'horizontal';
-        const valueChannel = Object.values(ctx.channelSemantics).find((cs) => cs.field === config.xAxisTitle);
+        const valueChannel = valueChannelOf(ctx);
         const stacked = graphType === 'Bar' || graphType === 'Stacked' || graphType === 'Line' || graphType === 'Area';
         const value = valueSide(config, 'x', ctx.table, valueChannel, !horizontal, stacked ? stackedExtent(spec) : undefined);
         const band = bandSide(spec, !horizontal);
