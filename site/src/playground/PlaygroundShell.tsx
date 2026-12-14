@@ -53,8 +53,11 @@ const pages: NavEntry[] = [
     ],
   },
   {
-    group: 'Backend layout',
+    group: 'Backends',
     children: [
+      { to: 'backends', label: 'Overview', end: true },
+      { to: 'backends/canvasxpress', label: 'CanvasXpress' },
+      { heading: 'Layout' },
       { to: 'backend-layout/echarts', label: 'ECharts' },
       { to: 'backend-layout/chartjs', label: 'Chart.js' },
       { to: 'backend-layout/plotly', label: 'Plotly' },
