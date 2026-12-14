@@ -115,6 +115,7 @@ const HALVED: Row[] = ALL.map((row) => ({ ...row, Output: Math.round(row.Output 
 const RECENT: Row[] = ALL.filter((row) => row.Year >= 2016);
 const THREE: Row[] = yearRows(2024).filter((row) => ['Japan', 'India', 'Poland'].includes(row.Country));
 const FOURTEEN: Row[] = [...yearRows(2008), ...yearRows(2008).map((row) => ({ ...row, Country: `${row.Country} B`, Output: Math.round(row.Output * 0.6) }))];
+const MILLIONS: Row[] = yearRows(2024).map((row) => ({ ...row, Output: row.Output * 1e6 }));
 
 const signature = (rows: readonly Row[]) => rows.map((row) => row.Output).join(',');
 const KNOWN: readonly (readonly [string, string])[] = [
@@ -124,6 +125,7 @@ const KNOWN: readonly (readonly [string, string])[] = [
   ...YEARS.map((year) => [signature(HALVED.filter((row) => row.Year === year)), `${year}, halved`] as const),
   [signature(THREE), 'three countries'],
   [signature(FOURTEEN), 'fourteen countries'],
+  [signature(MILLIONS), '2024 ×1,000,000'],
 ];
 
 const spec = (interactions: readonly Record<string, unknown>[], values: readonly Row[] = ALL, chartType = 'Bar Chart'): ChartAssemblyInput => ({
@@ -335,18 +337,19 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
           id="gate"
           title="Rows it fits, rows it does not"
           op="applyUpdate · clearUpdate · setUpdates"
-          note="The chart mounts with all four years stacked per country. A year of rows is the same shape, so it draws in place; fourteen countries are another shape."
+          note="The chart mounts with all four years stacked per country. A year of rows, or fourteen countries, is the same shape, so it draws in place; values a million times larger change the axis, another shape."
           input={INPUTS.gate}
           steps={[
             ['2000, 2008, 2016, 2024', 'in place'],
-            ['Fourteen countries', 'built again'],
+            ['Fourteen countries', 'in place'],
+            ['×1,000,000', 'built again'],
             ['Clear rows', 'built again, back to four years'],
             ['Only 2016, then No updates', 'in place each time'],
           ]}
           {...shared}
           controls={(run) => (
             <>
-              {rowButtons(run, [...YEARS.map((year) => [`${year}`, yearRows(year)] as const), ['Fourteen countries', FOURTEEN] as const])}
+              {rowButtons(run, [...YEARS.map((year) => [`${year}`, yearRows(year)] as const), ['Fourteen countries', FOURTEEN] as const, ['×1,000,000', MILLIONS] as const])}
               {clearRows(run)}
               <button type="button" onClick={() => run('setUpdates · 2016 rows', (surface) => surface.setUpdates([hostRows(yearRows(2016))]))}>Only 2016</button>
               <button type="button" onClick={() => run('setUpdates · none', (surface) => surface.setUpdates([]))}>No updates</button>
@@ -391,15 +394,16 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
           note="Click a bar first. The emphasis is the reader's: it survives the chart being built again under it, and the host replacing its own updates."
           input={INPUTS.selection}
           steps={[
-            ['Click a bar, then 2000', 'built again, still emphasized'],
+            ['Click a bar, then 2000', 'in place, still emphasized'],
             ['2008', 'in place, the emphasis follows its country'],
-            ['Only 2016', 'in place, still emphasized'],
+            ['×1,000,000', 'built again, still emphasized'],
             ['Clear rows', 'built again, still emphasized'],
+            ['Only 2016', 'in place, still emphasized'],
           ]}
           {...shared}
           controls={(run) => (
             <>
-              {rowButtons(run, [['2000', yearRows(2000)], ['2008', yearRows(2008)]])}
+              {rowButtons(run, [['2000', yearRows(2000)], ['2008', yearRows(2008)], ['×1,000,000', MILLIONS]])}
               {clearRows(run)}
               <button type="button" onClick={() => run('setUpdates · 2016 rows', (surface) => surface.setUpdates([hostRows(yearRows(2016))]))}>Only 2016</button>
             </>
@@ -415,7 +419,8 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
             ['Hold all three', 'in place'],
             ['2016', 'in place, all three kept'],
             ['Three countries', 'in place, all three kept'],
-            ['Fourteen countries', 'built again, all three kept'],
+            ['Fourteen countries', 'in place, all three kept'],
+            ['×1,000,000', 'built again, all three kept'],
             ['Clear rows', 'built again, all three kept'],
           ]}
           {...shared}
@@ -429,7 +434,7 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
                   await surface.applyUpdate({ id: 'note', ops: [{ op: 'set-annotation', target: { select: { key: { Country: 'Japan' } } }, value: { text: 'Japan' } }] } as unknown as ChartUpdate);
                 })}
               >Hold all three</button>
-              {rowButtons(run, [['2016', yearRows(2016)], ['Three countries', THREE], ['Fourteen countries', FOURTEEN]])}
+              {rowButtons(run, [['2016', yearRows(2016)], ['Three countries', THREE], ['Fourteen countries', FOURTEEN], ['×1,000,000', MILLIONS]])}
               {clearRows(run)}
               <button type="button" onClick={() => run('release note, emphasis, order', async (surface) => { for (const held of ['note', 'emphasis', 'order']) await surface.clearUpdate(held); })}>Release</button>
             </>
@@ -445,8 +450,7 @@ export function UpdateCases({ duration, renderer }: { duration: number; renderer
             ['2024, Zoom 20 to 40, then 2016', 'in place, zoom released: new values'],
             ['2024, Zoom 40 to 65, then 2016', 'in place, zoom released'],
             ['2024, Zoom 20 to 40, then Low rows', 'in place, zoom released'],
-            ['2024, Zoom 20 to 40, Clear rows', 'built again, zoom kept: the 2024 rows continue'],
-            ['Low rows', 'built again, zoom released'],
+            ['2024, Zoom 20 to 40, Clear rows', 'in place, zoom kept: the 2024 rows continue'],
           ]}
           {...shared}
           controls={(run) => (

@@ -186,7 +186,7 @@ export function MorphCases({ duration, renderer }: Shared) {
         id="morph-ring"
         title="Bars, a pie, a donut, a rose"
         op="setInput · gather and bend"
-        note="A bar's length is a pie wedge's sweep, so the bars first gather into one column (a stacked bar), which then curls about its middle into the pie. Pie to donut moves in angle and radius about one centre. In a rose the length is the reach, so the row of bars curls along its bands instead."
+        note="A bar's length is a pie wedge's sweep, so the bars first gather into one column (a stacked bar), which then curls about its middle into the pie. Between two polar charts each wedge moves in angle and radius, about a centre that moves from one chart's to the other's. In a rose the length is the reach, so the row of bars curls along its bands instead."
         stops={teams}
         {...shared}
       />
