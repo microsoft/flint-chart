@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { assembleCanvasXpress, type ChartAssemblyInput } from 'flint-chart';
 import { TEST_GENERATORS, type TestCase } from 'flint-chart/test-data';
 import { FlintView } from '../../components/FlintView';
@@ -43,13 +43,18 @@ function Reference({ input }: { input: ChartAssemblyInput }) {
   return <Pane label="Vega-Lite reference"><FlintView spec={input} backend="vegalite" renderer="svg" compact /></Pane>;
 }
 
-type Assembled = { _width?: number; _height?: number; config: Record<string, unknown> };
+type Assembled = { _width?: number; _height?: number; config: Record<string, unknown>; data?: { y?: { smps?: unknown[]; data?: unknown[][] } } };
 
 function Decided({ input, keys }: { input: ChartAssemblyInput; keys: string[] }) {
   const lines = useMemo(() => {
     try {
       const spec = assembleCanvasXpress(input) as unknown as Assembled;
-      const values: Record<string, unknown> = { canvas: spec._width && spec._height ? `${spec._width} × ${spec._height}` : undefined, ...spec.config };
+      const values: Record<string, unknown> = {
+        canvas: spec._width && spec._height ? `${spec._width} × ${spec._height}` : undefined,
+        categories: spec.data?.y?.smps?.length,
+        values: spec.data?.y?.data?.[0],
+        ...spec.config,
+      };
       return keys.filter((key) => values[key] !== undefined).map((key) => `${key}: ${typeof values[key] === 'string' ? values[key] : JSON.stringify(values[key])}`);
     } catch {
       return [];
@@ -143,6 +148,127 @@ function Frame() {
     <Block title="Plot frame" note="The adapter pins the plot to the rectangle Flint planned, at any width." controls={<Slider label="Width" value={width} min={240} max={640} step={20} onChange={setWidth} />}>
       <Row><FramedCx input={input} /><Reference input={input} /><Decided input={input} keys={['canvas', 'setPlotLeft', 'setPlotTop', 'setPlotX', 'setPlotY']} /></Row>
     </Block>
+  );
+}
+
+function withTypes(input: ChartAssemblyInput, types: Record<string, unknown>, names?: Record<string, string>): ChartAssemblyInput {
+  const base = input as unknown as { semantic_types: Record<string, unknown> };
+  return { ...input, semantic_types: { ...base.semantic_types, ...types }, ...(names ? { field_display_names: names } : {}) } as unknown as ChartAssemblyInput;
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div style={{ margin: '8px 0 28px' }}>
+      <h3 style={{ margin: '0 0 4px', fontSize: 16 }}>{title}</h3>
+      {children}
+    </div>
+  );
+}
+
+function Case({ title, note, input, keys, controls }: { title: string; note: string; input: ChartAssemblyInput; keys: string[]; controls?: ReactNode }) {
+  return (
+    <Block title={title} note={note} controls={controls}>
+      <Row><Cx input={input} /><Reference input={input} /><Decided input={input} keys={keys} /></Row>
+    </Block>
+  );
+}
+
+const OVERFLOW = chart('Bar Chart', { x: 'product', y: 'units' }, Array.from({ length: 300 }, (_, i) => ({ product: `P${String(i + 1).padStart(3, '0')}`, units: 20 + ((i * 41) % 80) })));
+
+const LONG_TITLE = withTypes(
+  chart('Bar Chart', { x: 'product', y: 'units' }, north, {}, { width: 260, height: 220 }),
+  {},
+  { units: 'Average number of units shipped per regional warehouse in the fiscal year' },
+);
+
+function LineDensity() {
+  const [count, setCount] = useState(30);
+  const settled = useSettled(count);
+  const input = useMemo(() => chart('Line Chart', { x: 'product', y: 'units', color: 'series' }, manySeries(settled)), [settled]);
+  return (
+    <Case
+      title="Many lines"
+      note="Lines get thinner as more series share the panel."
+      input={input}
+      keys={['lineThickness']}
+      controls={<Slider label="Series" value={count} min={2} max={40} onChange={setCount} />}
+    />
+  );
+}
+
+const RAMP = withTypes(
+  chart('Scatter Plot', { x: 'price', y: 'units', color: { field: 'growth', scheme: 'viridis' } }, Array.from({ length: 40 }, (_, i) => ({ price: 5 + (i * 13) % 40, units: 20 + (i * 29) % 90, growth: ((i * 17) % 40) / 100 }))),
+  { growth: 'Percentage', price: 'Quantity', units: 'Quantity' },
+);
+
+const CURRENCY = withTypes(
+  chart('Bar Chart', { x: 'product', y: 'revenue' }, PRODUCTS.map((product, i) => ({ product, revenue: 1200000 + ((i * 7) % 6) * 450000 }))),
+  { revenue: { semanticType: 'Amount', unit: 'USD' } },
+);
+
+const MONTHS = chart('Bar Chart', { x: 'month', y: 'units' }, Array.from({ length: 10 }, (_, i) => ({ month: `2024-${String(i + 1).padStart(2, '0')}-01`, units: 40 + ((i * 23) % 50) })));
+
+const LABELS = chart('Bar Chart', { x: 'product', y: 'units' }, north, { chartProperties: { showValueLabels: true } });
+
+const REPEATED = chart('Bar Chart', { x: 'product', y: 'units' }, [
+  ...PRODUCTS.map((product, i) => ({ product, units: 10 + i })),
+  ...PRODUCTS.map((product, i) => ({ product, units: i % 2 ? null : 5 })),
+]);
+
+const BASELINE = chart('Bar Chart', { x: 'product', y: 'units' }, PRODUCTS.map((product, i) => ({ product, units: 950 + i * 8 })));
+
+function Pivot() {
+  const base = useMemo(() => chart('Bar Chart', { x: 'product', y: 'units', color: 'region' }, sales), []);
+  const views = useMemo(() => {
+    const arrange = (assembleCanvasXpress(base) as unknown as { _transform?: { arrange?: { ids: string[]; labels: string[] } } })._transform?.arrange;
+    return arrange ? arrange.ids.map((id, i) => ({ id, label: arrange.labels[i] })) : [];
+  }, [base]);
+  const [view, setView] = useState('Default');
+  const id = views.find((option) => option.label === view)?.id ?? 'default';
+  const input = useMemo(() => chart('Bar Chart', { x: 'product', y: 'units', color: 'region' }, sales, { chartProperties: { arrange: id } }), [id]);
+  return (
+    <Case
+      title="Pivot"
+      note="The core lists the ways the same fields can be arranged, and the bar, line, area and scatter templates offer them."
+      input={input}
+      keys={['smpTitle', 'categories', 'graphOrientation', 'segregateVariablesBy']}
+      controls={<Choice options={views.map((option) => option.label)} value={view} onChange={setView} />}
+    />
+  );
+}
+
+const DODGE = chart('Boxplot', { x: 'group', y: 'response', color: 'sex' }, ['Control', 'Dose 1', 'Dose 2'].flatMap((group, g) => ['F', 'M'].flatMap((sex, k) => Array.from({ length: 15 }, (_, i) => ({ group, sex, response: 20 + g * 6 + k * 3 + ((i * 7 + g * 3) % 11) })))));
+
+function FlintBrings() {
+  return (
+    <Section title="What Flint brings to CanvasXpress">
+      <Group title="Sized to fit">
+        <CanvasSize />
+        <Frame />
+        <Case title="Too many categories" note="300 products on a 380-pixel chart: the core keeps the ones that fit and drops the rest." input={OVERFLOW} keys={['categories', 'smpTextRotate']} />
+        <Case title="Long axis titles" note="A title longer than its axis is cut to the axis." input={LONG_TITLE} keys={['xAxisTitle', 'smpTitle']} />
+        <LineDensity />
+      </Group>
+      <Group title="Colour">
+        <Colour />
+        <Case title="Colour ramps" note="A quantitative field takes the ramp the core picks, and the legend takes the field’s number format." input={RAMP} keys={['colorBy', 'colorSpectrum', 'legendNumberFormat']} />
+      </Group>
+      <Group title="Text and numbers">
+        <TextAndFormat />
+        <Case title="Currency" note="An amount in US dollars is printed with a dollar sign and thousands separators." input={CURRENCY} keys={['xAxisNumberFormat', 'tooltipNumberFormat']} />
+        <Case title="Dates on bars" note="Where full dates would not fit flat in their bands, the bars show month names." input={MONTHS} keys={['smpLabelDateAuto', 'smpTextRotate']} />
+        <Case title="Value labels" note="The Values option writes each bar’s value in the measure’s format." input={LABELS} keys={['showDataValues', 'dataLabelNumberFormat']} />
+      </Group>
+      <Group title="Data">
+        <Case title="Repeated rows and missing values" note="Each product has a second row of 5 or a missing value. Repeated rows are summed and missing values skipped, not counted as 0." input={REPEATED} keys={['values']} />
+        <Case title="Zero baseline" note="Values between 950 and 990: bar lengths start at zero." input={BASELINE} keys={['setMinX']} />
+      </Group>
+      <Group title="Arrangement">
+        <Pivot />
+        <Case title="Grouped boxes" note="A colour field splits each box into side-by-side boxes." input={DODGE} keys={['groupingFactors', 'colorBy']} />
+        <Facets />
+      </Group>
+    </Section>
   );
 }
 
@@ -316,13 +442,7 @@ export function CanvasXpressBackend() {
       <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, margin: '-20px 0 24px' }}>
         <input type="checkbox" checked={reference} onChange={(event) => setReference(event.target.checked)} /> Vega-Lite reference
       </label>
-      <Section title="What Flint brings to CanvasXpress">
-        <CanvasSize />
-        <Colour />
-        <TextAndFormat />
-        <Facets />
-        <Frame />
-      </Section>
+      <FlintBrings />
       <Brings />
       <TypeTable />
       <Limits />
