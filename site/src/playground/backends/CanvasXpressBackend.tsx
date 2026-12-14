@@ -5,11 +5,10 @@ import { FlintView } from '../../components/FlintView';
 import { BACKENDS, type PreviewBackend } from '../../shared/supported-backends';
 import { testCaseToAssemblyInput } from '../../shared/test-case-utils';
 import { siteTheme } from '../../shared/theme';
-import { Block, Choice, chart, mono, muted, Pane, Row, Section, Slider, useSettled } from './parts';
+import { Block, chart, mono, muted, Pane, Row, Section, Slider, useSettled } from './parts';
 
 const PR_URL = 'https://github.com/microsoft/flint-chart/pull/183';
 const PEERS: PreviewBackend[] = ['vegalite', 'echarts', 'chartjs', 'plotly'];
-const SMALL = { width: 300, height: 220 };
 
 const PRODUCTS = ['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot'];
 const sales = PRODUCTS.flatMap((product, i) => ['North', 'South'].map((region, j) => ({
@@ -39,27 +38,6 @@ function Cx({ input, label = 'CanvasXpress' }: { input: ChartAssemblyInput; labe
 
 function Peer({ backend, input }: { backend: PreviewBackend; input: ChartAssemblyInput }) {
   return <Pane label={BACKENDS[backend].label}><FlintView spec={input} backend={backend} renderer="svg" compact /></Pane>;
-}
-
-const STRIP = {
-  Bar: chart('Bar Chart', { x: 'product', y: 'units' }, north, {}, SMALL),
-  Line: chart('Line Chart', { x: 'product', y: 'units', color: 'region' }, sales, {}, SMALL),
-  Scatter: chart('Scatter Plot', { x: 'price', y: 'units', color: 'region' }, sales, {}, SMALL),
-  'Stacked bar': chart('Stacked Bar Chart', { x: 'product', y: 'units', color: 'region' }, sales, {}, SMALL),
-} as const;
-type StripKey = keyof typeof STRIP;
-
-function SameSpec() {
-  const [key, setKey] = useState<StripKey>('Bar');
-  return (
-    <Section title="One spec, five backends">
-      <div style={{ marginBottom: 10 }}><Choice options={Object.keys(STRIP) as StripKey[]} value={key} onChange={setKey} /></div>
-      <Row wrap>
-        <Cx input={STRIP[key]} />
-        {PEERS.map((backend) => <Peer key={backend} backend={backend} input={STRIP[key]} />)}
-      </Row>
-    </Section>
-  );
 }
 
 function CanvasSize() {
@@ -304,7 +282,6 @@ export function CanvasXpressBackend() {
         A canvas engine for scientific charts, added in <a href={PR_URL} target="_blank" rel="noreferrer">#183</a> with 29 chart types.
         Each example below draws the same spec on CanvasXpress and on another backend.
       </p>
-      <SameSpec />
       <Section title="What Flint brings to CanvasXpress">
         <CanvasSize />
         <Colour />
