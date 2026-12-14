@@ -206,8 +206,8 @@ function wedgeAt(item: MorphItem): (sweep: number, out: number) => Polar {
 
 /**
  * Where a polar item's square lies by geometry alone: across it along the angle, along it out
- * from the centre, whichever channel carries the value. Two polar charts about one centre are
- * walked this way, so a wedge narrows or widens its sweep and grows or shrinks its reach.
+ * from the centre, whichever channel carries the value. Two polar charts are walked this way, so a
+ * wedge narrows or widens its sweep and grows or shrinks its reach while its centre moves to the new one.
  */
 function polarGeometry(item: MorphItem): ((u: number, v: number) => Polar) | undefined {
     return item.type === 'arc' ? polarPlace({ ...item, valueChannel: 'radius' }) : polarPlace(item);
@@ -884,8 +884,8 @@ interface MorphShape {
  * between outlines matched by role. Between a cartesian and a polar chart the change runs in two
  * stages, each as long as the duration: the cartesian items gather into the unrolled strip of the polar
  * chart, then the strip bends into it; going back, the stages run the other way. Between two
- * polar charts about one centre the outlines are matched by angle and radius, not by role, and
- * move in angle and radius. `ease` shapes each stage.
+ * polar charts the outlines are matched by angle and radius, not by role, and move in angle and
+ * radius about a centre that moves from one chart's to the other's. `ease` shapes each stage.
  */
 export function planMorph(
     from: MorphScene,
@@ -929,8 +929,7 @@ export function planMorph(
         .some((point, index) => Math.hypot(point[0] - share[index]![0], point[1] - share[index]![1]) > 0.5));
     const fromSquashed = squash(matched.map((pair) => pair.from));
     const toSquashed = squash(matched.map((pair) => pair.to));
-    const sharedCentre = fromPolar && toPolar && fromItems.length > 0 && toItems.length > 0
-        && fromItems.concat(toItems).every((item) => centreOf(item) === centreOf(fromItems[0]!));
+    const bothPolar = fromPolar && toPolar && fromItems.length > 0 && toItems.length > 0;
     const fillOf = (item: MorphItem | undefined) => item?.values.fill ?? item?.values.stroke;
     const opacityOf = (item: MorphItem | undefined) => num(item?.values.opacity, 1) * num(item?.values.fillOpacity, 1);
     const staged = bends || axisStages || fans.many.size > 0;
@@ -1004,12 +1003,17 @@ export function planMorph(
                     ? start!.map((point, index) => mixPoint(point, middle[index]!, ease(local)))
                     : middle.map((point, index) => mixPoint(point, end![index]!, ease(local)));
             };
-        } else if (sharedCentre && pair.from && pair.to) {
+        } else if (bothPolar && pair.from && pair.to) {
+            // Between two polar charts a wedge moves in angle and radius about a centre that moves too.
             const a = walk(polarGeometry(pair.from)!);
             const b = walk(polarGeometry(pair.to)!);
-            const [cx, cy] = centreOfItem(pair.to);
-            points = (t) => a.map(([angle, radius], index) =>
-                onScreen(cx, cy, [mix(angle, b[index]![0], ease(t)), mix(radius, b[index]![1], ease(t))]));
+            const [ax, ay] = centreOfItem(pair.from);
+            const [bx, by] = centreOfItem(pair.to);
+            points = (t) => {
+                const k = ease(t);
+                return a.map(([angle, radius], index) =>
+                    onScreen(mix(ax, bx, k), mix(ay, by, k), [mix(angle, b[index]![0], k), mix(radius, b[index]![1], k)]));
+            };
         } else if (start && end) {
             points = (t) => start.map((point, index) => mixPoint(point, end[index]!, ease(t)));
         } else {

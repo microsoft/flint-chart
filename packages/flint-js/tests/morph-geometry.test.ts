@@ -185,7 +185,7 @@ describe('a mark morph across a change of chart', () => {
         }
     });
 
-    it('moves wedges about their shared centre between two polar charts', () => {
+    it('moves wedges about their centre between two polar charts', () => {
         const shape = planMorph(pie(), rose())!.shapes[0]!;
         const reach = shape.points(0.5).map(([x, y]) => Math.hypot(x - CENTRE.x, y - CENTRE.y));
         expect(Math.min(...reach)).toBeCloseTo(0);
@@ -203,6 +203,21 @@ describe('a mark morph across a change of chart', () => {
             // A wedge of the mixed sweep and reach: its area, and every point within that reach.
             expect(Math.abs(area(points)) / ((sweep * reach * reach) / 2)).toBeCloseTo(1, 1);
             for (const [x, y] of points) expect(Math.hypot(x - CENTRE.x, y - CENTRE.y)).toBeLessThanOrEqual(reach + 1e-6);
+        });
+    });
+
+    it('moves each wedge about a centre that moves, when the two polar charts sit apart', () => {
+        const moved: MorphScene = { ...rose(), items: rose().items.map((item) => ({ ...item, values: { ...item.values, x: CENTRE.x + 7, y: CENTRE.y - 4 } })) };
+        const from = pie().items;
+        const to = moved.items;
+        const centre = { x: CENTRE.x + 3.5, y: CENTRE.y - 2 };
+        planMorph(pie(), moved)!.shapes.forEach((shape, index) => {
+            const [a, b] = [from[index]!.values, to[index]!.values] as Record<string, number>[];
+            const sweep = (a!.endAngle - a!.startAngle + b!.endAngle - b!.startAngle) / 2;
+            const reach = (a!.outerRadius + b!.outerRadius) / 2;
+            const points = shape.points(0.5);
+            expect(Math.abs(area(points)) / ((sweep * reach * reach) / 2)).toBeCloseTo(1, 1);
+            for (const [x, y] of points) expect(Math.hypot(x - centre.x, y - centre.y)).toBeLessThanOrEqual(reach + 1e-6);
         });
     });
 

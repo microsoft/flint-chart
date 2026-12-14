@@ -408,8 +408,9 @@ copy but one fading as they move. An area keeps a point per row, so each row tak
 point. Where the coordinate system changes, each item is walked by role, across its band and
 along its value, from the channel its chart draws the value along, so a bar's length becomes a
 wedge's sweep and its base the wedge's first edge. In one coordinate system the outlines move
-point to point; between two polar charts about one centre they are walked by angle and radius,
-whichever channel carries the value, so a pie's wedge narrowing into a rose's keeps its shape.
+point to point; between two polar charts they are walked by angle and radius, whichever channel
+carries the value, about a centre that moves from one chart's to the other's, so a pie's wedge
+narrowing into a rose's keeps its shape.
 
 A change that needs stages gives each of them the duration. Between a cartesian and a polar chart
 there are two: the items gather into the polar chart unrolled into a straight strip, laid along
