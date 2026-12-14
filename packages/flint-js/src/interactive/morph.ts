@@ -27,6 +27,8 @@ export interface MorphItem {
      * slice belongs to). A box with one follows the path's edges across its band.
      */
     readonly drawnPath?: DrawnPath;
+    /** The value of its row the item shows, when the chart states which field that is. */
+    readonly value?: number;
 }
 
 export type MorphValueChannel = 'x' | 'y' | 'theta' | 'radius';
@@ -328,7 +330,7 @@ interface Pair {
     readonly to?: MorphItem;
     /**
      * A copy of the one item a key names on one side, made for each further item the key names on
-     * the other: merging items leave it over the last quarter, splitting ones arrive over the first.
+     * the other, so several items merge into it or it splits into them.
      */
     readonly copy?: 'merge' | 'split';
 }
@@ -809,6 +811,65 @@ function planFans(
     return { one, many };
 }
 
+/** Several items and the one they merge into, or the one that splits into them. */
+interface Gathering {
+    readonly one: MorphItem;
+    readonly many: readonly Pair[];
+    readonly merging: boolean;
+}
+
+/** Each item several matched pairs share, with those pairs, except the ones a fan draws. */
+function gatheringsOf(pairs: readonly Pair[], fanned: ReadonlyMap<Pair, unknown>): Gathering[] {
+    const bySide = (side: 'from' | 'to'): Map<MorphItem, Pair[]> => {
+        const groups = new Map<MorphItem, Pair[]>();
+        for (const pair of pairs) {
+            if (!pair.from || !pair.to || fanned.has(pair)) continue;
+            groups.set(pair[side]!, [...(groups.get(pair[side]!) ?? []), pair]);
+        }
+        return groups;
+    };
+    return [
+        ...[...bySide('to')].map(([one, many]) => ({ one, many, merging: true })),
+        ...[...bySide('from')].map(([one, many]) => ({ one, many, merging: false })),
+    ].filter(({ many }) => many.length > 1);
+}
+
+/** How near the parts' values must sum to the whole's for them to be its shares, as a share of the whole. */
+const SUM_TOLERANCE = 0.005;
+
+/**
+ * Where each of `many` lies within the bar `one` when they are its shares: a stretch of its value,
+ * from the end where its walk starts outward, in the order the items stand from that end and as
+ * long as their values. None unless every item states its value, each has the one's sign and they
+ * sum to the one's, so a share never shows a value the data does not hold: a mean or a maximum is
+ * no sum of its parts.
+ */
+function sharesOf(one: MorphItem, many: readonly MorphItem[]): (readonly [number, number])[] | undefined {
+    const at = one.type === 'rect' ? place(one) : undefined;
+    const total = one.value;
+    if (!at || total === undefined || total === 0) return undefined;
+    const values = many.map((item) => item.value);
+    if (values.some((value) => value === undefined || Math.sign(value) !== Math.sign(total))) return undefined;
+    const sum = values.reduce<number>((acc, value) => acc + value!, 0);
+    if (Math.abs(sum - total) > SUM_TOLERANCE * Math.abs(total)) return undefined;
+    const base = at(0.5, 0);
+    const end = at(0.5, 1);
+    const length = Math.hypot(end[0] - base[0], end[1] - base[1]) || 1;
+    const direction: Point = [(end[0] - base[0]) / length, (end[1] - base[1]) / length];
+    const nearest = (item: MorphItem): number =>
+        Math.min(...outlineOf(item).map(([x, y]) => (x - base[0]) * direction[0] + (y - base[1]) * direction[1]));
+    const order = many.map((item, index) => ({ index, from: nearest(item) }))
+        .sort((a, b) => (Math.abs(a.from - b.from) > 0.5 ? a.from - b.from : a.index - b.index));
+    const shares: (readonly [number, number])[] = [];
+    let reached = 0;
+    for (const { index } of order) {
+        const share = values[index]! / sum;
+        shares[index] = [reached, reached + share];
+        reached += share;
+    }
+    return shares;
+}
+
 /** One paired or lone item's outline and look at progress `t`. */
 interface MorphShape {
     readonly points: (t: number) => Point[];
@@ -844,22 +905,65 @@ export function planMorph(
     const backwards = fromPolar && toCartesian;
     const bends = fromCartesian && toPolar ? planBends(pairs, 'to') : backwards ? planBends(pairs, 'from') : undefined;
     const matched = pairs.filter((pair): pair is Required<Pair> => Boolean(pair.from && pair.to));
-    const axisStages = !bends && matched.every((pair) => pair.from.type === 'rect' && pair.to.type === 'rect')
-        ? planAxisStages(matched.map((pair) => pair.from), matched.map((pair) => pair.to))
+    const grounds = { from: groundMatcher(from.ground), to: groundMatcher(to.ground) };
+    const fans = planFans(pairs, ease, grounds);
+    const gatherings = gatheringsOf(pairs, fans.many);
+    const gathered = new Set(gatherings.flatMap(({ many }) => many));
+    // Items that merge or split change how the data is summed, not how bars stack, so they plan no stack's stages.
+    const kept = matched.filter((pair) => !gathered.has(pair));
+    const axisStages = !bends && kept.length > 0 && matched.every((pair) => pair.from.type === 'rect' && pair.to.type === 'rect')
+        ? planAxisStages(kept.map((pair) => pair.from), kept.map((pair) => pair.to))
         : undefined;
+    // Parts that are shares of their whole stack into their stretches of it, then fuse; splitting runs the other way.
+    const fusing = new Map<Pair, { share: Point[]; merging: boolean }>();
+    for (const { one, many, merging } of gatherings) {
+        const shares = sharesOf(one, many.map((pair) => (merging ? pair.from! : pair.to!)));
+        if (!shares) continue;
+        const at = place(one)!;
+        many.forEach((pair, index) => {
+            const [a, b] = shares[index]!;
+            fusing.set(pair, { share: walk((u, v) => at(u, mix(a, b, v))), merging });
+        });
+    }
+    const stacks = [...fusing].some(([pair, { share, merging }]) => outlineOf((merging ? pair.from : pair.to)!)
+        .some((point, index) => Math.hypot(point[0] - share[index]![0], point[1] - share[index]![1]) > 0.5));
     const fromSquashed = squash(matched.map((pair) => pair.from));
     const toSquashed = squash(matched.map((pair) => pair.to));
     const sharedCentre = fromPolar && toPolar && fromItems.length > 0 && toItems.length > 0
         && fromItems.concat(toItems).every((item) => centreOf(item) === centreOf(fromItems[0]!));
     const fillOf = (item: MorphItem | undefined) => item?.values.fill ?? item?.values.stroke;
     const opacityOf = (item: MorphItem | undefined) => num(item?.values.opacity, 1) * num(item?.values.fillOpacity, 1);
-    const grounds = { from: groundMatcher(from.ground), to: groundMatcher(to.ground) };
-    const fans = planFans(pairs, ease, grounds);
-    const stages = bends ? 2 : axisStages === 'turn' ? 3 : axisStages || fans.many.size > 0 ? 2 : 1;
-    const windows = stageWindows(stages);
+    const staged = bends || axisStages || fans.many.size > 0;
+    const stages = bends ? 2 : axisStages === 'turn' ? 3 : staged || stacks ? 2 : 1;
+    const fusings = [...fusing.values()];
+    // What has no counterpart leaves while parts fuse into one, and arrives while one divides into parts.
+    const windows: ChangeWindows = !staged && stacks && fusings.every(({ merging }) => merging)
+        ? { leave: [1 / 2, 1], move: [0, 1], arrive: [1 / 2, 1] }
+        : !staged && stacks && fusings.every(({ merging }) => !merging)
+            ? { leave: [0, 1 / 2], move: [0, 1], arrive: [0, 1 / 2] }
+            : stageWindows(stages);
+    const fused = (pair: Pair, { share, merging }: { share: Point[]; merging: boolean }): MorphShape => {
+        const own = (merging ? pair.from : pair.to)!;
+        const one = (merging ? pair.to : pair.from)!;
+        const outline = outlineOf(own);
+        // On the merge's own clock: stack into the share, then fuse; a split runs the clock backwards.
+        const clock = (t: number): number => (merging ? t : 1 - t);
+        const fusion = (m: number): number => (!stacks ? ease(m) : m <= 0.5 ? 0 : ease(stageAt(m, 2).local));
+        return {
+            points: (t) => {
+                const m = clock(t);
+                if (!stacks || m >= 0.5) return share;
+                return outline.map((point, index) => mixPoint(point, share[index]!, ease(stageAt(m, 2).local)));
+            },
+            fill: (t) => mixColour(fillOf(own), fillOf(one), fusion(clock(t))),
+            opacity: (t) => mix(opacityOf(own), opacityOf(one), fusion(clock(t))),
+        };
+    };
     const shapes = pairs.map((pair): MorphShape => {
         const fanned = fans.many.get(pair);
         if (fanned) return fanned;
+        const fusion = fusing.get(pair);
+        if (fusion) return fused(pair, fusion);
         // A region drawn for a row on one map and as ground on the other stays where it is.
         const ground = !pair.to && pair.from ? grounds.to.take(pair.from) : !pair.from && pair.to ? grounds.from.take(pair.to) : undefined;
         if (ground) return pair.from ? recolour(pair.from, ground, ease) : recolour(ground, pair.to!, ease);
@@ -918,10 +1022,10 @@ export function planMorph(
             fill: (t) => (both ? mixColour(fillOf(pair.from), fillOf(pair.to), ease(t)) : fillOf(pair.from ?? pair.to)),
             // A lone item leaves while the change leaves and arrives while it arrives, as the frame's parts do.
             opacity: (t) => {
-                const leaving = 1 - ease(through(windows.leave, t));
-                const arriving = ease(through(windows.arrive, t));
-                if (!both) return pair.from ? opacityOf(pair.from) * leaving : opacityOf(pair.to) * arriving;
-                const share = pair.copy === 'merge' ? 1 - arriving : pair.copy === 'split' ? 1 - leaving : 1;
+                if (!both) return pair.from ? opacityOf(pair.from) * (1 - ease(through(windows.leave, t))) : opacityOf(pair.to) * ease(through(windows.arrive, t));
+                // Parts that are no shares of their whole grow into it whole, the copies fading as they move.
+                const moved = ease(through(windows.move, t));
+                const share = pair.copy === 'merge' ? 1 - moved : pair.copy === 'split' ? moved : 1;
                 return mix(opacityOf(pair.from), opacityOf(pair.to), ease(t)) * share;
             },
         };

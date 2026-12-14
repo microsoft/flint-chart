@@ -41,7 +41,7 @@ import {
     type LiveLayoutPlanner,
 } from './interactions/live-layout';
 import { mountVegaInteractions, readableTooltip } from './interactions/runtime';
-import { bindLegendDomains, captureMorphScene, scaleFields, hasSceneMotion, seedReveal, morphAxisFields, morphValueChannels, injectAxisExtentMotion, injectAxisMotion, injectAxisTickMotion, injectTitleMotion, injectScaleMotion, injectSizeMotion } from './interactions/scene-motion';
+import { bindLegendDomains, captureMorphScene, scaleFields, hasSceneMotion, seedReveal, morphAxisFields, morphValueChannels, morphValueFields, injectAxisExtentMotion, injectAxisMotion, injectAxisTickMotion, injectTitleMotion, injectScaleMotion, injectSizeMotion } from './interactions/scene-motion';
 import { captureFrameScene } from './interactions/frame-scene';
 import { advanceLiveValues, bindExpressionLists, bindLiveValues, LIVE_VALUES_SIGNAL, liveValuesChange } from './live-values';
 import { readDrawnLayout } from './drawn-layout';
@@ -472,6 +472,7 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
     const polarOrigin: { x: number; y: number } | undefined = shapedSpec._interactionSemantics?.polarOrigin;
     const valueChannels = morphValueChannels(shapedSpec);
     const axisFields = morphAxisFields(shapedSpec);
+    const valueFields = morphValueFields(shapedSpec);
     const interactionPlan = addVegaLiteInteractions(
         shapedSpec,
         setup.interactions,
@@ -551,7 +552,7 @@ export function shapeInteractiveVega(planned: Pick<Replanned, 'spec' | 'axisLabe
         interactionPlan.movingSizes = injectSizeMotion(vegaSpec);
     }
     bindExpressionLists(vegaSpec);
-    return { interactionPlan, vegaSpec, relaidSignals, livePlanner, morphIdentity, valueChannels, axisFields, polarOrigin };
+    return { interactionPlan, vegaSpec, relaidSignals, livePlanner, morphIdentity, valueChannels, valueFields, axisFields, polarOrigin };
 }
 
 /** The windows over a subset of the rows: their categories in the same order, the window no larger than they are. */
@@ -716,7 +717,7 @@ export function createVegaInteractiveRenderer(
                 }
                 return entry;
             };
-            const { interactionPlan, vegaSpec, relaidSignals, morphIdentity, valueChannels, axisFields, polarOrigin } = shaped;
+            const { interactionPlan, vegaSpec, relaidSignals, morphIdentity, valueChannels, valueFields, axisFields, polarOrigin } = shaped;
             let livePlanner = shaped.livePlanner;
             const drawnShape = builtOf(vegaSpec);
             const drawnStructure = structureOf(vegaSpec);
@@ -1032,7 +1033,7 @@ export function createVegaInteractiveRenderer(
                     const identity = interactionPlan
                         ? { fields: interactionPlan.identityFields ?? [], candidates: interactionPlan.identityCandidates }
                         : morphIdentity;
-                    return captureMorphScene(view, identity, drawnOrigin(), valueChannels, polarOrigin);
+                    return captureMorphScene(view, identity, drawnOrigin(), valueChannels, polarOrigin, valueFields);
                 },
                 frameScene() {
                     if (destroyed) return undefined;

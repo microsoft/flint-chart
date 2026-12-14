@@ -398,8 +398,13 @@ group's box by its place.
 Marks that name the same element in both charts, by the identity both share, morph into each
 other: a key one item holds on each side pairs those two; a key one item holds on one side and
 several on the other pairs it with each of them, so segments merge into their total and a total
-splits into its segments, one copy staying to the end; a key several items hold on both sides
-names no element. An area keeps a point per row, so each row takes the slice of area around its
+splits into its segments; a key several items hold on both sides names no element. When the
+parts' values sum to the whole's, each part is its share of the whole: a stretch of the whole's
+value as long as the part's, in the order the parts stand along it. The parts first stack into
+their shares, each in its own colour, then fuse, their colours blending into the whole's, and
+end tiling it exactly; parts already in their shares only fuse. A split runs the same way
+backwards. A whole that is no sum of its parts (a mean, a maximum) has them grow into it, every
+copy but one fading as they move. An area keeps a point per row, so each row takes the slice of area around its
 point. Where the coordinate system changes, each item is walked by role, across its band and
 along its value, from the channel its chart draws the value along, so a bar's length becomes a
 wedge's sweep and its base the wedge's first edge. In one coordinate system the outlines move
@@ -418,7 +423,9 @@ side by side and the same bars stacked there are two as well, and a bar moves on
 so none sweeps through another: bars that come to share a band rise to their places, then slide
 together; bars that stop sharing one slide apart, then drop to their places. Between columns and
 rows there are three: the chart squashes onto its baseline, travels to the new one, and grows
-along the new axis.
+along the new axis. Parts that stack into their whole and fuse take two, and so does a whole
+that divides into shares and parts them; what has no counterpart then leaves and arrives while
+they fuse or divide.
 
 What has no counterpart plays in the stages the marks play: in one stage it fades out over the
 first quarter and in over the last; in two, out during the first and in during the second, while

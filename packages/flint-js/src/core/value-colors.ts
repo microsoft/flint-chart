@@ -59,8 +59,8 @@ export function boundValueInks(
     return Object.keys(out).length ? out : undefined;
 }
 
-/** Convert sRGB to OKLab `[L, a, b]` for perceptual colour-distance checks. */
-function rgbToOklab({ r, g, b }: RGB): [number, number, number] {
+/** Convert sRGB to OKLab `[L, a, b]`, where equal steps look equally far apart. */
+export function rgbToOklab({ r, g, b }: Pick<RGB, 'r' | 'g' | 'b'>): [number, number, number] {
     const lin = (v: number): number => {
         const x = v / 255;
         return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
@@ -76,6 +76,23 @@ function rgbToOklab({ r, g, b }: RGB): [number, number, number] {
         1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
         0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
     ];
+}
+
+/** Convert OKLab `[L, a, b]` back to sRGB, each channel from 0 to 255, clamped to what sRGB can show. */
+export function oklabToRgb([L, a, b]: readonly [number, number, number]): RGB {
+    const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+    const gamma = (v: number): number => {
+        const x = Math.min(1, Math.max(0, v));
+        return 255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055);
+    };
+    return {
+        r: gamma(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+        g: gamma(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+        b: gamma(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+        a: 1,
+    };
 }
 
 /** Euclidean distance in OKLab between two CSS colours, or `Infinity` when either cannot be parsed. */

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rgbToOklab } from '../src/core/value-colors';
 import { CROSS_FADE, identityOf, mixRgb, ONE_STAGE, planStages, stageAt, through, valueOrder } from '../src/interactive/motion-plan';
 import { transitionDuration, transitionEasing, validateTransition } from '../src/interactive/transition';
 
@@ -25,9 +26,20 @@ describe('identityOf', () => {
 });
 
 describe('mixRgb', () => {
-    it('mixes each channel and rounds it', () => {
-        expect(mixRgb([0, 0, 0], [255, 100, 51], 0.5)).toBe('rgb(128,50,26)');
+    it('mixes in OKLab and rounds each channel', () => {
+        expect(mixRgb([0, 0, 0], [255, 255, 255], 0.5)).toBe('rgb(99,99,99)');
         expect(mixRgb([10, 20, 30], [10, 20, 30], 0.3)).toBe('rgb(10,20,30)');
+        expect(mixRgb([0, 0, 0], [255, 100, 51], 0)).toBe('rgb(0,0,0)');
+        expect(mixRgb([0, 0, 0], [255, 100, 51], 1)).toBe('rgb(255,100,51)');
+    });
+
+    it('keeps the way from red to blue as light as its ends', () => {
+        const lightness = (rgb: string) => rgbToOklab(Object.fromEntries(['r', 'g', 'b'].map((key, index) => [key, Number(rgb.match(/\d+/g)![index])])) as { r: number; g: number; b: number; a: number })[0];
+        const red = lightness('rgb(214,39,40)');
+        const blue = lightness('rgb(31,119,180)');
+        for (const t of [0.25, 0.5, 0.75]) {
+            expect(lightness(mixRgb([214, 39, 40], [31, 119, 180], t))).toBeGreaterThanOrEqual(Math.min(red, blue) - 0.005);
+        }
     });
 });
 

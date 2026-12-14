@@ -1,4 +1,5 @@
 import type { TransitionEasing } from '../core/interaction-spec';
+import { oklabToRgb, rgbToOklab } from '../core/value-colors';
 import { easingCurve } from './transition';
 
 /** Past this many drawn items a committed change jumps: mixing every item each frame would stutter. */
@@ -18,9 +19,18 @@ export function identityOf(datum: Record<string, unknown>, fields: readonly stri
     return fields.map((field) => String(datum[field])).join('|');
 }
 
-/** A colour part-way between two, each given as red, green and blue. */
+/**
+ * A colour part-way between two, each given as red, green and blue. It moves in OKLab, where equal
+ * steps look equally far apart, so the way from one hue to another keeps its lightness and does
+ * not pass through grey.
+ */
 export function mixRgb(from: readonly [number, number, number], to: readonly [number, number, number], t: number): string {
-    return `rgb(${from.map((channel, index) => Math.round(channel + (to[index]! - channel) * t)).join(',')})`;
+    const [ra, ga, ba] = from;
+    const [rb, gb, bb] = to;
+    const a = rgbToOklab({ r: ra, g: ga, b: ba });
+    const b = rgbToOklab({ r: rb, g: gb, b: bb });
+    const { r, g, b: blue } = oklabToRgb([0, 1, 2].map((index) => a[index]! + (b[index]! - a[index]!) * t) as [number, number, number]);
+    return `rgb(${[r, g, blue].map(Math.round).join(',')})`;
 }
 
 /** What a change has to do: rows that leave, something that stays and moves, rows that arrive. */

@@ -1520,12 +1520,15 @@ export function morphAxisFields(vlSpec: Record<string, any>): Partial<Record<'x'
  * spec: a bar's or a range's along its measure (a quantity before a time or a bin), a wedge's
  * along its sweep or, when the radius carries the quantity, along its reach.
  */
+/** How strongly an encoding reads as a measure: a quantity, then a time or a bin, then anything else. */
+const measureRank = (encoding: any): number => {
+    if (!encoding || typeof encoding !== 'object') return 0;
+    if (encoding.type === 'quantitative' && !encoding.bin) return 2;
+    return encoding.type === 'temporal' || encoding.type === 'quantitative' ? 1 : 0;
+};
+
 export function morphValueChannels(vlSpec: Record<string, any>): Partial<Record<string, MorphValueChannel>> {
-    const rank = (encoding: any): number => {
-        if (!encoding || typeof encoding !== 'object') return 0;
-        if (encoding.type === 'quantitative' && !encoding.bin) return 2;
-        return encoding.type === 'temporal' || encoding.type === 'quantitative' ? 1 : 0;
-    };
+    const rank = measureRank;
     const channels: Partial<Record<string, MorphValueChannel>> = {};
     const visit = (spec: any, inherited: Record<string, any>): void => {
         if (!spec || typeof spec !== 'object') return;
@@ -1542,6 +1545,44 @@ export function morphValueChannels(vlSpec: Record<string, any>): Partial<Record<
     return channels;
 }
 
+/** Vega-Lite marks drawn as dots, by the scene mark type that draws them. */
+const DOT_MARKS = new Set(['point', 'circle', 'square']);
+
+/**
+ * The field of its row each kind of drawn mark shows its value from, as the row reaches the scene: a
+ * bar's and a wedge's from the measure along their value channel, a dot's from the one quantity it
+ * stands at. An aggregated measure is read under the name Vega-Lite gives it; a binned one names none.
+ */
+export function morphValueFields(vlSpec: Record<string, any>): Partial<Record<string, string>> {
+    const channels = morphValueChannels(vlSpec);
+    const fieldOf = (encoding: any): string | undefined => {
+        if (!encoding || typeof encoding !== 'object' || encoding.bin || measureRank(encoding) !== 2) return undefined;
+        if (encoding.aggregate === 'count') return '__count';
+        if (typeof encoding.field !== 'string') return undefined;
+        return typeof encoding.aggregate === 'string' ? `${encoding.aggregate}_${encoding.field}` : encoding.field;
+    };
+    const fields: Partial<Record<string, string>> = {};
+    const visit = (spec: any, inherited: Record<string, any>): void => {
+        if (!spec || typeof spec !== 'object') return;
+        const encoding = { ...inherited, ...(spec.encoding ?? {}) };
+        const markType = typeof spec.mark === 'string' ? spec.mark : spec.mark?.type;
+        const drawn = VALUE_MARKS[markType];
+        if (drawn && channels[drawn]) {
+            const field = fieldOf(encoding[channels[drawn]!]);
+            if (field) fields[drawn] ??= field;
+        }
+        if (DOT_MARKS.has(markType)) {
+            const measures = (['x', 'y'] as const).filter((channel) => measureRank(encoding[channel]) === 2);
+            const field = measures.length === 1 ? fieldOf(encoding[measures[0]!]) : undefined;
+            if (field) fields.symbol ??= field;
+        }
+        for (const layer of spec.layer ?? []) visit(layer, encoding);
+        if (spec.spec) visit(spec.spec, encoding);
+    };
+    if (!vlSpec.hconcat && !vlSpec.vconcat && !vlSpec.concat) visit(vlSpec, {});
+    return fields;
+}
+
 /**
  * Every item of `view` that draws a data row and names its element, offset by where its root group sits in
  * the rendered element. The element is named by the identity the chart declares, joined by each
@@ -1554,6 +1595,7 @@ export function captureMorphScene(
     origin: { x: number; y: number },
     valueChannels: Partial<Record<string, MorphValueChannel>> = {},
     polarOrigin?: { x: number; y: number },
+    valueFields: Partial<Record<string, string>> = {},
 ): MorphScene {
     // A template that lays its points out about a centre of its own states it in data; its scales place it.
     const scaled = (name: string, value: number): number | undefined => {
@@ -1661,7 +1703,16 @@ export function captureMorphScene(
             continue;
         }
         const valueChannel = valueChannels[mark.marktype];
-        items.push({ type: mark.marktype, datum: item.datum, values, source: item, ...(valueChannel ? { valueChannel } : {}) });
+        const valueField = valueFields[mark.marktype];
+        const value = valueField !== undefined ? Number(item.datum?.[valueField]) : Number.NaN;
+        items.push({
+            type: mark.marktype,
+            datum: item.datum,
+            values,
+            source: item,
+            ...(valueChannel ? { valueChannel } : {}),
+            ...(Number.isFinite(value) ? { value } : {}),
+        });
     }
     for (const { values } of [...items, ...ground]) {
         for (const channel of ['fill', 'stroke']) if (channel in values) (values as Record<string, unknown>)[channel] = plainColour(values[channel]);

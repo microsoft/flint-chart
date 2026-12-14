@@ -4,7 +4,7 @@ import { compile } from 'vega-lite';
 import { drawnRings, pathRings } from '../src/interactive/drawn-path';
 import { planMorph, type MorphItem, type MorphScene, type Point } from '../src/interactive/morph';
 import { vegaLiteStages } from '../src/vegalite/assemble';
-import { captureMorphScene, morphValueChannels } from '../src/vegalite/interactions/scene-motion';
+import { captureMorphScene, morphValueChannels, morphValueFields } from '../src/vegalite/interactions/scene-motion';
 
 type Rows = Record<string, unknown>[];
 type Marks = Record<string, { attr?(emit: (name: string, value: unknown) => void, item: unknown): void }>;
@@ -76,7 +76,7 @@ function sceneOf(input: object): Promise<MorphScene> {
             const identity = { fields: spec._interactionSemantics?.identityFields ?? [], candidates: spec._interactionSemantics?.identityCandidates ?? [] };
             const view = new vega.View(vega.parse(compile(spec).spec), { renderer: 'none' });
             await view.runAsync();
-            return captureMorphScene(view, identity, { x: 0, y: 0 }, morphValueChannels(spec));
+            return captureMorphScene(view, identity, { x: 0, y: 0 }, morphValueChannels(spec), undefined, morphValueFields(spec));
         })();
         scenes.set(input, scene);
     }
@@ -168,4 +168,16 @@ async function compare(tour: string, fromName: string, toName: string): Promise<
 
 describe('a morph\'s first and last frames are the charts Vega draws', () => {
     it.each(changes)('%s: %s → %s', (tour, fromName, toName) => compare(tour, fromName, toName), 30_000);
+});
+
+describe('segments Vega draws and the total it draws of them', () => {
+    it('fuse whole, each segment its share of the total, and the total splits back the same way', async () => {
+        const segments = await sceneOf(TOURS.totals!['By region']!);
+        const total = await sceneOf(TOURS.totals!.Totals!);
+        for (const [from, to] of [[segments, total], [total, segments]] as const) {
+            const plan = planMorph(from, to)!;
+            expect(plan.stages).toBe(1);
+            expect(plan.shapes.every((shape) => shape.opacity(0) === 1 && shape.opacity(1) === 1)).toBe(true);
+        }
+    }, 30_000);
 });

@@ -357,7 +357,7 @@ describe('scene motion', () => {
         expect(vertices[0].stroke).toBe('#123456');
     });
 
-    it('mixes colours channel by channel', async () => {
+    it('mixes colours in OKLab', async () => {
         const spec = barSpec(['a', 'b', 'c']);
         injectSceneMotion(spec);
         const view = new View(parse(spec), { renderer: 'none' });
@@ -366,7 +366,7 @@ describe('scene motion', () => {
         before.bars.a.fill = '#000000';
         view.signal(SCENE_FROM_SIGNAL, before).signal(SCENE_T_SIGNAL, 0.5);
         await view.runAsync();
-        expect(bars(view).a.fill).toBe('rgb(18,43,92)');
+        expect(bars(view).a.fill).toBe('rgb(7,28,69)');
     });
 
     it('holds a title where it is told while Vega would lay it out against moving labels', async () => {
@@ -884,7 +884,7 @@ describe('motion transform', () => {
     it('mixes numbers and colours from where the item was', () => {
         const item: Record<string, any> = { x: 100, opacity: 1, fill: '#ffffff', datum: { [INTERACTION_KEY]: 'a' } };
         mixItem(item, { x: 0, opacity: 0, fill: '#000000' }, motion(), { t: 0.5, enter: 1 }, scales);
-        expect(item).toMatchObject({ x: 50, opacity: 0.5, fill: 'rgb(128,128,128)' });
+        expect(item).toMatchObject({ x: 50, opacity: 0.5, fill: 'rgb(99,99,99)' });
     });
 
     it('places a data position through the scale as the frame draws it, and reports its data value', () => {

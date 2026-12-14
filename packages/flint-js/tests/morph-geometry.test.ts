@@ -313,24 +313,95 @@ describe('bars into a pie per panel', () => {
 });
 
 describe('many items and one', () => {
-    const totals = (): MorphScene => ({
-        fields: ['Quarter'],
-        items: (['Q1', 'Q2'] as const).map((quarter) => {
-            const height = SALES.filter(([q]) => q === quarter).reduce((sum, [, , sales]) => sum + sales * 2, 0);
-            return { type: 'rect', valueChannel: 'y', datum: { Quarter: quarter }, values: { x: quarter === 'Q1' ? 30 : 130, y: 200 - height, width: 50, height, fill: '#4c78a8' } };
+    const REGION_FILL: Record<string, string> = { North: '#d62728', South: '#2ca02c', East: '#9467bd' };
+    const valued = (scene: MorphScene): MorphScene => ({
+        ...scene,
+        items: scene.items.map((item) => {
+            const sales = SALES.find(([q, r]) => q === item.datum.Quarter && r === item.datum.Region)![2];
+            return { ...item, value: sales, values: { ...item.values, fill: REGION_FILL[item.datum.Region as string] } };
         }),
     });
+    const totals = (summed: (values: number[]) => number = (values) => values.reduce((a, b) => a + b, 0)): MorphScene => ({
+        fields: ['Quarter'],
+        items: (['Q1', 'Q2'] as const).map((quarter) => {
+            const sales = SALES.filter(([q]) => q === quarter).map(([, , value]) => value);
+            const height = sales.reduce((sum, value) => sum + value * 2, 0);
+            return {
+                type: 'rect', valueChannel: 'y', datum: { Quarter: quarter }, value: summed(sales),
+                values: { x: quarter === 'Q1' ? 30 : 130, y: 200 - height, width: 50, height, fill: '#4c78a8' },
+            };
+        }),
+    });
+    const tiled = (points: readonly Point[][], whole: ReturnType<typeof box>) => {
+        const boxes = points.map(box);
+        expect(Math.min(...boxes.map((b) => b.y[0]))).toBeCloseTo(whole.y[0]);
+        expect(Math.max(...boxes.map((b) => b.y[1]))).toBeCloseTo(whole.y[1]);
+        expect(boxes.reduce((sum, b) => sum + (b.y[1] - b.y[0]), 0)).toBeCloseTo(whole.y[1] - whole.y[0]);
+        boxes.forEach((b) => expect(b.x).toEqual(whole.x));
+    };
+    const rectBox = ({ values }: MorphItem) => {
+        const [x, y, width, height] = [values.x, values.y, values.width, values.height] as number[];
+        return { x: [x, x + width] as const, y: [y, y + height] as const };
+    };
+    const near = (a: ReturnType<typeof box>, b: ReturnType<typeof box>) =>
+        [...a.x, ...a.y].forEach((value, index) => expect(value).toBeCloseTo([...b.x, ...b.y][index]!));
+    const q1 = (shapes: readonly { points(t: number): Point[] }[], t: number) => shapes.slice(0, 3).map((shape) => shape.points(t));
+    const q1Total = () => rectBox(totals().items[0]!);
 
-    it('merges each quarter\'s segments into its total, leaving one copy drawn at the end', () => {
-        const plan = planMorph(stacked(), totals())!;
-        expect(plan.shapes).toHaveLength(SALES.length);
+    it('fuses segments already stacked as their total without moving them, in one stage', () => {
+        const plan = planMorph(valued(stacked()), totals())!;
+        expect(plan.stages).toBe(1);
+        plan.shapes.forEach((shape, index) => {
+            for (const t of steps) near(box(shape.points(t)), rectBox(stacked().items[index]!));
+        });
+        expect(plan.shapes.every((shape) => steps.every((t) => shape.opacity(t) === 1))).toBe(true);
+        expect(plan.shapes[0]!.fill(0)).toBe('rgb(214,39,40)');
+        expect(plan.shapes.map((shape) => shape.fill(1))).toEqual(Array(SALES.length).fill('rgb(76,120,168)'));
+        tiled(q1(plan.shapes, 1), q1Total());
+    });
+
+    it('stacks bars side by side into their shares of the total, each in its own colour, then fuses them', () => {
+        const plan = planMorph(valued(grouped()), totals())!;
+        expect(plan.stages).toBe(2);
+        expect(plan.windows).toEqual({ leave: [1 / 2, 1], move: [0, 1], arrive: [1 / 2, 1] });
+        plan.shapes.forEach((shape, index) => {
+            near(box(shape.points(0.5)), rectBox(stacked().items[index]!));
+            expect(shape.fill(0.5)).toBe(shape.fill(0));
+            expect(shape.fill(0)).not.toBe('rgb(76,120,168)');
+            expect(shape.opacity(0.75)).toBe(1);
+        });
+        tiled(q1(plan.shapes, 1), q1Total());
+        expect(plan.shapes[0]!.fill(1)).toBe('rgb(76,120,168)');
+    });
+
+    it('splits a total into shares, then lets them part to their places', () => {
+        const plan = planMorph(totals(), valued(grouped()))!;
+        expect(plan.stages).toBe(2);
+        expect(plan.windows).toEqual({ leave: [0, 1 / 2], move: [0, 1], arrive: [0, 1 / 2] });
+        tiled(q1(plan.shapes, 0), q1Total());
+        plan.shapes.forEach((shape, index) => {
+            expect(shape.fill(0)).toBe('rgb(76,120,168)');
+            near(box(shape.points(0.5)), rectBox(stacked().items[index]!));
+            near(box(shape.points(1)), rectBox(grouped().items[index]!));
+        });
+    });
+
+    it('plans no stage for bars that only merge', () => {
+        expect(planMorph(valued(stacked()), totals())!.stages).toBe(1);
+        expect(planMorph(stacked(), totals())!.stages).toBe(1);
+    });
+
+    it('grows segments into a total that is no sum of them, the copies fading as they move', () => {
+        const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+        const plan = planMorph(valued(stacked()), totals(mean))!;
         const end = plan.shapes.map((shape) => box(shape.points(1)));
         expect(end[0]).toEqual(end[1]);
         expect(plan.shapes.map((shape) => shape.opacity(1))).toEqual([1, 0, 0, 1, 0, 0]);
-        expect(plan.shapes.every((shape) => shape.opacity(0.5) === 1)).toBe(true);
+        expect(plan.shapes[1]!.opacity(0.5)).toBeCloseTo(0.5);
+        expect(plan.shapes[0]!.opacity(0.5)).toBe(1);
     });
 
-    it('splits a total into its segments, the copies arriving first', () => {
+    it('splits a total no sum of its parts with the copies arriving as they move', () => {
         const plan = planMorph(totals(), stacked())!;
         expect(plan.shapes.map((shape) => shape.opacity(0))).toEqual([1, 0, 0, 1, 0, 0]);
         expect(plan.shapes.every((shape) => shape.opacity(1) === 1)).toBe(true);
