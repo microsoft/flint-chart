@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { assembleCanvasXpress } from '../src';
 import { cxGetTemplateDef } from '../src/canvasxpress/templates';
+import { textWidth } from '../src/core/text-width';
 
 const months = ['2024-01-01', '2024-02-01', '2024-03-01', '2024-04-01', '2024-05-01', '2024-06-01'];
 const rows = months.flatMap((d, i) => ['N', 'S'].map((r) => ({
@@ -182,9 +183,10 @@ describe('CanvasXpress: title block and value labels', () => {
   it('breaks a long headline to the canvas and adds its room', () => {
     const plain = assemble('Bar Chart', { x: 'r', y: 'price' });
     const titled = assemble('Bar Chart', { x: 'r', y: 'price' }, {
-      title: 'A fairly long chart headline that will certainly not fit on one line at this width',
+      title: 'A fairly long chart headline that will certainly not fit on one line at this width, even with the room the box allows',
     });
     expect(titled.config.title.split('\n').length).toBeGreaterThan(1);
+    expect(titled._width).toBeGreaterThan(plain._width);
     expect(titled.config.titleFontSize).toBeLessThan(titled.config.maxTextSize);
     expect(titled._height).toBeGreaterThan(plain._height);
   });
@@ -242,6 +244,18 @@ describe('CanvasXpress frame and bar actions', () => {
         expect(renamed.config.setPlotLeft).toBe(plain.config.setPlotLeft);
         expect(renamed.config.xAxisNumberFormat).toEqual(plain.config.xAxisNumberFormat);
         expect(renamed.config.xAxisNumberFormat).toMatchObject({ prefix: '$' });
+    });
+
+    it('breaks a title over the whole canvas, value-axis gutter included', () => {
+        const title = 'Units shipped by product line across every regional warehouse in the year';
+        const spec = assembleCanvasXpress({
+            data: { values: rows.map((row) => ({ ...row, n: row.n * 100000 })) }, semantic_types: {},
+            chart_spec: { chartType: 'Bar Chart', encodings: { x: { field: 'c' }, y: { field: 'n' } }, title, baseSize: { width: 300, height: 220 } },
+        } as any) as any;
+        const lines = String(spec.config.title).split('\n');
+        const widest = Math.max(...lines.map((line) => textWidth(line, spec.config.titleFontSize, undefined, 'bold')));
+        expect(widest).toBeGreaterThan(spec.config.setPlotX);
+        expect(widest).toBeLessThanOrEqual(spec._width);
     });
 
     it('writes no stack bound for a faceted stacked area with no rows', () => {

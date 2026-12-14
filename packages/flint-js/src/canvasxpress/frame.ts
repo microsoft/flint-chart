@@ -32,7 +32,10 @@ export interface Frame {
 }
 
 export interface FrameRoom {
-    title: number;
+    /** Breaks the title block to a width; returns the height and width it takes. */
+    title: (width: number) => { height: number; width: number };
+    /** The width a title may run to: the box the chart is drawn in. */
+    titleWidth: number;
     key: { right: number; bottom: number };
 }
 
@@ -146,15 +149,21 @@ export function plannedFrame(
         if (!key || typeof config[key] !== 'string') return;
         config[key] = cutToWidth(config[key] as string, length, widthAt(side.titleSize));
     };
-    fit(left, plot.height);
-    fit(foot, plot.width);
-    fit(head, plot.width);
-
     const across = foot ?? head;
     const overhang = across?.overhang ?? 0;
     const end = 2 * overhang + CX_GAPS.edge;
     const plotLeft = CX_GAPS.edge + labelsOf(left) + titleOf(left);
-    const top = Math.max(room.title, CX_GAPS.edge) + (head ? 0 : left.overhang);
+    // A narrow chart's title may run as wide as its box allows rather than stack into many lines;
+    // the plot takes the width the title needs, so the drawing grows wider rather than taller.
+    const drawn = plotLeft + plot.width + end + room.key.right;
+    const title = room.title(Math.max(drawn, room.titleWidth));
+    plot = title.width > drawn ? { ...plot, width: plot.width + Math.ceil(title.width - drawn) } : plot;
+
+    fit(left, plot.height);
+    fit(foot, plot.width);
+    fit(head, plot.width);
+
+    const top = Math.max(title.height, CX_GAPS.edge) + (head ? 0 : left.overhang);
     const plotTop = top + labelsOf(head) + titleOf(head);
     const bottom = (foot ? labelsOf(foot) + titleOf(foot) : CX_GAPS.plotEnd) + CX_GAPS.edge;
 

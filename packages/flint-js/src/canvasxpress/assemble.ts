@@ -258,12 +258,12 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         if (titles.title) spec.config.title = titles.title;
         if (titles.subtitle) spec.config.subtitle = titles.subtitle;
     }
-    const titleBlock = (width: number) => (engineLaidOut ? 0 : plannedTitle(spec, titles, width));
-    const framed = engineLaidOut ? undefined : plannedFrame(spec, ctx, plot, { title: titleBlock(plot.width + key.right), key });
+    const titleBlock = (width: number) => (engineLaidOut ? { height: 0, width: 0 } : plannedTitle(spec, titles, width));
+    const box = fitBox(baseSize, sizeCeiling, options.maxStretch);
+    const framed = engineLaidOut ? undefined : plannedFrame(spec, ctx, plot, { title: titleBlock, titleWidth: box.width, key });
     if (framed) {
         spec._width = framed.width;
         spec._height = framed.height;
-        const box = fitBox(baseSize, sizeCeiling, options.maxStretch);
         const judged = judgeBackendCanvas({ plot: framed.plot, parts: framed.parts, padding: 0, box, base: baseSize });
         const refit = refitCanvas(judged, options, (treatment) => assembleCanvasXpress(withTreatment(input, treatment, box)));
         if (refit) return refit;
@@ -271,7 +271,7 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
     } else {
         spec._width = Math.round(Math.max(baseSize.width, plot.width * panels.columns) + key.right);
         spec._height = Math.round(Math.max(baseSize.height, plot.height * panels.rows) + key.bottom);
-        spec._height += titleBlock(spec._width);
+        spec._height += titleBlock(spec._width).height;
     }
 
     spec.graphType = spec.graphType || 'Bar';

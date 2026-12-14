@@ -203,11 +203,11 @@ const CX_TITLE = {
 
 /**
  * The headline and deck broken to the canvas width, as every backend breaks them.
- * Returns the height the canvas adds for the block.
+ * Returns the height the canvas adds for the block and the width it takes.
  */
-export function plannedTitle(spec: CanvasXpressSpec, text: { title?: string; subtitle?: string }, width: number): number {
+export function plannedTitle(spec: CanvasXpressSpec, text: { title?: string; subtitle?: string }, width: number): { height: number; width: number } {
     const block = planTitleBlock(text, width - 2 * CX_TITLE.padding, CX_TITLE);
-    if (!block) return 0;
+    if (!block) return { height: 0, width: 0 };
     const config = spec.config;
     if (block.headline) {
         config.title = block.headline.lines.join('\n');
@@ -220,7 +220,7 @@ export function plannedTitle(spec: CanvasXpressSpec, text: { title?: string; sub
     }
     const largest = Math.max(block.headline?.fontSize ?? 0, block.deck?.fontSize ?? 0);
     if (typeof config.maxTextSize === 'number') config.maxTextSize = Math.max(config.maxTextSize, largest + 1);
-    return Math.ceil(block.height + CX_TITLE.padding);
+    return { height: Math.ceil(block.height + CX_TITLE.padding), width: Math.ceil(block.width + 2 * CX_TITLE.padding) };
 }
 
 /**
