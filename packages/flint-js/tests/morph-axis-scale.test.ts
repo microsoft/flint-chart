@@ -87,6 +87,32 @@ describe('a value axis on the scale its bars are drawn on', () => {
         for (const t of [0.7, 0.85, 0.95]) expect(poses(t).to[toRule]!.opacity).toBe(1);
     });
 
+    it('squashes its line with the bars when they turn', async () => {
+        const from = await scenesOf(STACKED);
+        const to = await scenesOf(ACROSS);
+        const plan = planMorph(from.morph, to.morph, linear)!;
+        const poses = planFrames(from.parts, to.parts, plan.drawn, plan.windows, linear, plan.axes);
+        const squash = plan.axes!.squash!;
+        const fromLine = from.parts.findIndex((part) => part.key?.startsWith('axis-domain|') && part.axis?.direction === 'y');
+        const toLine = to.parts.findIndex((part) => part.key?.startsWith('axis-domain|') && part.axis?.direction === 'x');
+        expect(fromLine).toBeGreaterThanOrEqual(0);
+        expect(toLine).toBeGreaterThanOrEqual(0);
+        const y = from.parts[fromLine]!;
+        const t = 1 / 6;
+        const pose = poses(t).from[fromLine]!;
+        expect(pose.height).toBeCloseTo(y.height * squash.from.scale(t), 5);
+        expect(y.y + pose.dy + pose.height).toBeCloseTo(squash.from.base + (y.y + y.height - squash.from.base) * squash.from.scale(t), 5);
+        expect(pose.opacity).toBe(1);
+        const x = to.parts[toLine]!;
+        const grow = 5 / 6;
+        const grown = poses(grow).to[toLine]!;
+        expect(grown.width).toBeCloseTo(x.width * squash.to.scale(grow), 5);
+        expect(x.x + grown.dx).toBeCloseTo(squash.to.base + (x.x - squash.to.base) * squash.to.scale(grow), 5);
+        expect(grown.opacity).toBe(1);
+        expect(poses(2 / 3).to[toLine]!.width).toBeLessThan(x.width * 0.1);
+        expect(poses(1).to[toLine]!.width).toBeCloseTo(x.width, 5);
+    });
+
     it('stands each value between where the two charts draw it, as far as the bars have moved', async () => {
         const from = await scenesOf(GROUPED);
         const to = await scenesOf(STACKED);

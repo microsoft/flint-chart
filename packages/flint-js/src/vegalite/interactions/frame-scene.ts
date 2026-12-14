@@ -163,7 +163,7 @@ export function captureFrameScene(
                 : undefined;
             const key = partKey(mark.role, item, orient, axis);
             const value = placed && AXIS_PLACED_ROLES.has(mark.role) ? numberOf(item.datum?.value) : undefined;
-            const onAxis = placed && value !== undefined ? { axis: { ...placed, value } } : {};
+            const onAxis = placed && value !== undefined ? { axis: { ...placed, value } } : placed && mark.role === 'axis-domain' ? { axis: placed } : {};
             parts.push({ key, item, ...drawn, x: gx + drawn.x, y: gy + drawn.y, ...(text ? { text } : {}), ...coloursOf(item), ...onAxis, mark, items: [item], gx, gy });
         });
     };
@@ -206,10 +206,12 @@ function poseItem(copy: any, item: any, part: SourcePart, pose: FramePose): void
         copy.width = (item.width ?? 0) * sx;
         copy.height = (item.height ?? 0) * sy;
     } else if (copy.mark.marktype === 'rule') {
-        const x = item.x ?? 0;
-        const y = item.y ?? 0;
-        if (typeof item.x2 === 'number') copy.x2 = x + (item.x2 - x) * sx;
-        if (typeof item.y2 === 'number') copy.y2 = y + (item.y2 - y) * sy;
+        const left = part.x - part.gx;
+        const top = part.y - part.gy;
+        copy.x = left + ((item.x ?? 0) - left) * sx;
+        copy.y = top + ((item.y ?? 0) - top) * sy;
+        if (typeof item.x2 === 'number') copy.x2 = left + (item.x2 - left) * sx;
+        if (typeof item.y2 === 'number') copy.y2 = top + (item.y2 - top) * sy;
     }
 }
 

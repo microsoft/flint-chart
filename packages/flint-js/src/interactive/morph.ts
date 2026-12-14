@@ -1305,6 +1305,7 @@ type Side = 'from' | 'to';
 const other = (side: Side): Side => (side === 'from' ? 'to' : 'from');
 const isLabel = (part: FramePart): boolean => part.key?.startsWith('axis-label|') ?? false;
 const isRule = (part: FramePart): boolean => (part.key?.startsWith('axis-tick|') || part.key?.startsWith('axis-grid|')) ?? false;
+const isDomain = (part: FramePart): boolean => part.key?.startsWith('axis-domain|') ?? false;
 
 /** Where a part stands along `direction` at rest: a text by its anchor, any other part by its centre. */
 function restAlong(part: FramePart, direction: 'x' | 'y'): number {
@@ -1333,7 +1334,7 @@ function axisMapping(parts: readonly FramePart[]): ((value: number) => number) |
  * direction stands, for each value, between where the two charts draw it, as far as the marks have
  * moved; a tick only one chart draws moves along with it, fading as the other's arrive, and is hidden
  * outside the plot. In a turn each chart's value axis squashes about its bars' baseline as they do,
- * drawn while its bars stand on it and hidden while they lie flat. A label fades as a neighbour comes
+ * drawn while its bars stand on it and hidden while they lie flat; its line squashes with it. A label fades as a neighbour comes
  * nearer than it stood, or than its own extent.
  */
 function onAxisScales(
@@ -1418,6 +1419,19 @@ function onAxisScales(
         }
         return mappings[side].get(axis.key)?.(axis.value);
     };
+    /** Whether an axis line runs along the scale its side's bars squash on. */
+    const squashesLine = (part: FramePart, side: Side): boolean => isDomain(part) && part.axis?.direction === axes.squash?.[side].direction;
+    /** Where an axis line stands at `t`, squashed about its bars' baseline when it runs along their value. */
+    const lineAt = (part: FramePart, side: Side, t: number): { x: number; y: number; width: number; height: number } => {
+        const box = { x: part.x, y: part.y, width: part.width, height: part.height };
+        const squash = axes.squash?.[side];
+        if (!squash || !squashesLine(part, side)) return box;
+        const scale = squash.scale(t);
+        const [start, size] = squash.direction === 'x' ? [part.x, part.width] : [part.y, part.height];
+        const ends = [start, start + size].map((end) => squash.base + (end - squash.base) * scale);
+        const [low, length] = [Math.min(...ends), Math.abs(ends[1]! - ends[0]!)];
+        return squash.direction === 'x' ? { ...box, x: low, width: length } : { ...box, y: low, height: length };
+    };
     const restGap = new Map<FramePart, number>();
     const labelsOf = (side: Side) => {
         const byAxis = new Map<string, FramePart[]>();
@@ -1443,6 +1457,24 @@ function onAxisScales(
         for (const side of ['from', 'to'] as const) {
             sides[side].forEach((part, index) => {
                 const axis = part.axis;
+                if (axes.squash && isDomain(part) && drawn(part)) {
+                    const partner = partners[side].get(index);
+                    const theirs = partner === undefined ? undefined : sides[other(side)][partner]!;
+                    if (!squashesLine(part, side) && !(theirs && squashesLine(theirs, other(side)))) return;
+                    const mine = lineAt(part, side, t);
+                    const [a, b] = theirs ? (side === 'from' ? [mine, lineAt(theirs, 'to', t)] : [lineAt(theirs, 'from', t), mine]) : [mine, mine];
+                    const pose = poses[side][index]!;
+                    const shown = side === 'from' ? t < windows.leave[1] : t >= windows.arrive[0];
+                    poses[side][index] = {
+                        ...pose,
+                        dx: mix(a.x, b.x, m) - part.x,
+                        dy: mix(a.y, b.y, m) - part.y,
+                        width: mix(a.width, b.width, m),
+                        height: mix(a.height, b.height, m),
+                        ...(theirs ? {} : { opacity: shown ? 1 : 0 }),
+                    };
+                    return;
+                }
                 if (axis?.value === undefined || !drawn(part)) return;
                 let pose = poses[side][index]!;
                 const both = shared(part, side);
