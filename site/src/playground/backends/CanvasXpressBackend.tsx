@@ -422,7 +422,7 @@ function Limits() {
       </Block>
       <Requests />
       <div style={{ borderTop: `1px solid ${siteTheme.border}`, paddingTop: 14, display: 'flex', gap: 32, flexWrap: 'wrap' }}>
-        <List title="Left to the engine" items={['Facet layout: a pinned plot overlaps row panels', 'Kaplan-Meier and charts with decorations', 'Box order: always alphabetical']} />
+        <List title="Left to the engine" items={['UpSet set names: rows shrink with the font', 'Facet layout: a pinned plot overlaps row panels', 'Kaplan-Meier and charts with decorations', 'Box order: always alphabetical']} />
         <List title="Dropped: no engine option" items={['Corner radius', 'Non-linear regression per group', 'Colour with size on a category grid', 'Network node colour and size']} />
         <List title="Next" items={['Annotations through decorations', 'Click and select as Flint interactions', 'Planned frame on facets', 'Theme (ECharts and Chart.js read none either)']} />
       </div>

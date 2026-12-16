@@ -585,6 +585,42 @@
         "title": "Critics and audiences broadly agree",
         "subtitle": "IMDB rating against Rotten Tomatoes score, one point per film, with a fitted trend"
       },
+      "kaplanMeier": {
+        "label": "Kaplan-Meier",
+        "caption": "Survival curves for two trial arms, with censored subjects marked.",
+        "title": "Treatment patients survive longer",
+        "subtitle": "Share of subjects alive over time, by arm; ticks mark censored subjects"
+      },
+      "volcano": {
+        "label": "Volcano",
+        "caption": "Fold change against significance for 500 genes, with the strongest hits labelled.",
+        "title": "A handful of genes stand out",
+        "subtitle": "Log2 fold change against −log10 p for 500 genes; dashed lines mark the cutoffs"
+      },
+      "venn": {
+        "label": "Venn",
+        "caption": "Three gene sets and how many genes they share.",
+        "title": "Most changed genes are shared",
+        "subtitle": "Differentially expressed genes in three conditions, by overlap"
+      },
+      "circos": {
+        "label": "Circos",
+        "caption": "Samples around a ring in three groups, with three data tracks and links between samples.",
+        "title": "Three measures around one ring",
+        "subtitle": "Expression, methylation and copy number per sample, grouped by segment; ribbons link related samples"
+      },
+      "oncoprint": {
+        "label": "Oncoprint",
+        "caption": "Copy-number changes and mutations for 20 genes across 41 cases.",
+        "title": "Alterations across a cohort",
+        "subtitle": "Somatic alterations in 20 genes across 41 cases"
+      },
+      "clustermap": {
+        "label": "Clustermap",
+        "caption": "Gene expression across samples, with rows and columns reordered by clustering.",
+        "title": "Genes and samples fall into blocks",
+        "subtitle": "Expression of 30 genes in 16 samples, clustered on both axes"
+      },
       "penguins": {
         "label": "Lasso",
         "caption": "Three penguin species; lasso a cluster or toggle a species in the legend.",
@@ -600,7 +636,7 @@
         "hint": "Click and drag a point along its trajectory to see how the other cities change with it."
       }
     },
-    "exampleGroups": { "charts": "Charts", "interactions": "Interactions", "applications": "Applications" }
+    "exampleGroups": { "charts": "Charts", "canvasxpress": "CanvasXpress", "interactions": "Interactions", "applications": "Applications" }
   },
   "mcp": {
     "heroTitle": "Use Flint as an MCP server for your agent",
