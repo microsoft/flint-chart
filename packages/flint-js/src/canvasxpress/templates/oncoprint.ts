@@ -88,5 +88,6 @@ export const cxOncoprintDef: ChartTemplateDef = {
         spec.graphType = 'Heatmap';
         spec.data = { y };
         spec.config = config;
+        spec._labelRows = { count: samples.length, share: 0.75 };
     },
 };

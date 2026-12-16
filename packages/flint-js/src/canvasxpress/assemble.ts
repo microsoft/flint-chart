@@ -73,6 +73,22 @@ function plannedPlot(layout: LayoutResult, fallback: { width: number; height: nu
     };
 }
 
+/** Line height of a row label, as a multiple of its font size. */
+const LABEL_LINE = 1.2;
+
+/**
+ * Room for the labelled rows of a layout the engine draws: the canvas grows to give each row a line
+ * of the planned label size, up to `ceiling`; past it, the label shrinks, never below the backends' minimum.
+ */
+export function labelRowFit(
+    rows: { count: number; share: number }, height: number, label: number, ceiling: number,
+): { height: number; fontSize: number } {
+    const need = Math.ceil((rows.count * label * LABEL_LINE) / rows.share);
+    const grown = Math.max(height, Math.min(need, ceiling));
+    const fits = Math.floor((rows.share * grown) / rows.count / LABEL_LINE);
+    return { height: grown, fontSize: Math.max(BACKEND_MIN_LABEL_SIZE, Math.min(label, fits)) };
+}
+
 /** The planned type sizes, in place of the engine's canvas-scaled ones. */
 function plannedFonts(layout: LayoutResult): Record<string, unknown> {
     const label = Math.min(layout.xLabel.fontSize, layout.yLabel.fontSize);
@@ -272,6 +288,12 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         spec._width = Math.round(Math.max(baseSize.width, plot.width * panels.columns) + key.right);
         spec._height = Math.round(Math.max(baseSize.height, plot.height * panels.rows) + key.bottom);
         spec._height += titleBlock(spec._width).height;
+        if (spec._labelRows) {
+            const fonts = plannedFonts(layout);
+            const fit = labelRowFit(spec._labelRows, spec._height, fonts.smpTextFontSize as number, box.height);
+            spec._height = fit.height;
+            spec.config = { ...spec.config, ...fonts, smpTextFontSize: fit.fontSize, varTextFontSize: fit.fontSize };
+        }
     }
 
     spec.graphType = spec.graphType || 'Bar';

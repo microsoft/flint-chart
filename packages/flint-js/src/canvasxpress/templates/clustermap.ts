@@ -56,6 +56,7 @@ export const cxClusteredHeatmapDef: ChartTemplateDef = {
 
         spec.graphType = 'Heatmap';
         spec.data = { y: { vars: xCats, smps: yCats, data } };
+        spec._labelRows = { count: yCats.length, share: 0.6 };
         spec.config = {
             ...spec.config,
             graphType: 'Heatmap',

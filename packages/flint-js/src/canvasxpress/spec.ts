@@ -47,6 +47,8 @@ export interface CanvasXpressSpec {
     /** The chart-type and arrange choices this input offers. */
     _transform?: unknown;
     _canvasFit?: BackendCanvasFit;
+    /** Labelled rows the engine stacks in its own layout, and the share of the canvas height they get. */
+    _labelRows?: { count: number; share: number };
 }
 
 /**
