@@ -99,9 +99,12 @@ export function canvasContentWidth(layout: { canvasWidth?: number; padding?: num
 /** The shortest a plot may be squeezed to make room for a taller headline. */
 const MIN_PLOT_HEIGHT = 80;
 
-/** A plot's height once a title takes `px` from it, never below the shortest a plot may be. */
+/**
+ * A plot's height once a title takes `px` from it, never below the shortest a plot may be — and
+ * never taller than it was: a strip already shorter than that (a sparkline's) keeps its height.
+ */
 export function plotHeightAfter(height: number, px: number): number {
-    return Math.max(MIN_PLOT_HEIGHT, height - px);
+    return Math.min(height, Math.max(MIN_PLOT_HEIGHT, height - px));
 }
 
 /**

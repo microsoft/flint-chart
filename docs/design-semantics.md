@@ -468,7 +468,6 @@ Stage boundaries are intentionally narrow: `convertTemporalData()` runs once bef
 | Number format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.format` |
 | Tooltip format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.tooltipFormat` |
 | Aggregation default | `resolveFieldSemantics()` → `resolveAggregationDefault()` | `ChannelSemantics.aggregationDefault` |
-| Scale type | `resolveFieldSemantics()` → `resolveScaleType()` | `ChannelSemantics.scaleType` |
 | Domain constraint | `resolveFieldSemantics()` → `resolveDomainConstraint()` | `ChannelSemantics.domainConstraint` |
 | Canonical order | `resolveFieldSemantics()` → `resolveCanonicalOrder()` | promoted from `FieldSemantics` |
 | Cyclic ordering | `resolveFieldSemantics()` → `resolveCyclic()` | `ChannelSemantics.cyclic` |
@@ -505,7 +504,6 @@ Internal flow (field-intrinsic only):
 - `resolveFormat(semanticType, unit, fieldName, values)` → `FormatSpec` + tooltip; `detectPrecision(values)` for data-driven decimals
 - `resolveAggregationDefault(semanticType)` → sum / average / undefined
 - `resolveZeroBaseline(semanticType, domain)` → meaningful / arbitrary / contextual
-- `resolveScaleType(semanticType, values)` → linear / log / sqrt (data-dependent)
 - `resolveDomainConstraint(semanticType, domain, values)` → annotation > type-intrinsic > data-inferred
 - `resolveCanonicalOrder(semanticType, sortOrder, values)` → annotation or built-in
 - `resolveCyclic(semanticType)` → boolean
@@ -699,15 +697,7 @@ interface CompilerOptions {
 
 ## §5.3 Scale, domain, and ticks
 
-**Scale type** (data-dependent in builder):
-
-| Condition | Scale | Example |
-|---|---|---|
-| Measure + >2 orders of magnitude | `log` | Revenue $1K–$1B |
-| Measure + long tail (skew > 2) | `sqrt` | Population |
-| Signed + wide range | `symlog` | Profit −$10M to +$500M |
-| Percentage (0–100) | `linear` | Completion rate |
-| Default quantitative | `linear` | — |
+**Scale type**: always linear unless the chart asks. Flint never switches to log from the data: a log axis changes the reading from differences to ratios, which is the author's call. `chartProperties.logScale_x` / `logScale_y` (true) turn it on on position axes (symlog when the data has zeros); the option is offered when the data spans ≥ 3 orders of magnitude.
 
 **Domain constraints** — effective domain = union of intrinsic bounds and data range. Soft domains never clip legitimate outliers:
 

@@ -213,8 +213,6 @@ export interface FieldSemantics {
     // --- Scale ---
     /** Zero-baseline classification (meaningful / arbitrary / bipolar) */
     zeroClass: ZeroClass | 'unknown';
-    /** Recommended scale type based on data distribution */
-    scaleType?: 'linear' | 'log' | 'sqrt' | 'symlog';
 
     // --- Domain ---
     /** Intrinsic domain bounds (from annotation, type-intrinsic, or data-inferred) */
@@ -768,64 +766,6 @@ export function resolveZeroClassFromAnnotation(
 }
 
 // =============================================================================
-// §8  SCALE TYPE
-// =============================================================================
-
-/**
- * Recommend a scale type based on semantic type and data distribution.
- *
- * Conservative policy — only triggers when ALL of these hold:
- *   1. The semantic type is an additive measure with an open domain and is
- *      not a generic fallback (i.e. Amount, Quantity, Duration — types whose
- *      magnitude is meaningful and can legitimately span many decades).
- *   2. Data spans ≥ 6 orders of magnitude (1,000,000×).
- *   3. At least 10 data points, all non-negative.
- *
- * This intentionally almost never fires on everyday data; it only helps with
- * genuinely wide-range additive measures. When it does not fire the axis stays
- * linear, and the user can still opt into log via the per-axis quick control.
- */
-export function resolveScaleType(
-    semanticType: string,
-    values: number[],
-): 'linear' | 'log' | 'sqrt' | 'symlog' | undefined {
-    // Only consider log for additive measures with open domains —
-    // these are the types that can legitimately span many orders of magnitude.
-    // (E.g., revenue, population, quantities across different scales.)
-    // Exclude generic fallback types (Number, Unknown) — they just mean
-    // "we know it's numeric but not what it measures", so applying
-    // log/symlog would be presumptuous.
-    const entry = getRegistryEntry(semanticType);
-    const eligible = entry.aggRole === 'additive' && entry.domainShape === 'open'
-        && entry.t1 !== 'GenericMeasure';
-    if (!eligible) return undefined;
-
-    if (values.length < 10) return undefined;
-
-    const filtered = values.filter(v => typeof v === 'number' && !isNaN(v) && isFinite(v));
-    if (filtered.length < 10) return undefined;
-
-    const min = Math.min(...filtered);
-    const max = Math.max(...filtered);
-    if (max <= 0 || min === max) return undefined;
-
-    // Only all-positive data — don't auto-log mixed-sign
-    if (min < 0) return undefined;
-
-    // Require ≥ 6 orders of magnitude (1000 000×) — very conservative
-    const positiveMin = Math.min(...filtered.filter(v => v > 0));
-    if (positiveMin > 0 && max / positiveMin >= 1000000) {
-        // If data contains zeros, log(0) = -∞ breaks the scale.
-        // Use symlog (linear near zero, logarithmic for large values)
-        // so zeros remain representable.
-        const hasZeros = filtered.some(v => v === 0);
-        return hasZeros ? 'symlog' : 'log';
-    }
-
-    return undefined;
-}
-
-// =============================================================================
 // §9  DOMAIN CONSTRAINTS
 // =============================================================================
 
@@ -835,10 +775,10 @@ export function resolveScaleType(
  * For **hard** domains (Latitude, Correlation) the intrinsic bounds are
  * physically absolute — data cannot exceed them, so we clamp.
  *
- * For **soft** domains (Percentage, Score, Rating, annotation-supplied)
- * the intrinsic bounds describe the *typical* range but real data can
- * legitimately exceed them (e.g., 155 % growth).  The effective domain
- * is the union: min(intrinsic[0], dataMin) … max(intrinsic[1], dataMax).
+ * For **soft** domains the effective domain is the union:
+ * min(intrinsic[0], dataMin) … max(intrinsic[1], dataMax). Annotated scales
+ * (Score, Rating, Percentage) do not use it: they snap to a bound only where
+ * the data nears it ({@link snapToBoundHeuristic}).
  */
 function mergeIntrinsicWithData(
     intrinsic: [number, number],
@@ -959,19 +899,13 @@ export function resolveDomainConstraint(
     annotation: SemanticAnnotation,
     values: any[],
 ): DomainConstraint | undefined {
-    const entry = getRegistryEntry(semanticType);
-
     // 1. Explicit annotation intrinsicDomain
     if (annotation.intrinsicDomain) {
-        // Proportion (Percentage) and SignedMeasure (PercentageChange, Profit):
-        // use snap-to-bound heuristic on both ends independently.
-        // Don't force the full theoretical range — only snap to a bound
-        // when data approaches it (e.g., 97% → snap to 100%, -0.95 → snap to -1).
-        if (entry.t1 === 'Proportion' || entry.t1 === 'SignedMeasure') {
-            return snapToBoundHeuristic(annotation.intrinsicDomain, values);
-        }
-        // All other types: soft merge (union of intrinsic + data)
-        return mergeIntrinsicWithData(annotation.intrinsicDomain, values, false);
+        // A stated scale bounds the axis; it does not frame it. Each end snaps
+        // to its bound only where the data comes near it (97% → 100%, a 1–5
+        // score whose data starts at 1 → 1); elsewhere the axis fits the data,
+        // so data in 1–3 of a 1–10 scale is not squeezed into a corner.
+        return snapToBoundHeuristic(annotation.intrinsicDomain, values);
     }
 
     // 2. Type-intrinsic hard domains (physically impossible to exceed)
@@ -1348,23 +1282,18 @@ export function resolveFieldSemantics(
     const annotation = normalizeAnnotation(input);
     const semanticType = annotation.semanticType;
 
-    // 2. Numeric values (filtered once, reused across resolvers)
-    const numericValues = values
-        .filter((v: any) => typeof v === 'number' && !isNaN(v) && isFinite(v));
-
-    // 3. Resolve field-intrinsic properties
+    // 2. Resolve field-intrinsic properties
     const defaultVisType = resolveDefaultVisType(semanticType, values);
     const { format, tooltipFormat } = resolveFormat(semanticType, annotation, values);
     let aggregationDefault = resolveAggregationDefault(semanticType);
     let zeroClass = resolveZeroClassFromAnnotation(semanticType, annotation.intrinsicDomain);
-    const scaleType = resolveScaleType(semanticType, numericValues);
     const domainConstraint = resolveDomainConstraint(semanticType, annotation, values);
     const canonicalOrder = resolveCanonicalOrder(semanticType, annotation, values, locale);
     const cyclic = resolveCyclic(semanticType);
     let binningSuggested = resolveBinningSuggested(semanticType, annotation.intrinsicDomain);
     const sortDirection = resolveSortDirection(semanticType);
 
-    // 4. For unregistered types, provide data-driven fallbacks.
+    // 3. For unregistered types, provide data-driven fallbacks.
     //    The registry treats unknown types as categorical, but if the data
     //    is actually numeric, we should behave like a generic measure. An
     //    untyped number keeps summing (unlike `Number`, which was chosen and
@@ -1382,7 +1311,6 @@ export function resolveFieldSemantics(
         tooltipFormat,
         aggregationDefault,
         zeroClass,
-        scaleType: scaleType ?? undefined,
         domainConstraint,
         canonicalOrder,
         cyclic,

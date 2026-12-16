@@ -682,7 +682,6 @@ export function resolveChannelSemantics(
             format: fc.format,
             tooltipFormat: fc.tooltipFormat,
             aggregationDefault: fc.aggregationDefault,
-            scaleType: fc.scaleType,
             domainConstraint: fc.domainConstraint,
             cyclic: fc.cyclic || undefined,
             sortDirection: fc.sortDirection,

@@ -67,6 +67,7 @@ import { categoriesSplitBySign, categorySignRoles } from './series-sign.js';
 import { COMPACT_SUFFIXES, DEFAULT_COMPACT_TYPES, compactApplies, compactPrint, evenLabelPrecision, printsScaleAtRealSize, type CompactPrint, type CompactRule } from '../number-compact.js';
 import { deepMerge } from './merge.js';
 import { overflowStaysFlat, resolveLabelOverflow } from '../axis-labels.js';
+import { headerLineCap } from '../header-lines.js';
 import { sequenceKindOf } from '../label-sequence.js';
 import type { TextMeasurer } from '../legend-layout.js';
 import { axisRoles, type AxisFieldFacts } from '../axis-roles.js';
@@ -176,6 +177,8 @@ export interface GroundingContext {
     valueLabels?: 'on' | 'off';
     /** The chart's own overflow sequence for its x names (`chartProperties.labelOverflow`), over the theme's. */
     labelOverflow?: unknown;
+    /** A chart of several views (a scatter and its marginal densities): a view may draw the colour without the axis that names it. */
+    composite?: boolean;
 
     /** The signal through which a live layout re-plans value labels for the rows in view. */
     liveLayoutSignal?: string;
@@ -1399,7 +1402,17 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     let legendShow = Boolean(seriesField)
         && (!signals.seriesCountKnown || signals.seriesCount > 1)
         && legendSpec.show !== 'never';
-    if (legendShow && legendSpec.suppressWhenAxisNames && seriesField && seriesField === catField) {
+    // A key whose names are a position axis's names, one for one, restates the axis: each mark already
+    // stands at its name there, and past a handful of hues the swatches tell no one apart. It is left
+    // out unless the house keeps it (`suppressWhenAxisNames: false`), or a view draws the colour
+    // without that axis (a marginal density), where the colour is all that names its curves.
+    const namedOnAxis = (['x', 'y'] as const).some((channel) => {
+        const fact = channelFact(ctx, channel);
+        return fact?.field === seriesField && fact?.type !== 'quantitative' && fact?.type !== 'temporal';
+    });
+    // An arc's angle (a rose's directions) prints no axis: there the key is what names the slices.
+    const drawsAxes = !ctx.markTypes.includes('arc');
+    if (legendShow && legendSpec.suppressWhenAxisNames !== false && seriesField && !seriesIsValueKey && !ctx.composite && drawsAxes && (seriesField === catField || namedOnAxis)) {
         legendShow = false;
     }
 
@@ -2195,6 +2208,7 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         header: {
             show: headerPresence !== 'omit',
             fieldTitle: (facetSpec.header?.fieldTitle ?? 'omit') === 'always',
+            lines: headerLineCap(facetSpec.header?.lines) ?? 2,
             ...keyLabel,
             color: headerPresence === 'emphasised' ? text.primary : keyLabel.color,
         },

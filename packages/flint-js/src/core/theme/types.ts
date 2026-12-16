@@ -710,7 +710,10 @@ export interface ThemeLegend {
      * for `row`; an em for `plot`, by `layout.density`.
      */
     gaps?: { title?: number; stack?: number; row?: number; plot?: number };
-    /** The legend restates the categorical axis — delete it. */
+    /**
+     * A key over the same field as a category axis restates it — every mark already stands at its
+     * name — so it is left out (the default). `false` keeps it.
+     */
     suppressWhenAxisNames?: boolean;
     /** The legend restates a number already printed in every mark — delete it. */
     suppressWhenValuesPrinted?: boolean;
@@ -912,7 +915,18 @@ export interface ThemeSource {
 }
 
 export interface ThemeFacets {
-    header?: { presence?: Presence; style?: 'flushLabel' | 'boxedLabel'; fieldTitle?: 'omit' | 'always' };
+    header?: {
+        presence?: Presence; style?: 'flushLabel' | 'boxedLabel'; fieldTitle?: 'omit' | 'always';
+        /**
+         * The most lines a panel's name above it may take (1–3; default 2; 1 never wraps). A name
+         * wider than its panel breaks between words (or between CJK characters) onto the next line,
+         * only the last line cut with an ellipsis. Whether the grid takes a second line is weighed
+         * over every name: the text the cuts lose against a line over every row of panels, so one
+         * long name among many stays cut on one line. A chart states its own cap in
+         * `chartProperties.facetLabelLines`.
+         */
+        lines?: number;
+    };
     panelFrame?: Presence;
     axisRepetition?: 'everyPanel' | 'edgeOnly';
     spacing?: 'compact' | 'normal' | 'airy';
@@ -1735,7 +1749,7 @@ export interface DesignDecisions {
         annotation: AnnotationDesign;
     };
     facets: {
-        header: { show: boolean; fieldTitle: boolean } & ResolvedText;
+        header: { show: boolean; fieldTitle: boolean; lines: number } & ResolvedText;
         panelFrame: boolean;
         axisRepetition: 'everyPanel' | 'edgeOnly';
         spacing?: number;

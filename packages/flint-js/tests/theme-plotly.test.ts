@@ -331,7 +331,8 @@ describe('semantic geometry survives house styling', () => {
     });
 
     it('thins labels in the visible dense window and retains the full viewport domain', () => {
-        const values = Array.from({ length: 100 }, (_v, i) => ({
+        // Past the soft overflow (a budget of 90 keeps up to 105 whole), so the axis is a window.
+        const values = Array.from({ length: 120 }, (_v, i) => ({
             category: `Page ${i + 1}`,
             value: i + 1,
         }));
@@ -350,9 +351,9 @@ describe('semantic geometry survives house styling', () => {
         expect(fig._viewports).toMatchObject([{
             channel: 'x',
             visibleCount: 90,
-            totalCount: 100,
+            totalCount: 120,
         }]);
-        expect(fig._viewports[0].orderedValues).toHaveLength(100);
+        expect(fig._viewports[0].orderedValues).toHaveLength(120);
     });
 
     it('factors color and dash into separate forecast legend dimensions', () => {

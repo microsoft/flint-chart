@@ -751,38 +751,6 @@ export function temporalAxisPlanInputs(encoding: object): TemporalAxisPlanInputs
     return temporalAxisPlans.get(encoding)?.inputs;
 }
 
-/** Shared bottom axes in a wrapped facet must not label the unused slots of its final row. */
-export function vlHideEmptyFacetLabels(spec: any, table: Record<string, unknown>[]): void {
-    const visit = (node: any): void => {
-        const facet = node.facet?.field ? node.facet : node.encoding?.facet;
-        const columns = node.columns ?? facet?.columns;
-        if (facet?.field && typeof columns === 'number' && columns > 1
-            && node.resolve?.axis?.x !== 'independent' && node.resolve?.scale?.x !== 'independent') {
-            const panels = new Set(table.map(row => row[facet.field])).size;
-            const remainder = panels % columns;
-            if (panels > columns && remainder) {
-                const targets: any[] = [];
-                const collect = (child: any): void => {
-                    const x = child.encoding?.x;
-                    const axis = x?.axis;
-                    if (x?.field && axis !== null && axis !== false
-                        && (axis?.orient ?? spec.config?.axisX?.orient ?? 'bottom') === 'bottom') {
-                        targets.push(x);
-                    }
-                    for (const layer of child.layer ?? []) collect(layer);
-                };
-                collect(node.spec ?? node);
-                const label = targets.find(x => x.axis?.labelExpr)?.axis.labelExpr
-                    ?? spec.config?.axisX?.labelExpr ?? 'datum.label';
-                for (const x of targets) x.axis = { ...x.axis, labelExpr: `parent.data < ${remainder} ? (${label}) : ''` };
-            }
-        }
-        if (node.spec) visit(node.spec);
-        for (const child of [...(node.layer ?? []), ...(node.vconcat ?? []), ...(node.hconcat ?? []), ...(node.concat ?? [])]) visit(child);
-    };
-    visit(spec);
-}
-
 /** Tick positions (ms), label text and left-edge offsets for a temporal axis over `domain`, laid out across `span` pixels. */
 export function planTemporalTickValues(
     domain: unknown[], span: number, inputs: TemporalAxisPlanInputs,

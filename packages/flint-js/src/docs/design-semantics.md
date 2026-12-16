@@ -486,7 +486,6 @@ all read the same `ChannelSemantics` record without knowing each other exist.
 | Number format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.format` |
 | Tooltip format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.tooltipFormat` |
 | Aggregation default | `resolveFieldSemantics()` → `resolveAggregationDefault()` | `ChannelSemantics.aggregationDefault` |
-| Scale type | `resolveFieldSemantics()` → `resolveScaleType()` | `ChannelSemantics.scaleType` |
 | Domain constraint | `resolveFieldSemantics()` → `resolveDomainConstraint()` | `ChannelSemantics.domainConstraint` |
 | Canonical order | `resolveFieldSemantics()` → `resolveCanonicalOrder()` | `FieldSemantics.canonicalOrder` (internal) |
 | Cyclic ordering | `resolveFieldSemantics()` → `resolveCyclic()` | `ChannelSemantics.cyclic` |
@@ -1495,7 +1494,6 @@ resolveFieldSemantics(annotation, fieldName, values)
     │     → 'meaningful' | 'arbitrary' | 'contextual'
     │     └── intrinsicDomain[0] > 0? → 'arbitrary' (1-based scale)
     │
-    ├── resolveScaleType(semanticType, values)
     │     → 'linear' | 'log' | 'sqrt' | undefined
     │
     ├── resolveDomainConstraint(semanticType, domain, values)
@@ -2074,10 +2072,7 @@ After this phase, all semantic-type-driven decisions flow through the flat `Chan
     - Visible unit text has no fallback: it requires `annotation.unit`
    - Note: `intrinsicDomain` replaces the old `domain` property for clarity
 
-2. **Scale type auto-detection.** Should we auto-switch to log scale when data spans >2 orders of magnitude? This is powerful but can surprise users. Options:
-   - (a) Never auto-switch; provide `scaleType` as a hint for recommendation only
-   - (b) Auto-switch with a prominent UI indicator ("Log scale applied")
-   - (c) Auto-switch only for specific types (Revenue, Population) where log is commonly expected
+2. **Scale type auto-detection.** *Resolved: never auto-switch.* Log is an author/agent decision (`chartProperties.logScale_x/_y`); Flint only offers the option on wide-range data.
 
 3. **Reversed axis scope.** Rank reversal on Y makes sense, but what about X? A horizontal bump chart with rank on X should also reverse. Should `reversed` be axis-aware or axis-agnostic?
    - Current proposal: axis-agnostic (template/backend decides how to apply)

@@ -525,6 +525,7 @@ export function computeZeroDecision(
     channel: string,
     markType: string,
     values?: number[],
+    intrinsicDomain?: readonly [number, number],
 ): ZeroDecision {
     const isBarLike = ['bar', 'area', 'rect'].includes(markType);
     // A distribution's values are positions too: the box and its spread are the read, not a length.
@@ -533,7 +534,8 @@ export function computeZeroDecision(
     const isLineIndex = (markType === 'line' || markType === 'trail') && channel === 'x';
     const isPositional = ['x', 'y'].includes(channel);
     const entry = getRegistryEntry(semanticType);
-    const zeroClass = getZeroClass(semanticType);
+    // A stated scale that starts above zero (a 1–5 rating) has no meaningful zero.
+    const zeroClass = intrinsicDomain && intrinsicDomain[0] > 0 ? 'arbitrary' : getZeroClass(semanticType);
 
     // A distribution whose values reach or cross zero keeps it in view: the data already spans it.
     if (markType === 'boxplot' && isPositional && values && values.length > 0 && Math.min(...values) <= 0) {

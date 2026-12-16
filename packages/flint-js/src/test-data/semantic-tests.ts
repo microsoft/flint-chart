@@ -215,22 +215,14 @@ function genRankReversedTest(): TestCase {
 }
 
 // ============================================================================
-// 5. Scale type — log scale for Population
-//    Semantic type: "Population"  →  scale.type = "log"
-//    Only triggers when data spans ≥ 4 orders of magnitude (10,000×)
-//    AND the semantic type is in the allow-list (Population, GDP, etc.)
-//
-//    WITHOUT this annotation:
-//      Linear scale compresses small settlements into an invisible band
-//      while megacities dominate. Impossible to compare across 4+ orders.
-//
-//    WITH "Population":
-//      Log scale spreads values evenly — hamlet (500) and megacity (10M)
-//      are both clearly visible and comparable.
+// 5. Scale type — log scale for Population, asked for
+//    Flint never picks log from the data; the chart turns it on with
+//    chartProperties.logScale_y. Hamlet (500) and megacity (10M) are then
+//    both readable instead of the small places collapsing into one band.
 // ============================================================================
 
 function genPopulationLogScaleTest(): TestCase {
-    // 12 places spanning ~20,000× (500 to 10M) to exceed the 10,000× threshold
+    // 12 places spanning ~20,000× (500 to 10M)
     const places = [
         { place: 'Hamlet A',     population: 500,       area_km2: 1 },
         { place: 'Hamlet B',     population: 1200,      area_km2: 3 },
@@ -247,11 +239,10 @@ function genPopulationLogScaleTest(): TestCase {
     ];
 
     return {
-        title: 'Population Log Scale (≥10,000× span)',
+        title: 'Population Log Scale (asked for)',
         description:
-            'Semantic type "Population" applies log scale when data spans ≥ 4 orders ' +
-            'of magnitude (500 to 10M = 20,000×). Only triggers for allow-listed types. ' +
-            'WITHOUT this: linear scale compresses small values into an invisible band.',
+            'Population spans 500 to 10M (20,000×); the chart asks for a log y axis ' +
+            '(logScale_y). Flint never switches to log on its own.',
         tags: ['semantic', 'scaleType', 'log', 'population'],
         chartType: 'Scatter Plot',
         data: places,
@@ -265,6 +256,7 @@ function genPopulationLogScaleTest(): TestCase {
             x: makeEncodingItem('area_km2'),
             y: makeEncodingItem('population'),
         },
+        chartProperties: { logScale_y: true },
     };
 }
 

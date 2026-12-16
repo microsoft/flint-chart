@@ -604,7 +604,8 @@ describe('legend titles', () => {
                 title,
                 encodings: { x, y: 'Mass', color: colorField },
             },
-            theme_spec: house({ axisTitles: 'omit' }, { title: legendTitle } as any),
+            // A key over the x axis's own field is kept here (the house's opt-out), so its title can be read.
+            theme_spec: house({ axisTitles: 'omit' }, { title: legendTitle, suppressWhenAxisNames: false } as any),
         } as any) as any;
     }
 
@@ -614,7 +615,7 @@ describe('legend titles', () => {
             data: { values: values.map((value, index) => ({ [field]: value, Mass: 3000 + index * 400 })) },
             semantic_types: { [field]: semanticType, Mass: 'Amount' },
             chart_spec: { chartType: 'Bar Chart', title: 'Heavier in the west', encodings: { x: field, y: 'Mass', color: field } },
-            theme_spec: house({ axisTitles: 'omit' }, { title: 'whenAmbiguous' }),
+            theme_spec: house({ axisTitles: 'omit' }, { title: 'whenAmbiguous', suppressWhenAxisNames: false }),
         } as any) as any;
     }
 
@@ -640,7 +641,7 @@ describe('legend titles', () => {
             data: { values: PENGUINS },
             semantic_types: { Island: 'City', Species: 'Category', Mass: 'Amount' },
             chart_spec: { chartType: 'Bar Chart', title: 'Heavier in the west', encodings: { x, y: 'Mass', color: 'Species' } },
-            theme_spec: house({ axisTitles: 'always' }, { title: 'whenAmbiguous' }),
+            theme_spec: house({ axisTitles: 'always' }, { title: 'whenAmbiguous', suppressWhenAxisNames: false }),
         } as any).plan.legend.keyInputs?.find(Boolean)?.title;
         expect(keyTitle('Species')).toBeNull();
         expect(keyTitle({ field: 'Species', title: null })).toBe('Species');

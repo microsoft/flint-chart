@@ -11,6 +11,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-16
+
+Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin. A chart never
+hides data silently: what cannot fit is laid out so it reads, or marked on the chart, and reported in
+`_warnings` in a form a host can act on.
+
+### Added
+
+- An `overflow` warning carries the channel, `total` (values there were), `shown` (values drawn) and
+  `needed`, the extent the chart would take to show every value at a readable step (`needed:
+  { height: 980 }`), so a host can give the chart that room and scroll it.
+- A `color-folded` warning when a colour key folds values into "Others (N)", with the folded values
+  in `omitted`, so a host can choose to show them.
+- A small multiple's panel names may take a second line (`facets.header.lines`, 1–3, default 2; a
+  chart's own cap in `chartProperties.facetLabelLines`, `1` never wraps). A name wider than its panel
+  breaks between words, or between CJK characters, and only its last line is cut. Whether the grid
+  takes the line is weighed over every name, the text the cuts lose against a line over every row of
+  panels, so one long name among many stays cut on one line.
+
 ### Changed
 
 - **Breaking (interactions):** A reported mark (`element.value`) names what it shows, where it used
@@ -31,12 +50,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   range (`Score: 25`, in place of `__bin_start` and `__bin_end`). `validate_chart` checks a selector
   against the rows where they hold its fields, and leaves a value the chart computes to be matched
   when the chart draws.
+- Names down a banded y axis are never closer than a line of the least type they may be set in.
+  Names a house holds at their size (`type.minSize`) hold their rows a line apart, and where that
+  leaves fewer rows than the data has, fewer are kept and the rest named in an "…N items omitted"
+  band: 43 keywords at 11 px kept 39 rows 8 px apart, which overlapped, and now keep 22 rows 14 px
+  apart. Names the house lets shrink shrink with their rows, as before. A chart with no theme holds
+  its rows a line of the default least name size (8 px) apart, 10 px, in Vega-Lite and Excel alike.
+  A template that lays out its own rows (Bar Table, Sparkline) keeps its own row height.
+- A minor overflow is kept: where the values miss the room by a little, every value is drawn and the
+  steps tighten (to 85% of the readable step) instead of cutting the last few.
+- Small multiples draw every panel up to 36 (12 rows), each at the least readable panel size, the
+  grid growing past its canvas; a host scales or scrolls it. Past that, the chart says "N more panels
+  not shown" under the grid.
+- A wrapped grid whose last row is short draws its x axis under each column's own last panel, not at
+  the grid's foot under the empty slots, and reserves no height for it in the rows above.
+- A small multiple's deck names one axis, as a single chart's does, where it read "X: rating_bin; Y:
+  count".
+- An ordered numeric field drawn as bands (bin centres at 1.124, 1.375, … 3.875) is ruled at round
+  values across the bands (`1 · 2 · 3 · 4`), where three of its centres were ticked.
+- A field's stated range (`intrinsicDomain`, a 1–10 score) bounds its axis rather than framing it:
+  the axis snaps to an end only where the data comes near it, and a scale that starts above 0 has no
+  zero line. Its ticks fall on round multiples of the step (`2 · 4 · 6 · 8 · 10`), not counted up
+  from the lower end (`1 · 3 · 5 · 7 · 9`).
+- A strip plot with no category axis draws its dots jittered in a band, ruled as a scatter's axis is,
+  and its key moves above or below or wraps before it squeezes the plot.
+- A colour key over the same field as a category axis (dots in rows named by area, coloured by area)
+  is left out, in every house and with no theme: each mark already stands at its name, and past a
+  handful of hues no swatch is told apart. The colours run round the house's palette instead of
+  greying the categories past it, and nothing folds into "Others". A chart of several views keeps the
+  key where one view draws the colour without that axis (a marginal density), as does an arc chart
+  (a rose), whose angles no axis names. `legend.suppressWhenAxisNames: false` keeps it.
+- Flint never chooses a log axis from the data: `chartProperties.logScale_x` / `logScale_y` draw one
+  where the chart asks, and the option is offered on data spanning three or more decades.
+- A scrolled window of rows keeps the whole chart's scale, so bars read the same as it scrolls, and a
+  negative bar's value label stands past its end.
+
 - A dot chart without a theme pads a continuous axis by the dot's radius where a reading sits on the
   axis's end, as a themed chart does, so the outermost dot is no longer cut by the plot's edge. The
   axis's rounded ends and ticks are as before.
 
 ### Fixed
 
+- A panel shorter than a plot keeps its height where a broken title, a house's rule or header band, a
+  source line or a note takes room from the plot. A Sparkline's strips were each raised to 80 px, so
+  the table ran several times its height, and a small multiple's 60 px panels to 80, so its grid ran
+  past its canvas.
+- A rose under a house that leaves out a key restating its axis (Apple, Material, Swiss, Nature, De
+  Stijl, Cartoon) keeps its key: its directions are angles, which no axis names.
 - A radar whose rows hold one axis value draws that one spoke, where it left an empty chart sized as
   a band axis.
 - A chart filtered by a control that shows one value of a field at a time (a year, a group) keeps
@@ -1533,7 +1593,8 @@ Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas p
 - Treated only lowercase `start` and `end` Waterfall Type values as total
   anchors in Vega-Lite; other values now remain floating deltas colored by sign.
 
-[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.2.1...HEAD
+[Unreleased]: https://github.com/microsoft/flint-chart/compare/1.2.2...HEAD
+[1.2.2]: https://github.com/microsoft/flint-chart/compare/1.2.1...1.2.2
 [1.2.1]: https://github.com/microsoft/flint-chart/compare/1.2...1.2.1
 [1.2.0]: https://github.com/microsoft/flint-chart/compare/cd3c6fb0...1.2
 [1.1.1]: https://github.com/microsoft/flint-chart/compare/1.1...cd3c6fb0

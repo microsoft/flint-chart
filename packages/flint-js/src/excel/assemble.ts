@@ -30,6 +30,7 @@ import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-se
 import { localeWarnings } from '../core/calendar-names';
 import { resolvePivotAggregate } from '../core/field-semantics';
 import { categoryOrder, type CategoryOrder } from '../core/channel-decisions';
+import { DEFAULT_LEAST_NAME_SIZE, nameLineStep } from '../core/plan';
 import { computeChannelBudgets, computeLayout, deriveStretchCaps, resolveBaseSize } from '../core/compute-layout';
 import { computeZeroDecision } from '../core/semantic-types';
 import { filterOverflow } from '../core/filter-overflow';
@@ -276,6 +277,11 @@ export function assembleExcel(input: ChartAssemblyInput): ExcelChartSpec {
         ...(input.options ?? {}),
         ...(declaration.paramOverrides ?? {}),
     };
+    // Names down a banded y axis are a line of their least size apart, as Flint's other backends hold them.
+    const yType = declaration.resolvedTypes?.y ?? sem.y?.type;
+    if (layoutOptions.nameStep?.y == null && declaration.axisFlags?.y?.banded === true && (yType === 'nominal' || yType === 'ordinal')) {
+        layoutOptions.nameStep = { ...layoutOptions.nameStep, y: nameLineStep(layoutOptions.minLabelFontSize ?? DEFAULT_LEAST_NAME_SIZE) };
+    }
     Object.assign(layoutOptions, deriveStretchCaps(baseSize, input.chart_spec.canvasSize, layoutOptions));
     const budgets = computeChannelBudgets(sem, declaration, convertedData, baseSize, layoutOptions);
     const markType = OVERFLOW_MARK[flintType];

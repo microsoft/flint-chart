@@ -1,0 +1,417 @@
+{
+ "data": {
+  "values": [
+   {
+    "keyword": "scaling",
+    "n_papers": 514,
+    "mean_conf_weighted_rating": 2.3889,
+    "delta_vs_overall": 0.1888,
+    "likely_accept_share": 0.4163,
+    "likely_reject_share": 0.1848
+   },
+   {
+    "keyword": "video",
+    "n_papers": 1367,
+    "mean_conf_weighted_rating": 2.3439,
+    "delta_vs_overall": 0.1439,
+    "likely_accept_share": 0.3862,
+    "likely_reject_share": 0.1463
+   },
+   {
+    "keyword": "theory",
+    "n_papers": 162,
+    "mean_conf_weighted_rating": 2.2875,
+    "delta_vs_overall": 0.0874,
+    "likely_accept_share": 0.321,
+    "likely_reject_share": 0.284
+   },
+   {
+    "keyword": "diffusion",
+    "n_papers": 1622,
+    "mean_conf_weighted_rating": 2.2813,
+    "delta_vs_overall": 0.0813,
+    "likely_accept_share": 0.3366,
+    "likely_reject_share": 0.2072
+   },
+   {
+    "keyword": "generation",
+    "n_papers": 1977,
+    "mean_conf_weighted_rating": 2.2742,
+    "delta_vs_overall": 0.0741,
+    "likely_accept_share": 0.3247,
+    "likely_reject_share": 0.1917
+   },
+   {
+    "keyword": "distillation",
+    "n_papers": 932,
+    "mean_conf_weighted_rating": 2.2651,
+    "delta_vs_overall": 0.065,
+    "likely_accept_share": 0.3144,
+    "likely_reject_share": 0.1888
+   },
+   {
+    "keyword": "world",
+    "n_papers": 1156,
+    "mean_conf_weighted_rating": 2.2634,
+    "delta_vs_overall": 0.0634,
+    "likely_accept_share": 0.3175,
+    "likely_reject_share": 0.2301
+   },
+   {
+    "keyword": "attention",
+    "n_papers": 697,
+    "mean_conf_weighted_rating": 2.2596,
+    "delta_vs_overall": 0.0596,
+    "likely_accept_share": 0.3501,
+    "likely_reject_share": 0.2353
+   },
+   {
+    "keyword": "reinforcement",
+    "n_papers": 1177,
+    "mean_conf_weighted_rating": 2.2543,
+    "delta_vs_overall": 0.0543,
+    "likely_accept_share": 0.3059,
+    "likely_reject_share": 0.2141
+   },
+   {
+    "keyword": "transformers",
+    "n_papers": 447,
+    "mean_conf_weighted_rating": 2.254,
+    "delta_vs_overall": 0.0539,
+    "likely_accept_share": 0.349,
+    "likely_reject_share": 0.2729
+   },
+   {
+    "keyword": "image",
+    "n_papers": 915,
+    "mean_conf_weighted_rating": 2.2513,
+    "delta_vs_overall": 0.0513,
+    "likely_accept_share": 0.3235,
+    "likely_reject_share": 0.1978
+   },
+   {
+    "keyword": "latent",
+    "n_papers": 994,
+    "mean_conf_weighted_rating": 2.2489,
+    "delta_vs_overall": 0.0488,
+    "likely_accept_share": 0.326,
+    "likely_reject_share": 0.2414
+   },
+   {
+    "keyword": "data",
+    "n_papers": 916,
+    "mean_conf_weighted_rating": 2.2485,
+    "delta_vs_overall": 0.0485,
+    "likely_accept_share": 0.3013,
+    "likely_reject_share": 0.2413
+   },
+   {
+    "keyword": "agentic",
+    "n_papers": 813,
+    "mean_conf_weighted_rating": 2.2453,
+    "delta_vs_overall": 0.0452,
+    "likely_accept_share": 0.2977,
+    "likely_reject_share": 0.1993
+   },
+   {
+    "keyword": "policy",
+    "n_papers": 742,
+    "mean_conf_weighted_rating": 2.241,
+    "delta_vs_overall": 0.0409,
+    "likely_accept_share": 0.3005,
+    "likely_reject_share": 0.2493
+   },
+   {
+    "keyword": "visual",
+    "n_papers": 1215,
+    "mean_conf_weighted_rating": 2.2341,
+    "delta_vs_overall": 0.0341,
+    "likely_accept_share": 0.3292,
+    "likely_reject_share": 0.1959
+   },
+   {
+    "keyword": "llms",
+    "n_papers": 863,
+    "mean_conf_weighted_rating": 2.2336,
+    "delta_vs_overall": 0.0335,
+    "likely_accept_share": 0.3198,
+    "likely_reject_share": 0.2387
+   },
+   {
+    "keyword": "optimization",
+    "n_papers": 1417,
+    "mean_conf_weighted_rating": 2.2312,
+    "delta_vs_overall": 0.0311,
+    "likely_accept_share": 0.2922,
+    "likely_reject_share": 0.2449
+   },
+   {
+    "keyword": "agents",
+    "n_papers": 2312,
+    "mean_conf_weighted_rating": 2.2151,
+    "delta_vs_overall": 0.0151,
+    "likely_accept_share": 0.3041,
+    "likely_reject_share": 0.2587
+   },
+   {
+    "keyword": "training",
+    "n_papers": 983,
+    "mean_conf_weighted_rating": 2.2136,
+    "delta_vs_overall": 0.0136,
+    "likely_accept_share": 0.2909,
+    "likely_reject_share": 0.2401
+   },
+   {
+    "keyword": "benchmark",
+    "n_papers": 837,
+    "mean_conf_weighted_rating": 2.2097,
+    "delta_vs_overall": 0.0097,
+    "likely_accept_share": 0.2772,
+    "likely_reject_share": 0.2378
+   },
+   {
+    "keyword": "multimodal",
+    "n_papers": 1245,
+    "mean_conf_weighted_rating": 2.2074,
+    "delta_vs_overall": 0.0074,
+    "likely_accept_share": 0.2787,
+    "likely_reject_share": 0.2104
+   },
+   {
+    "keyword": "reasoning",
+    "n_papers": 2031,
+    "mean_conf_weighted_rating": 2.1977,
+    "delta_vs_overall": -0.0024,
+    "likely_accept_share": 0.2742,
+    "likely_reject_share": 0.2546
+   },
+   {
+    "keyword": "transformer",
+    "n_papers": 263,
+    "mean_conf_weighted_rating": 2.1923,
+    "delta_vs_overall": -0.0077,
+    "likely_accept_share": 0.2814,
+    "likely_reject_share": 0.3308
+   },
+   {
+    "keyword": "alignment",
+    "n_papers": 757,
+    "mean_conf_weighted_rating": 2.1923,
+    "delta_vs_overall": -0.0077,
+    "likely_accept_share": 0.2655,
+    "likely_reject_share": 0.2404
+   },
+   {
+    "keyword": "large",
+    "n_papers": 901,
+    "mean_conf_weighted_rating": 2.1856,
+    "delta_vs_overall": -0.0145,
+    "likely_accept_share": 0.2475,
+    "likely_reject_share": 0.2297
+   },
+   {
+    "keyword": "llm",
+    "n_papers": 2125,
+    "mean_conf_weighted_rating": 2.1755,
+    "delta_vs_overall": -0.0245,
+    "likely_accept_share": 0.2612,
+    "likely_reject_share": 0.2687
+   },
+   {
+    "keyword": "privacy",
+    "n_papers": 138,
+    "mean_conf_weighted_rating": 2.1749,
+    "delta_vs_overall": -0.0252,
+    "likely_accept_share": 0.2536,
+    "likely_reject_share": 0.2464
+   },
+   {
+    "keyword": "memory",
+    "n_papers": 1264,
+    "mean_conf_weighted_rating": 2.1687,
+    "delta_vs_overall": -0.0313,
+    "likely_accept_share": 0.265,
+    "likely_reject_share": 0.2816
+   },
+   {
+    "keyword": "adaptive",
+    "n_papers": 1034,
+    "mean_conf_weighted_rating": 2.1633,
+    "delta_vs_overall": -0.0368,
+    "likely_accept_share": 0.2582,
+    "likely_reject_share": 0.2766
+   },
+   {
+    "keyword": "language",
+    "n_papers": 2318,
+    "mean_conf_weighted_rating": 2.1588,
+    "delta_vs_overall": -0.0413,
+    "likely_accept_share": 0.2459,
+    "likely_reject_share": 0.2808
+   },
+   {
+    "keyword": "adaptation",
+    "n_papers": 758,
+    "mean_conf_weighted_rating": 2.1538,
+    "delta_vs_overall": -0.0462,
+    "likely_accept_share": 0.2507,
+    "likely_reject_share": 0.2968
+   },
+   {
+    "keyword": "graph",
+    "n_papers": 753,
+    "mean_conf_weighted_rating": 2.1512,
+    "delta_vs_overall": -0.0488,
+    "likely_accept_share": 0.2311,
+    "likely_reject_share": 0.2948
+   },
+   {
+    "keyword": "representation",
+    "n_papers": 800,
+    "mean_conf_weighted_rating": 2.1498,
+    "delta_vs_overall": -0.0503,
+    "likely_accept_share": 0.2512,
+    "likely_reject_share": 0.2838
+   },
+   {
+    "keyword": "agent",
+    "n_papers": 1032,
+    "mean_conf_weighted_rating": 2.1385,
+    "delta_vs_overall": -0.0615,
+    "likely_accept_share": 0.2267,
+    "likely_reject_share": 0.2946
+   },
+   {
+    "keyword": "control",
+    "n_papers": 712,
+    "mean_conf_weighted_rating": 2.1362,
+    "delta_vs_overall": -0.0638,
+    "likely_accept_share": 0.2346,
+    "likely_reject_share": 0.3188
+   },
+   {
+    "keyword": "detection",
+    "n_papers": 930,
+    "mean_conf_weighted_rating": 2.1361,
+    "delta_vs_overall": -0.0639,
+    "likely_accept_share": 0.2462,
+    "likely_reject_share": 0.2742
+   },
+   {
+    "keyword": "federated",
+    "n_papers": 432,
+    "mean_conf_weighted_rating": 2.1344,
+    "delta_vs_overall": -0.0656,
+    "likely_accept_share": 0.2338,
+    "likely_reject_share": 0.3079
+   },
+   {
+    "keyword": "safety",
+    "n_papers": 381,
+    "mean_conf_weighted_rating": 2.1276,
+    "delta_vs_overall": -0.0724,
+    "likely_accept_share": 0.2152,
+    "likely_reject_share": 0.3045
+   },
+   {
+    "keyword": "prediction",
+    "n_papers": 931,
+    "mean_conf_weighted_rating": 2.0982,
+    "delta_vs_overall": -0.1018,
+    "likely_accept_share": 0.2202,
+    "likely_reject_share": 0.3222
+   },
+   {
+    "keyword": "causal",
+    "n_papers": 510,
+    "mean_conf_weighted_rating": 2.0864,
+    "delta_vs_overall": -0.1136,
+    "likely_accept_share": 0.2235,
+    "likely_reject_share": 0.3667
+   },
+   {
+    "keyword": "fairness",
+    "n_papers": 45,
+    "mean_conf_weighted_rating": 2.0265,
+    "delta_vs_overall": -0.1735,
+    "likely_accept_share": 0.2222,
+    "likely_reject_share": 0.3333
+   },
+   {
+    "keyword": "interpretability",
+    "n_papers": 60,
+    "mean_conf_weighted_rating": 2.0154,
+    "delta_vs_overall": -0.1846,
+    "likely_accept_share": 0.2167,
+    "likely_reject_share": 0.4167
+   }
+  ]
+ },
+ "semantic_types": {
+  "keyword": "Category",
+  "n_papers": "Count",
+  "mean_conf_weighted_rating": {
+   "semanticType": "Score",
+   "intrinsicDomain": [
+    1,
+    5
+   ]
+  },
+  "delta_vs_overall": {
+   "semanticType": "PercentageChange",
+   "divergingMidpoint": 0,
+   "colors": {
+    "negative": "negative",
+    "positive": "positive"
+   }
+  },
+  "likely_accept_share": {
+   "semanticType": "Percentage",
+   "intrinsicDomain": [
+    0,
+    1
+   ]
+  },
+  "likely_reject_share": {
+   "semanticType": "Percentage",
+   "intrinsicDomain": [
+    0,
+    1
+   ]
+  }
+ },
+ "chart_spec": {
+  "chartType": "Bar Chart",
+  "encodings": {
+   "x": {
+    "field": "delta_vs_overall",
+    "type": "quantitative"
+   },
+   "y": {
+    "field": "keyword",
+    "type": "nominal",
+    "sortOrder": "descending",
+    "sortBy": "x"
+   },
+   "color": {},
+   "detail": {},
+   "opacity": {},
+   "column": {},
+   "row": {}
+  },
+  "title": "Title keywords vs. confidence-weighted rating, deviation from average",
+  "baseSize": {
+   "width": 400,
+   "height": 300
+  },
+  "canvasSize": {
+   "width": 600,
+   "height": 450
+  }
+ },
+ "options": {
+  "addTooltips": false,
+  "maxStretch": 1.5
+ },
+ "theme_spec": "datawrapper"
+}

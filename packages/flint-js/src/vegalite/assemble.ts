@@ -77,7 +77,9 @@ import { vegaLiteDepartures } from './honour';
 import type { PlanDeparture } from '../core/honour';
 import { escapeVlFieldName } from './field-name';
 import type { CategoryOrder } from '../core/channel-decisions';
-import { templateStatesAxisLabels, vlApplyLayoutToSpec, vlApplyTooltips, vlFinalizeTemporalAxes, vlHideEmptyFacetLabels, vlListTooltipFields } from './instantiate-spec';
+import { vlSetHeaderLines } from './header-lines';
+import { vlLabelShortRowColumns } from './short-row-axes';
+import { templateStatesAxisLabels, vlApplyLayoutToSpec, vlApplyTooltips, vlFinalizeTemporalAxes, vlListTooltipFields } from './instantiate-spec';
 import { normalizeChartProperties } from '../core/normalize-properties';
 import { resolveChartDefaults, resolveCompileDefaults, resolveGeometry, resolveValueLabelChoice } from '../core/theme/ground';
 import { resolveThemeSpec } from '../core/theme/presets';
@@ -123,6 +125,7 @@ import { heightAfterTitle, type TitlePlan } from '../core/title-plan';
 const UNTHEMED_TITLE_OFFSET = 10;
 
 const VEGA_LITE_LAYOUT: BackendLayoutProfile = {
+    shortRowLabels: true,
     spellField: (name) => escapeVlFieldName(name),
     measureText: rendererTextMeasurer,
     defaults: {
@@ -714,7 +717,6 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     vlFinalizeTemporalAxes(vgObj, instantiateContext);
     // A dot has a radius whatever the house; a themed chart padded its dot scales as it realized.
     if (!themeSpec) padScaleForDots(vgObj, plan.points, values);
-    vlHideEmptyFacetLabels(vgObj, values);
     // A stacked time axis's second row, which the plan gave room for, comes out of the plot.
     if (plan.axisLabels.x.timeRowRoom) takeFromPlotHeight(vgObj, plan.axisLabels.x.timeRowRoom);
     vlWriteKeyLayout(vgObj, plan.legend, plan.plot, plan.layout, VEGA_LITE_LAYOUT.measureText!);
@@ -728,6 +730,9 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     vlReserveReferenceGutter(vgObj, plan.options.referenceLabels, plan.axisLabels, VEGA_LITE_LAYOUT.measureText!, plan.plot);
     vlHideAuthoredAxes(vgObj, encodings);
     vlDropSignsTheTitleSays(vgObj);
+    // A wrapped grid's short last row: each column's axis under its own last panel.
+    vlLabelShortRowColumns(vgObj, plan.shortRowAxes);
+    vlSetHeaderLines(vgObj, plan.headerLines);
     // Last: the title and the top margin are final.
     placeRulesBelowTitle(vgObj);
     const plotAsPlanned = plotSizeFields(vgObj) === plannedPlotSize;

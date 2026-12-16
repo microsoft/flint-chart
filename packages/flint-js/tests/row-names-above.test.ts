@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import { compile } from 'vega-lite';
 import { parse, View } from 'vega';
 import { vegaLiteStages } from '../src/vegalite/assemble';
+import type { ChartAssemblyInput } from '../src/core/types';
 import { rowNamesGeometry, rowNamesLeastStep } from '../src/core/plan';
 
 /**
@@ -73,6 +74,36 @@ describe('names above their bars', () => {
             // The names start where the bars do (the bars carry a hairline outline).
             expect(Math.abs(own.x1 - rect.x1)).toBeLessThanOrEqual(2);
         });
+    });
+
+    it('keep the mixed-sign zero rule only when names stand beside the bars', async () => {
+        const input: ChartAssemblyInput = {
+            data: { values: [
+                { category: 'Department Stores (excl. leased)', dec_lift_pct: -1.1937717701 },
+                { category: 'Electronic Shopping & Mail-Order', dec_lift_pct: 4.5611932045 },
+                { category: 'Food Services & Drinking Places', dec_lift_pct: 2.4687084718 },
+                { category: 'Gasoline Stations', dec_lift_pct: 0.9138998465 },
+                { category: 'Sporting Goods, Hobby, Book & Music Stores', dec_lift_pct: 51.4274171829 },
+            ] },
+            semantic_types: { category: 'Category', dec_lift_pct: { semanticType: 'PercentageChange', unit: '%' } },
+            chart_spec: {
+                chartType: 'Bar Chart',
+                encodings: { x: { field: 'dec_lift_pct' }, y: { field: 'category', sortOrder: 'descending', sortBy: 'y' } },
+                title: 'Hobby, sporting goods and book stores see by far the biggest holiday spike',
+                subtitle: '% December 2024 sales exceed the average of other 2024 months, by category',
+                baseSize: { width: 400, height: 300 }, canvasSize: { width: 600, height: 450 },
+            },
+            options: { addTooltips: true, maxStretch: 1.5 },
+            theme_spec: 'datawrapper',
+        };
+        const { spec } = vegaLiteStages(input);
+        const zeroRule = (unit: any) => unit.mark?.type === 'rule' && unit.encoding?.x?.datum === 0;
+        expect((await drawn(spec)).names).toHaveLength(5);
+        expect(spec.layer.some(zeroRule)).toBe(false);
+        const beside = vegaLiteStages({
+            ...input, theme_spec: { extends: 'datawrapper', labels: { rowNames: 'beside' } },
+        });
+        expect(beside.spec.layer.some(zeroRule)).toBe(true);
     });
 
     it('take no rule up the zero line where the house runs its gridlines on into the label gutter', () => {

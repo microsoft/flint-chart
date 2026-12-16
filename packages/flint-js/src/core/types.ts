@@ -188,7 +188,7 @@ export interface ChannelSemantics {
      * Present only on 'x' and 'y' channels with type 'quantitative'.
      */
     zero?: ZeroDecision;
-    /** Recommended scale type */
+    /** Scale type — log/symlog only when the chart asks (chartProperties.logScale_x/_y). */
     scaleType?: 'linear' | 'log' | 'sqrt' | 'symlog';
     /** Whether to apply "nice" rounding to domain endpoints */
     nice?: boolean;
@@ -1316,6 +1316,17 @@ export interface ChartWarning {
     /** Optional: which channel(s) or field(s) triggered the warning */
     channel?: string;
     field?: string;
+    /**
+     * Optional, on an `overflow` (values cut from an axis, panels dropped from a grid) and on a
+     * `color-folded` key: how many values there were, how many the chart shows, and, where the chart
+     * could show them all at the readable step it drew, the width or height in px the whole drawing
+     * would need — for the host to give the chart that room (and scroll it) rather than lose values.
+     */
+    total?: number;
+    shown?: number;
+    needed?: { width?: number; height?: number };
+    /** Optional, on `color-folded`: the values folded into the key's "Others" entry. */
+    omitted?: readonly unknown[];
     /** Optional: on an update the chart applied only in part, its id and what it left out. */
     update?: {
         id: string;
@@ -1822,6 +1833,24 @@ export interface AssembleOptions {
      * bands for their labels.
      */
     labelStep?: { x?: number; y?: number };
+    /**
+     * Internal: the least band a banded axis that names every band takes — a name's line and a little
+     * air — so neighbouring names never overlap. It floors the step and the overflow budget alike:
+     * where the axis cannot give each value that much, fewer values are kept. The plan sets it from
+     * the axis label font.
+     */
+    nameStep?: { x?: number; y?: number };
+    /**
+     * Internal: the template lays out its own grid of strips (a Sparkline, a Bar Table), so the facet
+     * budget only counts its rows: no panel is held at the least panel size.
+     */
+    selfLaidGrid?: boolean;
+    /**
+     * Internal: the rows the measure's scale, and its value labels' sides, are planned from where the
+     * rows drawn are a window over more — a cut axis the host scrolls. Every window keeps the whole
+     * chart's scale, and a bar a scroll brings in below zero gets its label past its own end.
+     */
+    scaleRows?: readonly any[];
     /**
      * Internal: value labels too wide for their band are shortened in the house's compact style. A
      * house that compacts sparingly does so only once wider bands could not hold them; the plan sets it then.

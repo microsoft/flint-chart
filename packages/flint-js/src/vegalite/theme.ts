@@ -1853,6 +1853,7 @@ function applyZeroRule(spec: any, d: DesignDecisions, table: any[], zeroClasses:
             const color = light ? mixHex(d.surface.plot ?? d.surface.canvas ?? '#ffffff', zero.color, LANDMARK_LIGHT, zero.color) : zero.color;
             const gutter = ruleIntoGutter(spec, d, channel);
             const rule = {
+                __themeSynthetic: true,
                 data: { values: [{}] },
                 mark: {
                     type: 'rule',
@@ -2414,6 +2415,11 @@ function observedTicks(
     // reader looks for "now".
     const widest = Math.max(...values.map((v) => String(v).length));
     const room = Math.max(2, Math.min(most ?? Infinity, Math.floor(span / (widest * fontSize * 0.6 + 10))));
+    // Values spaced by a step but standing between its multiples — bin centres at 1.125, 1.375, … —
+    // are not a ruler: ticked at a few of them they read 1.124 · 2.625 · 3.875. The axis is ruled
+    // at round values across the bands instead.
+    const offGrid = roundRulerFor(values, span, fontSize);
+    if (offGrid) return offGrid;
     return everyKth(values, room);
 }
 
@@ -2437,6 +2443,68 @@ function everyKth<T>(values: T[], room: number): T[] {
 }
 
 const DAY_MS = 86400000;
+
+/**
+ * Round ticks for numeric observations spaced by a step but off its multiples (bin centres), on the
+ * smallest 1-2-2.5-5 step whose labels fit the span, within the bands the observations stand in.
+ * Undefined where the observations are on their step's multiples (Olympic years), and ticked at them.
+ */
+/**
+ * Round ticks for numeric observations spaced by a step but off its multiples (bin centres): they
+ * stand in for a label on every band, which would not fit, so the densest round step whose labels
+ * stand apart is taken — spaced by the labels, not a gridline's density. The ruler always marks
+ * where it starts and ends. Where no round step fits, the two ends and the middle; the ends alone
+ * only where three labels cannot stand. Undefined where the observations are on their step's
+ * multiples (Olympic years), and ticked at them.
+ */
+function roundRulerFor(values: any[], span: number, fontSize: number): number[] | undefined {
+    const nums = values.map(Number);
+    if (nums.length < 3 || !nums.every(Number.isFinite)) return undefined;
+    let gap = Infinity;
+    for (let i = 1; i < nums.length; i++) gap = Math.min(gap, nums[i] - nums[i - 1]);
+    if (!(gap > 0)) return undefined;
+    const onGrid = nums.every((n) => Math.abs(n / gap - Math.round(n / gap)) < 0.02);
+    if (onGrid) return undefined;
+    const lo = nums[0] - gap / 2;
+    const hi = nums[nums.length - 1] + gap / 2;
+    const clean = (n: number) => Number(n.toPrecision(12));
+    // Labels stand apart where each centre is a label's width and a 0.6 em gap from the next.
+    const labelWidth = (tick: number) => String(tick).length * fontSize * 0.6;
+    const separation = Math.round(fontSize * 0.6);
+    const fits = (ticks: number[]) => {
+        if (ticks.length < 2) return true;
+        const pitch = span * (ticks[1] - ticks[0]) / (hi - lo);
+        const widest = Math.max(...ticks.map(labelWidth));
+        return pitch >= widest + separation;
+    };
+    const marksEnds = (ticks: number[]) => ticks.length >= 2
+        && ticks[0] <= nums[0] + gap + 1e-9 && ticks[ticks.length - 1] >= nums[nums.length - 1] - gap - 1e-9;
+    for (let power = Math.floor(Math.log10(gap)) - 1; power <= Math.ceil(Math.log10(hi - lo)) + 1; power++) {
+        for (const m of [1, 2, 2.5, 5]) {
+            const step = m * 10 ** power;
+            if (step < gap - 1e-9) continue;
+            const ticks: number[] = [];
+            for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + 1e-9; k++) ticks.push(clean(k * step));
+            if (ticks.length < 2) break;
+            if (marksEnds(ticks) && fits(ticks)) return ticks;
+        }
+    }
+    // No round step marks both ends and fits: the ends, each rounded as far as keeps it within its
+    // own band (1.124 → 1, 3.875 → 4), and the middle between them where three labels stand apart.
+    const roundEnd = (value: number) => {
+        for (const unit of [10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.01]) {
+            const rounded = clean(Math.round(value / unit) * unit);
+            if (Math.abs(rounded - value) <= gap / 2 + 1e-9) return rounded;
+        }
+        return value;
+    };
+    const ends = [roundEnd(nums[0]), roundEnd(nums[nums.length - 1])];
+    if (!(ends[0] < ends[1])) return undefined;
+    const middle = clean((ends[0] + ends[1]) / 2);
+    const three = [ends[0], middle, ends[1]];
+    const pitch = span / 2;
+    return pitch >= Math.max(...three.map(labelWidth)) + separation ? three : ends;
+}
 const MONTH_MS = 30.44 * DAY_MS;
 const YEAR_MS = 365.25 * DAY_MS;
 
@@ -4258,6 +4326,14 @@ function statusRange(
     return { domain, range: range as string[], roles };
 }
 
+/** Whether a colour's field is a category position axis's of the same view. */
+function restatesAxis(node: any, enc: any): boolean {
+    return (['x', 'y'] as const).some((channel) => {
+        const axis = node?.encoding?.[channel];
+        return axis?.field === enc.field && (axis.type === 'nominal' || axis.type === 'ordinal');
+    });
+}
+
 /** One ink per value: its bound ink, else the next of the palette (which never holds a bound ink). */
 function boundPalette(values: unknown[], s: DesignDecisions['series']): string[] {
     let next = 0;
@@ -4277,11 +4353,15 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
     // so summing one layer's data would desync them. Only merge when the spec
     // is a single view.
     const composed = !!(spec?.layer || spec?.concat || spec?.hconcat || spec?.vconcat || spec?.facet || spec?.spec);
-    /** The house's indexed set, extended to `n` positions with the overflow ink. */
-    const palette = (n: number): string[] => {
+    /**
+     * The house's indexed set, extended to `n` positions with the overflow ink; or, where the colour
+     * restates a category axis (each mark already stands at its name, and no key is drawn), run round
+     * the set again, as no reader looks a colour up.
+     */
+    const palette = (n: number, cycle = false): string[] => {
         const out = s.categorical.slice(0, n);
         while (out.length < n) {
-            out.push(s.overflow ?? s.categorical[out.length % Math.max(1, s.categorical.length)] ?? s.single);
+            out.push((cycle ? undefined : s.overflow) ?? s.categorical[out.length % Math.max(1, s.categorical.length)] ?? s.single);
         }
         return out.length ? out : [s.single];
     };
@@ -4458,7 +4538,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                     `the order of \`${enc.field}\` is set by another channel, so its values cannot be matched to the house's bound inks — the palette is used by position`);
                 saidUnbound = true;
             }
-            setColorRange(enc, palette(need));
+            setColorRange(enc, palette(need, restatesAxis(node, enc) && (!legend || plannedKeyFor(legend.keys, channel, enc)?.show === false)));
         }
     });
 

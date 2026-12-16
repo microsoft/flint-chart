@@ -1,0 +1,103 @@
+{
+ "data": {
+  "values": [
+   {
+    "customer": "18000195062\n成都市正牌科技有限公司（客户）",
+    "amount": 753846
+   },
+   {
+    "customer": "13980012345\n四川省天府新区建设投资集团有限公司",
+    "amount": 426087
+   },
+   {
+    "customer": "02887654321\n重庆市渝中区小面餐饮管理有限公司",
+    "amount": 296970
+   },
+   {
+    "customer": "13512345678\n深圳市南山区腾飞电子商务有限公司",
+    "amount": 227907
+   },
+   {
+    "customer": "18611112222\n北京市海淀区中关村软件园",
+    "amount": 184906
+   },
+   {
+    "customer": "13800138000\n上海浦东新区陆家嘴金融贸易公司",
+    "amount": 155556
+   },
+   {
+    "customer": "15900001111\n广州市天河区珠江新城物业",
+    "amount": 134247
+   },
+   {
+    "customer": "17722223333\n杭州市西湖区龙井茶叶合作社",
+    "amount": 118072
+   },
+   {
+    "customer": "13633334444\n武汉市江汉区汉正街小商品",
+    "amount": 105376
+   },
+   {
+    "customer": "18844445555\n西安市雁塔区大雁塔文化旅游",
+    "amount": 95146
+   },
+   {
+    "customer": "13755556666\n南京市鼓楼区科技有限公司（客户）",
+    "amount": 86726
+   },
+   {
+    "customer": "15066667777\n长沙市岳麓区湘江新区开发",
+    "amount": 79675
+   },
+   {
+    "customer": "18177778888\n天津市滨海新区港口物流集团",
+    "amount": 73684
+   },
+   {
+    "customer": "13288889999\n苏州工业园区纳米科技有限公司",
+    "amount": 68531
+   },
+   {
+    "customer": "19900001234\n青岛市市南区海洋渔业公司",
+    "amount": 64052
+   }
+  ]
+ },
+ "semantic_types": {
+  "customer": "Category",
+  "amount": {
+   "semanticType": "Amount",
+   "unit": "¥"
+  }
+ },
+ "chart_spec": {
+  "chartType": "Bar Chart",
+  "encodings": {
+   "x": {
+    "field": "amount"
+   },
+   "y": {
+    "field": "customer",
+    "sortBy": "x",
+    "sortOrder": "descending"
+   }
+  },
+  "title": "Top customers by amount",
+  "baseSize": {
+   "width": 400,
+   "height": 300
+  },
+  "canvasSize": {
+   "width": 600,
+   "height": 450
+  },
+  "chartProperties": {
+   "showValueLabels": true
+  }
+ },
+ "options": {
+  "addTooltips": false,
+  "maxStretch": 1.5
+ },
+ "theme_spec": "datawrapper"
+}

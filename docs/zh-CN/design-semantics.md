@@ -468,7 +468,6 @@ function normalizeAnnotation(
 | Number format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.format` |
 | Tooltip format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.tooltipFormat` |
 | Aggregation default | `resolveFieldSemantics()` → `resolveAggregationDefault()` | `ChannelSemantics.aggregationDefault` |
-| Scale type | `resolveFieldSemantics()` → `resolveScaleType()` | `ChannelSemantics.scaleType` |
 | Domain constraint | `resolveFieldSemantics()` → `resolveDomainConstraint()` | `ChannelSemantics.domainConstraint` |
 | Canonical order | `resolveFieldSemantics()` → `resolveCanonicalOrder()` | 从 `FieldSemantics` 提升 |
 | Cyclic ordering | `resolveFieldSemantics()` → `resolveCyclic()` | `ChannelSemantics.cyclic` |
@@ -505,7 +504,6 @@ function resolveFieldSemantics(
 - `resolveFormat(semanticType, unit, fieldName, values)` → `FormatSpec` + tooltip；`detectPrecision(values)` 用于数据驱动小数位
 - `resolveAggregationDefault(semanticType)` → sum / average / undefined
 - `resolveZeroBaseline(semanticType, domain)` → meaningful / arbitrary / contextual
-- `resolveScaleType(semanticType, values)` → linear / log / sqrt（依赖数据）
 - `resolveDomainConstraint(semanticType, domain, values)` → annotation > type-intrinsic > data-inferred
 - `resolveCanonicalOrder(semanticType, sortOrder, values)` → annotation 或内置
 - `resolveCyclic(semanticType)` → boolean
@@ -696,15 +694,7 @@ interface CompilerOptions {
 
 ## §5.3 比例尺、域与刻度
 
-**比例尺类型**（构建器中依赖数据）：
-
-| Condition | Scale | Example |
-|---|---|---|
-| Measure + >2 orders of magnitude | `log` | Revenue $1K–$1B |
-| Measure + long tail (skew > 2) | `sqrt` | Population |
-| Signed + wide range | `symlog` | Profit −$10M to +$500M |
-| Percentage (0–100) | `linear` | Completion rate |
-| Default quantitative | `linear` | — |
+**比例尺类型**：除非图表要求，始终为线性。Flint 不会依据数据自动切换为对数：对数轴把读法从差值变为比值，这是作者的决定。`chartProperties.logScale_x` / `logScale_y`（true）在位置轴上开启（数据含 0 时为 symlog）；数据跨越 ≥ 3 个数量级时提供该选项。
 
 **域约束** — 有效域 = 内在边界与数据范围的并集。软域从不裁剪合法离群值：
 
