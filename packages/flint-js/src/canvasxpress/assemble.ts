@@ -89,16 +89,20 @@ export function labelRowFit(
     return { height: grown, fontSize: Math.max(BACKEND_MIN_LABEL_SIZE, Math.min(label, fits)) };
 }
 
-/** The planned type sizes, in place of the engine's canvas-scaled ones. */
-function plannedFonts(layout: LayoutResult): Record<string, unknown> {
-    const label = Math.min(layout.xLabel.fontSize, layout.yLabel.fontSize);
+/**
+ * The planned type sizes, in place of the engine's canvas-scaled ones. A layout the engine draws
+ * has no Flint axes, so its labels take the size before crowded bands shrank it.
+ */
+function plannedFonts(layout: LayoutResult, engineLaidOut = false): Record<string, unknown> {
+    const banded = Math.min(layout.xLabel.fontSize, layout.yLabel.fontSize);
+    const label = engineLaidOut ? (layout.tickBase ?? banded) : banded;
     const title = layout.titleFontSize;
     const legend = layout.legendFontSize;
     return {
         autoScaleFont: false,
         maxTextSize: title + 1,
-        smpTextFontSize: label, xAxisTextFontSize: label, yAxisTextFontSize: label,
-        smpTitleFontSize: title, xAxisTitleFontSize: title, yAxisTitleFontSize: title,
+        smpTextFontSize: label, xAxisTextFontSize: label, yAxisTextFontSize: label, zAxisTextFontSize: label,
+        smpTitleFontSize: title, xAxisTitleFontSize: title, yAxisTitleFontSize: title, zAxisTitleFontSize: title,
         legendTextFontSize: legend, legendTitleFontSize: legend,
     };
 }
@@ -259,8 +263,8 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
     }
 
     plannedColors(spec, ctx);
+    spec.config = { ...plannedFonts(layout, engineLaidOut), ...spec.config };
     if (!engineLaidOut) {
-        spec.config = { ...plannedFonts(layout), ...spec.config };
         plannedValueAxes(spec, ctx, template.markCognitiveChannel === 'length' || template.markCognitiveChannel === 'area');
         plannedBandLabels(spec, layout);
     }
@@ -289,7 +293,7 @@ export function assembleCanvasXpress(input: ChartAssemblyInput): CanvasXpressSpe
         spec._height = Math.round(Math.max(baseSize.height, plot.height * panels.rows) + key.bottom);
         spec._height += titleBlock(spec._width).height;
         if (spec._labelRows) {
-            const fonts = plannedFonts(layout);
+            const fonts = plannedFonts(layout, true);
             const fit = labelRowFit(spec._labelRows, spec._height, fonts.smpTextFontSize as number, box.height);
             spec._height = fit.height;
             spec.config = { ...spec.config, ...fonts, smpTextFontSize: fit.fontSize, varTextFontSize: fit.fontSize };

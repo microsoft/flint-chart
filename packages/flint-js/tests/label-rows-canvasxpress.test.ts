@@ -54,10 +54,17 @@ describe('CanvasXpress labelled rows', () => {
     expect(spec.config.smpTextFontSize).toBe(BACKEND_MIN_LABEL_SIZE);
   });
 
-  it('leaves UpSet to the engine', () => {
+  it('gives UpSet the planned fonts and keeps its size', () => {
     const spec = assembleCanvasXpress(toInput(genUpSetTests()[0], { width: 380, height: 260 })) as any;
     expect(spec._labelRows).toBeUndefined();
-    expect(spec.config.autoScaleFont).toBeUndefined();
+    expect(spec.config.autoScaleFont).toBe(false);
+    expect(spec.config.smpTextFontSize).toBeGreaterThanOrEqual(BACKEND_MIN_LABEL_SIZE);
     expect(spec._height).toBe(260);
+  });
+
+  it('labels an engine layout at the size before crowded bands shrank it', () => {
+    const upset = assembleCanvasXpress(toInput(genUpSetTests()[0], { width: 380, height: 260 })) as any;
+    const onco = assembleCanvasXpress(toInput(genOncoprintTests()[0], { width: 380, height: 260 })) as any;
+    expect(upset.config.smpTextFontSize).toBe(onco.config.smpTextFontSize);
   });
 });
