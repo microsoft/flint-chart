@@ -128,6 +128,20 @@ export interface SpacingRulerInputs {
     /** Data units past each end where ticks still fall inside the drawn scale, as a dot's padding opens it. */
     overhang?: number;
     /**
+     * Where a scale of points both of whose ends are set starts (a 1–5 rating's 1): a step that divides
+     * its span counts from there, so both ends are named (1 · 3 · 5, not 2 · 4). Never on a scale that
+     * crosses zero, which keeps its zero guide. Unset, steps count from zero.
+     */
+    origin?: number;
+    /**
+     * Whether the axis is a scale of points (a 1–5 rating's whole points), each a value a reader may
+     * look up: it names as many as the house's density band holds, its guides no closer than
+     * `leastSpacing`, rather than the step nearest the spacing.
+     */
+    points?: boolean;
+    /** The fewest px between guides the house's density allows (`TickSpacing.min`). */
+    leastSpacing?: number;
+    /**
      * The px drawn past the data at each end before its room counts: a dot's radius, so the outermost
      * dot shows whole, or a value label moved past a bar too short to hold it.
      */
@@ -195,6 +209,10 @@ function roundSteps(smallest: number, largest: number, factors: number[]): numbe
  * A house may bound the count of guides, count in 2.5s too (only where a 2.5 step prints whole: 25,
  * 250, 25K, never 0.25M), end the axis at the data itself, unlabelled, or keep its step however
  * empty the plot.
+ *
+ * A scale of points set at both ends (a 1–5 rating) names the most of its points the density's band
+ * holds, no closer than the house's least gap, and its step counts from the scale's start where it
+ * divides the span (1 · 3 · 5, not 2 · 4), unless the scale crosses zero.
  */
 export function spacingRuler(inputs: SpacingRulerInputs): AxisRuler | undefined {
     const { extent, fixed, grid, length, spacing, minSpacing, minStep, overhang = 0, clearance = { min: 0, max: 0 } } = inputs;
@@ -221,7 +239,11 @@ export function spacingRuler(inputs: SpacingRulerInputs): AxisRuler | undefined 
     const most = inputs.maxIntervals ?? Math.max(FEW_INTERVALS, Math.round((1.5 * length) / spacing));
     // The theme's steps, nearest its spacing first.
     const sizes = [...steps].sort((a, b) => off(a) - off(b));
-    const lands = (size: number) => (!fixed.min || onStep(lo, size)) && (!fixed.max || onStep(hi, size));
+    // A step counts from zero, or from a set scale's start where it divides the span from there.
+    const fromOrigin = (size: number) => inputs.origin !== undefined && fixed.min && fixed.max && (lo >= 0 || hi <= 0)
+        && Math.abs(inputs.origin - lo) < 1e-9 && !onStep(lo, size) && onStep(hi - lo, size);
+    const startOf = (size: number) => (fromOrigin(size) ? lo : 0);
+    const lands = (size: number) => fromOrigin(size) || ((!fixed.min || onStep(lo, size)) && (!fixed.max || onStep(hi, size)));
     // The first guide at or past `value` clear of what is drawn past it, measured against the span to
     // `other`; room never carries an end across zero into values of the other sign the data does not have.
     // At `data` ends, the data itself, out past what is drawn beyond it:
@@ -247,7 +269,9 @@ export function spacingRuler(inputs: SpacingRulerInputs): AxisRuler | undefined 
     const ruler = (size: number, minTicks: number, maxTicks = Infinity) => {
         const first = [fixed.min ? lo : end(lo, hi, false, size), fixed.max ? hi : end(hi, lo, true, size)];
         const domain: [number, number] = [fixed.min ? lo : end(lo, first[1], false, size), fixed.max ? hi : end(hi, first[0], true, size)];
-        const values = multiples(domain[0] - overhang, domain[1] + overhang, size >= 1 ? size : -1 / size).map((value) => +value.toPrecision(12));
+        const start = startOf(size);
+        const values = multiples(domain[0] - overhang - start, domain[1] + overhang - start, size >= 1 ? size : -1 / size)
+            .map((value) => +(value + start).toPrecision(12));
         if (values.length < minTicks || values.length > maxTicks) return undefined;
         const span = domain[1] - domain[0];
         const gap = (length * size) / span;
@@ -311,27 +335,44 @@ export function spacingRuler(inputs: SpacingRulerInputs): AxisRuler | undefined 
     };
     // The house's count of guides first, three where labels fit before two; a count the axis cannot
     // hold gives way to the spacing alone.
-    const counts: [number, number][] = [[3, Infinity], [2, Infinity]];
-    if (guides) counts.unshift([Math.max(2, guides.min ?? 3), guides.max ?? Infinity], [2, guides.max ?? Infinity]);
-    for (const [minTicks, maxTicks] of counts) {
-        const base = themed(minTicks, maxTicks);
-        if (!base) continue;
-        const { found } = base;
-        // Few guides and much of the plot empty: a finer step, more guides, where they still stand well apart
-        // and no more of them than the house's density allows; else a short end where the data barely passes a guide.
-        if (restep === 'auto' && found.intervals <= FEW_INTERVALS + 1e-9 && found.empty > MOST_EMPTY + 1e-9) {
-            let best: typeof found | undefined;
-            for (const size of finerSteps.filter((size) => size < base.size - 1e-12 && (!grid || lands(size))).reverse()) {
-                const finer = ruler(size, minTicks, maxTicks);
-                if (!finer) continue;
-                if (finer.gap < Math.min(spacing / 2, length / 4) || finer.intervals > most + 1e-9) break;
-                if (!best || finer.empty < best.empty - 1e-9) best = finer;
+    const spaced = (): AxisRuler | undefined => {
+        const counts: [number, number][] = [[3, Infinity], [2, Infinity]];
+        if (guides) counts.unshift([Math.max(2, guides.min ?? 3), guides.max ?? Infinity], [2, guides.max ?? Infinity]);
+        for (const [minTicks, maxTicks] of counts) {
+            const base = themed(minTicks, maxTicks);
+            if (!base) continue;
+            const { found } = base;
+            // Few guides and much of the plot empty: a finer step, more guides, where they still stand well apart
+            // and no more of them than the house's density allows; else a short end where the data barely passes a guide.
+            if (restep === 'auto' && found.intervals <= FEW_INTERVALS + 1e-9 && found.empty > MOST_EMPTY + 1e-9) {
+                let best: typeof found | undefined;
+                for (const size of finerSteps.filter((size) => size < base.size - 1e-12 && (!grid || lands(size))).reverse()) {
+                    const finer = ruler(size, minTicks, maxTicks);
+                    if (!finer) continue;
+                    if (finer.gap < Math.min(spacing / 2, length / 4) || finer.intervals > most + 1e-9) break;
+                    if (!best || finer.empty < best.empty - 1e-9) best = finer;
+                }
+                if (best && best.empty <= found.empty * (1 - CUT) + 1e-9) return { domain: best.domain, values: best.values };
+                const short = ends === 'guide' ? stubbed(base.size, found, maxTicks) : undefined;
+                if (short) return short;
             }
-            if (best && best.empty <= found.empty * (1 - CUT) + 1e-9) return { domain: best.domain, values: best.values };
-            const short = ends === 'guide' ? stubbed(base.size, found, maxTicks) : undefined;
-            if (short) return short;
+            return { domain: found.domain, values: found.values };
         }
-        return { domain: found.domain, values: found.values };
+        return undefined;
+    };
+    const standard = spaced();
+    // A scale of points, set at both ends, names the most of its points the density band holds: the
+    // finest whole step whose guides land on both ends, stand the house's least spacing apart and
+    // draw no more intervals than the band's top (1 · 2 · 3 · 4 · 5 on a sparse axis with room).
+    // It only ever names more of them than the spacing would.
+    if (inputs.points && fixed.min && fixed.max) {
+        const least = inputs.leastSpacing ?? spacing * NO_DENSER;
+        for (const size of steps.filter(lands).sort((a, b) => a - b)) {
+            const found = ruler(size, 2, guides?.max ?? Infinity);
+            if (!found || found.intervals > most + 1e-9 || found.gap < least - 1e-9) continue;
+            if (!standard || found.values.length > standard.values.length) return { domain: found.domain, values: found.values };
+            break;
+        }
     }
-    return undefined;
+    return standard;
 }

@@ -215,6 +215,22 @@ describe('measure ruler', () => {
         expect(ruler.values).toEqual([0.01, 0.02]);
     });
 
+    it('names a scale of points as densely as the house band holds, its ends named', () => {
+        // A 1–5 rating at a sparse house's spacing: step 1 stands closer than the spacing asks, but
+        // within the band (four intervals of five) and the least spacing, so every point is named.
+        const rating: SpacingRulerInputs = {
+            ...roundingInputs, extent: [1, 5], fixed: { min: true, max: true }, minStep: 1,
+            length: 400, spacing: 133, maxIntervals: 5, points: true, leastSpacing: 72, origin: 1,
+        };
+        expect(spacingRuler(rating)!.values).toEqual([1, 2, 3, 4, 5]);
+        expect(spacingRuler({ ...rating, points: false })!.values).not.toEqual([1, 2, 3, 4, 5]);
+        // Too short for every point: every other, counted from the scale's start (not 2 · 4).
+        expect(spacingRuler({ ...rating, length: 200 })!.values).toEqual([1, 3, 5]);
+        // A scale across zero keeps its zero guide.
+        const signed = spacingRuler({ ...rating, extent: [-3, 3], origin: -3, length: 120 })!;
+        expect(signed.values).toContain(0);
+    });
+
     it('draws sparse labels and grids against tight bounds in CPI-style facets', async () => {
         const chart: ChartAssemblyInput = {
             data: { values: Array.from({ length: 12 }, (_, panel) =>

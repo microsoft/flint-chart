@@ -13,6 +13,20 @@ import {
 } from '../../core/interaction-semantics';
 import { annotationCandidates, presentAnnotationUpdate } from '../../interactive/presentation/annotation';
 
+
+/** The measured axis of a strip with no category axis (dots along one ruler), or undefined. */
+function loneStripAxis(cs: Record<string, { field?: string; type?: string } | undefined>): 'x' | 'y' | undefined {
+    const measured = (channel: 'x' | 'y') => Boolean(cs[channel]?.field) && (cs[channel]?.type === 'quantitative' || cs[channel]?.type === 'temporal');
+    if (measured('x') && !cs.y?.field) return 'x';
+    if (measured('y') && !cs.x?.field) return 'y';
+    return undefined;
+}
+
+/** The band a lone strip's dots spread across, in px: three times the jitter a category gets. */
+function loneStripBand(chartProperties: Record<string, any> | undefined): number {
+    return Math.max(40, 3 * (chartProperties?.stepWidth ?? 20));
+}
+
 export const stripPlotDef: ChartTemplateDef = {
     chart: "Strip Plot",
     template: {
@@ -49,12 +63,19 @@ export const stripPlotDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, { kind: 'mark', role: 'point' });
+                return targetFromHits(hits, context, { kind: 'mark', role: 'point' });
             },
             presentUpdate: presentAnnotationUpdate(() => annotationCandidates(
                 'center', 'top', 'right', 'bottom', 'left',
             )),
         };
+    },
+    // A lone strip (one measured axis, no category) is one band of dots, not a plot the canvas's height.
+    planPlot: (ctx) => {
+        const along = loneStripAxis(ctx.channelSemantics);
+        if (!along) return undefined;
+        const band = loneStripBand(ctx.chartProperties);
+        return along === 'x' ? { width: ctx.layout.subplotWidth, height: band } : { width: band, height: ctx.layout.subplotHeight };
     },
     declareLayoutMode: (cs, _table, chartProperties) => {
         // Jittered points sit on an offset within each category's band.
@@ -141,7 +162,19 @@ export const stripPlotDef: ChartTemplateDef = {
             spec.height = { step: stepWidth };
         }
 
-        if (jitterWidth > 0) {
+        // A lone strip jitters across its own band, the axis it does not measure: along the measured
+        // axis an offset would move each dot off its value, and Vega-Lite drops one there anyway.
+        const lone = catAxis ? undefined : loneStripAxis(ctx.channelSemantics);
+        if (lone && jitterWidth > 0) {
+            const band = loneStripBand(config);
+            const spread = band * 0.7;
+            if (!spec.transform) spec.transform = [];
+            spec.transform.push({ calculate: `${-spread / 2} + random() * ${spread}`, as: '__jitter' });
+            const across = lone === 'x' ? 'yOffset' : 'xOffset';
+            spec.encoding[across] = { field: '__jitter', type: 'quantitative', axis: null, scale: { domain: [-band / 2, band / 2] } };
+            if (lone === 'x') spec.height = band;
+            else spec.width = band;
+        } else if (jitterWidth > 0) {
             if (!spec.transform) spec.transform = [];
             spec.transform.push({
                 calculate: `${-jitterWidth / 2} + random() * ${jitterWidth}`,
@@ -159,8 +192,6 @@ export const stripPlotDef: ChartTemplateDef = {
                 spec.encoding.xOffset = offsetEnc;
             } else if (catAxis === 'y') {
                 spec.encoding.yOffset = offsetEnc;
-            } else {
-                spec.encoding.xOffset = offsetEnc;
             }
         }
     },

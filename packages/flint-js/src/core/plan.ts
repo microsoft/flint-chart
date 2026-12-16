@@ -40,6 +40,7 @@ import { askedBounds, shapeHold } from './plot-shape';
 import { MOST_LAYOUTS, carriedTreatment, changedOutright, measuredAllowance, readsClean, scoreLayout, type LayoutSearch, type LayoutTry, type LayoutTryName } from './layout-search';
 import { CANVAS_FIT_LIMITS, DRAWING_PADDING, LEGIBILITY_MARGIN, describeTreatment, plotFitScale, judgeCanvas, readingCost, treatmentCost, type CanvasFitEstimate, type CanvasFitResult, type CanvasParts } from './canvas-fit';
 import { measureReserve, NO_RESERVE, xLabelOverhang, type FurnitureReserve, type FurnitureSpacing } from './furniture-reserve';
+import { headerLineCap, planHeaderLines, type HeaderLines } from './header-lines';
 import { facetViews, gapOf, shortenViews, viewsExtent, type ViewNode } from './views';
 import { denseLineWidth, linesPerPanel, panelCount } from './line-density';
 
@@ -59,6 +60,11 @@ export interface BackendLayoutProfile {
     spacing: FurnitureSpacing;
     /** The sizes the backend draws a headline and deck at where no theme sets them. */
     titleSizes?: { headline: number; deck: number };
+    /**
+     * Whether the backend labels a wrapped grid's columns under their own last panel where the last
+     * row is short ({@link shortRowColumns}); a backend that does not labels them at the grid's foot.
+     */
+    shortRowLabels?: boolean;
 }
 
 /** The size a chart is planned into. */
@@ -78,6 +84,13 @@ export interface LayoutPlan {
     composite: boolean;
     /** The views the chart draws and how they stand; undefined where a template has not stated them. */
     views?: ViewNode;
+    /**
+     * A wrapped grid whose last row is short, its x axis drawn under each column's own last panel:
+     * the facet field and the values whose panels carry it, in the order the grid draws them.
+     */
+    shortRowAxes?: { field: string; labelled: unknown[]; headerRoom: number };
+    /** The panels' names set on more than one line above them (`facets.header.lines`, `chartProperties.facetLabelLines`). */
+    headerLines?: HeaderLines;
     /** The views as laid out, before a broken title and a theme's rules take height from the plot; a template draws these. */
     laidOutViews?: ViewNode;
     /** The rules a theme closes the chart's block with, and whether their room came out of the plot. */
@@ -142,6 +155,8 @@ export interface LayoutPlan {
     facetGrid: ReturnType<typeof computeChannelBudgets>['facetGrid'];
     /** The rows that fit, after overflow truncation. */
     rows: any[];
+    /** The rows the plan was made for, before overflow truncation. */
+    rowsInView: any[];
     nominalCounts: OverflowResult['nominalCounts'];
     viewports: OverflowResult['viewports'];
     warnings: ChartWarning[];
@@ -557,7 +572,7 @@ function dotMarkOverhang(
 }
 
 /**
- * Where a theme's dots open their scales: by the drawn dot's outer radius, on each continuous axis
+ * Where dots open their scales: by the drawn dot's outer radius, on each continuous axis
  * of dots nothing anchors, unless the axis holds zero or a domain set at both ends.
  */
 function pointPadding(
@@ -618,11 +633,15 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
         const cs = channelSemantics[channel];
         if (!axis || axis.type !== 'quantitative' || axis.ownScale || !domain?.extent) continue;
         if (decided?.role !== 'measure' || decided.tickSpacing == null) continue;
-        // An index ticked at its own observations keeps them, but a scatter's gridded axes are rulers.
-        const scatterAxis = !!design.axes.x && !!design.axes.y && design.axes.x.role === 'measure' && design.axes.y.role === 'measure'
+        // An index ticked at its own observations keeps them, but a scatter's gridded axes are rulers, and so
+        // is a scale both of whose ends are set (a 0–20 score): it reads against its own points, ends named.
+        // A strip's one measured axis of dots is ruled as a scatter's are.
+        const otherAxis = design.axes[channel === 'x' ? 'y' : 'x'];
+        const scatterAxis = (!otherAxis || otherAxis.role === 'measure' || !structure[channel === 'x' ? 'y' : 'x'])
             && !!points?.channels.includes(channel) && decided.grid.show;
-        if (decided.indexing && !scatterAxis && decided.tickLabels && decided.tickLabels !== 'all') continue;
-        if (encodings[channel]?.aggregate || encodings[channel]?.bin || cs?.tickConstraint?.exactTicks) continue;
+        const bounded = domain.bounds?.min !== undefined && domain.bounds?.max !== undefined;
+        if (decided.indexing && !scatterAxis && !bounded && decided.tickLabels && decided.tickLabels !== 'all') continue;
+        if (encodings[channel]?.aggregate || encodings[channel]?.bin) continue;
         if (cs?.scaleType && cs.scaleType !== 'linear') continue;
         const grid = decided.grid.show;
         const headroom = valueLabels && !('refused' in valueLabels) && valueLabels.channel === channel ? valueLabels.headroom : undefined;
@@ -679,6 +698,7 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
         const tickSpacing = decided.tickSpacing;
         const rule = (clear: { min: number; max: number }) => spacingRuler({
             extent, fixed, grid, length: length[channel], spacing, minSpacing, minStep, overhang,
+            ...(bounded && cs?.tickConstraint?.integersOnly ? { points: true, leastSpacing: tickSpacing.min, origin: domain.bounds!.min } : {}),
             clearance: { min: Math.max(clear.min, moved?.start ?? 0), max: Math.max(clear.max, moved?.end ?? 0) },
             guides: house?.guides, steps: house?.steps, ends, restep: house?.restep,
             maxIntervals: mostIntervals(tickSpacing, length[channel]),
@@ -924,7 +944,50 @@ function printedTitle(context: PlanContext, structure: ChartStructure): { text: 
 export function planLayout(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
     const start = layoutsPlanned;
     const planned = planLayoutOnceOrSearch(analysis, context);
-    return { ...planned, layoutsPlanned: layoutsPlanned - start };
+    return { ...planned, warnings: withOverflowNeeds(planned, analysis, context), layoutsPlanned: layoutsPlanned - start };
+}
+
+/**
+ * The overflow warnings of the plan kept, each with the extent its drawing would need to show every
+ * value at the step it drew: a cut axis is as many bands longer as it cut (less the placeholder band
+ * naming them), a grid that dropped panels as many rows (or columns) of panels larger.
+ */
+function withOverflowNeeds(plan: LayoutPlan, analysis: PlanAnalysis, context: PlanContext): ChartWarning[] {
+    const cuts = plan.layout.truncations ?? [];
+    if (!plan.warnings.some((warning) => warning.code === 'overflow')) return plan.warnings;
+    const parts = canvasParts(plan, analysis.channelSemantics, context, boxOf(context), true);
+    const estimate = judgeCanvas(parts);
+    const drawing = estimate.drawing;
+    const facet = plan.layout.facet;
+    return plan.warnings.map((warning) => {
+        if (warning.code !== 'overflow' || warning.total === undefined || warning.shown === undefined) return warning;
+        const more = warning.total - warning.shown;
+        if (more <= 0) return warning;
+        const channel = warning.channel;
+        if (channel === 'x' || channel === 'y') {
+            const step = channel === 'x' ? plan.layout.xStep : plan.layout.yStep;
+            const placeholder = cuts.some((cut) => cut.channel === channel) ? 1 : 0;
+            if (!(step > 0)) return warning;
+            const side = channel === 'x' ? 'width' : 'height';
+            return { ...warning, needed: { [side]: Math.ceil(drawing[side] + (more - placeholder) * step) } };
+        }
+        if ((channel === 'column' || channel === 'row') && facet) {
+            const grid = parts.grid;
+            const wrapped = channel === 'column' && !analysis.channelSemantics.row?.field;
+            const rowsDown = channel === 'row' || wrapped;
+            const extra = wrapped
+                ? Math.ceil(warning.total / Math.max(1, facet.columns)) - facet.rows
+                : more;
+            if (extra <= 0) return warning;
+            const perRow = estimate.panel.height + grid.gapY + (grid.everyRow ?? 0) + (grid.betweenRows ?? 0);
+            const perColumn = estimate.panel.width + grid.gapX + (grid.everyColumn ?? 0);
+            return {
+                ...warning,
+                needed: rowsDown ? { height: Math.ceil(drawing.height + extra * perRow) } : { width: Math.ceil(drawing.width + extra * perColumn) },
+            };
+        }
+        return warning;
+    });
 }
 
 function planLayoutOnceOrSearch(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
@@ -1122,9 +1185,11 @@ function searchLayout(probe: LayoutPlan, analysis: PlanAnalysis, context: PlanCo
     const was = roomOf(fixed);
     const now = roomOf(measured);
     // A plot larger than the room the allowance left it sizes itself its own way (a pie, a calendar's
-    // cells, bands at their least step): no allowance governs it. And furniture that leaves the plot
-    // less than half its floor is for the fit's edits to lighten, not to measure. Either is laid out as today.
-    if (SIDES.some((side) => probe.plot[side] > was[side] + 1 || now[side] < LAYOUT_COSTS.search.plotFloor / 2)) {
+    // cells, bands at their least step): no allowance governs it — except an axis already cut, whose
+    // count the room sets. And furniture that leaves the plot less than half its floor is for the fit's
+    // edits to lighten, not to measure. Either is laid out as today.
+    const cutAlong = (side: 'width' | 'height') => (probe.layout.truncations ?? []).some((cut) => cut.channel === (side === 'width' ? 'x' : 'y'));
+    if (SIDES.some((side) => (probe.plot[side] > was[side] + 1 && !cutAlong(side)) || now[side] < LAYOUT_COSTS.search.plotFloor / 2)) {
         return placeTitle(containInCanvas(fitToCanvas(probe, analysis, context), analysis, context), analysis, context);
     }
     const reused = SIDES.every((side) => drawnFirst.drawing[side] <= box[side] + CONTAIN_TOLERANCE
@@ -1979,6 +2044,35 @@ const LINE_FACET_BOUND = 3;
 const LINE_MARKS = new Set(['line', 'trail', 'area']);
 /** What each row of a row facet takes past its panel and gap: the end of its y ruler, below the panel. */
 const ROW_FACET_BOUND = 5;
+
+/** The height a wrapped facet's header takes over each row of panels. */
+function facetLabelHeight(design: DesignDecisions, themed: boolean, lines?: HeaderLines): number {
+    const header = design.facets.header;
+    const labelSize = themed ? header.fontSize ?? HEADER_LABEL_SIZE : HEADER_LABEL_SIZE;
+    const labels = !themed || header.show !== false;
+    const more = lines ? (lines.count - 1) * lines.lineHeight : 0;
+    return labels ? Math.round(labelSize * 1.1 + HEADER_LABEL_PADDING) + more : 0;
+}
+
+/** The size a column or wrapped facet's names are drawn at: the house's, or 9px in a grid of more than six. */
+function drawnHeaderSize(design: DesignDecisions, themed: boolean, panels: number): number {
+    return panels > 6 ? 9 : themed ? design.facets.header.fontSize ?? HEADER_LABEL_SIZE : HEADER_LABEL_SIZE;
+}
+
+/**
+ * A wrapped grid of one plot's panels whose last row is short: the panels last in their column (the
+ * short row, and the row above it past it), which carry the x axis, so no column's ticks stand under
+ * an empty slot. Undefined where the last row is full, x axes are the author's own, or none is drawn.
+ */
+function shortRowColumns(inputs: { columns: number; column?: string; row?: string; rows: readonly any[]; design: DesignDecisions; themed: boolean; independentX: boolean; headerLines?: HeaderLines }): LayoutPlan['shortRowAxes'] {
+    const { columns, column, row, rows, design } = inputs;
+    if (!column || row || inputs.independentX || !design.axes.x || design.axes.x.label.show === false) return undefined;
+    const seen = new Map<string, unknown>();
+    for (const value of rows) { const raw = value?.[column]; const key = String(raw); if (!seen.has(key)) seen.set(key, raw); }
+    const values = [...seen.values()];
+    if (columns < 2 || values.length <= columns || values.length % columns === 0) return undefined;
+    return { field: column, labelled: values.slice(values.length - columns), headerRoom: facetLabelHeight(design, inputs.themed, inputs.headerLines) };
+}
 /** How far a row facet's header stands from its y axis, and its title from its labels, past the paddings. */
 const ROW_HEADER_OFFSET = 4;
 const ROW_TITLE_GAP = 10;
@@ -2012,14 +2106,19 @@ function facetGeometry(
     const themed = Boolean(context.theme);
     const header = plan.design.facets.header;
     const labelSize = themed ? header.fontSize ?? HEADER_LABEL_SIZE : HEADER_LABEL_SIZE;
-    const labels = !themed || header.show !== false;
-    const labelHeight = labels ? Math.round(labelSize * 1.1 + HEADER_LABEL_PADDING) : 0;
+    const labelHeight = facetLabelHeight(plan.design, themed, plan.headerLines);
     const titleHeight = !themed || header.fieldTitle ? HEADER_TITLE_SIZE + HEADER_TITLE_PADDING : 0;
     const wrapped = columnField && !rowField;
     const parts: FurnitureReserve['parts'] = { ...measured.parts };
     // Above the panels, once: a wrapped facet's field title; a column field's labels, and its title past them.
     const above = wrapped ? titleHeight : columnField ? labelHeight + (titleHeight ? titleHeight + HEADER_TITLE_PADDING : 0) : 0;
     if (above) parts.facetHeaders = above; else delete parts.facetHeaders;
+    // A column field's labels head the grid: the top y label's half past the plot's top stands
+    // beside them, not over them, and adds height only where it reaches past them.
+    if (above && columnField && !wrapped && parts.rulerTop !== undefined) {
+        const past = Math.max(0, parts.rulerTop - above);
+        if (past) parts.rulerTop = past; else delete parts.rulerTop;
+    }
     let rowHeaders = 0;
     if (rowField) {
         rowHeaders = ROW_HEADER_OFFSET + HEADER_LABEL_PADDING + Math.round(labelSize * 1.05) + ROW_TITLE_GAP + HEADER_TITLE_PADDING + HEADER_TITLE_SIZE;
@@ -2065,6 +2164,18 @@ function facetGeometry(
 let layoutsPlanned = 0;
 
 function planLayoutOnce(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
+    const plan = planLayoutPass(analysis, context);
+    // The names' floor was read from the house's type at the base width; they are drawn at the
+    // plot's. Where that gives another line, the chart is planned once more on the drawn one.
+    const asked = plan.options.nameStep?.y;
+    const drawn = plan.design.axes.y?.label.fontSize;
+    // Names that may shrink are fitted to the band they get; only names held at their size re-plan.
+    if (asked === undefined || drawn === undefined || context.options.nameStep?.y != null || drawn > leastNameSize(context)
+        || nameLineStep(drawn) === asked) return plan;
+    return planLayoutPass(analysis, { ...context, options: { ...context.options, nameStep: { ...context.options.nameStep, y: nameLineStep(drawn) } } });
+}
+
+function planLayoutPass(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
     layoutsPlanned++;
     const { channelSemantics, data, convertedData, encodings, template, templateMarkType } = analysis;
     const { chartProperties, authoredProperties, options, size, theme, profile } = context;
@@ -2169,6 +2280,21 @@ function planLayoutOnce(analysis: PlanAnalysis, context: PlanContext): LayoutPla
         if (options[key] == null) options[key] = structuredClone(value);
     }
 
+    // Names down a banded y axis are each a line of the least type they may be set in: no band is
+    // thinner, so neighbouring names never overlap, and the overflow keeps only as many as get that
+    // much. Names the house lets shrink (to `type.minSize`) shrink with their band, as they did;
+    // names it holds at their size hold the band at their line. Without a theme, names are Vega's
+    // 10 px and may shrink to the default least size (8 px): a band is never under 10 px.
+    const yResolved = declaration.resolvedTypes?.y ?? channelSemantics.y?.type;
+    // A template that lays out its own rows (a Bar Table, a Sparkline) sets their height itself.
+    const namesDownY = !cellGrid && !template.planViews && Boolean(channelSemantics.y?.field)
+        && declaration.axisFlags?.y?.banded === true && (yResolved === 'nominal' || yResolved === 'ordinal')
+        && !hiddenAxes(encodings).y && options.nameStep?.y == null;
+    if (namesDownY) {
+        const fontSize = theme ? resolveThemeFontSize(theme as ThemeSpec, theme.type?.axisLabel?.size, 10, size.baseSize.width) : UNTHEMED_NAME_SIZE;
+        effectiveOptions.nameStep = { ...effectiveOptions.nameStep, y: nameLineStep(Math.min(fontSize, leastNameSize(context))) };
+    }
+
     // Resolve the optional canvasSize ceiling into per-dimension stretch caps
     // (βx, βy) so single plots AND facet grids honor the same budget. Falls
     // back to maxStretch when no ceiling is set.
@@ -2223,7 +2349,7 @@ function planLayoutOnce(analysis: PlanAnalysis, context: PlanContext): LayoutPla
         reasons.push({
             part: 'rows',
             decision: `${truncation.keptValues.length} of ${truncation.keptValues.length + truncation.omittedCount} ${truncation.field} values kept`,
-            chain: [{ rule: 'overflow', value: `${truncation.keptValues.length} kept, ${truncation.omittedCount} cut`, read: { channel: truncation.channel, minStep: effectiveOptions.minStep ?? 8 }, note: 'more values than the stretched span can give a readable step each: the rest are cut, and a banded axis adds a placeholder band that names them' }],
+            chain: [{ rule: 'overflow', value: `${truncation.keptValues.length} kept, ${truncation.omittedCount} cut`, read: { channel: truncation.channel, minStep: (truncation.channel === 'y' ? effectiveOptions.nameStep?.y : undefined) ?? effectiveOptions.minStep ?? 8 }, note: 'more values than the stretched span can give a readable step each: the rest are cut, and a banded axis adds a placeholder band that names them' }],
         });
     }
     if (budgets.facetGrid) {
@@ -2343,6 +2469,57 @@ export interface RowNamesAbove {
     top: number;
     /** The width a name may run: the plot's. */
     width: number;
+}
+
+/**
+ * What a grid of panels leaves out, said on the chart: a cut axis names its omissions in a band of
+ * its own, but dropped panels have no band to stand in, so the foot says how many are not shown.
+ */
+function droppedPanelNotes(layout: LayoutResult, channelSemantics: Record<string, ChannelSemantics>): string[] {
+    const wrapped = Boolean(channelSemantics.column?.field) && !channelSemantics.row?.field;
+    return (layout.truncations ?? [])
+        .filter((cut) => (cut.channel === 'column' || cut.channel === 'row') && cut.omittedCount > 0)
+        .map((cut) => {
+            const n = cut.omittedCount;
+            const what = wrapped ? (n === 1 ? 'panel' : 'panels') : `${cut.channel === 'column' ? 'column' : 'row'}${n === 1 ? '' : 's'} of panels`;
+            return `${n} more ${what} not shown`;
+        });
+}
+
+/**
+ * A colour key that folds its tail into one "Others (N)" entry says so on the chart; the host is told
+ * which values it folded, to show them its own way (a longer key, a tooltip, a table).
+ */
+function foldWarnings(keys: readonly { channel: string; field?: string; fold?: { kept: unknown[]; others: string; folded: unknown[] } }[]): ChartWarning[] {
+    return keys.flatMap((key) => {
+        const fold = key.fold;
+        if (!fold || fold.folded.length < 2) return [];
+        const total = fold.kept.length + fold.folded.length;
+        return [{
+            severity: 'info' as const,
+            code: 'color-folded',
+            message: `${fold.folded.length} of ${total} values in '${key.field}' share the key's “${fold.others}” entry and its colour.`,
+            channel: key.channel,
+            ...(key.field ? { field: key.field } : {}),
+            total,
+            shown: fold.kept.length,
+            omitted: fold.folded,
+        }];
+    });
+}
+
+/** The least band a name beside it takes: its line, and a little air to the next name. */
+/** The size an unthemed chart draws its axis names at: Vega's. */
+const UNTHEMED_NAME_SIZE = 10;
+/** The least size axis names may shrink to where nothing states one. */
+export const DEFAULT_LEAST_NAME_SIZE = 8;
+/** The least size a chart's axis names may shrink to: the chart's `minLabelFontSize`, else the house's `type.minSize`, else 8. */
+function leastNameSize(context: PlanContext): number {
+    return context.options.minLabelFontSize ?? (context.theme as ThemeSpec | undefined)?.type?.minSize ?? DEFAULT_LEAST_NAME_SIZE;
+}
+
+export function nameLineStep(fontSize: number): number {
+    return Math.ceil(fontSize * 1.25);
 }
 
 /** The least a bar under its name is thick, in px. */
@@ -2581,6 +2758,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             : {}),
     };
     const values = overflowResult.filteredData;
+    const rowsInView = context.rows ?? convertedData;
     const nominalCounts = overflowResult.nominalCounts;
     const treatment = prepared.options.canvasTreatment;
 
@@ -2588,6 +2766,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // PHASE 1: Compute Layout (VL-free)
     // ═══════════════════════════════════════════════════════════════════════
 
+    if (template.planViews) effectiveOptions.selfLaidGrid = true;
     const layoutResult = computeLayout(
         channelSemantics,
         declaration,
@@ -2654,7 +2833,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         channelSemantics,
         encodings,
         table: values,
-        fullTable: convertedData,
+        fullTable: rowsInView,
         semanticTypes: context.semanticTypes,
         chartProperties,
         measureText: familyMeasure(measureText, theme ? themeBodyFamily(theme) ?? 'sans-serif' : 'sans-serif'),
@@ -2706,7 +2885,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         resolvedTypes: declaration.resolvedTypes as Record<string, string> | undefined,
         table: values,
         data,
-        fullTable: convertedData,
+        fullTable: rowsInView,
         chartProperties,
         templateMarkType,
         channels: template.channels,
@@ -2731,6 +2910,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // design questions are Flint's own, such as whether this chart can carry its values at this density.
     const design = groundTheme(theme ?? {}, {
         chartType: context.chartType,
+        composite: Boolean(template.composite),
         ...(options.locale ? { locale: options.locale } : {}),
         measureText,
         markChannel: template.markCognitiveChannel,
@@ -2868,13 +3048,18 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         if (typeof title === 'string' && textCase) titles[channel] = applyTextCase(title, textCase);
     }
     // Which titles the house's deck takes, now their words are known (settleDeckTitles).
-    if (theme && !composite && !layoutResult.facet) {
+    // Small multiples without a deck of the author's too: theirs names one axis, as a single view's
+    // does, never "X: …; Y: …". Under an author's deck, their shared measure goes after it once.
+    const smallMultiples = Boolean(layoutResult.facet) && !template.composite && !context.title?.subtitle?.join(' ').trim();
+    if (theme && (!composite || smallMultiples)) {
         const deckType = design.title.deck;
         const deckWidth = (profile.measureText ?? tableTextMeasurer)(deckType.fontSize ?? 11, deckType.font ?? design.font ?? 'sans-serif', deckType.fontWeight ?? 'normal', 'normal');
         design.axes = settleDeckTitles(design.axes, titles, {
             authored: context.title?.subtitle?.join(' '),
             // Long is past one line of the block the title spans, not of the plot: a sparse plot is narrow.
-            room: chartBlock({ structure, design, layout: layoutResult, axisLabels, axisTitles: titles, plot, rows: values, themed: true }) ?? plot.width,
+            room: smallMultiples
+                ? plot.width * (layoutResult.facet?.columns ?? 1)
+                : chartBlock({ structure, design, layout: layoutResult, axisLabels, axisTitles: titles, plot, rows: values, themed: true }) ?? plot.width,
             fits: (text) => deckWidth(applyTextCase(text, deckType.textCase)),
         });
     }
@@ -2941,7 +3126,15 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         report.push({ stage: 'realize', path: 'dataLabels.fallback', code: 'value-labels-all-outside',
             message: 'some bars are too short to hold their own label, so every label is printed past its bar’s end, as the house asks' });
     }
-    const domains = measureDomains(structure, segmented, channelSemantics, values);
+    // An axis that scrolls through its values (a cut banded axis, shown as a window) keeps one scale
+    // for the values across it as it scrolls: every row's, not only the first window's.
+    const scaleRows = effectiveOptions.scaleRows
+        ?? (overflowResult.viewports.length > 0 ? context.rows ?? convertedData : undefined);
+    const domains = measureDomains(structure, segmented, channelSemantics, scaleRows ? [...scaleRows] : values);
+    if (scaleRows && valueLabels && !('refused' in valueLabels) && !valueLabels.negative) {
+        const labelled = valueLabels.field;
+        if (scaleRows.some((row) => Number(row?.[labelled]) < 0)) valueLabels = { ...valueLabels, negative: true };
+    }
     let totalsPastTop = 0;
     if (valueLabels && !('refused' in valueLabels) && valueLabels.headroom && valueLabels.channel === 'y') {
         const { headroom: asked, ...rest } = valueLabels;
@@ -3014,7 +3207,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     }));
     const crowding = fadedByHouse ? undefined : planCrowding(structure, values, plot, pointSize ?? VEGA_DOT_SIZE, channelSemantics, typeOf, chartProperties, placedDots);
     const lineWidth = planLineWidth(theme ? design : undefined, structure, values, plot, channelSemantics, report);
-    const points = theme ? pointPadding(structure, design, values, pointSize, domains, bandSpans, typeOf, channelSemantics, plot) : undefined;
+    const points = pointPadding(structure, design, values, pointSize, domains, bandSpans, typeOf, channelSemantics, plot);
     const furniture = planFurniture({
         structure, design: theme ? design : undefined, channelSemantics, declaration, layout: layoutResult,
         options: effectiveOptions, rows: values, data, canvas: size.baseSize, chartProperties,
@@ -3024,7 +3217,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // a template's own composite, and a y each wrapped panel scales for itself, keep theirs.
     const measured = !template.composite ? measureRulers({
         structure, design, domains, channelSemantics, encodings, axisLabels, valueLabels,
-        length: drawnLengths(plot, titlePlan, valueLabels), measure: measureText, points, labelRows: barRows,
+        length: drawnLengths(plot, titlePlan, valueLabels), measure: measureText, points: theme ? points : undefined, labelRows: barRows,
     }) : {};
     const rulers: typeof measured = furniture.facets.independentY ? { ...(measured.x ? { x: measured.x } : {}) } : measured;
     // Inside labels are checked one by one against the axis as it will be drawn.
@@ -3040,7 +3233,32 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         if (typeof title === 'string') channelTitles[channel] = title;
     }
     const facetColumns = facetGridResult?.columns ?? (nominalCounts.column || 1);
-    const views = template.planViews
+    // Names wider than their panel take the lines the house or the chart gives them.
+    const headerLines = layoutResult.facet && !template.composite && !template.planViews && channelSemantics.column?.field
+        && design.facets.header.show !== false
+        ? (() => {
+            const panels = layoutResult.facet.columns * layoutResult.facet.rows;
+            const gap = gapOf(furniture.facets.spacing, layoutResult.effectiveFacetGap ?? 10).column;
+            const panel = layoutResult.subplotWidth;
+            const header = design.facets.header;
+            return planHeaderLines({
+                field: channelSemantics.column!.field!, values: values.map((row) => row?.[channelSemantics.column!.field!]).filter((value) => value != null),
+                width: Math.min(Math.max(80, panel + 20), panel + gap - 6), fontSize: drawnHeaderSize(design, Boolean(theme), panels),
+                font: theme ? header.font : undefined, fontWeight: theme ? header.fontWeight : undefined,
+                maxLines: headerLineCap(chartProperties?.facetLabelLines) ?? header.lines ?? 2,
+                rowHeight: layoutResult.subplotHeight + facetLabelHeight(design, Boolean(theme)),
+            });
+        })()
+        : undefined;
+    // A wrapped grid's short last row leaves columns ending a row higher: their axis stands there.
+    const shortRowAxes = profile.shortRowLabels && layoutResult.facet && !template.composite && !template.planViews
+        && layoutResult.xNominalCount === 0
+        ? shortRowColumns({
+            columns: layoutResult.facet.columns, column: channelSemantics.column?.field, row: channelSemantics.row?.field,
+            rows: values, design, themed: Boolean(theme), independentX: chartProperties?.independentXAxis === true, headerLines,
+        })
+        : undefined;
+    const wholeViews = template.planViews
         ? template.planViews({ ...plotContext, plot, spacing: furniture.facets.spacing, titles: channelTitles, facetColumns, rulerOverhang: rulerOverhang(structure, theme ? design : undefined) })
         : template.composite ? undefined : facetViews(
             plot,
@@ -3048,6 +3266,10 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
             values,
             furniture.facets.spacing,
         );
+    // A grid laid out by its plots alone keeps its headers' room in the gap between its rows.
+    const views: ViewNode | undefined = shortRowAxes && wholeViews?.kind === 'facet'
+        ? { ...wholeViews, gap: { ...wholeViews.gap, row: wholeViews.gap.row + shortRowAxes.headerRoom } }
+        : wholeViews;
     // A chart of several views is titled and keyed across all of them.
     const extent = composite && views ? viewsExtent(views) : undefined;
     if (extent) titlePlan = context.pins?.title ?? planTitle({ ...titleInputs, viewsWidth: extent.width });
@@ -3068,6 +3290,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         design, source: context.source, block: chartBlock({ ...titleInputs, ...(extent ? { viewsWidth: extent.width } : {}) }) ?? size.baseSize.width,
         measure: tableTextMeasurer,
         credit: template.credit?.(plotContext),
+        notes: droppedPanelNotes(layoutResult, channelSemantics),
     });
     if (sourcePlan && reserve.parts.footer) sourcePlan.reserved = true;
     // A title block for a rule below it to close: a headline, a deck (with any axis titles moved into
@@ -3322,6 +3545,8 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         plot,
         composite,
         ...(viewsDrawn ? { views: viewsDrawn } : {}),
+        ...(shortRowAxes ? { shortRowAxes } : {}),
+        ...(headerLines ? { headerLines } : {}),
         ...(views ? { laidOutViews: views } : {}),
         ...(ruled ? { rules: { ...ruled, fromPlot: plotGives } } : {}),
         ...(header ? { header } : {}),
@@ -3351,9 +3576,10 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         options: effectiveOptions,
         facetGrid: facetGridResult,
         rows: values,
+        rowsInView,
         nominalCounts,
         viewports: overflowResult.viewports,
-        warnings: [...overflowResult.warnings, ...unitWarnings],
+        warnings: [...overflowResult.warnings, ...foldWarnings(legend.keys), ...unitWarnings],
         report,
         reasons,
     };

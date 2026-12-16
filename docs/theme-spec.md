@@ -68,7 +68,7 @@ Every field is optional. Start with the decisions that matter to your product, t
 | `marks` | Band width, strokes, corners, outlines, separators, and point sizing |
 | `labels`, `legend`, `dataLabels` | Truncation, placement, visibility, and label ink |
 | `annotation` | Units, axis titles, number formats, point emphasis, and statistics |
-| `layout`, `facets` | Density, title spacing, band steps, panel spacing, and shared scales |
+| `layout`, `facets` | Density, title spacing, band steps, panel spacing, shared scales, and the most lines a panel's name may take (`facets.header.lines`, 1–3, default 2; 1 never wraps; a chart's own in `chartProperties.facetLabelLines`). A grid takes a second line only where it pays over every name: the text the cuts lose against a line of height over every row of panels |
 | `chartDefaults`, `compileDefaults` | House defaults for chart controls, base size, canvas size, and layout limits. `chartDefaults` sets only controls that change how the chart looks; a control that changes how the data is read (axis type, zero baseline, log scale, transform, sort) is reported and dropped |
 | `interaction` | Tooltip formatting and semantic selection-boundary paint |
 | `furniture` | Rules, tabs, and other recurring chart chrome |
@@ -261,6 +261,8 @@ A colour ramp labels a ruler's round values inside its span — a 1, 2 or 5 step
 
 `legend.title` decides whether a key carries its field's name: `always`, or `whenAmbiguous` (the default), under which a house leaves the name off only where the chart proves the reader does not need it — a title not needed costs a line, a title needed and missing leaves the colours unread. A key to values — a size, an opacity or a colour ramp, whose labels are numbers — is always titled, even where the headline or an axis names its field. A key naming categories is left untitled on proof only: the headline or deck already names the field (`Three species, three clusters` over a Species key); an axis on the same field prints its title; the chart makes the key itself (a waterfall's `total`, `increase`, `decrease`); or every value proves one closed kind — month or weekday names, quarters, years, dates, country names, US state names, continents, never codes like `US` or `CA` — under a field name that says no more than that kind (`Country` or `country_name` over country names, not `Origin`). A semantic type is not proof: what the reader sees is the values and the name. Everything else is titled, and so is every key where a chart draws several (keys on one field merge and count once): untitled, one key's names run on into the next's. An author who wants a key untitled, or named otherwise, says so on the encoding: `title: null`, or `title: "Penguin"`. Whether the reader gets the name is not a house's choice, so the older `omit` is read as `whenAmbiguous` and reported (`legend-title-omit-read-as-when-ambiguous`).
 
+A colour over the same field as a category axis — dots in rows named by area, coloured by area — keys nothing: every mark already stands at its name on the axis, and past a handful of hues no swatch is told apart. Such a key is left out, in every house and with no theme — but kept where a view draws the colour without that axis, as a marginal density does, since there the colour alone names the curves — no "Others" tail is folded, and the colours run round the house's palette instead of greying the categories past it. `legend.suppressWhenAxisNames: false` keeps the key.
+
 `legend.swatch` sets the symbol beside each name in a key to categories: `auto` (the default) takes it from the mark — a square for bars, a stroke for lines, the dot's own glyph for points; `square`, `circle` or `line` draws that symbol for every mark. A key whose entries are shapes or sizes keeps its own symbols. Vega-Lite only; Plotly draws each entry from its trace and reports `swatch-unsupported`.
 
 ## Gridlines and rules
@@ -289,6 +291,21 @@ it, labelled, a label's room on ($0 · $2 · $4 · $6 · $7 for a $6.23 peak): t
 end holding something drawn past the data (a label moved past a short bar, a dot) keeps its full
 step, and `restep: 'never'` keeps both. Room never carries an end across
 zero.
+
+Whole-unit fields (Count, Year, Rank) and a Score whose values are the whole points of a whole scale
+(ratings of 1–5) never take a step finer than one; a Score that takes any value in its range (a mean
+rating, 2.33) takes the steps above. Nothing lists a scale's points as ticks: a scale both of whose
+ends are set (an annotation's `intrinsicDomain`) is ruled at the density like any measure, though it
+indexes the chart, and a scale of whole points names as many of them as the density's band holds,
+no closer than its least gap, counting from its own start: 1 · 2 · 3 · 4 · 5 with room, 1 · 3 · 5
+without, never 2 · 4; 0 · 5 · 10 · 15 · 20 or 0 · 10 · 20 for a 0–20 score, never 21 labels.
+
+A house states density, never a tick count. The count Vega reads from a themed axis config
+(`tickCount`) is derived, the axis length over the gap the density asks for there (three at least), and
+only shapes axes Flint leaves to the backend (aggregated, binned, log). Every list of ticks Flint
+states (a ruler, a log axis's decades, an index axis's observations, a key's classes) carries its own
+count, so that config never thins it. An index axis ticked at its observations (`tickLabels`) names
+no more of them than that count, first and last kept, evenly strided.
 
 Four more keys on `structure.axis.measure` (or `structure.axis.x` / `.y`) shape the ruler; each
 defaults to the behaviour above:

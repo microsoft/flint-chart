@@ -13,6 +13,7 @@ import { annotationCandidates, presentAnnotationUpdate, transitionAnnotationText
 import { mixHex } from '../../core/theme/presence';
 import { estimateBandwidth } from './density';
 import { rangeAreaChartDef, interpolateConfigProperty } from './range-area';
+import { withTickValues } from '../tick-values';
 
 /**
  * Ridgeline Plot — one distribution per series, each raised on its own baseline so the ridges
@@ -508,6 +509,7 @@ export const ridgelinePlotDef: ChartTemplateDef = {
         const measure = discrete(resolvedEncodings.y) ? DENSITY : resolvedEncodings.y?.field ?? DENSITY;
         return {
             fields: [...new Set([...fieldsFromEncodingChannels(resolvedEncodings, ['x', 'y', 'color']), measure])],
+            value: { [measure]: measure },
             seriesField,
             selectableMarks: ['area'],
             renderHoverStyles: { area: { opacity: 'spotlight' } },
@@ -578,13 +580,11 @@ export const ridgelinePlotDef: ChartTemplateDef = {
                 stack: null,
                 scale: { domain: [0, n - 1 + height + tilt], nice: false, zero: true },
                 axis: {
-                    values: ridges.map((ridge) => ridge.baseline),
+                    // The names are the ridges' only key, so none is thinned out.
+                    ...withTickValues(undefined, ridges.map((ridge) => ridge.baseline)),
                     labelExpr: `${JSON.stringify(ridges.map((ridge) => ridge.name).reverse())}[round(datum.value)]`,
                     ticks: false,
                     domain: false,
-                    // The names are the ridges' only key, so none is thinned out: Vega drops every
-                    // other value while there are more than a house's tickCount.
-                    tickCount: ridges.length,
                     labelOverlap: false,
                 },
             },
@@ -617,7 +617,7 @@ export const ridgelinePlotDef: ChartTemplateDef = {
             const measure = measureOf(ctx.measureText);
             const ticks = spacedTicks(extent, (values) =>
                 (values[1] - values[0]) * pxPerX >= Math.max(...values.map((tick) => measure(String(tick)))) + 8);
-            encoding.x.axis = { ...(encoding.x.axis ?? {}), values: ticks };
+            encoding.x.axis = withTickValues(encoding.x.axis, ticks);
             markTicks = inner(ticks);
         }
 

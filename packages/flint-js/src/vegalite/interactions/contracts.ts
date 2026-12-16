@@ -1,4 +1,4 @@
-import type { ChartInteractionResolver } from '../../core/interaction-semantics';
+import type { ChartInteractionResolver, StatedValue } from '../../core/interaction-semantics';
 import type { ChartWarning } from '../../core/types';
 import type { AnnotationDesign } from '../../core/theme/types';
 import type { CanvasInteractionDef, ChartUpdatePresenter, InteractionContext } from '../../interactive/interactions';
@@ -58,6 +58,8 @@ export interface VegaAxisTarget {
 
 export interface VegaInteractionPlan {
     fields: readonly string[];
+    /** What a mark's value states beside the chart's own columns. */
+    value?: StatedValue;
     sourceRecords: readonly Record<string, unknown>[];
     provenanceFields: readonly string[];
     temporalProvenanceFields: readonly string[];

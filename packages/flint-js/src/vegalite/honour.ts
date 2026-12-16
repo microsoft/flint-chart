@@ -86,7 +86,10 @@ function axisDepartures(plan: LayoutPlan, spec: any, out: PlanDeparture[]): void
             const property = (key: string) => axisProperty(spec, encodings, channel, key);
             const labels = plan.axisLabels[channel];
             if (property('labels') !== false) {
-                const fontSize = property('labelFontSize') ?? VEGA_LABEL_FONT_SIZE;
+                // An axis drawn only on some panels (a short last row's columns) sets its size where it is drawn.
+                const stated: any = property('labelFontSize') ?? VEGA_LABEL_FONT_SIZE;
+                const shown = typeof stated?.expr === 'string' ? /\? ([\d.]+) : 0$/.exec(stated.expr)?.[1] : undefined;
+                const fontSize = shown !== undefined ? Number(shown) : stated;
                 if (fontSize !== labels.fontSize) out.push({ decision: `axisLabels.${channel}.fontSize`, at, planned: labels.fontSize, drawn: fontSize });
                 const angle = property('labelAngle');
                 if (labels.angle !== undefined && angle !== labels.angle) out.push({ decision: `axisLabels.${channel}.angle`, at, planned: labels.angle, drawn: angle });

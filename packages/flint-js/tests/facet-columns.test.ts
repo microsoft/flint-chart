@@ -83,7 +83,7 @@ describe('facetColumns property', () => {
     expect(plotlyColumnCount(assemblePlotly(makeInput(3)))).toBe(3);
   });
 
-  it.each([false, true])('keeps start and end labels inside real panels (string ticks: %s)', async (stringTicks) => {
+  it.each([false, true])('keeps start and end labels inside every column, an empty slot\'s too (string ticks: %s)', async (stringTicks) => {
     for (const { panels, width } of [{ panels: 11, width: 932 }, { panels: 12, width: 932 }, { panels: 11, width: 600 }]) {
       const spec = assembleVegaLite({
         data: {
@@ -121,30 +121,37 @@ describe('facetColumns property', () => {
       const view = new View(parse(compiled), { renderer: 'none' });
       try {
         await view.runAsync();
+        // Every column's footer labels its axis, under a short last row's empty slot too, as Vega-Lite sets it.
+        // Each column's labelled x axis: a shared footer under a full last row, else the axis its own
+        // last panel draws (the others' set to nothing).
         const footers: any[][] = [];
-        const visit = (item: any, labels?: any[]): void => {
-          if (item.mark?.role === 'column-footer') {
+        const widths: number[] = [];
+        const visit = (item: any, labels?: any[], width?: number): void => {
+          const role = item.mark?.role;
+          if (role === 'column-footer' || (role === 'axis' && item.orient === 'bottom' && width !== undefined)) {
             labels = [];
             footers.push(labels);
+            widths.push(role === 'column-footer' ? item.width : width!);
           }
-          if (labels && item.mark?.role === 'axis-label' && item.opacity !== 0 && item.text) labels.push(item);
-          for (const child of item.items ?? []) visit(child, labels);
+          if (labels && role === 'axis-label' && item.opacity !== 0 && item.fontSize > 0 && item.text) labels.push(item);
+          const cell = item.mark?.marktype === 'group' && /cell$/.test(item.mark?.name ?? '') ? item.width : width;
+          for (const child of item.items ?? []) visit(child, labels, cell);
         };
         visit((view.scenegraph() as any).root);
+        for (let index = footers.length - 1; index >= 0; index--) if (!footers[index].length) { footers.splice(index, 1); widths.splice(index, 1); }
         expect(footers).toHaveLength(4);
-        for (const labels of footers.slice(0, panels === 11 ? 3 : 4)) {
+        for (const [index, labels] of footers.entries()) {
           expect(labels[0].text).toBe('2005');
           expect(labels.at(-1).text).toBe('2025');
           expect(Number(labels[0].datum.value)).toBe(Date.UTC(2005, 7, 1));
           expect(Number(labels.at(-1).datum.value)).toBe(Date.UTC(2025, 7, 1));
           expect(labels.length).toBeGreaterThanOrEqual(2);
           expect(labels[0].bounds.x1).toBeGreaterThanOrEqual(0);
-          expect(labels.at(-1).bounds.x2).toBeLessThanOrEqual(view.signal('child_width'));
+          expect(labels.at(-1).bounds.x2).toBeLessThanOrEqual(widths[index]);
           for (let index = 1; index < labels.length; index++) {
             expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(2);
           }
         }
-        if (panels === 11) expect(footers[3]).toEqual([]);
       } finally {
         view.finalize();
       }

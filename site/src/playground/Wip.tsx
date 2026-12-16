@@ -23,6 +23,52 @@ const DF_CPI = 'http://localhost:5173/dev/samples?workspace=sample_cpi_report&fi
 const ITEMS: Item[] = [
   // --- Open / Pending ---
   {
+    id: 'release-1.2.2',
+    date: '2026-12-16',
+    status: 'open',
+    title: '1.2.2: Data Formulator layout fixes, regression sweep',
+    summary: [
+      'Rows never closer than a line of their names; minor overflow kept; small multiples keep every panel (36 / 12 rows) at the least panel size, x labels under each column’s last panel, a second header line where it pays; overflow warnings carry total, shown and needed; a colour key that restates a category axis is left out.',
+      'Swept 13,680 gallery cases and 2,736 in Data Formulator’s 400×300 / 600×450 box against origin/dev, jitter seeded and SVG ids normalized: 11.7% and 13.8% change, no new errors. Three regressions found and fixed (BBC names held at the house size, Sparkline strips raised to 80 px, containment squeezing bars before moving keys); a rose keeps its key.',
+    ],
+    open: [
+      'A faceted Bar Table coloured by its facet field now draws its key over the first panel’s header (1.2.1 dropped the colour silently).',
+      'Economist grids draw 7–9 px past the canvas estimate (test tolerance 10).',
+      'The interaction changes from #197 are marked Breaking: semver says 1.3.0.',
+    ],
+    see: [
+      { label: 'Overflow: before and after', to: 'overflow-demo' },
+      { label: 'DF layout gym', to: 'debug-gym' },
+    ],
+    code: [
+      'packages/flint-js/tests/df-layout-cases.test.ts',
+      'CHANGELOG.md (1.2.2)',
+    ],
+  },
+  {
+    id: 'theme-vocabulary',
+    date: '2026-12-11',
+    status: 'open',
+    title: 'Theme vocabulary: Jonathan’s chart components vs Flint',
+    summary: [
+      'Jonathan’s inventory (chart-components.xlsx, 232 components in 14 groups) answered against Flint: 87 named in the theme, 23 partly, 33 named only per chart (chart spec, annotations, interactions), 30 drawn with no word for them, 59 missing. Each row gives the paths for his Color / Thickness / Size columns; the page downloads his sheet filled in as CSV.',
+      'The other way: 45 Flint theme terms his list has no row for — mostly policy and roles (the presence ordinal, axes and grids by role, drop-when-redundant, role inks, label fit path, variants).',
+      'Every term has a small patch drawing, the term itself in orange.',
+    ],
+    open: [
+      'Missing clusters worth a decision: dual axes, minor ticks, axis break and arrow caps, legend background/border, canvas border and drop shadow, callout boxes and arrows (deliberately absent), forecast/estimated dashed segments, a house context grey.',
+      'Share the filled sheet back with Jonathan.',
+    ],
+    see: [
+      { label: 'Vocabulary: Jonathan vs Flint', to: 'theme-vocabulary' },
+      { label: 'Flint-only terms', to: 'theme-vocabulary?at=flint-only' },
+    ],
+    code: [
+      'site/src/playground/theme-vocabulary/vocabulary.ts (COMPONENTS, FLINT_ONLY, toCsv)',
+      'site/src/playground/theme-vocabulary/glyphs.tsx',
+    ],
+  },
+  {
     id: 'first-layout-search',
     date: '2026-12-03',
     status: 'open',

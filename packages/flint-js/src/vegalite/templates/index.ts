@@ -66,9 +66,9 @@ const FACET_AXIS_PROPERTIES: ChartPropertyDef[] = [
  * Cross-cutting per-axis log-scale controls, injected into every
  * position-cognitive template (scatter/line/strip — never length/area marks,
  * where a zero baseline matters). Their `check` decides per render which axes
- * are eligible (continuous quantitative, wide-range data) and reports the
- * recommended default. Each is a simple on/off toggle: ON forces a log/symlog
- * scale, OFF forces linear.
+ * are eligible (continuous quantitative, wide-range data). Flint never picks
+ * log itself; each is an on/off toggle: ON forces a log/symlog scale, OFF or
+ * unset keeps it linear.
  */
 function makeLogScaleCheck(axis: 'x' | 'y') {
     return (ctx: OptionEvalContext): { applicable: boolean; recommendedValue?: any } => {
@@ -82,17 +82,11 @@ function makeLogScaleCheck(axis: 'x' | 'y') {
             else if (v > 0) { posCount++; if (v < posMin) posMin = v; if (v > posMax) posMax = v; }
         }
         // Offer only on non-negative data with enough positive spread (≥ 3
-        // orders of magnitude); log is undefined for negatives.
+        // orders of magnitude); log is undefined for negatives. Offering is not
+        // recommending: the axis stays linear until the chart turns this on.
         const offerEligible = !hasNegative && posCount >= 5 && posMax / posMin >= 1000;
         const choice = ctx.chartProperties?.[`logScale_${axis}`];
-        // The engine's recommendation survives in cs.scaleType whenever it
-        // matters: an unset choice never overrides it, and a set choice wins via
-        // chartProperties anyway (so recommendedValue is moot in that case).
-        const recommendsLog = cs.scaleType === 'log' || cs.scaleType === 'symlog';
-        return {
-            applicable: offerEligible || choice === true || choice === false,
-            recommendedValue: recommendsLog,
-        };
+        return { applicable: offerEligible || choice === true || choice === false };
     };
 }
 

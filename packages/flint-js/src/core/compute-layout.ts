@@ -104,6 +104,22 @@ const SPARSE_FILL_POINT_CAP = 360;
 /** Smallest readable default step for a discrete item before overflow activates. */
 export const DEFAULT_MIN_STEP = 8;
 
+/**
+ * How small a drawing may be shown to hold a minor overflow whole: an axis or a grid of panels with
+ * no more values than its budget over this share keeps them all, and runs past its stretch by as
+ * much. Past it, the values beyond the budget are cut, and the cut is marked on the chart.
+ */
+export const SOFT_OVERFLOW_SCALE = 0.85;
+
+/**
+ * The most panels a grid of small multiples draws. Up to it every panel is kept at its least readable
+ * size and the grid runs as far past its canvas as it must — the host shows it smaller or scrolls it.
+ * Past it (a field of a thousand values put on a facet by mistake) the rest are cut, and said so.
+ */
+export const MAX_FACET_PANELS = 36;
+/** The most rows of panels a grid by row (or by row and column) draws, on the same terms. */
+export const MAX_FACET_ROWS = 12;
+
 /** Distinct label strings for a discrete axis field, plus derived stats. */
 interface DiscreteLabelStats {
     count: number;
@@ -807,7 +823,9 @@ export function computeLayout(
     const rowNamesAbove = Boolean(options.rowNamesAbove);
     const rowRoom = options.rowNamesAbove?.room ?? 0;
     const yDefaultStep = defaultStepSize + rowRoom;
-    const yMinStep = Math.max(minStepVal + rowRoom, options.rowNamesAbove?.minStep ?? 0);
+    // A y axis that names every band never takes a band thinner than a name's line and its air.
+    const yNameFloor = rowNamesAbove ? 0 : options.nameStep?.y ?? 0;
+    const yMinStep = Math.max(minStepVal + rowRoom, options.rowNamesAbove?.minStep ?? 0, yNameFloor);
     const yMaxStep = maxStepSize + rowRoom;
 
     const nominalCount: Record<string, number> = {
@@ -959,7 +977,7 @@ export function computeLayout(
 
     let subplotWidth: number;
     if (facetCols > 1) {
-        subplotWidth = Math.round(Math.max(minContinuousSizeX,
+        subplotWidth = Math.round(Math.max(minContinuousSizeX, minSubplotVal,
             facetPanelLength(defaultChartWidth, facetCols, maxStretchX, facetElasticityVal, fixW, gapX)));
     } else {
         subplotWidth = defaultChartWidth;
@@ -967,7 +985,7 @@ export function computeLayout(
 
     let subplotHeight: number;
     if (facetRows > 1) {
-        subplotHeight = Math.round(Math.max(minContinuousSizeY,
+        subplotHeight = Math.round(Math.max(minContinuousSizeY, minSubplotVal,
             facetPanelLength(defaultChartHeight, facetRows, maxStretchY, facetElasticityVal, fixH, gapY)));
     } else {
         subplotHeight = defaultChartHeight;
@@ -1214,11 +1232,13 @@ export function computeLayout(
                 // ── Step 3: Fit into budget, preserving AR ───────────
                 // Hard ceiling per subplot: canvas × maxStretch shared
                 // across facet panels.
+                // A panel of a grid keeps its least readable size whatever the budget leaves it: the
+                // grid runs past its canvas instead, for the host to show smaller or scroll.
                 const availW = facetCols > 1
-                    ? Math.max(minContinuousSizeX, (defaultChartWidth * maxStretchX - fixW) / facetCols - gapX)
+                    ? Math.max(minContinuousSizeX, minSubplotVal, (defaultChartWidth * maxStretchX - fixW) / facetCols - gapX)
                     : defaultChartWidth * maxStretchX;
                 const availH = facetRows > 1
-                    ? Math.max(minContinuousSizeY, (defaultChartHeight * maxStretchY - fixH) / facetRows - gapY)
+                    ? Math.max(minContinuousSizeY, minSubplotVal, (defaultChartHeight * maxStretchY - fixH) / facetRows - gapY)
                     : defaultChartHeight * maxStretchY;
 
                 // Scale down to fit: if either axis exceeds its budget,
@@ -1231,9 +1251,10 @@ export function computeLayout(
                 let finalW = idealW * fitScale;
                 let finalH = idealH * fitScale;
 
-                // Enforce minimums (may slightly distort AR at extremes).
-                finalW = Math.max(finalW, minContinuousSizeX);
-                finalH = Math.max(finalH, minContinuousSizeY);
+                // Enforce minimums (may slightly distort AR at extremes); a grid's panels keep theirs.
+                const gridded = facetCols * facetRows > 1 && !options.selfLaidGrid;
+                finalW = Math.max(finalW, minContinuousSizeX, gridded ? minSubplotVal : 0);
+                finalH = Math.max(finalH, minContinuousSizeY, gridded ? minSubplotVal : 0);
 
                 subplotWidth = Math.round(finalW);
                 subplotHeight = Math.round(finalH);
@@ -1378,7 +1399,7 @@ export function computeLayout(
             defaultStepSize: elasticParamsY.defaultStepSize * itemsPerGroup,
         };
         const groupAxis = computeAxisStep(nominalCount.y, 0, subplotHeight, groupElasticY);
-        const groupStep = Math.max(minGroupStep, Math.min(defaultGroupStep, groupAxis.step));
+        const groupStep = Math.max(minGroupStep, yNameFloor, Math.min(defaultGroupStep, groupAxis.step));
         yStepSize = groupStep;
         yStepUnit = 'group';
         yStepFitted = groupAxis.fitted;
@@ -1485,7 +1506,7 @@ export function computeLayout(
     if (yTotalNominalCount > 0) {
         const divisor = yStepUnit === 'group' ? nominalCount.y : yTotalNominalCount;
         if (rowNamesAbove) rowNamesAboveFit = Math.floor(maxSubplotH / divisor) >= yMinStep;
-        const cap = Math.max(yStepUnit === 'group' ? minStepVal : yMinStep, Math.floor(maxSubplotH / divisor));
+        const cap = Math.max(yStepUnit === 'group' ? Math.max(minStepVal, yNameFloor) : yMinStep, Math.floor(maxSubplotH / divisor));
         if (yStepSize > cap) { yStepSize = cap; stage('yStep', 'stretch budget', cap, { budget: r1(maxSubplotH), bands: divisor, stretchCap: r1(maxStretchY), allowance: fixH }, budgetNote); }
     }
     if (yContinuousAsDiscrete > 0) {
@@ -1601,8 +1622,13 @@ export function computeLayout(
     // Clamp continuous subplot dimensions.
     if (subplotWidth > Math.round(maxSubplotW)) stage('width', 'stretch budget', Math.round(maxSubplotW), { stretchCap: r1(maxStretchX), allowance: fixW, columns: facetCols, gap: gapX }, 'held to the cap times the base, less the allowance and the gaps, shared by the columns');
     if (subplotHeight > Math.round(maxSubplotH)) stage('height', 'stretch budget', Math.round(maxSubplotH), { stretchCap: r1(maxStretchY), allowance: fixH, rows: facetRows, gap: gapY }, 'held to the cap times the base, less the allowance and the gaps, shared by the rows');
-    subplotWidth = Math.min(subplotWidth, Math.round(maxSubplotW));
-    subplotHeight = Math.min(subplotHeight, Math.round(maxSubplotH));
+    // A grid's panels never shrink past their least readable size to fit the budget: the grid runs
+    // past its canvas instead, for the host to show smaller or scroll.
+    const gridPanels = facetCols * facetRows > 1 && !options.selfLaidGrid;
+    const panelFloorW = gridPanels ? Math.min(subplotWidth, minSubplotVal) : 0;
+    const panelFloorH = gridPanels ? Math.min(subplotHeight, minSubplotVal) : 0;
+    subplotWidth = Math.max(panelFloorW, Math.min(subplotWidth, Math.round(maxSubplotW)));
+    subplotHeight = Math.max(panelFloorH, Math.min(subplotHeight, Math.round(maxSubplotH)));
     // A banded continuous axis spreads its values across the clamped plot, so its step is what the
     // plot leaves each value, even below the minimum step it was asked for.
     if (xContinuousAsDiscrete > 0) xStepSize = Math.min(xStepSize, subplotWidth / (xContinuousAsDiscrete + 1));
@@ -2274,9 +2300,10 @@ export function computeChannelBudgets(
     const xMinGroupStep = xGroupMultiplier > 1
         ? Math.max(Math.ceil(MIN_GROUP_GAP_PX / stepPaddingVal), 2 * xGroupMultiplier)
         : minStepVal;
-    const yMinGroupStep = yGroupMultiplier > 1
+    const yNameFloor = options.nameStep?.y ?? 0;
+    const yMinGroupStep = Math.max(yNameFloor, yGroupMultiplier > 1
         ? Math.max(Math.ceil(MIN_GROUP_GAP_PX / stepPaddingVal), 2 * yGroupMultiplier)
-        : minStepVal;
+        : minStepVal);
 
     // --- 4. Per-channel budgets ---
     let maxXToKeep = Math.floor(maxSubplotW / xMinGroupStep);
@@ -2323,13 +2350,13 @@ export function computeChannelBudgets(
                     totalH / ((options.minSubplotSize ?? 60) + gap),
                 ));
                 const maxTotal = revisedMaxCols * revisedMaxRows;
-                const effectiveCount = Math.min(colCount, maxTotal);
+                // Every panel up to the cap is kept; the grid grows down for them.
+                const cap = Math.max(maxTotal, MAX_FACET_PANELS);
+                const effectiveCount = Math.min(colCount, cap);
                 const visRows = Math.ceil(effectiveCount / revisedMaxCols);
-                const visCols = Math.ceil(effectiveCount / visRows);
-
-                facetGrid.columns = visCols;
+                facetGrid.columns = Math.ceil(effectiveCount / visRows);
                 facetGrid.rows = visRows;
-                facetGrid.maxColumnValues = maxTotal;
+                facetGrid.maxColumnValues = cap;
             }
         }
     }
@@ -2337,9 +2364,19 @@ export function computeChannelBudgets(
     // maxColumnValues already carries the correct semantics for both
     // column+row (per-dimension cap) and column-only wrapping (total
     // panel count = grid cols × grid rows).  No multiplication needed.
+    // A minor overflow keeps every value: the plot runs a little past its stretch and the drawing is
+    // shown a little smaller, rather than cut. Not in a room the canvas fit contains the chart in:
+    // there the fit weighs moving its keys or cutting, and bands squeezed under their step are not an
+    // option it should find first.
+    const allFit = (channel: 'x' | 'y', keep: number) => {
+        const field = channelSemantics[channel]?.field;
+        if (!field || !isDiscreteType(effectiveType(channel)) || options.canvasTreatment?.contain) return keep;
+        const count = new Set(data.map(r => r[field])).size;
+        return count > keep && count <= Math.floor(keep / SOFT_OVERFLOW_SCALE) ? Infinity : keep;
+    };
     const maxValues: Record<string, number> = {
-        x: maxXToKeep,
-        y: maxYToKeep,
+        x: allFit('x', maxXToKeep),
+        y: allFit('y', maxYToKeep),
         column: facetGrid?.maxColumnValues ?? Infinity,
         row: facetGrid?.maxRowValues ?? Infinity,
         color: maxColorVal,
@@ -2461,8 +2498,8 @@ export function computeFacetGrid(
             );
             perCategoryStep = Math.max(minStep * axisGroupCount, minGroupStep);
         } else {
-            // Ungrouped: one item per category
-            perCategoryStep = minStep;
+            // Ungrouped: one item per category, a name's line where the axis names each.
+            perCategoryStep = axis === 'y' ? Math.max(minStep, options.nameStep?.y ?? 0) : minStep;
         }
 
         const dataDrivenMin = Math.min(perCategoryStep * valueCount, maxDim);
@@ -2573,6 +2610,7 @@ export function computeFacetGrid(
     const maxFacetRows = Math.max(1, Math.floor(
         effectiveH / (minSubplotHeight + gap),
     ));
+    const softFacetRows = Math.max(maxFacetRows, Math.floor(effectiveH / SOFT_OVERFLOW_SCALE / (minSubplotHeight + gap)));
 
     // Identify column/row fields
     const colField = channelSemantics.column?.field;
@@ -2630,7 +2668,8 @@ export function computeFacetGrid(
             nRows = Math.ceil(colCount / nCols);
         }
 
-        const visRows = Math.min(nRows, maxFacetRows);
+        // Every panel is kept, up to the cap: the grid grows down past its canvas, at the least panel size.
+        const visRows = Math.min(nRows, Math.max(softFacetRows, Math.floor(MAX_FACET_PANELS / nCols)));
         const maxTotal = nCols * visRows;
 
         return {
@@ -2642,11 +2681,14 @@ export function computeFacetGrid(
     }
 
     // Column+row or row-only: cap each dimension independently.
+    const softFacetColumns = Math.max(maxFacetColumns, Math.floor(effectiveW / SOFT_OVERFLOW_SCALE / (minSubplotWidth + gap)));
+    const columnCap = colCount <= softFacetColumns ? Math.max(maxFacetColumns, colCount) : maxFacetColumns;
+    const rowCap = Math.max(softFacetRows, MAX_FACET_ROWS);
     return {
-        columns: Math.max(1, Math.min(colCount, maxFacetColumns)),
-        rows: Math.max(1, Math.min(rowCount, maxFacetRows)),
-        maxColumnValues: maxFacetColumns,
-        maxRowValues: maxFacetRows,
+        columns: Math.max(1, Math.min(colCount, columnCap)),
+        rows: Math.max(1, Math.min(rowCount, rowCap)),
+        maxColumnValues: columnCap,
+        maxRowValues: rowCap,
     };
 }
 

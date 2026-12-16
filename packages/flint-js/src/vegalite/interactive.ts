@@ -226,6 +226,8 @@ function windowedInput(
         data: {
             values: applyCategoryViewports(input.data.values ?? [], viewports, starts),
         },
+        // The window keeps the whole chart's scale: a scroll brings in bars the first window lacks.
+        options: { ...input.options, scaleRows: input.data.values ?? [] },
     };
 }
 

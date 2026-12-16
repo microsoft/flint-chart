@@ -65,7 +65,7 @@ export const ganttChartDef: ChartTemplateDef = {
                 const hits = event.role === 'legend-item' && legendField
                     ? legendMatchedHits(event, context, legendField)
                     : event.hits;
-                return targetFromHits(hits, context.keyField, {
+                return targetFromHits(hits, context, {
                     kind: 'mark',
                     role: event.role === 'text-label' ? 'text-label' : 'task',
                 });

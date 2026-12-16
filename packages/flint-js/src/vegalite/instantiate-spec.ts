@@ -32,6 +32,7 @@ import type { TimeContext } from '../core/theme/types';
 import type { TickSpacing } from '../core/tick-spacing';
 import { SNAPSHOT_MAX_DATES } from '../core/decisions';
 import { calendarPeriods, planTemporalTicks, type TemporalTickPlan } from '../core/temporal-ticks';
+import { withTickValues } from './tick-values';
 
 const DEFAULT_QUANTITATIVE_AXIS_FORMAT = ',.12~g';
 
@@ -166,7 +167,7 @@ export function vlApplyLayoutToSpec(
             if (scale.domain != null) scale.domain = drawn;
             else Object.assign(scale, { domainMin: drawn[0], domainMax: drawn[1] });
             enc.scale = scale;
-            if (enc.axis !== null) enc.axis = { ...(enc.axis ?? {}), values: ruler.values, tickCount: ruler.values.length };
+            if (enc.axis !== null) enc.axis = withTickValues(enc.axis, ruler.values);
         }
     }
 
@@ -504,7 +505,7 @@ function applyMeasureDomain(enc: any, ch: string, decided: MeasureDomain): void 
  *   1. format       → axis.format / axis.labelExpr  (number formatting)
  *   2. tooltipFormat → tooltip encoding format
  *   3. domainConstraint → scale.domain + scale.clamp  (bounded types)
- *   4. tickConstraint   → axis.tickMinStep + axis.values  (integer ticks)
+ *   4. tickConstraint   → axis.tickMinStep  (integer ticks)
  *   5. reversed     → scale.reverse  (rank axes)
  *   6. nice         → scale.nice  (bounded types disable nice)
  *   7. scaleType    → scale.type  (log, sqrt, symlog)
@@ -597,19 +598,18 @@ function vlApplyFieldContext(
             });
             if (decided) applyMeasureDomain(enc, ch, decided);
 
-            // ── 4. Tick constraint (axis.tickMinStep + axis.values) ──
+            // ── 4. Tick constraint (axis.tickMinStep) ──
             // Skip binned encodings — VL handles bin ticks natively.
             // Without this: Rating 1-5 and Count axes show fractional ticks
-            // like 1.5, 2.5, 3.5 that have no physical meaning.
+            // like 1.5, 2.5, 3.5 that have no physical meaning. The constraint
+            // only floors the step; the ticks themselves are the planned
+            // ruler's, by the house's density.
             if (cs.tickConstraint && (ch === 'x' || ch === 'y') && enc.type === 'quantitative' && !enc.bin) {
                 if (enc.axis === null) { /* preserve axis suppression */ }
                 else {
                 if (!enc.axis) enc.axis = {};
                 if (cs.tickConstraint.integersOnly && enc.axis.tickMinStep === undefined) {
                     enc.axis.tickMinStep = cs.tickConstraint.minStep ?? 1;
-                }
-                if (cs.tickConstraint.exactTicks && !enc.axis.values) {
-                    enc.axis.values = cs.tickConstraint.exactTicks;
                 }
                 // Hide fractional tick labels for integer-only fields.
                 // VL may still generate fractional ticks when the domain
@@ -749,38 +749,6 @@ function axisPropertiesOf({ labels: _labels, stacked, offsets, ...axis }: Tempor
 
 export function temporalAxisPlanInputs(encoding: object): TemporalAxisPlanInputs | undefined {
     return temporalAxisPlans.get(encoding)?.inputs;
-}
-
-/** Shared bottom axes in a wrapped facet must not label the unused slots of its final row. */
-export function vlHideEmptyFacetLabels(spec: any, table: Record<string, unknown>[]): void {
-    const visit = (node: any): void => {
-        const facet = node.facet?.field ? node.facet : node.encoding?.facet;
-        const columns = node.columns ?? facet?.columns;
-        if (facet?.field && typeof columns === 'number' && columns > 1
-            && node.resolve?.axis?.x !== 'independent' && node.resolve?.scale?.x !== 'independent') {
-            const panels = new Set(table.map(row => row[facet.field])).size;
-            const remainder = panels % columns;
-            if (panels > columns && remainder) {
-                const targets: any[] = [];
-                const collect = (child: any): void => {
-                    const x = child.encoding?.x;
-                    const axis = x?.axis;
-                    if (x?.field && axis !== null && axis !== false
-                        && (axis?.orient ?? spec.config?.axisX?.orient ?? 'bottom') === 'bottom') {
-                        targets.push(x);
-                    }
-                    for (const layer of child.layer ?? []) collect(layer);
-                };
-                collect(node.spec ?? node);
-                const label = targets.find(x => x.axis?.labelExpr)?.axis.labelExpr
-                    ?? spec.config?.axisX?.labelExpr ?? 'datum.label';
-                for (const x of targets) x.axis = { ...x.axis, labelExpr: `parent.data < ${remainder} ? (${label}) : ''` };
-            }
-        }
-        if (node.spec) visit(node.spec);
-        for (const child of [...(node.layer ?? []), ...(node.vconcat ?? []), ...(node.hconcat ?? []), ...(node.concat ?? [])]) visit(child);
-    };
-    visit(spec);
 }
 
 /** Tick positions (ms), label text and left-edge offsets for a temporal axis over `domain`, laid out across `span` pixels. */

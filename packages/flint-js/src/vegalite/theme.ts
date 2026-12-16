@@ -50,6 +50,7 @@ import { stepColorScale } from './color-classes';
 import { niceExtent } from './nice';
 import type { NeutralBand } from '../core/color-controls';
 import { SCALE_SUFFIXES, titleNamesUnit, unitSeparator } from '../core/field-semantics';
+import { withTickValues } from './tick-values';
 
 /** Mark families that carry data values (as opposed to chrome). */
 const DATA_MARKS = new Set([
@@ -111,10 +112,11 @@ function otherEncodedFields(encoding: any, keep: Set<string>): string[] {
  * tail — all sharing the "Others (N)" key — collapse into a single summed
  * slice. Prepended after the key `calculate` so the key exists to group on.
  */
-function addTailAggregate(node: any, thetaField: string, keyField: string): void {
+function addTailAggregate(node: any, thetaField: string, keyField: string, field: string): void {
     const transform = Array.isArray(node.transform) ? node.transform.slice() : [];
     if (transform.some((t: any) => Array.isArray(t?.aggregate) && (t?.groupby ?? []).includes(keyField))) return;
     transform.push({ aggregate: [{ op: 'sum', field: thetaField, as: thetaField }], groupby: [keyField] });
+    transform.push({ calculate: `datum[${JSON.stringify(keyField)}]`, as: field });
     node.transform = transform;
 }
 
@@ -1524,7 +1526,7 @@ function applyAxes(
                     })
                     : decadeTicks(table, enc.field);
                 if (ticks) {
-                    enc.axis = { ...(enc.axis ?? {}), values: ticks, tickCount: ticks.length };
+                    enc.axis = withTickValues(enc.axis, ticks);
                 }
             }
 
@@ -1536,15 +1538,18 @@ function applyAxes(
                 && enc.axis?.values == null && enc.axis?.tickCount == null) {
                 const span = plotSpan(spec, node, channel);
                 const fontSize = axis.label.fontSize ?? 10;
+                // No more observations are named than the house's density draws guides: its count of
+                // intervals along the axis, and one more for the labels at both ends.
+                const labelsAtDensity = axis.tickCount != null ? axis.tickCount + 1 : undefined;
                 if (enc.type === 'temporal') {
                     // Stating dates outright costs the renderer the format it
                     // would have inferred — "1960" becomes "04 PM" — so a
                     // format comes with them. Where the dates are not plain
                     // calendar dates, an interval and a step say the same
                     // thing without risking a timezone.
-                    const dates = observedDates(table, enc.field, axis.tickLabels, span, fontSize);
+                    const dates = observedDates(table, enc.field, axis.tickLabels, span, fontSize, labelsAtDensity);
                     if (dates) {
-                        enc.axis = { ...(enc.axis ?? {}), values: dates.values, format: dates.format };
+                        enc.axis = { ...withTickValues(enc.axis, dates.values), format: dates.format };
                         // The dates were read as UTC; the scale has to agree,
                         // or a tick lands hours off its own observation and
                         // the last one falls outside the domain entirely.
@@ -1556,9 +1561,9 @@ function applyAxes(
                         }
                     }
                 } else if (enc.type === 'quantitative') {
-                    const values = observedTicks(table, enc.field, axis.tickLabels, span, fontSize);
+                    const values = observedTicks(table, enc.field, axis.tickLabels, span, fontSize, labelsAtDensity);
                     if (values) {
-                        enc.axis = { ...(enc.axis ?? {}), values };
+                        enc.axis = withTickValues(enc.axis, values);
                     }
                 }
             }
@@ -1848,6 +1853,7 @@ function applyZeroRule(spec: any, d: DesignDecisions, table: any[], zeroClasses:
             const color = light ? mixHex(d.surface.plot ?? d.surface.canvas ?? '#ffffff', zero.color, LANDMARK_LIGHT, zero.color) : zero.color;
             const gutter = ruleIntoGutter(spec, d, channel);
             const rule = {
+                __themeSynthetic: true,
                 data: { values: [{}] },
                 mark: {
                     type: 'rule',
@@ -2225,7 +2231,7 @@ function majorGridValues(spec: any, body: any, enc: any, channel: 'x' | 'y', tab
     const count = axisConfig.tickCount ?? Math.ceil(span / 40);
     const values = niceTicks(lo, hi, count);
     if (values.length < 2) return undefined;
-    enc.axis = { ...(enc.axis ?? {}), values };
+    enc.axis = withTickValues(enc.axis, values);
     return values;
 }
 
@@ -2374,6 +2380,7 @@ function observedTicks(
     mode: 'observed' | 'endpoints' | 'sparse',
     span: number,
     fontSize: number,
+    most?: number,
 ): any[] | undefined {
     if (!field || !Array.isArray(table) || table.length === 0) return undefined;
     const seen = new Map<string, any>();
@@ -2402,21 +2409,102 @@ function observedTicks(
     // only stepped by its observations where they are actually a step.
     if (!evenlySpaced(values)) return undefined;
 
-    // Every label needs its own width. Where there is not room for all of
-    // them, take every k-th — and keep the last, which is where a reader
-    // looks for "now".
+    // Every label needs its own width, and no more of them stand than the
+    // house's density counts along the axis (`most`). Where there is not room
+    // for all of them, take every k-th — and keep the last, which is where a
+    // reader looks for "now".
     const widest = Math.max(...values.map((v) => String(v).length));
-    const room = Math.max(2, Math.floor(span / (widest * fontSize * 0.6 + 10)));
+    const room = Math.max(2, Math.min(most ?? Infinity, Math.floor(span / (widest * fontSize * 0.6 + 10))));
+    // Values spaced by a step but standing between its multiples — bin centres at 1.125, 1.375, … —
+    // are not a ruler: ticked at a few of them they read 1.124 · 2.625 · 3.875. The axis is ruled
+    // at round values across the bands instead.
+    const offGrid = roundRulerFor(values, span, fontSize);
+    if (offGrid) return offGrid;
+    return everyKth(values, room);
+}
+
+/**
+ * At most `room` of a run of values, first and last kept, evenly strided: a stride that lands on the
+ * last value where one is near the least that fits (0 · 60 · 120 · 180 of ten, not 0 · 40 · … · 160 ·
+ * 180), else the last is added, in place of the one before it where the two would crowd.
+ */
+function everyKth<T>(values: T[], room: number): T[] {
     if (values.length <= room) return values;
-    const step = Math.ceil((values.length - 1) / (room - 1));
-    if (step <= 1) return values;
-    const out: any[] = [];
-    for (let i = 0; i < values.length; i += step) out.push(values[i]);
-    if (out[out.length - 1] !== values[values.length - 1]) out.push(values[values.length - 1]);
+    const last = values.length - 1;
+    const least = Math.ceil(last / (Math.max(2, room) - 1));
+    if (least <= 1) return values;
+    for (let step = least; step <= 2 * least; step += 1) {
+        if (last % step === 0) return values.filter((_, i) => i % step === 0);
+    }
+    const out = values.filter((_, i) => i % least === 0);
+    if (last % least < least / 2) out.pop();
+    out.push(values[last]);
     return out;
 }
 
 const DAY_MS = 86400000;
+
+/**
+ * Round ticks for numeric observations spaced by a step but off its multiples (bin centres), on the
+ * smallest 1-2-2.5-5 step whose labels fit the span, within the bands the observations stand in.
+ * Undefined where the observations are on their step's multiples (Olympic years), and ticked at them.
+ */
+/**
+ * Round ticks for numeric observations spaced by a step but off its multiples (bin centres): they
+ * stand in for a label on every band, which would not fit, so the densest round step whose labels
+ * stand apart is taken — spaced by the labels, not a gridline's density. The ruler always marks
+ * where it starts and ends. Where no round step fits, the two ends and the middle; the ends alone
+ * only where three labels cannot stand. Undefined where the observations are on their step's
+ * multiples (Olympic years), and ticked at them.
+ */
+function roundRulerFor(values: any[], span: number, fontSize: number): number[] | undefined {
+    const nums = values.map(Number);
+    if (nums.length < 3 || !nums.every(Number.isFinite)) return undefined;
+    let gap = Infinity;
+    for (let i = 1; i < nums.length; i++) gap = Math.min(gap, nums[i] - nums[i - 1]);
+    if (!(gap > 0)) return undefined;
+    const onGrid = nums.every((n) => Math.abs(n / gap - Math.round(n / gap)) < 0.02);
+    if (onGrid) return undefined;
+    const lo = nums[0] - gap / 2;
+    const hi = nums[nums.length - 1] + gap / 2;
+    const clean = (n: number) => Number(n.toPrecision(12));
+    // Labels stand apart where each centre is a label's width and a 0.6 em gap from the next.
+    const labelWidth = (tick: number) => String(tick).length * fontSize * 0.6;
+    const separation = Math.round(fontSize * 0.6);
+    const fits = (ticks: number[]) => {
+        if (ticks.length < 2) return true;
+        const pitch = span * (ticks[1] - ticks[0]) / (hi - lo);
+        const widest = Math.max(...ticks.map(labelWidth));
+        return pitch >= widest + separation;
+    };
+    const marksEnds = (ticks: number[]) => ticks.length >= 2
+        && ticks[0] <= nums[0] + gap + 1e-9 && ticks[ticks.length - 1] >= nums[nums.length - 1] - gap - 1e-9;
+    for (let power = Math.floor(Math.log10(gap)) - 1; power <= Math.ceil(Math.log10(hi - lo)) + 1; power++) {
+        for (const m of [1, 2, 2.5, 5]) {
+            const step = m * 10 ** power;
+            if (step < gap - 1e-9) continue;
+            const ticks: number[] = [];
+            for (let k = Math.ceil(lo / step - 1e-9); k * step <= hi + 1e-9; k++) ticks.push(clean(k * step));
+            if (ticks.length < 2) break;
+            if (marksEnds(ticks) && fits(ticks)) return ticks;
+        }
+    }
+    // No round step marks both ends and fits: the ends, each rounded as far as keeps it within its
+    // own band (1.124 → 1, 3.875 → 4), and the middle between them where three labels stand apart.
+    const roundEnd = (value: number) => {
+        for (const unit of [10, 5, 2, 1, 0.5, 0.25, 0.2, 0.1, 0.05, 0.01]) {
+            const rounded = clean(Math.round(value / unit) * unit);
+            if (Math.abs(rounded - value) <= gap / 2 + 1e-9) return rounded;
+        }
+        return value;
+    };
+    const ends = [roundEnd(nums[0]), roundEnd(nums[nums.length - 1])];
+    if (!(ends[0] < ends[1])) return undefined;
+    const middle = clean((ends[0] + ends[1]) / 2);
+    const three = [ends[0], middle, ends[1]];
+    const pitch = span / 2;
+    return pitch >= Math.max(...three.map(labelWidth)) + separation ? three : ends;
+}
 const MONTH_MS = 30.44 * DAY_MS;
 const YEAR_MS = 365.25 * DAY_MS;
 
@@ -2552,6 +2640,7 @@ function observedDates(
     mode: 'observed' | 'endpoints' | 'sparse',
     span: number,
     fontSize: number,
+    most?: number,
 ): { values: Record<string, number | boolean>[]; format: string } | undefined {
     if (!field || !Array.isArray(table) || table.length === 0) return undefined;
     const seen = new Set<string>();
@@ -2575,12 +2664,7 @@ function observedDates(
     if (mode === 'endpoints') {
         kept = [parts[0], parts[parts.length - 1]];
     } else {
-        const room = Math.max(2, Math.floor(span / width));
-        if (parts.length > room) {
-            const step = Math.ceil((parts.length - 1) / (room - 1));
-            kept = parts.filter((_, i) => i % step === 0);
-            if (kept[kept.length - 1] !== parts[parts.length - 1]) kept.push(parts[parts.length - 1]);
-        }
+        kept = everyKth(parts, Math.max(2, Math.min(most ?? Infinity, Math.floor(span / width))));
     }
     const values = kept.map((p) => {
         const dt: Record<string, number | boolean> = { year: Number(p[1]), utc: true };
@@ -3853,7 +3937,7 @@ function domainClearsDots(domain: [number, number] | undefined, data: [number, n
  * colour, so the encoding to pad is found by walking down to each dot remembering where each
  * channel was last declared.
  */
-function padScaleForDots(spec: any, points: LayoutPlan['points'], table: any[]): void {
+export function padScaleForDots(spec: any, points: LayoutPlan['points'], table: any[]): void {
     if (!points) return;
     const { radius } = points;
     const dots: Record<string, any>[] = [];
@@ -4183,7 +4267,10 @@ function reToneNeutral(ink: string, surface: string): string {
  * categories keep their own name, the tail collapses onto one "Others (N)"
  * value so the legend can name it.
  */
-const OVERFLOW_KEY_FIELD = '__flintColorKey';
+export const OVERFLOW_KEY_FIELD = '__flintColorKey';
+
+/** The report code of a folded tail the chart sums into one mark. */
+export const TAIL_SUMMED = 'tail-summed';
 
 /**
  * Fold a colour field's tail categories onto one key via a Vega-Lite
@@ -4239,6 +4326,14 @@ function statusRange(
     return { domain, range: range as string[], roles };
 }
 
+/** Whether a colour's field is a category position axis's of the same view. */
+function restatesAxis(node: any, enc: any): boolean {
+    return (['x', 'y'] as const).some((channel) => {
+        const axis = node?.encoding?.[channel];
+        return axis?.field === enc.field && (axis.type === 'nominal' || axis.type === 'ordinal');
+    });
+}
+
 /** One ink per value: its bound ink, else the next of the palette (which never holds a bound ink). */
 function boundPalette(values: unknown[], s: DesignDecisions['series']): string[] {
     let next = 0;
@@ -4258,11 +4353,15 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
     // so summing one layer's data would desync them. Only merge when the spec
     // is a single view.
     const composed = !!(spec?.layer || spec?.concat || spec?.hconcat || spec?.vconcat || spec?.facet || spec?.spec);
-    /** The house's indexed set, extended to `n` positions with the overflow ink. */
-    const palette = (n: number): string[] => {
+    /**
+     * The house's indexed set, extended to `n` positions with the overflow ink; or, where the colour
+     * restates a category axis (each mark already stands at its name, and no key is drawn), run round
+     * the set again, as no reader looks a colour up.
+     */
+    const palette = (n: number, cycle = false): string[] => {
         const out = s.categorical.slice(0, n);
         while (out.length < n) {
-            out.push(s.overflow ?? s.categorical[out.length % Math.max(1, s.categorical.length)] ?? s.single);
+            out.push((cycle ? undefined : s.overflow) ?? s.categorical[out.length % Math.max(1, s.categorical.length)] ?? s.single);
         }
         return out.length ? out : [s.single];
     };
@@ -4409,7 +4508,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                         !thetaEnc.aggregate &&
                         otherEncodedFields(node.encoding, new Set([thetaField, keyField])).length === 0
                     ) {
-                        addTailAggregate(node, thetaField, keyField);
+                        addTailAggregate(node, thetaField, keyField, field);
                         merged = true;
                     }
                     if (keyOrdered && isPartToWholeMark(node)) {
@@ -4417,7 +4516,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                         node.encoding.order = { field: '__flintArcOrder', type: 'quantitative', sort: 'ascending' };
                     }
                     if (!saidExhausted) {
-                        say('ink.series.categorical', 'colours-folded',
+                        say('ink.series.categorical', merged ? TAIL_SUMMED : 'colours-folded',
                             merged
                                 ? `${need} series past ${k} inks — the ${k} largest keep a colour, the rest sum into one "${othersLabel}" slice`
                                 : `${need} series past ${k} inks — the ${k} largest keep a colour, the rest fold into one "${othersLabel}" ink named in the legend`);
@@ -4439,7 +4538,7 @@ function applySeriesInk(spec: any, d: DesignDecisions, table: any[], say: Report
                     `the order of \`${enc.field}\` is set by another channel, so its values cannot be matched to the house's bound inks — the palette is used by position`);
                 saidUnbound = true;
             }
-            setColorRange(enc, palette(need));
+            setColorRange(enc, palette(need, restatesAxis(node, enc) && (!legend || plannedKeyFor(legend.keys, channel, enc)?.show === false)));
         }
     });
 
@@ -5694,7 +5793,7 @@ function labelOneBody(
                                 rangeMax: !reversed || hasNegative ? plotWidth - inset : plotWidth,
                             };
                         if (end?.ticks && encoding.axis && Array.isArray(encoding.axis.values)) {
-                            encoding.axis = { ...encoding.axis, values: end.ticks, tickCount: end.ticks.length };
+                            encoding.axis = withTickValues(encoding.axis, end.ticks);
                         }
                     }
                     reserved = true;

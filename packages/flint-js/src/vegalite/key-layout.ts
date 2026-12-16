@@ -347,6 +347,11 @@ const VEGA_LEGEND_OFFSET = 18;
 export function vlWriteKeyLayout(
     spec: any, plan: LegendPlan, plot: { width: number; height: number }, layoutResult: LayoutResult, measure: TextMeasurer,
 ): void {
+    // A colour key the plan leaves out (one restating a category axis) is not drawn, theme or none.
+    walk(spec, (node) => {
+        const encoding = node.encoding?.color;
+        if (encoding?.field && plannedKeyFor(plan.keys, 'color', encoding)?.show === false) encoding.legend = null;
+    });
     const layout = plan.layout ?? (plan.keyInputs ? planKeyLayout(plan.keyInputs, drawnPanel(spec, plot, layoutResult), measure, plan.preferences) : undefined);
     if (!layout || spec.config?.legend?.disable || !layout.keys.some(Boolean)) return;
     const written = new Map<number, Array<{ node: any; encoding: any }>>();

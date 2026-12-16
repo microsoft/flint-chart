@@ -5,6 +5,7 @@ import { classColors, jenksColorClasses, quantileColorClasses, roundColorClasses
 import { DIVERGING_SCHEME_STOPS } from '../core/diverging-schemes';
 import { contrastRatio, luminance, mixHex, parseColor } from '../core/theme/presence';
 import { exactLegendLabels } from './exact-labels';
+import { withTickValues } from './tick-values';
 
 /** Scale properties that describe a continuous or quantized domain, which a threshold scale states for itself. */
 const DOMAIN_KEYS = ['domain', 'domainMid', 'domainMin', 'domainMax', 'domainRaw', 'zero', 'nice', 'scheme', 'interpolate', 'bins'];
@@ -323,7 +324,7 @@ export function clipDivergingColorScales(
             enc.scale = next;
             if (enc.legend !== null && enc.legend !== false && enc.legend?.values === undefined) {
                 const ticks = [lo, round(pivot), hi];
-                enc.legend = { ...(enc.legend ?? {}), values: ticks, tickCount: ticks.length };
+                enc.legend = withTickValues(enc.legend, ticks);
             }
         }
     });

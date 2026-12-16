@@ -668,7 +668,7 @@ export function resolveChannelSemantics(
         const annotation = fc.semanticAnnotation;
 
         // Stage 2: layer on channel-specific visualization decisions
-        const tickConstraint = resolveTickConstraint(annotation.semanticType, annotation.intrinsicDomain);
+        const tickConstraint = resolveTickConstraint(annotation.semanticType, annotation.intrinsicDomain, fieldValues);
         const reversed = resolveReversed(annotation.semanticType, channel);
         const nice = resolveNice(annotation.semanticType, fc.domainConstraint);
         const stackable = resolveStackable(annotation.semanticType);
@@ -682,7 +682,6 @@ export function resolveChannelSemantics(
             format: fc.format,
             tooltipFormat: fc.tooltipFormat,
             aggregationDefault: fc.aggregationDefault,
-            scaleType: fc.scaleType,
             domainConstraint: fc.domainConstraint,
             cyclic: fc.cyclic || undefined,
             sortDirection: fc.sortDirection,

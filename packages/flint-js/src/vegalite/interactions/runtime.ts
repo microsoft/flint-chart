@@ -2,7 +2,9 @@ import { changeset } from 'vega';
 import {
     associateSemanticElementRenderKeys,
     type AxisTargetValue,
+    chartColumns,
     semanticElementRenderKeys,
+    valueInColumns,
     semanticElementSourceRows,
     sourceRecordsForRenderedRecords,
     type ChartInteractionResolver,
@@ -37,8 +39,7 @@ import type {
     SemanticTargetRef,
     UpdateTarget,
 } from '../../interactive/language/updates';
-import { matchesSemanticTargetSelector } from '../../interactive/language/updates';
-import { isWhereSelector, selectorPredicate } from '../../core/target-selector';
+import { isWhereSelector, markSelectorTest } from '../../core/target-selector';
 import type { VegaInteractionPlan, VegaReorderAxis } from './contracts';
 import { toCanvasInteractionEvent } from '../../interactive/canvas-interaction';
 import { interactionsToReset, type InteractionResetGesture } from '../../interactive/reset';
@@ -529,6 +530,21 @@ export function nextKeyboardTarget(scene: readonly any[], activeKey: string | un
     return index < 0 ? items[forward ? 0 : items.length - 1] : items[index + (forward ? 1 : -1)];
 }
 
+/** The context a chart's resolver reads a hit in. */
+export function vegaResolveContext(
+    plan: Pick<VegaInteractionPlan, 'fields' | 'sourceRecords' | 'value' | 'categoryField' | 'seriesField'>,
+    hits: readonly RenderHit[],
+): SemanticResolveContext {
+    return {
+        allHits: hits,
+        keyField: INTERACTION_KEY,
+        categoryField: plan.categoryField,
+        seriesField: plan.seriesField,
+        columns: chartColumns(plan.sourceRecords, plan.value),
+        ...(plan.value ? { stated: plan.value } : {}),
+    };
+}
+
 export function enrichTargetWithSourceProvenance(
     target: SemanticTarget | null,
     plan: Pick<VegaInteractionPlan,
@@ -951,12 +967,7 @@ export function mountVegaInteractions(
     const allHits = (): RenderHit[] => sceneItems(view)
         .map(renderHit)
         .filter((hit): hit is RenderHit => hit !== null);
-    const resolveContext = (hits: readonly RenderHit[]) => ({
-        allHits: hits,
-        keyField: INTERACTION_KEY,
-        categoryField: plan.categoryField,
-        seriesField: plan.seriesField,
-    });
+    const resolveContext = (hits: readonly RenderHit[]) => vegaResolveContext(plan, hits);
     const withSourceProvenance = (target: SemanticTarget | null): SemanticTarget | null =>
         enrichTargetWithSourceProvenance(target, plan);
     /** The render keys an update emphasizes, focuses or highlights. */
@@ -1126,7 +1137,7 @@ export function mountVegaInteractions(
             const elements = target.elements.flatMap((element) => {
                 const associated = semanticElementRenderKeys(element).filter((key) => renderedKeys.has(key));
                 if (associated.length > 0) return [element];
-                const semanticRecords = element.records?.length ? element.records : [element.value];
+                const semanticRecords = element.records?.length ? element.records : [valueInColumns(element.value, plan.value)];
                 const matched = hits.flatMap((hit) => semanticRecords.some((record) =>
                     Object.entries(record).every(([field, value]) => Object.is(hit.datum[field], value)))
                     ? [hit.datum[INTERACTION_KEY]] : []);
@@ -1136,7 +1147,7 @@ export function mountVegaInteractions(
             return elements.length > 0 ? { ...target, elements } : null;
         }
 
-        const matches = selectorPredicate(target, plan.fields, temporalValue);
+        const matches = markSelectorTest(target, plan, temporalValue);
         if (!matches) return null;
         const all = allHits();
         let hits = all.filter((hit) => matches(hit.datum));
@@ -2392,10 +2403,9 @@ export function mountVegaInteractions(
         for (const interaction of inspectInteractions) {
             const activeMode = activeInspectMode(interaction);
             const mode = activeMode.inspect;
+            const eligible = interaction.eventSource.selector && markSelectorTest(interaction.eventSource.selector, plan);
             const eligibleItems = interaction.eventSource.selector
-                ? items.filter((item) => matchesSemanticTargetSelector(
-                    interaction.eventSource.selector!, plan.fields, item.datum ?? {},
-                ))
+                ? items.filter((item) => !!eligible && eligible(item.datum ?? {}))
                 : items;
             const tolerance = interaction.eventSource.inspectTolerance ?? 0.01;
             const guide = interaction.eventSource.inspectGuide ?? normalizeInspectGuideOptions(undefined);
@@ -3359,6 +3369,7 @@ export function mountVegaInteractions(
                 rangeLegendChannels: plan.rangeLegendChannels,
                 seriesField: plan.seriesField,
                 fields: plan.fields,
+                columns: chartColumns(plan.sourceRecords, plan.value),
                 temporalFields: plan.temporalProvenanceFields,
                 scaleType: (name) => {
                     try {

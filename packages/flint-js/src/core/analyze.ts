@@ -52,6 +52,7 @@ export function analyzeChart(
     getTemplateDef: (chartType: string) => ChartTemplateDef | undefined,
 ): ChartAnalysis {
     const chartType = input.chart_spec.chartType;
+    const versionFields = input.options?.versionFields ?? [];
     // The colour encoding's own `colors` and `mid` speak for its field in this chart.
     const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, input.chart_spec.encodings as Record<string, unknown>);
     let template = authored;
@@ -132,7 +133,7 @@ export function analyzeChart(
         ? template.normalizeEncodings(composedEncodings, data)
         : composedEncodings;
     // Several rows on one mark's key: aggregate the measure (and say so) rather than overplot.
-    const implicit = resolveImplicitAggregation(template.chart, normalizedEncodings, data, semanticTypes);
+    const implicit = resolveImplicitAggregation(template.chart, normalizedEncodings, data, semanticTypes, versionFields);
     const encodings = implicit.encodings;
     warnings.push(...implicit.warnings);
 
@@ -140,7 +141,7 @@ export function analyzeChart(
     // the rows here (grouping by the dimension channels) so the derived
     // `${field}_${op}` / `_count` columns the assemblers reference actually
     // exist. No-op when no encoding requests it or the data is pre-aggregated.
-    data = applyAggregation(encodings, data);
+    data = applyAggregation(encodings, data, versionFields);
 
     // ═══════════════════════════════════════════════════════════════════════
     // PHASE 0: Resolve Semantics (VL-free)
@@ -168,7 +169,7 @@ export function analyzeChart(
                     cs.semanticAnnotation.semanticType, data, cs.field,
                     channelSemantics[channel === 'y' ? 'x' : 'y']?.field, channelSemantics.color?.field ?? channelSemantics.detail?.field, effectiveMarkType,
                 ),
-                channel, effectiveMarkType, numericValues,
+                channel, effectiveMarkType, numericValues, cs.semanticAnnotation.intrinsicDomain,
             );
         }
     }
@@ -193,18 +194,16 @@ export function analyzeChart(
         }
     }
 
-    // ── Log-scale override (position-cognitive axes) ──
+    // ── Log scale (position-cognitive axes) ──
     // A log/symlog scale only makes sense on a continuous quantitative POSITION
     // axis (scatter/line/strip) — never on length/area marks, where bars encode
     // magnitude as length from a zero baseline (log destroys the baseline and
-    // log(0) is undefined). The engine recommends log conservatively in
-    // resolveScaleType (→ cs.scaleType). Here we apply the user's per-axis
-    // override of that recommendation via the stored config `logScale_x`/
-    // `logScale_y` (a boolean on/off toggle). Whether the control is *offered*
-    // and its recommended default are decided by the property's own `check`
+    // log(0) is undefined). Flint never chooses log from the data: an axis is
+    // logarithmic only when the chart sets `logScale_x`/`logScale_y` true.
+    // Whether the control is *offered* is decided by the property's own `check`
     // (see LOG_SCALE_PROPERTIES) and surfaced through `getChartOptions`.
-    // On non-position marks we additionally strip any recommended log/symlog
-    // scale so length/area encodings always render linearly from their baseline.
+    // On non-position marks we additionally strip any log/symlog scale so
+    // length/area encodings always render linearly from their baseline.
     if (template.markCognitiveChannel === 'position') {
         for (const axis of ['x', 'y'] as const) {
             const cs = channelSemantics[axis];
@@ -246,7 +245,7 @@ export function analyzeChart(
         templateMarkType,
         warnings,
         shapeRows: (rows) => convertTemporalData(
-            applyAggregation(encodings, normalizeStaticSeries(sortRepair.encodings, [...rows], semanticTypes, chartType).data),
+            applyAggregation(encodings, normalizeStaticSeries(sortRepair.encodings, [...rows], semanticTypes, chartType).data, versionFields),
             semanticTypes,
         ),
     };

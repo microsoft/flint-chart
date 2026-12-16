@@ -77,12 +77,14 @@ import { vegaLiteDepartures } from './honour';
 import type { PlanDeparture } from '../core/honour';
 import { escapeVlFieldName } from './field-name';
 import type { CategoryOrder } from '../core/channel-decisions';
-import { templateStatesAxisLabels, vlApplyLayoutToSpec, vlApplyTooltips, vlFinalizeTemporalAxes, vlHideEmptyFacetLabels, vlListTooltipFields } from './instantiate-spec';
+import { vlSetHeaderLines } from './header-lines';
+import { vlLabelShortRowColumns } from './short-row-axes';
+import { templateStatesAxisLabels, vlApplyLayoutToSpec, vlApplyTooltips, vlFinalizeTemporalAxes, vlListTooltipFields } from './instantiate-spec';
 import { normalizeChartProperties } from '../core/normalize-properties';
 import { resolveChartDefaults, resolveCompileDefaults, resolveGeometry, resolveValueLabelChoice } from '../core/theme/ground';
 import { resolveThemeSpec } from '../core/theme/presets';
 import { chartChrome, withChrome } from '../core/theme/chrome';
-import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, placeRulesBelowTitle, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, realizeZeroLineVegaLite, sealDetailSegments, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
+import { alignBandOrders, applyHeaderFurniture, fitBinnedKeyLength, applySourceLine, OVERFLOW_KEY_FIELD, padScaleForDots, placeRulesBelowTitle, plannedKeyFor, realizeRulerCompactVegaLite, realizeThemeVegaLite, realizeValueLabelsVegaLite, realizeZeroLineVegaLite, sealDetailSegments, TAIL_SUMMED, takeFromPlotHeight, vegaLiteBuiltFacts } from './theme';
 import { applyChartValueColors, discreteDomain } from './value-colors';
 import { vlCaseKeyLabels, vlWriteKeyLayout } from './key-layout';
 import { applyStackOrder } from './stack-order';
@@ -123,6 +125,7 @@ import { heightAfterTitle, type TitlePlan } from '../core/title-plan';
 const UNTHEMED_TITLE_OFFSET = 10;
 
 const VEGA_LITE_LAYOUT: BackendLayoutProfile = {
+    shortRowLabels: true,
     spellField: (name) => escapeVlFieldName(name),
     measureText: rendererTextMeasurer,
     defaults: {
@@ -456,7 +459,7 @@ function instantiateVegaLite(
         plot: plan.plot,
         ...(plan.laidOutViews ? { views: plan.laidOutViews } : {}),
         table: values,
-        fullTable: convertedData,
+        fullTable: plan.rowsInView,
         resolvedEncodings,
         encodings,
         chartProperties,
@@ -712,7 +715,8 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
         clipDivergingColorScales(vgObj, values, colorPivots, keepDomain);
     }
     vlFinalizeTemporalAxes(vgObj, instantiateContext);
-    vlHideEmptyFacetLabels(vgObj, values);
+    // A dot has a radius whatever the house; a themed chart padded its dot scales as it realized.
+    if (!themeSpec) padScaleForDots(vgObj, plan.points, values);
     // A stacked time axis's second row, which the plan gave room for, comes out of the plot.
     if (plan.axisLabels.x.timeRowRoom) takeFromPlotHeight(vgObj, plan.axisLabels.x.timeRowRoom);
     vlWriteKeyLayout(vgObj, plan.legend, plan.plot, plan.layout, VEGA_LITE_LAYOUT.measureText!);
@@ -726,6 +730,9 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
     vlReserveReferenceGutter(vgObj, plan.options.referenceLabels, plan.axisLabels, VEGA_LITE_LAYOUT.measureText!, plan.plot);
     vlHideAuthoredAxes(vgObj, encodings);
     vlDropSignsTheTitleSays(vgObj);
+    // A wrapped grid's short last row: each column's axis under its own last panel.
+    vlLabelShortRowColumns(vgObj, plan.shortRowAxes);
+    vlSetHeaderLines(vgObj, plan.headerLines);
     // Last: the title and the top margin are final.
     placeRulesBelowTitle(vgObj);
     const plotAsPlanned = plotSizeFields(vgObj) === plannedPlotSize;
@@ -775,7 +782,14 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
                 return !!encoding?.field && (encoding.type === 'quantitative' || encoding.type === 'temporal');
             })
             : [];
-    const templateSemantics = chartTemplate.semanticInteractions?.({ resolvedEncodings, encodings, channelSemantics }) ?? {
+    const folded = Object.entries(resolvedEncodings).flatMap(([channel, encoding]) => {
+        const key = encoding?.field === OVERFLOW_KEY_FIELD ? plannedKeyFor(plan.legend.keys, channel, encoding) : undefined;
+        return key?.field && key.fold ? [{ channel, field: key.field, fold: key.fold }] : [];
+    });
+    const markEncodings: Record<string, any> = folded.length > 0
+        ? { ...resolvedEncodings, ...Object.fromEntries(folded.map(({ channel, field }) => [channel, { ...resolvedEncodings[channel], field }])) }
+        : resolvedEncodings;
+    const declaredSemantics = chartTemplate.semanticInteractions?.({ resolvedEncodings: markEncodings, encodings, channelSemantics }) ?? {
         fields: [],
         provenanceFields: undefined,
         temporalProvenanceFields: undefined,
@@ -784,7 +798,15 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
         reorderAxis: undefined,
         reorderAxes: undefined,
     };
-    const semanticEncodings = Object.values(resolvedEncodings)
+    const declaredLegendFields = 'legendFields' in declaredSemantics ? declaredSemantics.legendFields : undefined;
+    const templateSemantics = declaredLegendFields && folded.some(({ channel }) => declaredLegendFields[channel])
+        ? {
+            ...declaredSemantics,
+            legendFields: Object.fromEntries(Object.entries(declaredLegendFields).map(([channel, field]) =>
+                [channel, folded.some((entry) => entry.channel === channel) ? OVERFLOW_KEY_FIELD : field])),
+        }
+        : declaredSemantics;
+    const semanticEncodings = Object.values(markEncodings)
         .filter((encoding: any) => typeof encoding?.field === 'string') as any[];
     const hasAggregate = semanticEncodings.some((encoding) => encoding.aggregate);
     const provenanceFields = [...new Set(semanticEncodings
@@ -854,6 +876,13 @@ function emitVegaLite(input: ChartAssemblyInput, prepared: VegaLitePreparation, 
                 : [];
         })),
         sourceRecords: values.map((record) => ({ ...record })),
+        ...(folded.length > 0 ? {
+            foldedTail: Object.fromEntries(folded.map(({ field, fold }) => [field, {
+                kept: fold.kept,
+                label: fold.others,
+                summed: !!themeDecisions?.report.some((entry: { code: string }) => entry.code === TAIL_SUMMED),
+            }])),
+        } : {}),
         provenanceFields: templateSemantics.provenanceFields ?? provenanceFields,
         temporalProvenanceFields: templateSemantics.temporalProvenanceFields ?? temporalProvenanceFields,
         rangeLegendChannels,
