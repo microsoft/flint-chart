@@ -290,6 +290,21 @@ end holding something drawn past the data (a label moved past a short bar, a dot
 step, and `restep: 'never'` keeps both. Room never carries an end across
 zero.
 
+Whole-unit fields (Count, Year, Rank) and a Score whose values are the whole points of a whole scale
+(ratings of 1–5) never take a step finer than one; a Score that takes any value in its range (a mean
+rating, 2.33) takes the steps above. Nothing lists a scale's points as ticks: a scale both of whose
+ends are set (an annotation's `intrinsicDomain`) is ruled at the density like any measure, though it
+indexes the chart, and a scale of whole points names as many of them as the density's band holds,
+no closer than its least gap, counting from its own start: 1 · 2 · 3 · 4 · 5 with room, 1 · 3 · 5
+without, never 2 · 4; 0 · 5 · 10 · 15 · 20 or 0 · 10 · 20 for a 0–20 score, never 21 labels.
+
+A house states density, never a tick count. The count Vega reads from a themed axis config
+(`tickCount`) is derived, the axis length over the gap the density asks for there (three at least), and
+only shapes axes Flint leaves to the backend (aggregated, binned, log). Every list of ticks Flint
+states (a ruler, a log axis's decades, an index axis's observations, a key's classes) carries its own
+count, so that config never thins it. An index axis ticked at its observations (`tickLabels`) names
+no more of them than that count, first and last kept, evenly strided.
+
 Four more keys on `structure.axis.measure` (or `structure.axis.x` / `.y`) shape the ruler; each
 defaults to the behaviour above:
 

@@ -50,6 +50,7 @@ import { stepColorScale } from './color-classes';
 import { niceExtent } from './nice';
 import type { NeutralBand } from '../core/color-controls';
 import { SCALE_SUFFIXES, titleNamesUnit, unitSeparator } from '../core/field-semantics';
+import { withTickValues } from './tick-values';
 
 /** Mark families that carry data values (as opposed to chrome). */
 const DATA_MARKS = new Set([
@@ -1525,7 +1526,7 @@ function applyAxes(
                     })
                     : decadeTicks(table, enc.field);
                 if (ticks) {
-                    enc.axis = { ...(enc.axis ?? {}), values: ticks, tickCount: ticks.length };
+                    enc.axis = withTickValues(enc.axis, ticks);
                 }
             }
 
@@ -1537,15 +1538,18 @@ function applyAxes(
                 && enc.axis?.values == null && enc.axis?.tickCount == null) {
                 const span = plotSpan(spec, node, channel);
                 const fontSize = axis.label.fontSize ?? 10;
+                // No more observations are named than the house's density draws guides: its count of
+                // intervals along the axis, and one more for the labels at both ends.
+                const labelsAtDensity = axis.tickCount != null ? axis.tickCount + 1 : undefined;
                 if (enc.type === 'temporal') {
                     // Stating dates outright costs the renderer the format it
                     // would have inferred — "1960" becomes "04 PM" — so a
                     // format comes with them. Where the dates are not plain
                     // calendar dates, an interval and a step say the same
                     // thing without risking a timezone.
-                    const dates = observedDates(table, enc.field, axis.tickLabels, span, fontSize);
+                    const dates = observedDates(table, enc.field, axis.tickLabels, span, fontSize, labelsAtDensity);
                     if (dates) {
-                        enc.axis = { ...(enc.axis ?? {}), values: dates.values, format: dates.format };
+                        enc.axis = { ...withTickValues(enc.axis, dates.values), format: dates.format };
                         // The dates were read as UTC; the scale has to agree,
                         // or a tick lands hours off its own observation and
                         // the last one falls outside the domain entirely.
@@ -1557,9 +1561,9 @@ function applyAxes(
                         }
                     }
                 } else if (enc.type === 'quantitative') {
-                    const values = observedTicks(table, enc.field, axis.tickLabels, span, fontSize);
+                    const values = observedTicks(table, enc.field, axis.tickLabels, span, fontSize, labelsAtDensity);
                     if (values) {
-                        enc.axis = { ...(enc.axis ?? {}), values };
+                        enc.axis = withTickValues(enc.axis, values);
                     }
                 }
             }
@@ -2226,7 +2230,7 @@ function majorGridValues(spec: any, body: any, enc: any, channel: 'x' | 'y', tab
     const count = axisConfig.tickCount ?? Math.ceil(span / 40);
     const values = niceTicks(lo, hi, count);
     if (values.length < 2) return undefined;
-    enc.axis = { ...(enc.axis ?? {}), values };
+    enc.axis = withTickValues(enc.axis, values);
     return values;
 }
 
@@ -2375,6 +2379,7 @@ function observedTicks(
     mode: 'observed' | 'endpoints' | 'sparse',
     span: number,
     fontSize: number,
+    most?: number,
 ): any[] | undefined {
     if (!field || !Array.isArray(table) || table.length === 0) return undefined;
     const seen = new Map<string, any>();
@@ -2403,17 +2408,31 @@ function observedTicks(
     // only stepped by its observations where they are actually a step.
     if (!evenlySpaced(values)) return undefined;
 
-    // Every label needs its own width. Where there is not room for all of
-    // them, take every k-th — and keep the last, which is where a reader
-    // looks for "now".
+    // Every label needs its own width, and no more of them stand than the
+    // house's density counts along the axis (`most`). Where there is not room
+    // for all of them, take every k-th — and keep the last, which is where a
+    // reader looks for "now".
     const widest = Math.max(...values.map((v) => String(v).length));
-    const room = Math.max(2, Math.floor(span / (widest * fontSize * 0.6 + 10)));
+    const room = Math.max(2, Math.min(most ?? Infinity, Math.floor(span / (widest * fontSize * 0.6 + 10))));
+    return everyKth(values, room);
+}
+
+/**
+ * At most `room` of a run of values, first and last kept, evenly strided: a stride that lands on the
+ * last value where one is near the least that fits (0 · 60 · 120 · 180 of ten, not 0 · 40 · … · 160 ·
+ * 180), else the last is added, in place of the one before it where the two would crowd.
+ */
+function everyKth<T>(values: T[], room: number): T[] {
     if (values.length <= room) return values;
-    const step = Math.ceil((values.length - 1) / (room - 1));
-    if (step <= 1) return values;
-    const out: any[] = [];
-    for (let i = 0; i < values.length; i += step) out.push(values[i]);
-    if (out[out.length - 1] !== values[values.length - 1]) out.push(values[values.length - 1]);
+    const last = values.length - 1;
+    const least = Math.ceil(last / (Math.max(2, room) - 1));
+    if (least <= 1) return values;
+    for (let step = least; step <= 2 * least; step += 1) {
+        if (last % step === 0) return values.filter((_, i) => i % step === 0);
+    }
+    const out = values.filter((_, i) => i % least === 0);
+    if (last % least < least / 2) out.pop();
+    out.push(values[last]);
     return out;
 }
 
@@ -2553,6 +2572,7 @@ function observedDates(
     mode: 'observed' | 'endpoints' | 'sparse',
     span: number,
     fontSize: number,
+    most?: number,
 ): { values: Record<string, number | boolean>[]; format: string } | undefined {
     if (!field || !Array.isArray(table) || table.length === 0) return undefined;
     const seen = new Set<string>();
@@ -2576,12 +2596,7 @@ function observedDates(
     if (mode === 'endpoints') {
         kept = [parts[0], parts[parts.length - 1]];
     } else {
-        const room = Math.max(2, Math.floor(span / width));
-        if (parts.length > room) {
-            const step = Math.ceil((parts.length - 1) / (room - 1));
-            kept = parts.filter((_, i) => i % step === 0);
-            if (kept[kept.length - 1] !== parts[parts.length - 1]) kept.push(parts[parts.length - 1]);
-        }
+        kept = everyKth(parts, Math.max(2, Math.min(most ?? Infinity, Math.floor(span / width))));
     }
     const values = kept.map((p) => {
         const dt: Record<string, number | boolean> = { year: Number(p[1]), utc: true };
@@ -5698,7 +5713,7 @@ function labelOneBody(
                                 rangeMax: !reversed || hasNegative ? plotWidth - inset : plotWidth,
                             };
                         if (end?.ticks && encoding.axis && Array.isArray(encoding.axis.values)) {
-                            encoding.axis = { ...encoding.axis, values: end.ticks, tickCount: end.ticks.length };
+                            encoding.axis = withTickValues(encoding.axis, end.ticks);
                         }
                     }
                     reserved = true;

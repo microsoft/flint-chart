@@ -620,11 +620,13 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
         const cs = channelSemantics[channel];
         if (!axis || axis.type !== 'quantitative' || axis.ownScale || !domain?.extent) continue;
         if (decided?.role !== 'measure' || decided.tickSpacing == null) continue;
-        // An index ticked at its own observations keeps them, but a scatter's gridded axes are rulers.
+        // An index ticked at its own observations keeps them, but a scatter's gridded axes are rulers, and so
+        // is a scale both of whose ends are set (a 0–20 score): it reads against its own points, ends named.
         const scatterAxis = !!design.axes.x && !!design.axes.y && design.axes.x.role === 'measure' && design.axes.y.role === 'measure'
             && !!points?.channels.includes(channel) && decided.grid.show;
-        if (decided.indexing && !scatterAxis && decided.tickLabels && decided.tickLabels !== 'all') continue;
-        if (encodings[channel]?.aggregate || encodings[channel]?.bin || cs?.tickConstraint?.exactTicks) continue;
+        const bounded = domain.bounds?.min !== undefined && domain.bounds?.max !== undefined;
+        if (decided.indexing && !scatterAxis && !bounded && decided.tickLabels && decided.tickLabels !== 'all') continue;
+        if (encodings[channel]?.aggregate || encodings[channel]?.bin) continue;
         if (cs?.scaleType && cs.scaleType !== 'linear') continue;
         const grid = decided.grid.show;
         const headroom = valueLabels && !('refused' in valueLabels) && valueLabels.channel === channel ? valueLabels.headroom : undefined;
@@ -681,6 +683,7 @@ function measureRulers(context: RulerContext): Partial<Record<'x' | 'y', AxisRul
         const tickSpacing = decided.tickSpacing;
         const rule = (clear: { min: number; max: number }) => spacingRuler({
             extent, fixed, grid, length: length[channel], spacing, minSpacing, minStep, overhang,
+            ...(bounded && cs?.tickConstraint?.integersOnly ? { points: true, leastSpacing: tickSpacing.min, origin: domain.bounds!.min } : {}),
             clearance: { min: Math.max(clear.min, moved?.start ?? 0), max: Math.max(clear.max, moved?.end ?? 0) },
             guides: house?.guides, steps: house?.steps, ends, restep: house?.restep,
             maxIntervals: mostIntervals(tickSpacing, length[channel]),

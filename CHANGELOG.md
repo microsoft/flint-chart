@@ -62,6 +62,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the chart was mounted with.
 - A filter's row of options keeps its scroll when it redraws and shows the chosen option; a field
   that states `all: false` is the one-value dropdown without naming a widget.
+- Score and whole-unit axes take their ticks from the planned ruler at the house's density, never from
+  a list of every point. A scatter of mean review scores on a 1–4 and a 1–3 scale read `1 · 4` on its
+  x axis under NYT and Power BI, since the house's axis tick count thinned the listed points; it reads
+  `1 · 2 · 3 · 4` and `1 · 2 · 3` in every house. A 1–5 rating names every point where its axis has
+  room and `1 · 3 · 5` where it does not (never `2 · 4`); a 0–20 score on a small chart steps by 5 or
+  10, not 21 labels. A Score is held to whole steps only where its values are whole points of a whole
+  scale, so a mean rating may take half steps where the density allows.
+- Every list of ticks Flint states carries its count, so a theme's axis `tickCount` never thins it.
+  An index axis ticked at its observations names about as many as the house's density, first and last
+  kept: `0 · 4 · 8 · 12`, not `0 · 12`.
 
 ## [1.2.1] - 2026-12-06
 

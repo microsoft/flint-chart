@@ -153,8 +153,6 @@ export interface DomainConstraint {
 export interface TickConstraint {
     /** Only show integer tick values */
     integersOnly?: boolean;
-    /** Exact tick values to show (for small domains like 1–5 rating) */
-    exactTicks?: number[];
     /** Minimum step between ticks */
     minStep?: number;
 }
@@ -999,51 +997,41 @@ export function resolveDomainConstraint(
 // =============================================================================
 
 /**
- * Resolve tick constraints based on semantic type and domain.
+ * Resolve tick constraints based on semantic type, domain and the values observed.
  *
- * For bounded integer domains (e.g., Rating [1, 5]), generates exact ticks.
- * For integer types (Count, Rank, Year), enforces integer-only ticks.
+ * The constraint only bounds the step: which ticks an axis draws is the ruler's call, by the
+ * house's density, never a list fixed here. Integer types (Count, Rank, Year) step in whole units.
+ * A Score steps in whole units only where it is a set of scale points: a whole-numbered domain at
+ * least two points wide whose values are all whole (a 1–5 rating). A Score that takes any value
+ * in its range (a mean of ratings, 2.33; a 0–1 score; a [0.5, 4.5] scale) is not held to whole
+ * steps, or a short axis would lose every tick between its ends. With no values, the domain decides.
  */
 export function resolveTickConstraint(
     semanticType: string,
     domain?: [number, number],
+    values?: readonly unknown[],
 ): TickConstraint | undefined {
     const entry = getRegistryEntry(semanticType);
 
-    if (entry.formatClass === 'integer') {
-        const tc: TickConstraint = { integersOnly: true, minStep: 1 };
-        // If domain provided and span is small, generate exact ticks
-        if (domain) {
-            const span = domain[1] - domain[0];
-            if (span <= 20 && span > 0) {
-                tc.exactTicks = [];
-                for (let i = domain[0]; i <= domain[1]; i++) {
-                    tc.exactTicks.push(i);
-                }
-            }
-        }
-        return tc;
-    }
+    if (entry.formatClass === 'integer') return { integersOnly: true, minStep: 1 };
 
-    // Score with bounded domain → integer ticks ONLY when domain span
-    // indicates meaningful integer steps.  For small spans like [0, 1],
-    // the values are continuous (e.g., outlier_score 0–1) and forcing
-    // integer ticks would remove all intermediate tick marks.
-    if (semanticType === 'Score' && domain) {
-        const span = domain[1] - domain[0];
-        if (span >= 2) {
-            const tc: TickConstraint = { integersOnly: true, minStep: 1 };
-            if (span <= 20) {
-                tc.exactTicks = [];
-                for (let i = domain[0]; i <= domain[1]; i++) {
-                    tc.exactTicks.push(i);
-                }
-            }
-            return tc;
-        }
+    if (semanticType === 'Score' && domain && isScalePoints(domain, values)) {
+        return { integersOnly: true, minStep: 1 };
     }
 
     return undefined;
+}
+
+/** Whether a Score takes only the whole points of a whole-numbered scale, as far as its values show. */
+function isScalePoints(domain: [number, number], values: readonly unknown[] | undefined): boolean {
+    const [lo, hi] = domain;
+    if (!Number.isInteger(lo) || !Number.isInteger(hi) || hi - lo < 2) return false;
+    if (!values) return true;
+    return values.every((value) => {
+        if (value == null || value === '') return true;
+        const n = typeof value === 'number' ? value : Number(value);
+        return !Number.isFinite(n) || Number.isInteger(n);
+    });
 }
 
 // =============================================================================

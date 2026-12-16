@@ -617,7 +617,7 @@ interface SemanticAnnotation {
      *
      * When provided, drives:
      *   - domainConstraint in FieldSemantics
-     *   - tickConstraint.exactTicks (for small discrete scales)
+     *   - the ruler's bounds, and whole-point ticks for a scale of whole points
      *   - zeroBaseline refinement (scale starting at 1 → arbitrary zero)
      *   - colorSchemeHint.divergingMidpoint (via intrinsicDomain midpoint)
      */
@@ -820,7 +820,7 @@ resolveFieldSemantics(annotation: SemanticAnnotation, fieldName, values)
     ├── annotation.intrinsicDomain provided?
     │     → domainConstraint = mergeIntrinsicWithData(intrinsicDomain, values, soft)
     │       (effective domain = union of intrinsic bounds and actual data range)
-    │     → tickConstraint.exactTicks (if intrinsic range is small, e.g., [1,5] → [1,2,3,4,5])
+    │     → tickConstraint.integersOnly (if the values are the whole points of a whole scale, e.g., [1,5])
     │     → zeroBaseline: intrinsicDomain[0] > 0 → 'arbitrary' (1-based scale)
     │     → binningSuggested: false (bounded discrete scale)
     │     → colorSchemeHint.divergingMidpoint: (intrinsicDomain[0] + intrinsicDomain[1]) / 2
@@ -1045,12 +1045,6 @@ interface TickConstraint {
     /** Force ticks to be integers only (e.g., Year, Count, Rating) */
     integersOnly?: boolean;
 
-    /** 
-     * Exact set of tick values (e.g., Rating 1-5 → [1, 2, 3, 4, 5]).
-     * When specified, overrides automatic tick calculation.
-     */
-    exactTicks?: number[];
-
     /**
      * Suggested tick count. Renderer may adjust based on available space.
      */
@@ -1242,7 +1236,7 @@ Two categories:
 
 When `annotation.intrinsicDomain` is provided, the builder also derives:
 - **zeroBaseline:** If `intrinsicDomain[0] > 0` (e.g., Rating [1, 5]), zero is arbitrary. If `intrinsicDomain[0] === 0` (e.g., Score [0, 100]), zero is contextual.
-- **tickConstraint:** If the intrinsic domain span is small (≤ 20), generate `exactTicks` for every integer. E.g., Rating [1, 5] → `exactTicks: [1, 2, 3, 4, 5]`.
+- **tickConstraint:** A whole-numbered domain at least two points wide whose values are all whole (Rating [1, 5]) steps in whole points: `integersOnly: true, minStep: 1`. The ticks themselves are the ruler's (§5.5).
 - **binningSuggested:** If intrinsic domain span ≤ 20, binning is not useful → `false`.
 - **colorSchemeHint.divergingMidpoint:** `(intrinsicDomain[0] + intrinsicDomain[1]) / 2`. E.g., Score [0, 100] → midpoint 50.
 
@@ -1250,18 +1244,18 @@ When `annotation.intrinsicDomain` is provided, the builder also derives:
 
 Tick constraints combine type-intrinsic rules with annotation-provided domain:
 
-| Semantic Type | `integersOnly` | `exactTicks` | `minStep` | Source |
-|---|---|---|---|---|
-| Count | true | — | 1 | Type-intrinsic |
-| Year | true | — | 1 | Type-intrinsic |
-| Rank | true | — | 1 | Type-intrinsic |
-| Rating (domain: [1, 5]) | true | [1, 2, 3, 4, 5] | 1 | Annotation domain |
-| Rating (domain: [1, 10]) | true | [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] | 1 | Annotation domain |
-| Score (domain: [0, 100]) | true | — (too many) | 1 | Annotation domain (span > 20 → no exactTicks) |
-| Month (1-12) | true | [1..12] | 1 | Type-intrinsic |
-| Index | true | — | 1 | Type-intrinsic |
+| Semantic Type | `integersOnly` | `minStep` | Source |
+|---|---|---|---|
+| Count, Year, Rank, Index | true | 1 | Type-intrinsic |
+| Score (domain: [1, 5], values all whole) | true | 1 | Annotation domain + values |
+| Score (domain: [1, 5], fractional values, e.g. means) | — | — | Annotation domain + values |
+| Score (domain: [0, 1] or [0.5, 4.5]) | — | — | Annotation domain |
 
-**Rule for exactTicks from annotation domain:** When `domain` is provided and `domain[1] - domain[0] ≤ 20`, generate integer ticks from `domain[0]` to `domain[1]`. When span > 20, use `integersOnly: true` with `minStep: 1` and let the renderer choose tick count.
+**No fixed tick lists.** A tick constraint only floors the step. The ticks are the planned ruler's
+(`core/ruler.ts`), at the house's `tickDensity`, within the domain's bounds: Score [1, 4] on a roomy
+axis reads 1 · 2 · 3 · 4, Score [0, 20] on a small chart 0 · 10 · 20. A scale of whole points set at
+both ends names as many points as the density's band holds and counts from its own start (1 · 3 · 5,
+not 2 · 4). Fractional Scores take whatever step the density asks (half steps where there is room).
 
 ### 5.6 Reversed axis
 
@@ -2002,7 +1996,7 @@ Note: here `suffix: "%"` is explicit and the pattern is plain `d` (integer, no �
 
 **Channel-resolved additions:**
 `nice: false` (bounded domainShape), `reversed: false`,
-`tickConstraint: { integersOnly: true, exactTicks: [1, 2, 3, 4, 5], minStep: 1 }`,
+`tickConstraint: { integersOnly: true, minStep: 1 }`,
 `colorScheme: { type: 'sequential' }`, `interpolation: null`, `stackable: false`
 
 Note: `format: {}` (empty) — VL handles axis formatting natively for Rating.
@@ -2011,7 +2005,7 @@ Note: `format: {}` (empty) — VL handles axis formatting natively for Rating.
 **Key derivations from `domain: [1, 5]`:**
 - `domainConstraint`: axis range fixed to 1–5
 - `zeroBaseline: "arbitrary"`: domain starts at 1 (not 0), so zero is not meaningful
-- `tickConstraint.exactTicks: [1,2,3,4,5]`: span = 4 ≤ 20, so every integer gets a tick (channel-resolved)
+- `tickConstraint: { integersOnly: true }`: the ratings are whole points of a whole scale, so the ruler steps in whole points; on an axis with room every point is named (channel-resolved)
 - `binningSuggested: false`: only 5 possible values, binning is useless
 - `nice: false`: bounded domain shape → don't extend to "nice" numbers (channel-resolved)
 - **Mark-aware zero**: For bar marks, despite `zeroBaseline: 'arbitrary'`, the Stage 4 assembler

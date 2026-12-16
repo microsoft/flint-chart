@@ -140,8 +140,10 @@ before it moved into the plan; a fix corrects its inputs (§13).
 - **Ruler** (`plan.rulers`, `core/ruler.ts`): a themed single-view measure axis's domain and tick
   values. The step is the 1, 2 or 5 step nearest the theme's tick spacing on the drawn axis, kept
   apart by the measured labels; gridded free ends round to the step, ungridded ones as the backend
-  rounds. Axes the template rules, aggregates, bins, log scales, composites, live layouts and
-  unthemed charts keep the backend's ruler.
+  rounds. Whole-unit fields floor the step at one; a scale set at both ends (Score [1, 5]) is ruled
+  even where it indexes the chart, and a scale of whole points names as many as the density's band
+  holds, counting from its start. Axes the template rules, aggregates, bins, log scales, composites,
+  live layouts and unthemed charts keep the backend's ruler.
 
 ## §4.3 Title
 
