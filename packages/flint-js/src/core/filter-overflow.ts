@@ -126,6 +126,8 @@ export function filterOverflow(
                         message: `${omittedCount} of ${uniqueValues.length} values in '${fieldName}' were omitted (showing first ${valuesToKeep.length}).`,
                         channel,
                         field: fieldName,
+                        total: uniqueValues.length,
+                        shown: valuesToKeep.length,
                     });
 
                     const keepSet = new Set(valuesToKeep);
@@ -165,6 +167,8 @@ export function filterOverflow(
                 message: `${omittedCount} of ${uniqueValues.length} values in '${fieldName}' were omitted (showing first ${valuesToKeep.length} in sort order).`,
                 channel,
                 field: fieldName,
+                total: uniqueValues.length,
+                shown: valuesToKeep.length,
             });
 
             truncations.push({

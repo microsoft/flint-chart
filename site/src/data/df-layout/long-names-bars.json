@@ -1,0 +1,154 @@
+{
+ "data": {
+  "values": [
+   {
+    "primary_area": "generative models",
+    "avg_rating": 2.3339403774,
+    "num_papers": 2773
+   },
+   {
+    "primary_area": "applications to robotics, autonomy, planning",
+    "avg_rating": 2.2786395814,
+    "num_papers": 2166
+   },
+   {
+    "primary_area": "learning theory",
+    "avg_rating": 2.2644325971,
+    "num_papers": 1313
+   },
+   {
+    "primary_area": "applications to computer vision, audio, language, and other modalities",
+    "avg_rating": 2.254498919,
+    "num_papers": 5242
+   },
+   {
+    "primary_area": "optimization",
+    "avg_rating": 2.2401210549,
+    "num_papers": 1542
+   },
+   {
+    "primary_area": "applications to neuroscience & cognitive science",
+    "avg_rating": 2.237146283,
+    "num_papers": 695
+   },
+   {
+    "primary_area": "foundation or frontier models, including LLMs",
+    "avg_rating": 2.2335265451,
+    "num_papers": 6371
+   },
+   {
+    "primary_area": "infrastructure, software libraries, hardware, systems, etc.",
+    "avg_rating": 2.2241991992,
+    "num_papers": 666
+   },
+   {
+    "primary_area": "probabilistic methods (Bayesian methods, variational inference, sampling, UQ, etc.)",
+    "avg_rating": 2.2211396344,
+    "num_papers": 857
+   },
+   {
+    "primary_area": "datasets and benchmarks",
+    "avg_rating": 2.2083249749,
+    "num_papers": 2991
+   },
+   {
+    "primary_area": "reinforcement learning",
+    "avg_rating": 2.2061249817,
+    "num_papers": 2283
+   },
+   {
+    "primary_area": "learning on graphs and other geometries & topologies",
+    "avg_rating": 2.1894420131,
+    "num_papers": 914
+   },
+   {
+    "primary_area": "alignment, fairness, safety, privacy, and societal considerations",
+    "avg_rating": 2.1836421725,
+    "num_papers": 3130
+   },
+   {
+    "primary_area": "applications to physical sciences (physics, chemistry, biology, etc.)",
+    "avg_rating": 2.178406326,
+    "num_papers": 1918
+   },
+   {
+    "primary_area": "unsupervised, self-supervised, semi-supervised, and supervised representation learning",
+    "avg_rating": 2.1752842755,
+    "num_papers": 2052
+   },
+   {
+    "primary_area": "other topics in machine learning (i.e., none of the above)",
+    "avg_rating": 2.1584865196,
+    "num_papers": 1088
+   },
+   {
+    "primary_area": "learning on time series and dynamical systems",
+    "avg_rating": 2.1468570565,
+    "num_papers": 1103
+   },
+   {
+    "primary_area": "transfer learning, meta learning, and lifelong learning",
+    "avg_rating": 2.1354354354,
+    "num_papers": 1110
+   },
+   {
+    "primary_area": "causal reasoning",
+    "avg_rating": 2.1227692308,
+    "num_papers": 325
+   },
+   {
+    "primary_area": "neurosymbolic & hybrid AI systems (physics-informed, logic & formal reasoning, etc.)",
+    "avg_rating": 2.0710922787,
+    "num_papers": 531
+   },
+   {
+    "primary_area": "interpretability and explainable AI",
+    "avg_rating": 2.0708064831,
+    "num_papers": 1707
+   }
+  ]
+ },
+ "semantic_types": {
+  "primary_area": "Category",
+  "avg_rating": {
+   "semanticType": "Score",
+   "intrinsicDomain": [
+    1,
+    10
+   ]
+  },
+  "num_papers": "Count"
+ },
+ "chart_spec": {
+  "chartType": "Bar Chart",
+  "encodings": {
+   "x": {
+    "field": "avg_rating"
+   },
+   "y": {
+    "field": "primary_area",
+    "sortOrder": "descending",
+    "sortBy": "y"
+   },
+   "color": {},
+   "detail": {},
+   "opacity": {},
+   "column": {},
+   "row": {}
+  },
+  "title": "Average review rating by primary area",
+  "baseSize": {
+   "width": 400,
+   "height": 300
+  },
+  "canvasSize": {
+   "width": 600,
+   "height": 450
+  }
+ },
+ "options": {
+  "addTooltips": false,
+  "maxStretch": 1.5
+ },
+ "theme_spec": "datawrapper"
+}

@@ -12,6 +12,7 @@ import {
     resolveSeriesTarget,
 } from '../../core/interaction-semantics';
 import { annotationCandidates, presentAnnotationUpdate, transitionAnnotationText } from '../../interactive/presentation/annotation';
+import { withTickValues } from '../tick-values';
 
 /** Semantic types that indicate a rank-like field */
 const RANK_SEMANTIC_TYPES = new Set(['Rank', 'Score', 'Level']);
@@ -173,7 +174,7 @@ function applyRankScale(enc: any, ctx: any, rankAxis: 'x' | 'y'): void {
         // on its value axes means four on a measured axis, but here the ticks
         // are the places themselves, and Vega thins a named list down to the
         // house count unless it is told how many names there are.
-        enc.axis = { ...enc.axis, values, tickCount: values.length };
+        enc.axis = withTickValues(enc.axis, values);
     }
 }
 

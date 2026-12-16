@@ -24,6 +24,7 @@ import { DemoWall } from './playground/DemoWall';
 import { ThemeLab } from './playground/ThemeLab';
 import { NewThemeTest } from './playground/new-theme-test/NewThemeTest';
 import { ThemeImprovement } from './playground/theme-improvement/ThemeImprovement';
+import { ThemeVocabulary } from './playground/theme-vocabulary/ThemeVocabulary';
 import { CanvasSqueeze } from './playground/canvas-squeeze/CanvasSqueeze';
 import { SmallCanvasLab } from './playground/SmallCanvasLab';
 import { MapsLab } from './playground/MapsLab';
@@ -65,6 +66,7 @@ import { ChartToExternalLab } from './playground/ChartToExternalLab';
 import { InteractiveDataReportLab } from './playground/InteractiveDataReportLab';
 import { FullTestCases } from './playground/FullTestCases';
 import { DebugGym } from './playground/DebugGym';
+import { OverflowDemo } from './playground/OverflowDemo';
 import { DenseMarks } from './playground/DenseMarks';
 import { D3VsFlint } from './playground/d3-vs-flint/D3VsFlint';
 import { D3Gap } from './playground/d3-vs-flint/D3Gap';
@@ -153,6 +155,7 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="theme-lab-real" element={<Navigate to="../theme-labs" replace />} />
           <Route path="new-theme-test" element={<NewThemeTest />} />
           <Route path="theme-improvement" element={<ThemeImprovement />} />
+          <Route path="theme-vocabulary" element={<ThemeVocabulary />} />
           <Route path="small-canvas" element={<SmallCanvasLab />} />
           <Route path="canvas-fit" element={<TabbedLab tabs={[
             { id: 'squeeze', label: 'Canvas squeeze', element: <CanvasSqueeze /> },
@@ -225,6 +228,7 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="bespoke-interaction" element={<Navigate to={localePath('/interactions/advanced', locale)} replace />} />
           <Route path="interactive-data-report" element={<InteractiveDataReportLab />} />
           <Route path="debug-gym" element={<DebugGym />} />
+          <Route path="overflow-demo" element={<OverflowDemo />} />
           <Route path="dense-marks" element={<Navigate to="../density?tab=d3" replace />} />
           <Route path="density" element={<TabbedLab tabs={[
             { id: 'rules', label: 'Density rules', element: <DensityLab /> },

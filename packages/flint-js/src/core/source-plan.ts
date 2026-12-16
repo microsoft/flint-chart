@@ -61,6 +61,11 @@ export interface SourceInputs {
      * own closing the foot, at its start, drawn whether or not the chart gives a source or the house draws it.
      */
     credit?: ChartCredit;
+    /**
+     * Notes the chart owes the reader about what it leaves out ("6 more panels not shown"): set over
+     * the source in its type, drawn whether or not the chart gives a source or the house draws it.
+     */
+    notes?: readonly string[];
 }
 
 /** A credit the chart's drawing owes is set at this share of the source's size, and never under the floor (px). */
@@ -89,7 +94,8 @@ export function planSource(inputs: SourceInputs): SourcePlan | undefined {
     const given = typeof inputs.source === 'string' ? { text: inputs.source } : inputs.source;
     const words = s.show ? withoutLeadIn(given?.text?.trim(), s.leadIn) : undefined;
     const owed = inputs.credit?.text.trim() ? inputs.credit : undefined;
-    if (!words && !owed) return undefined;
+    const notes = (inputs.notes ?? []).map((note) => note.trim()).filter(Boolean);
+    if (!words && !owed && !notes.length) return undefined;
     const t = s.text;
     const fontSize = t.fontSize ?? 10;
     const font = t.font ?? design.font ?? 'sans-serif';
@@ -139,6 +145,7 @@ export function planSource(inputs: SourceInputs): SourcePlan | undefined {
         return wrapped;
     };
     const lines = wrap(tokens, room);
+    const noteLines = notes.flatMap((note) => wrap(note.split(/\s+/).map((text) => ({ text })), () => Math.max(fontSize * 6, block)));
     const toRuns = (line: Token[], measureRun = widthOf): Array<Omit<SourceRun, 'offset'>> => {
         const runs: Array<Omit<SourceRun, 'offset'>> = [];
         for (const token of line) {
@@ -162,10 +169,13 @@ export function planSource(inputs: SourceInputs): SourcePlan | undefined {
     };
 
     const lineHeight = Math.round(fontSize * 1.3);
-    const built: SourceLine[] = lines.filter((line) => line.length).map((line) => ({
+    const built: SourceLine[] = noteLines.filter((line) => line.length).map((line) => ({ align: s.align, runs: place(toRuns(line), s.align), bottom: 0 }));
+    // The end credit sits level with the source's first line, under any note.
+    const firstSource = built.length;
+    built.push(...lines.filter((line) => line.length).map((line) => ({
         align: s.align, runs: place(toRuns(line), s.align), bottom: 0,
         ...(given?.href ? { href: given.href } : {}),
-    }));
+    })));
     if (credit?.placement === 'nextLine') {
         built.push({ align: s.align, runs: place([{ text: credit.text, fontWeight: credit.weight, width: widthOf(credit.text, credit.weight) }], s.align), bottom: 0 });
     }
@@ -194,12 +204,12 @@ export function planSource(inputs: SourceInputs): SourcePlan | undefined {
     if (endCredit && credit?.image) {
         // The logo is centred on the first line; one taller than the lines rests on the foot.
         const img = credit.image;
-        creditImage = { src: img.src, alt: credit.text, width: img.width, height: img.height, align: other, bottom: Math.max(0, built[0].bottom + (lineHeight - img.height) / 2) };
+        creditImage = { src: img.src, alt: credit.text, width: img.width, height: img.height, align: other, bottom: Math.max(0, built[firstSource].bottom + (lineHeight - img.height) / 2) };
     } else if (endCredit) {
-        built.push({ align: other, runs: [{ text: endCredit.text, fontWeight: endCredit.fontWeight, offset: 0, width: endCredit.width }], bottom: built[0].bottom });
+        built.push({ align: other, runs: [{ text: endCredit.text, fontWeight: endCredit.fontWeight, offset: 0, width: endCredit.width }], bottom: built[firstSource].bottom });
     }
     const textHeight = Math.max(stacked, creditImage ? creditImage.bottom + creditImage.height : 0);
-    const rule = s.rule ? { bottom: textHeight + 6, width: s.rule.width, color: s.rule.color, ...(s.rule.dash ? { dash: s.rule.dash } : {}) } : undefined;
+    const rule = s.rule && (words || owed) ? { bottom: textHeight + 6, width: s.rule.width, color: s.rule.color, ...(s.rule.dash ? { dash: s.rule.dash } : {}) } : undefined;
     const total = Math.ceil(s.gap + textHeight + (rule ? rule.width + 6 : 0));
     return {
         room: total, lines: built, ...(rule ? { rule } : {}), ...(creditImage ? { creditImage } : {}), frame: s.frame,

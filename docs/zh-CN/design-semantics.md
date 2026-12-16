@@ -344,7 +344,7 @@ interface SemanticAnnotation {
 
     /**
      * Intrinsic domain for bounded/scaled types.
-     * Drives domainConstraint, exactTicks, zeroBaseline, diverging midpoint.
+     * Drives domainConstraint, the ruler's bounds, zeroBaseline, diverging midpoint.
      * NOT for open-ended measures (Revenue, Count, Temperature).
      */
     intrinsicDomain?: [number, number];
@@ -468,7 +468,6 @@ function normalizeAnnotation(
 | Number format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.format` |
 | Tooltip format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.tooltipFormat` |
 | Aggregation default | `resolveFieldSemantics()` → `resolveAggregationDefault()` | `ChannelSemantics.aggregationDefault` |
-| Scale type | `resolveFieldSemantics()` → `resolveScaleType()` | `ChannelSemantics.scaleType` |
 | Domain constraint | `resolveFieldSemantics()` → `resolveDomainConstraint()` | `ChannelSemantics.domainConstraint` |
 | Canonical order | `resolveFieldSemantics()` → `resolveCanonicalOrder()` | 从 `FieldSemantics` 提升 |
 | Cyclic ordering | `resolveFieldSemantics()` → `resolveCyclic()` | `ChannelSemantics.cyclic` |
@@ -505,7 +504,6 @@ function resolveFieldSemantics(
 - `resolveFormat(semanticType, unit, fieldName, values)` → `FormatSpec` + tooltip；`detectPrecision(values)` 用于数据驱动小数位
 - `resolveAggregationDefault(semanticType)` → sum / average / undefined
 - `resolveZeroBaseline(semanticType, domain)` → meaningful / arbitrary / contextual
-- `resolveScaleType(semanticType, values)` → linear / log / sqrt（依赖数据）
 - `resolveDomainConstraint(semanticType, domain, values)` → annotation > type-intrinsic > data-inferred
 - `resolveCanonicalOrder(semanticType, sortOrder, values)` → annotation 或内置
 - `resolveCyclic(semanticType)` → boolean
@@ -618,7 +616,6 @@ interface DomainConstraint {
 
 interface TickConstraint {
     integersOnly?: boolean;
-    exactTicks?: number[];  // e.g. Rating 1–5 → [1,2,3,4,5]
     suggestedCount?: number;
     minStep?: number;
 }
@@ -697,15 +694,7 @@ interface CompilerOptions {
 
 ## §5.3 比例尺、域与刻度
 
-**比例尺类型**（构建器中依赖数据）：
-
-| Condition | Scale | Example |
-|---|---|---|
-| Measure + >2 orders of magnitude | `log` | Revenue $1K–$1B |
-| Measure + long tail (skew > 2) | `sqrt` | Population |
-| Signed + wide range | `symlog` | Profit −$10M to +$500M |
-| Percentage (0–100) | `linear` | Completion rate |
-| Default quantitative | `linear` | — |
+**比例尺类型**：除非图表要求，始终为线性。Flint 不会依据数据自动切换为对数：对数轴把读法从差值变为比值，这是作者的决定。`chartProperties.logScale_x` / `logScale_y`（true）在位置轴上开启（数据含 0 时为 symlog）；数据跨越 ≥ 3 个数量级时提供该选项。
 
 **域约束** — 有效域 = 内在边界与数据范围的并集。软域从不裁剪合法离群值：
 
@@ -717,17 +706,22 @@ interface CompilerOptions {
 | Type-intrinsic | Latitude | [-90,90] | any | [-90,90] | hard |
 | Type-intrinsic | Correlation | [-1,1] | any | [-1,1] | hard |
 
-优先级为 `annotation.intrinsicDomain` > type-intrinsic > data-inferred。小内在跨度（≤20）还会设置 `exactTicks`、`binningSuggested: false`，并细化 `zeroBaseline`。
+优先级为 `annotation.intrinsicDomain` > type-intrinsic > data-inferred。小内在跨度（≤20）还会设置 `binningSuggested: false`，并细化 `zeroBaseline`。
 
 **刻度约束：**
 
-| Type | `integersOnly` | `exactTicks` | `minStep` | Source |
-|---|---|---|---|---|
-| Count, Year, Rank, Index | true | — | 1 | Type-intrinsic |
-| Rating [1,5] | true | [1,2,3,4,5] | 1 | Annotation |
-| Rating [1,10] | true | [1..10] | 1 | Annotation |
-| Score [0,100] | true | — (span > 20) | 1 | Annotation |
-| Month (1–12) | true | [1..12] | 1 | Type-intrinsic |
+| Type | `integersOnly` | `minStep` | Source |
+|---|---|---|---|
+| Count, Year, Rank, Index | true | 1 | Type-intrinsic |
+| Score [1,5]，取值全为整数（刻度点） | true | 1 | Annotation domain + values |
+| Score [1,5]，取值含小数（均值） | — | — | Annotation domain + values |
+| Score [0,1]、[0.5,4.5]（不是跨度 ≥ 2 的整数刻度） | — | — | Annotation domain |
+
+刻度约束只限定最小步长，从不列出刻度本身。轴上画哪些刻度由规划好的标尺（`core/ruler.ts`）按主题的
+`tickDensity` 在域的边界内决定：宽敞的 1–4 轴显示 1 · 2 · 3 · 4，小图上的 0–20 分数显示 0 · 10 · 20，
+而不是 21 个标签。两端都固定的刻度点量表，在密度区间允许的范围内尽量标出每个点，并从量表自身的起点计步
+（1 · 3 · 5，而不是 2 · 4）。只有当 Score 的取值都是整数刻度的整数点时才限定整数步长：评分的均值（2.33）
+可以落在量表任何位置，因此在密度有余地时其轴可以取半步。
 
 ## §5.4 坐标轴与标记
 
@@ -855,7 +849,7 @@ function resolveColorSchemeHint(semanticType, annotation, values): ColorSchemeHi
 }
 ```
 
-通道增量：`nice: false`，`tickConstraint: { integersOnly: true, exactTicks: [1,2,3,4,5] }`。域 [1,5] 来自注解；零点为 arbitrary，因为这是 1-based 比例尺；刻度为精确整数；柱状图从零点使用比例长度，因为 Stage 4 对 bar marks 保留 `scale.zero`。
+通道增量：`nice: false`，`tickConstraint: { integersOnly: true, minStep: 1 }`（评分为整数点）。域 [1,5] 来自注解；零点为 arbitrary，因为这是 1-based 比例尺；标尺按主题密度以整数点计步；柱状图从零点使用比例长度，因为 Stage 4 对 bar marks 保留 `scale.zero`。
 
 ---
 

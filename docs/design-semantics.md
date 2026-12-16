@@ -344,7 +344,7 @@ interface SemanticAnnotation {
 
     /**
      * Intrinsic domain for bounded/scaled types.
-     * Drives domainConstraint, exactTicks, zeroBaseline, diverging midpoint.
+     * Drives domainConstraint, the ruler's bounds, zeroBaseline, diverging midpoint.
      * NOT for open-ended measures (Revenue, Count, Temperature).
      */
     intrinsicDomain?: [number, number];
@@ -468,7 +468,6 @@ Stage boundaries are intentionally narrow: `convertTemporalData()` runs once bef
 | Number format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.format` |
 | Tooltip format | `resolveFieldSemantics()` → `resolveFormat()` | `ChannelSemantics.tooltipFormat` |
 | Aggregation default | `resolveFieldSemantics()` → `resolveAggregationDefault()` | `ChannelSemantics.aggregationDefault` |
-| Scale type | `resolveFieldSemantics()` → `resolveScaleType()` | `ChannelSemantics.scaleType` |
 | Domain constraint | `resolveFieldSemantics()` → `resolveDomainConstraint()` | `ChannelSemantics.domainConstraint` |
 | Canonical order | `resolveFieldSemantics()` → `resolveCanonicalOrder()` | promoted from `FieldSemantics` |
 | Cyclic ordering | `resolveFieldSemantics()` → `resolveCyclic()` | `ChannelSemantics.cyclic` |
@@ -505,7 +504,6 @@ Internal flow (field-intrinsic only):
 - `resolveFormat(semanticType, unit, fieldName, values)` → `FormatSpec` + tooltip; `detectPrecision(values)` for data-driven decimals
 - `resolveAggregationDefault(semanticType)` → sum / average / undefined
 - `resolveZeroBaseline(semanticType, domain)` → meaningful / arbitrary / contextual
-- `resolveScaleType(semanticType, values)` → linear / log / sqrt (data-dependent)
 - `resolveDomainConstraint(semanticType, domain, values)` → annotation > type-intrinsic > data-inferred
 - `resolveCanonicalOrder(semanticType, sortOrder, values)` → annotation or built-in
 - `resolveCyclic(semanticType)` → boolean
@@ -618,7 +616,6 @@ interface DomainConstraint {
 
 interface TickConstraint {
     integersOnly?: boolean;
-    exactTicks?: number[];  // e.g. Rating 1–5 → [1,2,3,4,5]
     suggestedCount?: number;
     minStep?: number;
 }
@@ -700,15 +697,7 @@ interface CompilerOptions {
 
 ## §5.3 Scale, domain, and ticks
 
-**Scale type** (data-dependent in builder):
-
-| Condition | Scale | Example |
-|---|---|---|
-| Measure + >2 orders of magnitude | `log` | Revenue $1K–$1B |
-| Measure + long tail (skew > 2) | `sqrt` | Population |
-| Signed + wide range | `symlog` | Profit −$10M to +$500M |
-| Percentage (0–100) | `linear` | Completion rate |
-| Default quantitative | `linear` | — |
+**Scale type**: always linear unless the chart asks. Flint never switches to log from the data: a log axis changes the reading from differences to ratios, which is the author's call. `chartProperties.logScale_x` / `logScale_y` (true) turn it on on position axes (symlog when the data has zeros); the option is offered when the data spans ≥ 3 orders of magnitude.
 
 **Domain constraints** — effective domain = union of intrinsic bounds and data range. Soft domains never clip legitimate outliers:
 
@@ -720,17 +709,24 @@ interface CompilerOptions {
 | Type-intrinsic | Latitude | [-90,90] | any | [-90,90] | hard |
 | Type-intrinsic | Correlation | [-1,1] | any | [-1,1] | hard |
 
-Priority is `annotation.intrinsicDomain` > type-intrinsic > data-inferred. Small intrinsic spans (≤20) also set `exactTicks`, `binningSuggested: false`, and refine `zeroBaseline`.
+Priority is `annotation.intrinsicDomain` > type-intrinsic > data-inferred. Small intrinsic spans (≤20) also set `binningSuggested: false` and refine `zeroBaseline`.
 
 **Tick constraints:**
 
-| Type | `integersOnly` | `exactTicks` | `minStep` | Source |
-|---|---|---|---|---|
-| Count, Year, Rank, Index | true | — | 1 | Type-intrinsic |
-| Rating [1,5] | true | [1,2,3,4,5] | 1 | Annotation |
-| Rating [1,10] | true | [1..10] | 1 | Annotation |
-| Score [0,100] | true | — (span > 20) | 1 | Annotation |
-| Month (1–12) | true | [1..12] | 1 | Type-intrinsic |
+| Type | `integersOnly` | `minStep` | Source |
+|---|---|---|---|
+| Count, Year, Rank, Index | true | 1 | Type-intrinsic |
+| Score [1,5], values all whole (scale points) | true | 1 | Annotation domain + values |
+| Score [1,5], fractional values (means) | — | — | Annotation domain + values |
+| Score [0,1], [0.5,4.5] (not a whole-numbered scale ≥ 2 points wide) | — | — | Annotation domain |
+
+A tick constraint only floors the step; it never lists the ticks. Which ticks an axis draws is the
+planned ruler's call (`core/ruler.ts`) at the house's `tickDensity`, inside the domain's bounds: a
+1–4 scale on a roomy axis reads 1 · 2 · 3 · 4, a 0–20 score on a small one 0 · 10 · 20, never 21
+labels. A scale of points set at both ends names as many of its points as the density's band holds
+and counts its step from its own start (1 · 3 · 5, not 2 · 4). A Score is held to whole steps only
+where its values are the whole points of a whole-numbered scale: a mean of ratings (2.33) can sit
+anywhere on the scale, so its axis may take half steps where the density has room.
 
 ## §5.4 Axes and marks
 
@@ -858,7 +854,7 @@ Channel additions: `reversed: true`, `tickConstraint: { integersOnly: true, minS
 }
 ```
 
-Channel additions: `nice: false`, `tickConstraint: { integersOnly: true, exactTicks: [1,2,3,4,5] }`. The domain [1,5] comes from the annotation; zero is arbitrary because this is a 1-based scale; ticks are exact integers; bars use proportional lengths from zero because Stage 4 keeps `scale.zero` for bar marks.
+Channel additions: `nice: false`, `tickConstraint: { integersOnly: true, minStep: 1 }` (the ratings are whole points). The domain [1,5] comes from the annotation; zero is arbitrary because this is a 1-based scale; the ruler steps in whole points at the house's density; bars use proportional lengths from zero because Stage 4 keeps `scale.zero` for bar marks.
 
 ---
 

@@ -195,7 +195,6 @@ export {
     resolveDisplayAggregate,
     resolvePivotAggregate,
     resolveZeroClassFromAnnotation,
-    resolveScaleType,
     resolveDomainConstraint,
     resolveTickConstraint,
     resolveCanonicalOrder,

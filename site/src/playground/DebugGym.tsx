@@ -17,6 +17,7 @@ import { KeyScaleGym } from './KeyScaleGym';
 import { FurnitureCalibrationGym } from './FurnitureCalibrationGym';
 import { SideKeyGym } from './SideKeyGym';
 import { useScrollToAt } from './useScrollToAt';
+import { DfLayoutGym } from './DfLayoutGym';
 import cpi from '../data/d3-vs-flint/cpi.json';
 import { APPS } from './d3-vs-flint/apps';
 import { dfFlintInput, type DfFlintProps } from './d3-vs-flint/df-flint';
@@ -1976,6 +1977,7 @@ export function DebugGym() {
           drawn. Older entries and live checks are folded at the bottom; open one to draw it.
         </p>
       </header>
+      <DfLayoutGym />
       <FurnitureCalibrationGym />
       <HeaderGapsEntry />
       <ContainFloorEntry />

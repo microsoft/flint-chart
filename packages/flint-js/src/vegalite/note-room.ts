@@ -9,6 +9,7 @@ import type { SemanticAnnotation } from '../core/field-semantics';
 import { comparableValue, selectorRowTest } from '../core/target-selector';
 import { growPadding, markTypeOf, takeFromPlotHeight } from './theme';
 import { niceExtent, tickStep } from './nice';
+import { withTickValues } from './tick-values';
 
 type Notes = NonNullable<AssembleOptions['notes']>;
 type Regions = NonNullable<AssembleOptions['regions']>;
@@ -288,7 +289,7 @@ export function vlReserveNoteRoom(
             while (ticks[ticks.length - 1] + step <= top + 1e-9) ticks.push(+(ticks[ticks.length - 1] + step).toPrecision(12));
             for (const e of encodings) {
                 e.scale = { ...e.scale, domainMax: top };
-                if (e.axis && Array.isArray(e.axis.values)) e.axis = { ...e.axis, values: ticks, tickCount: ticks.length };
+                if (e.axis && Array.isArray(e.axis.values)) e.axis = withTickValues(e.axis, ticks);
             }
         } else {
             // Rounded up at a fine step (a twentieth of the span, to a round number), not re-niced: a

@@ -1,0 +1,31 @@
+name: Dependency audit
+
+# Dependabot alerts are only computed on the default branch, so `main` learns of a vulnerable
+# dependency after a release has merged. This audits `dev` instead: on every push, on every pull
+# request into `main` (a release cannot merge with a known advisory), and daily, since advisories
+# are published against code that has not changed.
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [main, dev]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: npm audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # The lockfile alone is audited: every workspace, dev dependencies included, at any severity.
+      - run: npm audit --package-lock-only --audit-level=low

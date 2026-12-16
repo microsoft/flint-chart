@@ -37,7 +37,8 @@ export interface PlannedKey {
      */
     ramp?: RampKey;
     /** The categories a colour key keeps by name, largest share first, and the entry the rest share. */
-    fold?: { kept: unknown[]; others: string };
+    /** The categories named on the key, the label of the entry the rest share, and those it folds. */
+    fold?: { kept: unknown[]; others: string; folded: unknown[] };
     /** The labels a key that names categories lists, in order. */
     entries?: string[];
 }
@@ -344,6 +345,8 @@ export interface LegendInputs {
  */
 function foldedColour(inputs: LegendInputs, field: string, design: DesignDecisions): PlannedKey['fold'] {
     const { structure, channelSemantics, orders, rows } = inputs;
+    // Colour that restates a position axis keys nothing (the axis names each mark): no tail to fold.
+    if (!inputs.composite && namesAnAxis(structure, field)) return undefined;
     const s = design.series;
     if (s.mode === 'single' || s.mode === 'status' || ((s.mode === 'sequential' || s.mode === 'diverging') && s.range?.length)) return undefined;
     if (channelSemantics.color?.type === 'quantitative' || channelSemantics.color?.type === 'temporal') return undefined;
@@ -380,7 +383,16 @@ function foldedColour(inputs: LegendInputs, field: string, design: DesignDecisio
     // A tail of one is still a named category: it takes the overflow ink under its own name, not
     // an "Others (1)" that hides what it is.
     const others = ordered.length - k === 1 ? String(ordered[k]) : `Others (${ordered.length - k})`;
-    return { kept: ordered.slice(0, k), others };
+    return { kept: ordered.slice(0, k), others, folded: ordered.slice(k) };
+}
+
+/** Whether a field is a category position axis's, so a colour key over it lists the names the axis prints. */
+function namesAnAxis(structure: LegendInputs['structure'], field: string): boolean {
+    if (structure.marks.includes('arc')) return false;
+    return (['x', 'y'] as const).some((axis) => {
+        const drawn = structure[axis];
+        return Boolean(drawn && !drawn.derived && drawn.fields.includes(field) && drawn.type !== 'quantitative' && drawn.type !== 'temporal');
+    });
 }
 
 /** A colour ramp's thickness in px: Vega's own on a canvas with the default room, and the least it slims to. */
@@ -416,7 +428,9 @@ export function planLegend(inputs: LegendInputs): LegendPlan {
         const sized = key.channel === 'size' || key.channel === 'strokeWidth';
         const valueKey = (sized || INK_CHANNELS.has(key.channel)) && key.type === 'quantitative';
         const governed = Boolean(design) && NAMING_CHANNELS.has(key.channel);
-        const show = !governed || named || valueKey;
+        // Without a theme a colour key over a category axis's own field is left out, as a house leaves it out.
+        const restatesAxis = !design && !composite && key.channel === 'color' && Boolean(key.field) && !valueKey && namesAnAxis(structure, key.field!);
+        const show = !restatesAxis && (!governed || named || valueKey);
         // A key the template makes itself — a waterfall's total, increase and decrease — is explained
         // by the chart it keys, so it is titled only where the house titles every key.
         const madeByChart = Boolean(key.derived) && design?.legend.titlePolicy !== 'always';

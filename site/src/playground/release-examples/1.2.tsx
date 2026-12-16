@@ -8,6 +8,7 @@ import gapminderCsv from '../../assets/gapminder-five-year.csv?raw';
 import classic from '../../data/classic-datasets.json';
 import { CASE2_ANGLE_CONT } from '../ColorAuditLab';
 import '../axis-label-lab.css';
+import { Release122 } from './1.2.2';
 
 /**
  * Flint 1.2 at a glance: one board, sized to be taken in a single screenshot for the release notes,
@@ -378,5 +379,7 @@ export function ReleaseExamples12() {
     <section id="notes" aria-label="Release notes" style={{ display: 'grid', gap: 10, marginTop: 28 }}>
       <MarkdownBlock text={NOTES} />
     </section>
+
+    <Release122 notes={(text) => <MarkdownBlock text={text} />} />
   </section>;
 }
