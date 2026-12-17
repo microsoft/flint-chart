@@ -5,6 +5,7 @@ import {
   clickTrigger,
   dragTrigger,
   externalInteraction,
+  navigationTrigger,
   type CanvasInteractionDef,
   type ChartUpdate,
   type FlintInteractionEventDetail,
@@ -21,6 +22,17 @@ const MARK_CLICK_ID = 'climate-phase-city-mark';
 const LEGEND_CLICK_ID = 'climate-phase-city-legend';
 const TRAJECTORY_ID = 'climate-phase-trajectory';
 const PLAYBACK_ID = 'climate-phase-playback';
+const VIEWPORT_ID = 'climate-phase-viewport';
+
+// No pan or zoom gesture: the source only lets the host's updates hold the fixed frame.
+const VIEWPORT: CanvasInteractionDef = {
+  id: VIEWPORT_ID,
+  eventSource: navigationTrigger({ pan: false, zoom: false, reset: [] }),
+  affordances: {},
+  handle() {
+    return null;
+  },
+};
 
 const MARK_CLICK: CanvasInteractionDef = {
   id: MARK_CLICK_ID,
@@ -87,24 +99,33 @@ function trajectoryRows(city: ClimateCity) {
   return Array.from({ length: 13 }, (_, phase) => chartRow(city, frameAt(city, phase), phase));
 }
 
+// One fixed frame for every city and month: the chart's own domain fits only the first frame, and
+// a frame update re-fits it, so the axes would jump and the loops would leave the plot.
+const CLIMATE_BOX = { x: [-5, 30] as [number, number], y: [0, 7] as [number, number] };
+
 function trajectoryOverlayUpdate(city: ClimateCity, phase: number): ChartUpdate {
   const rows = trajectoryRows(city);
+  const box = CLIMATE_BOX;
   return {
     id: TRAJECTORY_ID,
     ops: [
+      { op: 'set-viewport' as const, axes: 'xy' as const, value: box },
       {
         op: 'set-overlay' as const,
         name: 'active-month',
         value: {
           mark: 'text' as const,
           role: 'month-watermark',
-          data: { values: [{ Temperature: 12, Precipitation: 3.1, Month: monthLabel(phase) }] },
+          data: { values: [{ Temperature: box.x[1], Precipitation: box.y[1], Month: monthLabel(phase) }] },
           encodings: {
             x: { field: 'Temperature' },
             y: { field: 'Precipitation' },
             text: { field: 'Month' },
           },
-          style: { fill: '#69737d', fontSize: 92, fontWeight: 'bold', opacity: 0.1, stroke: 'none' },
+          style: {
+            fill: '#69737d', fontSize: 92, fontWeight: 'bold', opacity: 0.1, stroke: 'none',
+            textAlign: 'end', dx: -8, dy: 72,
+          },
         },
       },
       {
@@ -283,7 +304,7 @@ export function ClimatePhaseStage({ compact = false, height = compact ? 300 : 54
       },
     });
 
-    return [MARK_CLICK, LEGEND_CLICK, dragTrajectory, playback];
+    return [MARK_CLICK, LEGEND_CLICK, VIEWPORT, dragTrajectory, playback];
   }, []);
 
   // Each mount restores the selected city's trajectory at the active phase.
