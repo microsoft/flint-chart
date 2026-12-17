@@ -623,9 +623,8 @@ export function genVennTests(): TestCase[] {
 // ─── Network ────────────────────────────────────────────────────────────────
 
 export function genNetworkTests(): TestCase[] {
-    // The actual CanvasXpress network-33 "CodeFlower": a real codebase as a
-    // force-directed tree — one node per file/folder with its own colour (a
-    // depth gradient) and size, linked parent→child. Reproduced verbatim.
+    // The CanvasXpress network-33 "CodeFlower", row for row: one node per file or
+    // folder with its parent, display name, colour (a hue wheel in row order) and size.
     const NETWORK_33_ROWS = [
         {id:'Id0',parent:'',name:'root',color:'rgb(247,118,109)',size:14.0},
         {id:'Id1',parent:'Id0',name:'app',color:'rgb(247,128,109)',size:14.0},
@@ -709,37 +708,30 @@ export function genNetworkTests(): TestCase[] {
         {id:'Id79',parent:'Id0',name:'monitor.js',color:'rgb(247,109,121)',size:7.0},
         {id:'Id80',parent:'Id0',name:'makefile',color:'rgb(247,109,109)',size:6.2},
     ];
-    // One edge per parent → child link, the nodes named by their path so each is unique.
-    const pathOf = new Map<string, string>();
-    for (const r of NETWORK_33_ROWS) {
-        const parentPath = pathOf.get(r.parent);
-        pathOf.set(r.id, parentPath && parentPath !== 'root' ? parentPath + '/' + r.name : r.name);
-    }
-    const edges = NETWORK_33_ROWS.filter((r) => r.parent).map((r) => ({
-        parent: pathOf.get(r.parent)!,
-        child: pathOf.get(r.id)!,
-        size: r.size,
-    }));
     const meta = {
+        id: { type: Type.String, semanticType: 'Category' as const, levels: [] },
         parent: { type: Type.String, semanticType: 'Category' as const, levels: [] },
-        child: { type: Type.String, semanticType: 'Category' as const, levels: [] },
+        name: { type: Type.String, semanticType: 'Category' as const, levels: [] },
+        color: { type: Type.String, semanticType: 'Category' as const, levels: [] },
         size: { type: Type.Number, semanticType: 'Quantity' as const, levels: [] },
     };
-    const fields = ['parent', 'child', 'size'].map((f) => makeField(f));
+    const fields = ['id', 'parent', 'name', 'color', 'size'].map((f) => makeField(f));
     const encodingMap = {
         x: makeEncodingItem('parent'),
-        y: makeEncodingItem('child'),
-        size: makeEncodingItem('size'),
+        y: makeEncodingItem('id'),
+        text: makeEncodingItem('name'),
+        nodeSize: makeEncodingItem('size'),
+        nodeColor: makeEncodingItem('color'),
     };
     return [
         {
             title: 'CodeFlower — source code graph',
             description:
                 'A CodeFlower: a software repository laid out as a force-directed graph, one '
-                + 'edge per folder → file link, weighted by the size of the file it leads to.',
+                + 'node per file or folder, sized by the file and painted with the colours in the data.',
             tags: ['network', 'codeflower', 'tree', 'node-link', 'scientific', 'gallery'],
             chartType: 'Network Graph',
-            data: edges,
+            data: NETWORK_33_ROWS,
             fields, metadata: meta, encodingMap,
         },
     ];

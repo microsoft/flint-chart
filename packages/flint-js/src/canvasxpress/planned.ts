@@ -19,6 +19,7 @@ import { tableTextMeasurer } from '../core/text-width';
 import { planTitleBlock, treatedKeyEdge, treatedKeyFontSize, type BackendTextStyle } from '../core/backend-frame';
 import { CanvasXpressSpec } from './spec';
 import { CX_PALETTE, extractCategories } from './templates/channel-kind';
+import { cxNodeAttribute } from './templates/network';
 
 const SEQUENTIAL_STOPS = ['#d3d3d3', CX_PALETTE[0]];
 const DIVERGING_STOPS = ['#2166ac', '#67a9cf', '#f7f7f7', '#ef8a62', '#b2182b'];
@@ -29,6 +30,16 @@ const NAMED_STOPS: Record<string, string[]> = {
     greens: ['#e5f5e0', '#a1d99b', '#41ab5d', '#006d2c'],
     reds: ['#fee0d2', '#fc9272', '#ef3b2c', '#a50f15'],
 };
+
+/** The field the engine colours by, and the attribute it reads it from. */
+function colorTarget(config: Record<string, unknown>, ctx: InstantiateContext): { field: string; attribute: string } | undefined {
+    if (typeof config.colorBy === 'string') return { field: config.colorBy, attribute: config.colorBy };
+    const field = ctx.channelSemantics.color?.field;
+    if (field && typeof config.colorNodeBy === 'string' && config.colorNodeBy === cxNodeAttribute(field)) {
+        return { field, attribute: config.colorNodeBy };
+    }
+    return undefined;
+}
 
 /**
  * The colour decision: a categorical channel takes the named scheme and the
@@ -50,7 +61,9 @@ export function plannedColors(spec: CanvasXpressSpec, ctx: InstantiateContext): 
     const continuous = cs.type === 'quantitative';
     const values = extractCategories(ctx.table, field, cs.ordinalSortOrder);
     const vars: unknown[] = (spec.data as any)?.y?.vars ?? [];
-    const seriesAreVars = !config.colorBy && vars.length > 0 && vars.every((v) => values.includes(String(v)));
+    const target = colorTarget(config, ctx);
+    const coloursField = target?.field === field;
+    const seriesAreVars = !target && vars.length > 0 && vars.every((v) => values.includes(String(v)));
 
     if (decision.schemeType === 'categorical' && !continuous) {
         const scheme = schemeId
@@ -60,8 +73,8 @@ export function plannedColors(spec: CanvasXpressSpec, ctx: InstantiateContext): 
         if (!scheme && !authored?.stops && !bound) return;
         const palette = authored?.stops ?? scheme ?? CX_PALETTE;
         const inkOf = (value: string) => bound?.[valueKey(value)] ?? palette[Math.max(0, values.indexOf(value)) % palette.length];
-        if (config.colorBy === field) {
-            config.colorKey = { ...(config.colorKey as object), [field]: Object.fromEntries(values.map((v) => [v, inkOf(v)])) };
+        if (coloursField) {
+            config.colorKey = { ...(config.colorKey as object), [target.attribute]: Object.fromEntries(values.map((v) => [v, inkOf(v)])) };
         } else if (seriesAreVars) {
             config.colors = vars.map((v) => inkOf(String(v)));
         }
@@ -75,7 +88,7 @@ export function plannedColors(spec: CanvasXpressSpec, ctx: InstantiateContext): 
     if (seriesAreVars) {
         // An ordered field pivoted into series: one step of the ramp per series, in their order.
         config.colors = resampleStops(stops, vars.length);
-    } else if (continuous && (config.colorBy === field || config.showHeatmapIndicator === true)) {
+    } else if (continuous && (coloursField || config.showHeatmapIndicator === true)) {
         config.colorSpectrum = stops;
     }
 }
@@ -234,7 +247,7 @@ export function plannedLegend(
     const config = spec.config;
     const none = { right: 0, bottom: 0 };
     if (!config.showLegend || config.segregateSamplesBy || config.segregateVariablesBy) return none;
-    const colorBy = typeof config.colorBy === 'string' ? config.colorBy : undefined;
+    const colorBy = colorTarget(config, ctx)?.field;
     const colorSemantics = Object.values(ctx.channelSemantics).find((cs) => cs.field === colorBy);
     // A chart the engine lays out keys only a bound colour field; its variables are not series.
     if (engineLaidOut && !colorSemantics) return none;
