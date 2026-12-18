@@ -39,12 +39,6 @@ export interface FilterFieldOptions {
      * field gets a dropdown that always holds one value, the first in the data unless `initial` sets it.
      */
     all?: boolean;
-    /**
-     * For a field that holds one value at a time: a play and pause button that steps through its
-     * values in order, each step a change the reader could have made. A reader who touches the
-     * control pauses it, and it stops at the last value.
-     */
-    play?: boolean;
 }
 
 export interface FilterControlsOptions extends TransitionOption {
@@ -101,7 +95,7 @@ export interface FilterFieldDescriptor {
     readonly extent?: readonly [number, number];
     /** A dropdown without All: the field always holds one value. */
     readonly required?: boolean;
-    /** The field steps through its values on a timer, from a play and pause button. */
+    /** Set for a playback definition's field: it steps through its values on a timer, from a play and pause button. */
     readonly play?: FieldPlayTiming;
     /** An ordered field gets a slider with its value beside it, however few values it has. */
     readonly scrub?: boolean;
@@ -513,7 +507,7 @@ export function describeFilterFields(
     const channels = encodedFields(input);
     const presets = new Set(siblings.map((interaction) => (interaction as { preset?: string }).preset));
     const filtering = (options.mode ?? 'filter') === 'filter';
-    const describe = (field: string, widget: FilterWidget, label?: string, all?: boolean, play?: boolean): FilterFieldDescriptor | null => {
+    const describe = (field: string, widget: FilterWidget, label?: string, all?: boolean): FilterFieldDescriptor | null => {
         const column = rows.map((row) => row[field]);
         const values = distinct(column);
         if (values.length === 0) return null;
@@ -530,10 +524,7 @@ export function describeFilterFields(
             : category === 'quantitative' || category === 'temporal' ? 'range'
             : 'checkboxes';
         if (resolved === 'select' && (all === false || versions)) {
-            return {
-                field, label: label ?? field, widget: resolved, values, required: true,
-                ...(play ? { play: { interval: PLAY_INTERVAL_MS, loop: false } } : {}), ...formatters,
-            };
+            return { field, label: label ?? field, widget: resolved, values, required: true, ...formatters };
         }
         if (resolved === 'range') {
             const numbers = values.map(filterNumber);
@@ -552,7 +543,7 @@ export function describeFilterFields(
     if (options.fields) {
         return options.fields
             .map((entry) => typeof entry === 'string' ? { field: entry } : entry)
-            .map((entry) => describe(entry.field, entry.widget ?? 'auto', entry.label, entry.all, entry.play))
+            .map((entry) => describe(entry.field, entry.widget ?? 'auto', entry.label, entry.all))
             .filter((descriptor): descriptor is FilterFieldDescriptor => !!descriptor);
     }
     const fields = rows.length > 0 ? Object.keys(rows[0]!) : [];
