@@ -45,7 +45,7 @@ const STRIPES_SPEC = {
     chartType: 'Bar Chart',
     title: `Global temperature, ${COMPLETE[0].year}–${LATEST}`,
     subtitle: 'Annual anomaly in °C against the 1951–1980 mean. Click a year; drag across years for a reference period.',
-    encodings: { x: 'Year', y: ANOMALY, color: ANOMALY },
+    encodings: { x: 'Year', y: { field: ANOMALY, domain: [-1.3, 1.3] }, color: ANOMALY },
     baseSize: { width: 900, height: 300 },
   },
 } as ChartAssemblyInput;
@@ -104,7 +104,7 @@ const MONTHS_SPEC = {
     chartType: 'Line Chart',
     title: 'The year, month by month',
     subtitle: 'The selected year against the monthly mean of the reference period',
-    encodings: { x: 'Month', y: ANOMALY, color: 'Series' },
+    encodings: { x: 'Month', y: { field: ANOMALY, domain: [-0.8, 1.8] }, color: 'Series' },
     baseSize: { width: 900, height: 280 },
   },
   theme_spec: { ink: { series: { categorical: ['#8a9096', '#c93135'] } }, legend: { show: 'never' } },

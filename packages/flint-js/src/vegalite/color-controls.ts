@@ -45,20 +45,36 @@ export function snapshotColorScales(spec: any, ctl: AuthoredColorScale): Map<any
     for (const enc of colorEncodings(spec, ctl.field)) {
         const named = typeof enc.scale?.scheme === 'string' ? enc.scale.scheme : enc.scale?.scheme?.name;
         if (named === ctl.scheme || (isCyclic && Array.isArray(enc.scale?.range))) {
-            snapshot.set(enc, structuredClone(enc.scale));
+            snapshot.set(enc, { scale: structuredClone(enc.scale), legend: enc.legend == null ? enc.legend : structuredClone(enc.legend) });
         }
     }
     return snapshot;
 }
 
-/** Put back the scales where a theme replaced the author's named scheme with its own ramp. */
-export function restoreColorScales(snapshot: Map<any, any>): void {
-    for (const [enc, scale] of snapshot) {
+// What a theme's ramp writes on the key to label its own scale: its classes' breaks and their print.
+const KEY_LABEL_KEYS = ['values', 'tickCount', 'format', 'formatType', 'labelExpr'] as const;
+
+/**
+ * Put back the scales where a theme replaced the author's named scheme with its own ramp, and the
+ * key's labels with them: a theme that stepped the ramp printed its breaks compactly (`~s`), and
+ * the continuous ramp put back would print its round values in that pattern as "1k 1k 2k".
+ */
+export function restoreColorScales(snapshot: Map<any, { scale: any; legend: any }>): void {
+    for (const [enc, { scale, legend }] of snapshot) {
         const named = typeof enc.scale?.scheme === 'string' ? enc.scale.scheme : enc.scale?.scheme?.name;
         const kept = typeof scale.scheme === 'string' ? scale.scheme : scale.scheme?.name;
         const rangeChanged = Array.isArray(scale.range)
             && JSON.stringify(enc.scale?.range) !== JSON.stringify(scale.range);
-        if (named !== kept || rangeChanged) enc.scale = scale;
+        if (named === kept && !rangeChanged) continue;
+        enc.scale = scale;
+        if (enc.legend && typeof enc.legend === 'object') {
+            const restored = { ...enc.legend };
+            for (const key of KEY_LABEL_KEYS) {
+                if (legend && typeof legend === 'object' && key in legend) restored[key] = legend[key];
+                else delete restored[key];
+            }
+            enc.legend = restored;
+        }
     }
 }
 

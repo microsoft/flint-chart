@@ -87,8 +87,19 @@ function trajectoryRows(city: ClimateCity) {
   return Array.from({ length: 13 }, (_, phase) => chartRow(city, frameAt(city, phase), phase));
 }
 
+// The frame every city reaches over the year, prepared up front so the axes hold still as the
+// frames change and every loop stays in the plot.
+function extent(values: number[], floor?: number): [number, number] {
+  return [floor ?? Math.floor(Math.min(...values)), Math.ceil(Math.max(...values))];
+}
+const CLIMATE_BOX = {
+  x: extent(CLIMATE_CITIES.flatMap((city) => city.temperature)),
+  y: extent(CLIMATE_CITIES.flatMap((city) => city.precipitation), 0),
+};
+
 function trajectoryOverlayUpdate(city: ClimateCity, phase: number): ChartUpdate {
   const rows = trajectoryRows(city);
+  const box = CLIMATE_BOX;
   return {
     id: TRAJECTORY_ID,
     ops: [
@@ -98,13 +109,16 @@ function trajectoryOverlayUpdate(city: ClimateCity, phase: number): ChartUpdate 
         value: {
           mark: 'text' as const,
           role: 'month-watermark',
-          data: { values: [{ Temperature: 12, Precipitation: 3.1, Month: monthLabel(phase) }] },
+          data: { values: [{ Temperature: box.x[1], Precipitation: box.y[1], Month: monthLabel(phase) }] },
           encodings: {
             x: { field: 'Temperature' },
             y: { field: 'Precipitation' },
             text: { field: 'Month' },
           },
-          style: { fill: '#69737d', fontSize: 92, fontWeight: 'bold', opacity: 0.1, stroke: 'none' },
+          style: {
+            fill: '#69737d', fontSize: 92, fontWeight: 'bold', opacity: 0.1, stroke: 'none',
+            textAlign: 'end', dx: -8, dy: 72,
+          },
         },
       },
       {
@@ -178,8 +192,8 @@ function chartInput(): ChartAssemblyInput {
     data: { values: snapshotRows(0) },
     semantic_types: {
       City: 'City',
-      Temperature: { semanticType: 'Temperature', unit: '°C', intrinsicDomain: [-5, 30] },
-      Precipitation: { semanticType: 'Quantity', intrinsicDomain: [0, 7] },
+      Temperature: { semanticType: 'Temperature', unit: '°C' },
+      Precipitation: { semanticType: 'Quantity' },
     },
     field_display_names: {
       Temperature: 'Temperature (°C)',
@@ -193,7 +207,11 @@ function chartInput(): ChartAssemblyInput {
     chart_spec: {
       chartType: 'Scatter Plot',
       title: 'Seasonal climate phase portrait',
-      encodings: { x: 'Temperature', y: 'Precipitation', color: 'City' },
+      encodings: {
+        x: { field: 'Temperature', domain: CLIMATE_BOX.x },
+        y: { field: 'Precipitation', domain: CLIMATE_BOX.y },
+        color: 'City',
+      },
       baseSize: { width: 900, height: 520 },
       canvasSize: { width: 900, height: 520 },
       chartProperties: { includeZero_x: false, includeZero_y: true },

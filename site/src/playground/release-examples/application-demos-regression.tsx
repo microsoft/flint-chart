@@ -99,7 +99,8 @@ const SPEC = {
   chart_spec: {
     chartType: 'Scatter Plot',
     title: 'Programmers at US tech companies',
-    encodings: { x: INCOME, y: FREE },
+    // The frame holds still as points are dragged.
+    encodings: { x: { field: INCOME, domain: X_DOMAIN }, y: { field: FREE, domain: Y_DOMAIN } },
     baseSize: { width: 440, height: 380 },
     chartProperties: { includeZero_x: false, includeZero_y: true },
   },

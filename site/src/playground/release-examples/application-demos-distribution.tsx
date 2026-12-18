@@ -188,7 +188,8 @@ const SPEC = {
     chartType: 'Bar Chart',
     title: 'How long until Old Faithful erupts again?',
     subtitle: `Minutes between eruptions, in five-minute bins.`,
-    encodings: { x: { field: MIN, type: 'ordinal' }, y: COUNT },
+    // The tallest bar any drawn fit reaches: the axis holds still as the fit is sketched.
+    encodings: { x: { field: MIN, type: 'ordinal' }, y: { field: COUNT, domain: [0, Y_MAX] } },
     baseSize: { width: 440, height: 380 },
   },
 } as ChartAssemblyInput;

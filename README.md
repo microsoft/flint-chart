@@ -37,6 +37,17 @@ https://github.com/user-attachments/assets/c1cda0fa-3ea7-41af-b3fd-a127bc83d641
 
 ## Updates
 
+- **December 16, 2026** — Flint 1.2.2: a chart never hides data silently.
+  Rows stay a readable line apart and say how many are left out; small
+  multiples keep every panel at a readable size; a key no longer crowds out
+  its plot or repeats an axis; and every cut is reported in `_warnings` with
+  how much room the chart would need to show it all.
+  ([changelog](CHANGELOG.md#122---2026-12-16))
+- **December 3, 2026** — Flint 1.2 brings better layouts and color: first
+  layouts that measure their titles, keys and axes; small multiples wrapped
+  for their room; cyclic and diverging color that reads true; slope charts;
+  and month and day names in other languages.
+  ([release notes](https://github.com/microsoft/flint-chart/releases/tag/1.2))
 - **November 15, 2026** — Flint 1.1 brings maps and layout: maps with
   customizable boundaries, globes, routes and labelled points, framed to their
   data; charts that fit their canvas on every backend; and annotations as

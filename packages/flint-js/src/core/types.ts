@@ -64,7 +64,12 @@ export interface ChartEncoding {
     reverse?: boolean;
     /** Colour channel: the value a diverging scale pivots on, for this chart (the field's `divergingMidpoint`). */
     mid?: number;
-    /** Colour channel: the measure extent the ramp spans, `[low, high]`, in place of the data's. */
+    /**
+     * The extent the channel spans, `[low, high]`, in place of the data's. On the colour channel, the
+     * measure extent the ramp spans. On a quantitative x or y, the frame the host prepared over every
+     * state the chart will show (each date a series is re-indexed to, each frame of an animation): the
+     * axis spans it, and reaches past it only for data outside, so updates move the marks, not the axes.
+     */
     domain?: [number, number];
     /**
      * Colour channel: step a continuous measure into about this many classes; `0` keeps the ramp
