@@ -888,6 +888,8 @@ export interface PlanContext {
         reserve?: FurnitureReserve;
         /** The canvas-fit treatment the chart was opened with, held so a change of rows does not undo it. */
         treatment?: CanvasTreatment;
+        /** The values a measure axis shows beyond the rows in view, so every set of rows the chart steps through is ruled alike. */
+        extents?: HeldExtents;
     };
     /** The theme the chart is drawn in. */
     theme: ThemeSpec | undefined;
@@ -898,6 +900,9 @@ export interface PlanContext {
      */
     bandLabels?: { skip: (channel: 'x' | 'y') => boolean };
 }
+
+/** The span of a measure axis held across several sets of rows, and the clean stack top the widest of them ends on. */
+export type HeldExtents = Partial<Record<'x' | 'y', { extent: readonly [number, number]; stackTop?: number }>>;
 
 /** The marks a template draws, as its static spec states them. */
 function templateMarks(template: ChartAnalysis['template']): Set<string> {
@@ -2994,6 +2999,18 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         if (!span) continue;
         bandSpans[channel] = { span, temporal: type === 'temporal' };
         if (type === 'quantitative') domains[channel] = { ...(domains[channel] ?? { dropZero: false }), zero: false, extent: span };
+    }
+    for (const channel of ['x', 'y'] as const) {
+        const held = context.pins?.extents?.[channel];
+        const domain = domains[channel];
+        if (!held || !domain?.extent || encodings[channel]?.aggregate || declaration.binnedAxes?.[channel]) continue;
+        const { stackTop: _ownTop, ...rest } = domain;
+        domains[channel] = {
+            ...rest,
+            extent: [Math.min(domain.extent[0], held.extent[0]), Math.max(domain.extent[1], held.extent[1])],
+            ...(held.stackTop !== undefined ? { stackTop: held.stackTop } : {}),
+            held: true,
+        };
     }
 
     const orders = categoryOrders(template, structure, encodings, channelSemantics, data, context.semanticTypes);

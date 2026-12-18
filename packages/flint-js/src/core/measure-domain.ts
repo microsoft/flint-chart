@@ -26,6 +26,8 @@ export interface MeasureDomain {
     stackTop?: number;
     /** The values the axis must show, before rounding; undefined where the backend computes them. */
     extent?: [number, number];
+    /** Whether the extent covers every set of rows the chart steps through, not only the rows in view. */
+    held?: true;
 }
 
 /** What the extent of a measure axis is read from. */
