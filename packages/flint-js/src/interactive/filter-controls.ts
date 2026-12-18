@@ -45,6 +45,12 @@ export interface FilterFieldOptions {
      * control pauses it, and it stops at the last value.
      */
     play?: boolean;
+    /**
+     * For a field that plays: `shared` (the default) holds each measure axis over every value the
+     * field steps through, unless the values differ too far to read on one axis; `independent`
+     * lets every axis follow the value shown.
+     */
+    axes?: 'shared' | 'independent';
 }
 
 export interface FilterControlsOptions extends TransitionOption {

@@ -172,6 +172,16 @@ export function vlApplyLayoutToSpec(
         }
     }
 
+    // --- A held axis Flint does not rule (a log scale's) spans the held extent, rounded unless its template says otherwise ---
+    for (const ch of ['x', 'y'] as const) {
+        const held = domains?.[ch];
+        if (!held?.held || !held.extent || rulers[ch]) continue;
+        for (const enc of collectEncodingTargets(ch)) {
+            if ((enc.type && enc.type !== 'quantitative') || enc.bin || Array.isArray(enc.scale?.domain)) continue;
+            enc.scale = { nice: true, ...(enc.scale ?? {}), domainMin: held.extent[0], domainMax: held.extent[1] };
+        }
+    }
+
     // --- Apply safe default formatting to positional axes ---
     vlApplyDefaultAxisFormat(vgObj, collectEncodingTargets, context, axisLabels, themed);
 

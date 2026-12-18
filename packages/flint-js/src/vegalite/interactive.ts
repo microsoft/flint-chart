@@ -8,9 +8,11 @@ import { createChangeFilter } from '../interactive/chart-state';
 import { currentFilters, isFilterControls } from '../interactive/filter-controls';
 import { createFloatingPanel } from '../interactive/floating-panel';
 import { isCanvasInteraction, type ChartState, type InteractionContext, type InteractionDef } from '../interactive/interactions';
-import type { ChartTransition, InteractiveRendererAdapter, TargetFeedbackOptions, ViewportState } from '../interactive/types';
+import type { ChartTransition, HeldAxes, InteractiveRendererAdapter, TargetFeedbackOptions, ViewportState } from '../interactive/types';
 import { revealOf, transitionDuration } from '../interactive/transition';
 import { openVegaLiteSession, type Replanned, type VegaLiteSession } from './assemble';
+import { heldAxisExtents, heldSpansOf } from '../core/held-axes';
+import type { HeldExtents } from '../core/plan';
 import { canvasFurnitureMarkup, readCanvasFurniture, readCanvasPatterns, type CanvasPattern } from './canvas-furniture';
 import { enableGuideLabelTooltips, planTemporalTickValues, skipLabelExpr, skipLabelsOf, vlListTooltipFields } from './instantiate-spec';
 import { onRoundInterval, sequenceKindOf } from '../core/label-sequence';
@@ -398,6 +400,21 @@ export function bindPlannedEnds(vegaSpec: any): void {
     }
 }
 
+/** Whether an axis reads a continuous scale other than the chart's own x and y: a panel's, a table column's, a second layer's. */
+function readsOwnScales(vegaSpec: any): boolean {
+    const read = new Set<string>();
+    const own: string[] = [];
+    const visit = (scope: any, root: boolean): void => {
+        for (const axis of scope.axes ?? []) read.add(axis.scale);
+        for (const scale of scope.scales ?? []) {
+            if (CONTINUOUS_TYPES.has(scale.type ?? 'linear') && !(root && (scale.name === 'x' || scale.name === 'y'))) own.push(scale.name);
+        }
+        for (const mark of scope.marks ?? []) if (mark.type === 'group') visit(mark, false);
+    };
+    visit(vegaSpec, true);
+    return own.some((name) => read.has(name));
+}
+
 /** The planned ends a spec holds, by signal name. */
 function plannedEnds(vegaSpec: any): Record<string, unknown> {
     return Object.fromEntries((vegaSpec.signals ?? [])
@@ -643,7 +660,29 @@ export function createVegaInteractiveRenderer(
             const firstInput = viewports.length > 0 ? windowedInput(mountedInput, viewports, {}) : mountedInput;
             const windowedSession = viewports.length > 0 ? openVegaLiteSession(firstInput) : undefined;
             const firstRows = windowedSession ? undefined : mountOptions?.rows;
-            const drawn: Replanned = windowedSession ?? (firstRows ? session.replan({ rows: firstRows }) : session);
+            let heldExtents: HeldExtents | undefined;
+            let releasedAxes: { channel: 'x' | 'y'; ratio: number }[] = [];
+            let heldFrames: readonly (readonly Record<string, unknown>[])[] | undefined;
+            let heldOutcome: HeldAxes | undefined;
+            const holdFrames = (frames: readonly (readonly Record<string, unknown>[])[] | undefined): boolean => {
+                if (frames === heldFrames) return false;
+                heldFrames = frames;
+                heldOutcome = undefined;
+                const found = frames && frames.length > 1 && !windowedSession
+                    ? heldAxisExtents(frames.map((rows) => heldSpansOf(session.replan({ rows }).plan)))
+                    : undefined;
+                const next = found && Object.keys(found.extents).length > 0 ? found.extents : undefined;
+                releasedAxes = found?.released ?? [];
+                if (JSON.stringify(next) === JSON.stringify(heldExtents)) return false;
+                heldExtents = next;
+                return true;
+            };
+            holdFrames(mountOptions?.frames);
+            // A plot no band axis sizes holds with the axes; one a band axis sizes follows the bands each step draws.
+            const bandSized = [assembled.width, assembled.height, assembled.spec?.width, assembled.spec?.height].some((size) => size && typeof size === 'object');
+            const held = (): { extents?: HeldExtents; pinPlot?: boolean } =>
+                heldExtents ? { extents: heldExtents, ...(bandSized ? {} : { pinPlot: true }) } : {};
+            const drawn: Replanned = windowedSession ?? (firstRows ? session.replan({ rows: firstRows, ...held() }) : session);
             const shapeRows = (windowedSession ?? session).shapeRows;
             const vlSpec = drawn.spec;
             // The plot the chart draws now; a filter that re-lays the chart out replaces it. A
@@ -651,8 +690,8 @@ export function createVegaInteractiveRenderer(
             let currentPlot = viewports.length > 0 ? undefined : drawn.plot;
             // The plot the mounted chart draws, and what a filter's re-planned rows set, by those rows.
             let framePlot = drawn.plot;
-            const stepsFor = new WeakMap<readonly Record<string, unknown>[], Record<string, number>>();
-            const plotFor = new WeakMap<readonly Record<string, unknown>[], { width: number; height: number } | undefined>();
+            let stepsFor = new WeakMap<readonly Record<string, unknown>[], Record<string, number>>();
+            let plotFor = new WeakMap<readonly Record<string, unknown>[], { width: number; height: number } | undefined>();
             let filteredRows: readonly Record<string, unknown>[] | undefined = firstRows;
             /** The rows the axis ends were last planned for, so a new room plans them again. */
             let endsRows: readonly Record<string, unknown>[] | undefined;
@@ -710,7 +749,7 @@ export function createVegaInteractiveRenderer(
             const replanFor = (rows: readonly Record<string, unknown>[]): Replan => {
                 let entry = replans.get(rows);
                 if (!entry) {
-                    const replanned = session.replan({ rows });
+                    const replanned = session.replan({ rows, ...held() });
                     let compiled: any;
                     entry = { replanned, get vegaSpec() { return compiled ??= shape(replanned).vegaSpec; } };
                     replans.set(rows, entry);
@@ -1025,6 +1064,23 @@ export function createVegaInteractiveRenderer(
                     return interactionController?.getInteractionContext() ?? fallbackContext();
                 },
                 ...(interactionPlan?.rebuildsFor ? { plansRows: true as const } : {}),
+                holdAxes(frames) {
+                    if (holdFrames(frames)) {
+                        replans = new WeakMap();
+                        stepsFor = new WeakMap();
+                        plotFor = new WeakMap();
+                    }
+                    if (heldOutcome) return heldOutcome;
+                    const probe = heldExtents && frames?.[0] ? session.replan({ rows: frames[0], ...held() }).plan.domains : {};
+                    const ends = Object.keys(plannedEnds(vegaSpec));
+                    const bound = (channel: 'x' | 'y') => ends.some((name) => name.startsWith(`${PLANNED_ENDS}${channel}_`));
+                    const asked = (['x', 'y'] as const).filter((channel) => probe[channel]?.held);
+                    return heldOutcome = {
+                        held: asked.filter(bound),
+                        released: releasedAxes.map((entry) => ({ ...entry, field: interactionPlan?.axisFields?.[entry.channel]?.field })),
+                        own: Boolean(frames && frames.length > 1) && (readsOwnScales(vegaSpec) || asked.some((channel) => !bound(channel))),
+                    };
+                },
                 reveal() {
                     return interactionController?.reveal() ?? Promise.resolve();
                 },
@@ -1118,7 +1174,7 @@ export function createVegaInteractiveRenderer(
                     const replanned = session.replan({ size });
                     // The rows on screen (a filter's or a host's), planned for the new room.
                     const shown = filteredRows ?? endsRows;
-                    const shownPlan = shown ? session.replan({ rows: shown }) : replanned;
+                    const shownPlan = shown ? session.replan({ rows: shown, ...held() }) : replanned;
                     const next = shape(shownPlan);
                     const change = liveValuesChange(liveValues, next.vegaSpec);
                     if (!change || !next.livePlanner !== !livePlanner) return false;

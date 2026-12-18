@@ -17,6 +17,7 @@ import { SenateMorphLab } from './SenateMorphLab';
 import { AnimationTabs, type AnimationView } from './AnimationTabs';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
 import { PlaybackCase, RevealCases } from './animation-reveal';
+import { PlaybackAxesCases } from './animation-playback-axes';
 import './click-focus-lab.css';
 import './interaction-candidates.css';
 import './overflow-viewport-lab.css';
@@ -297,6 +298,7 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
         </Section>
         <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A filter field that shows one value at a time takes play.">
           <PlaybackCase {...shared} />
+          <PlaybackAxesCases {...shared} />
         </Section>
         </>
       )}

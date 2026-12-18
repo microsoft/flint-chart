@@ -14,7 +14,9 @@ import type {
     ViewportState,
 } from './types';
 import { isExternalInteraction, type FlintInteractionEventDetail } from './interactions';
-import { describeFilterFields, isFilterControls, requiredDefaults, sameFilterValue, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
+import { describeFilterFields, isFilterControls, requiredDefaults, rowMatchesFilters, sameFilterValue, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
+import { playbackAxes } from './playback-axes';
+import { HELD_AXIS_PEAK_RATIO } from '../core/held-axes';
 import type { ChartState, FilterValue } from '../core/interaction-contracts';
 import { isContextMenu, mountContextMenu } from './context-menu';
 import { createChangeFilter, snapshotChartState } from './chart-state';
@@ -341,6 +343,51 @@ export function mountInteractiveChartSurface(
     const filteredRows = (of: Rows, held = heldFilters): Rows | undefined =>
         filterDefs.reduce<Rows | undefined>((shown, definition) => definition.filterControls.shownRows(held(definition), of) ?? shown, undefined);
     const firstRows = filteredRows(input.data.values ?? [], startingFilters);
+    let framesMemo: { of: Rows; key: string; frames: Rows[] | undefined } | undefined;
+    /** The rows each value of a playing field shows, under the other filters `held` gives; undefined where no field plays with shared axes. */
+    const playFrames = (of: Rows, held = heldFilters): Rows[] | undefined => {
+        const narrowing = filterDefs.filter((definition) => (definition.filterControls.options.mode ?? 'filter') === 'filter');
+        const playing = narrowing.flatMap((definition) => (descriptorsFor.get(definition) ?? [])
+            .filter((descriptor) => descriptor.play && descriptor.required && playbackAxes(definition.filterControls.options, descriptor.field) === 'shared'));
+        if (playing.length === 0) return undefined;
+        const filters: Record<string, FilterValue> = Object.assign({}, ...narrowing.map(held));
+        for (const descriptor of playing) delete filters[descriptor.field];
+        const key = JSON.stringify([filters, playing.map((descriptor) => [descriptor.field, descriptor.values])]);
+        if (framesMemo?.of === of && framesMemo.key === key) return framesMemo.frames;
+        const passing = of.filter((row) => rowMatchesFilters(row, filters));
+        const frames = playing.flatMap((descriptor) => descriptor.values
+            .map((value) => passing.filter((row) => sameFilterValue(row[descriptor.field], value))))
+            .filter((frame) => frame.length > 0);
+        framesMemo = { of, key, frames: frames.length > 1 ? frames : undefined };
+        return framesMemo.frames;
+    };
+    const reportedAxes = new Set<string>();
+    /** Holds the chart's measure axes over the frames a playing field steps through, and reports what it could not hold. */
+    const holdAxes = (target: InteractiveRenderer, frames: Rows[] | undefined): void => {
+        const outcome = target.holdAxes?.(frames);
+        if (!outcome) return;
+        const found: ChartWarning[] = [
+            ...outcome.released.map((axis): ChartWarning => ({
+                severity: 'info',
+                code: 'playback_axis_follows_steps',
+                message: `The ${axis.channel} axis${axis.field ? ` (${axis.field})` : ''} follows each step of the playback: its largest value differs ${Math.round(axis.ratio)}× between steps, past the ${HELD_AXIS_PEAK_RATIO}× one shared axis can show.`,
+                channel: axis.channel,
+                ...(axis.field ? { field: axis.field } : {}),
+            })),
+            ...(outcome.own ? [{
+                severity: 'warning',
+                code: 'playback_axes_not_held',
+                message: 'This chart reads its measures against scales of their own (a panel\'s, a table column\'s), so its axes follow each step of the playback instead of holding across them.',
+            } satisfies ChartWarning] : []),
+        ];
+        for (const warning of found) {
+            const key = `${warning.code}:${warning.channel ?? ''}`;
+            if (reportedAxes.has(key)) continue;
+            reportedAxes.add(key);
+            warnings.push(warning);
+            console.warn(`[flint-chart] ${chartId}: ${warning.code}: ${warning.message}`);
+        }
+    };
     const namesRows = (op: ChartUpdate['ops'][number]): boolean => op.op === 'set-data' && op.source === 'main';
     const rowsOf = (update: ChartUpdate): Rows | undefined => {
         const op = update.ops.find(namesRows);
@@ -365,8 +412,9 @@ export function mountInteractiveChartSurface(
      * control then offers the values of those rows, and lets go of a held value they no longer have;
      * a field that always shows one value moves to the first.
      */
+    const boundRows = (base: ChartAssemblyInput = currentInput): Rows => hostRows() ?? base.data.values ?? [];
     const bindFilters = (base: ChartAssemblyInput = currentInput): void => {
-        const rows = hostRows() ?? base.data.values ?? [];
+        const rows = boundRows(base);
         for (const definition of filterDefs) {
             definition.filterControls.bindRows(rows);
             const descriptors = describeFilterFields(
@@ -393,7 +441,10 @@ export function mountInteractiveChartSurface(
         ask.rows = rows;
         ask.made = true;
     };
-    const ready = adapter.mount(chart, versioned(input), { reveal: !options.replaces, onRebuild: asksThrough(asking), ...(firstRows ? { rows: firstRows } : {}) }).then(async (mounted) => {
+    const firstFrames = playFrames(input.data.values ?? [], startingFilters);
+    const ready = adapter.mount(chart, versioned(input), {
+        reveal: !options.replaces, onRebuild: asksThrough(asking), ...(firstRows ? { rows: firstRows } : {}), ...(firstFrames ? { frames: firstFrames } : {}),
+    }).then(async (mounted) => {
         if (destroyed) {
             mounted.destroy();
             return;
@@ -492,6 +543,7 @@ export function mountInteractiveChartSurface(
         if (!handled) return null;
         followedFilters.delete(definition);
         if (!target.applyUpdate) return unsupportedUpdate(handled);
+        holdAxes(target, playFrames(boundRows()));
         const narrowed = filterLayer(handled);
         const moved = transition !== undefined ? { transition } : {};
         // Where the host's layers carry the rows, they are what moves: the filter's own update lands at once.
@@ -686,9 +738,11 @@ export function mountInteractiveChartSurface(
             // A new input is built for the rows it will show: those the host's layers name, or else its own, as the filters narrow them.
             const named = hostRows();
             const shown = 'rows' in redraw ? (planned ? redraw.rows : undefined) : filteredRows(named ?? next.data.values ?? []) ?? named;
+            const frames = playFrames(boundRows(next));
             mounted = await adapter.mount(stage, versioned(next), {
                 onRebuild: asksThrough(nextAsking),
                 ...(shown ? { rows: shown } : {}),
+                ...(frames ? { frames } : {}),
                 ...(room ? { size: room } : {}),
             });
         } catch (error) {

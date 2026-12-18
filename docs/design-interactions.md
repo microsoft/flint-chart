@@ -363,6 +363,32 @@ each step commits as a reader's choice would. While it plays, a step moves linea
 interval, one second, so the chart never stops between values; a reader who touches the control pauses it,
 and it stops at the last value.
 
+A chart that plays is planned once for everything it steps through, and again at each step for
+what that step alone shows:
+
+| Planned over | What |
+|---|---|
+| Every step | the span of each measure axis, x or y; the plot, where no band axis sizes it; colour scales; the title's fit and the room kept for furniture |
+| Each step | the bands of a category axis and their order; the marks |
+
+Each scale is decided on its own, so a horizontal bar chart's x holds as a vertical one's y does,
+and a scatter holds both. The span is the union of the spans each step would be given alone (a
+stack's tallest total, not the sum over the steps), and the axis rounds and ticks that span by
+the rule it rounds any data with. A category axis follows each step, so a top ten stays ten bands
+while its members change.
+
+One axis cannot show steps that differ too far: where one step's largest value is a hundred times
+another's, the smaller step draws within two pixels of the baseline. Such a scale follows each
+step instead, and the chart reports it (`playback_axis_follows_steps`). `axes: 'independent'` on
+the playing field asks for that on every measure axis. The author's choice is one for the chart;
+the data's test is per scale.
+
+Three things still follow each step. A time axis, and an axis the backend computes (a count, a
+binned or aggregated measure), read their span from the step's rows. A category axis's labels take
+the room the step's names need, so a longer name moves the plot's edge. Measures read against
+scales of their own (a facet's independent y, a Bar Table's columns, a sparkline) are not held,
+and the chart reports that (`playback_axes_not_held`). Only the Vega-Lite backend holds axes.
+
 ### What decides it
 
 | Decided by | What |
@@ -370,7 +396,8 @@ and it stops at the last value.
 | The data's semantic types | which fields name an element; whether a field gives an order of arrival (a date, a rank, a bin) |
 | What a mark draws | how a first paint builds it (an index, an extent, a size) |
 | The chart type | the identity fields; the channel a mark draws its value along; a polar origin |
-| The spec | `transition` (whether, how long, which easing); `reveal` and `reveal.by`; `play` on a filter field |
+| The spec | `transition` (whether, how long, which easing); `reveal` and `reveal.by`; `play` on a filter field, and its `axes` |
+| The rows a playing field steps through | the span each measure axis holds; whether a scale's steps differ too far to share one |
 
 A field whose type is unknown takes the safe choice: its items arrive together.
 

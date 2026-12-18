@@ -61,7 +61,7 @@ import type { AssembleOptions, ChartWarning, ChartOption, OptionEvalContext } fr
 import type { ThemeReport } from '../core/theme/types';
 import { declaredInteractionCapabilities, type InteractionCapability } from '../core/interaction-spec';
 import { analysisReadsProperty, analyzeChart, type ChartAnalysis } from '../core/analyze';
-import { planLayout, type BackendLayoutProfile, type LayoutPlan, type PlanContext } from '../core/plan';
+import { planLayout, type BackendLayoutProfile, type HeldExtents, type LayoutPlan, type PlanContext } from '../core/plan';
 import { givesOrder, namesElement } from '../core/type-registry';
 import { chartTable, type ChartTable } from '../core/chart-table';
 import { groupDodge } from '../core/band-dodge';
@@ -1101,7 +1101,7 @@ export type ReplanRows =
     | { rows: readonly Record<string, unknown>[] };
 
 /** What a re-plan changes: the rows in view, or the room the host gives the chart. */
-export type ReplanChange = (ReplanRows & { pinPlot?: boolean }) | { size: { width?: number; height?: number } };
+export type ReplanChange = (ReplanRows & { pinPlot?: boolean; extents?: HeldExtents }) | { size: { width?: number; height?: number } };
 
 /** A chart planned again: its spec, the plot it draws, and the plan it was emitted from. */
 export interface Replanned {
@@ -1127,7 +1127,8 @@ export interface VegaLiteSession {
     /**
      * The chart planned again from the same analysis. A change of rows plans them into the frame
      * the chart has, keeping its title fit and the room it keeps for furniture; `pinPlot` also holds
-     * the plot, as a window into the data does. A change of size plans the whole chart again for
+     * the plot, as a window into the data does, and `extents` rules its measure axes for values
+     * beyond those rows. A change of size plans the whole chart again for
      * the new room, title and furniture room included, and later changes of rows plan into that.
      */
     replan(change: ReplanChange): Replanned;
@@ -1233,7 +1234,7 @@ export function openVegaLiteSession(
     let prepared = mounted;
     let context = contextFor(prepared);
     let frame = planLayout(analysis, context);
-    const planRows = (change: ReplanRows & { pinPlot?: boolean }): Replanned => emitted(prepared, planLayout(analysis, {
+    const planRows = (change: ReplanRows & { pinPlot?: boolean; extents?: HeldExtents }): Replanned => emitted(prepared, planLayout(analysis, {
         ...context,
         // The allowance the frame was laid out with, as its search chose it.
         ...(frame.layoutSearch ? { options: { ...context.options, facetFixedPadding: frame.layoutSearch.choice.budget } } : {}),
@@ -1244,6 +1245,7 @@ export function openVegaLiteSession(
             ...(frame.title ? { title: frame.title } : {}),
             ...(frame.reserve ? { reserve: frame.reserve } : {}),
             ...(frame.canvasFit?.treatment ? { treatment: frame.canvasFit.treatment } : {}),
+            ...(change.extents ? { extents: change.extents } : {}),
         },
     }));
     const first = emitted(prepared, frame);
