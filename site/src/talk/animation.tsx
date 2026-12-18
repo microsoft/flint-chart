@@ -191,7 +191,7 @@ export const ANIMATION_SLIDES: SlideDef[] = [
   {
     id: 'playback', render: () => (<>
       <h2>Playback is one more source of changes</h2>
-      <p className="talk-anim-sub">A filter field that shows one value takes <code>play: true</code>.</p>
+      <p className="talk-anim-sub">A <code>playback</code> entry names the field whose values it steps.</p>
       <div className="talk-body column"><Live show={['playback']} card={960} height={460}><PlaybackCase {...SHARED} /></Live></div>
     </>),
   },

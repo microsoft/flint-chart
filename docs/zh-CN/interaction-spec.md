@@ -64,7 +64,7 @@
 
 选项名与 `flint-chart/interactive` 中对应工厂函数接受的选项一致；TypeScript 调用方可用该入口的 `InteractionPresetSpec` 获得逐类型的精确形状。
 
-手势提交的视口变化与重置默认以 300 ms 动画完成。每个预设都接受 `"transition": { "duration": ms }`，作用于它提交的变化（包括重置）；`interaction_spec.transition` 设定整张图表的默认值；`{ "duration": 0 }` 则直接跳转。平移与滚轮缩放跟随指针，从不做动画。 `false` 同样直接跳转。时长指留下的元素移动所用的时间；淡出或淡入的行各再加一半。图表自己的 transition 还接受 `"reveal": true`，为首次绘制加上动效（每个标记从它自己的零开始构建，按数据自身的顺序），或 `"reveal": { "by": 字段 }`，让该字段的取值一组接一组到来。只持有一个取值的 `filter-controls` 字段可设 `"play": true`，得到逐个取值前进的播放与暂停按钮。
+手势提交的视口变化与重置默认以 300 ms 动画完成。每个预设都接受 `"transition": { "duration": ms }`，作用于它提交的变化（包括重置）；`interaction_spec.transition` 设定整张图表的默认值；`{ "duration": 0 }` 则直接跳转。平移与滚轮缩放跟随指针，从不做动画。 `false` 同样直接跳转。时长指留下的元素移动所用的时间；淡出或淡入的行各再加一半。图表自己的 transition 还接受 `"reveal": true`，为首次绘制加上动效（每个标记从它自己的零开始构建，按数据自身的顺序），或 `"reveal": { "by": 字段 }`，让该字段的取值一组接一组到来。随时间播放的数据由 `playback` 预设负责，它是独立的一项，而不是 transition 的一个键：`{ "type": "playback", "options": { "field": "Year" } }` 让图表一次只显示该字段的一个取值，图表下方的播放与暂停按钮按计时器逐个前进，取值有顺序时还有一个滑块可手动步进（`field` 必填，另有 `interval`、`loop`、`axes`、`initial`、`label`、`placement`、`render`）。数据中没有该字段或它只有一个取值、更早的控件已持有该字段、或该字段是折线图或面积图的 x 时，这一项会被丢弃并给出警告；在不运行交互的后端上，警告会说明图表此时一次画出所有取值。
 
 ## 重置手势
 

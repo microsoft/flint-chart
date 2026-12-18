@@ -334,7 +334,7 @@ describe('the rows a chart first shows', () => {
     });
 });
 
-describe('playing a filter field', () => {
+describe('playing a field', () => {
     const steps = (values: readonly unknown[], current: unknown) => {
         const shown: [unknown, boolean][] = [];
         let held = current;
@@ -381,17 +381,14 @@ describe('playing a filter field', () => {
         expect(shown).toEqual([2]);
     });
 
-    it('marks a one-value field that asks to play', () => {
+    it('is not something a filter field asks for: playback has its own entry', () => {
         const input = {
             data: { values: [{ Year: 2000, Country: 'A', Value: 1 }, { Year: 2005, Country: 'A', Value: 2 }] },
             semantic_types: { Year: 'Year', Country: 'Country', Value: 'Amount' },
             chart_spec: { chartType: 'Bar Chart', encodings: { x: 'Country', y: 'Value' } },
         } as never;
-        const [playing] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false, play: true }] }, []);
-        expect(playing).toMatchObject({ field: 'Year', required: true, play: true });
-        const [still] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false }] }, []);
-        expect(still.play).toBeUndefined();
-        const [unstated] = describeFilterFields(input, { fields: [{ field: 'Year', all: false, play: true }] }, []);
-        expect(unstated).toMatchObject({ widget: 'select', required: true, play: true });
+        const [held] = describeFilterFields(input, { fields: [{ field: 'Year', all: false }] }, []);
+        expect(held).toMatchObject({ widget: 'select', required: true });
+        expect(held.play).toBeUndefined();
     });
 });

@@ -598,7 +598,7 @@ function collectPresetOptions(): Record<string, { name: string; type: string; re
         const path = resolve(interactiveDir, file);
         return ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
     };
-    const optionsSources = [parse('interactions.ts'), parse('filter-controls.ts'), parse('context-menu.ts')];
+    const optionsSources = [parse('interactions.ts'), parse('filter-controls.ts'), parse('playback.ts'), parse('context-menu.ts')];
     const specSource = parse('spec/types.ts');
 
     const declarations = new Map<string, ts.InterfaceDeclaration | ts.TypeAliasDeclaration>();
@@ -623,7 +623,7 @@ function collectPresetOptions(): Record<string, { name: string; type: string; re
         'InspectGuideOptions | false': '{ visible?, style?: { color?, opacity?, width?, fillOpacity?, haloColor?, haloOpacity?, haloWidth? } } | false',
         'SemanticTargetSelector': '{ select: { key } | { where } }',
         'Partial<NavigationDomainGuard>': '{ minVisibleFraction?, maxVisibleFraction?, overscrollFraction? }',
-        '(string | FilterFieldOptions)[]': "(string | { field, widget?: 'auto' | 'checkboxes' | 'select' | 'range' | 'toggle', label?, all?, play? })[]",
+        '(string | FilterFieldOptions)[]': "(string | { field, widget?: 'auto' | 'checkboxes' | 'select' | 'range' | 'toggle', label?, all? })[]",
         'FilterPlacement': "'auto' | 'top' | 'bottom'",
         'Readonly<Record<string, FilterValue>>': 'Record<field, FilterValue>',
         'ContextMenuItem[]': '{ id, label }[]',

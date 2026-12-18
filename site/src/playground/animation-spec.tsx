@@ -28,7 +28,7 @@ const input = {
     interactions: [
       { type: 'click-highlight' },
       { type: 'legend-toggle', options: { transition: false } },
-      { type: 'filter-controls', options: { fields: [{ field: 'Year', all: false, play: true }] } },
+      { type: 'playback', options: { field: 'Year' } },
     ],
   },
 };
@@ -40,7 +40,7 @@ const shown = stringify({ ...input, data: { values: '__rows__' } }, { maxLength:
 const KEYS: readonly [string, string, string][] = [
   ['interaction_spec.transition', 'How every committed change animates. reveal animates the first paint; reveal.by orders it by a field.', '300 ms, ease-in-out, no first-paint animation'],
   ['options.transition on an interaction', 'Overrides the chart\'s for that interaction\'s changes (duration and easing only).', 'The chart\'s transition'],
-  ['play on a filter-controls field', 'Adds a play and pause button that steps the field\'s values; the field holds one value (all: false).', 'No button'],
+  ['a playback entry', 'Shows one value of its field at a time; a play and pause button steps the values and a scrubber steps by hand.', 'Every value at once'],
 ];
 
 /** One whole input with every animation key in it, beside the chart that input mounts. */

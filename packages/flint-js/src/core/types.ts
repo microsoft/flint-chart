@@ -1720,6 +1720,11 @@ export interface AssembleOptions {
      */
     versionFields?: readonly string[];
     /**
+     * Set by the interactive renderer for the version fields a playback entry plays: `shared` plans
+     * the axes once across every value, `independent` plans them for the value shown.
+     */
+    versionAxes?: Readonly<Record<string, 'shared' | 'independent'>>;
+    /**
      * Fraction of each step reserved for inter-category padding (0–1).
      * VL pads *inside* the step (band = step × (1 − padding)), so this
      * value should match VL's paddingInner.  ECharts pads *outside* the

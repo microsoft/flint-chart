@@ -357,11 +357,32 @@ follow the field's own order.
 ### Playback
 
 Data played over time is not a kind of motion but a source of changes: a timer, as a click is
-one. A filter field that shows one value at a time (`all: false`) takes `play: true`. Its control
-gains a play and pause button, the timer steps through the field's values in their own order, and
-each step commits as a reader's choice would. While it plays, a step moves linearly over the
-interval, one second, so the chart never stops between values; a reader who touches the control pauses it,
-and it stops at the last value.
+one. It is behaviour, not what the chart is: the same `chart_spec` draws every value at once
+where no interaction runs, and one value at a time where one does. So playback is an entry of
+its own in `interaction_spec`, and the chart's encodings do not change for it:
+
+```json
+{ "type": "playback", "options": { "field": "Year" } }
+```
+
+The entry holds one value of its field at a time, and the chart compiles knowing that the field's
+values are versions of the same marks, so it never adds two of them together. Under the chart it
+draws a play and pause button and a control to step by hand: a scrubber where the values have an
+order (numbers, dates), otherwise the buttons or the list a filter field gets. The timer steps
+through the values in their own order, and each step commits as a reader's choice would. While
+it plays, a step moves linearly over `interval`, one second by default, so the chart never stops
+between values. A reader who touches the control pauses it, and it stops at the last value unless
+`loop` starts it over. `axes` says what holds across the values: `shared` plans the axes once for
+all of them, so a mark's position compares from one value to the next, and `independent` plans
+them for the value shown.
+
+Whether it is playing is state, so the spec does not hold it: a chart mounts paused, on the
+field's first value or on `initial`.
+
+An entry the chart cannot honour is dropped with a warning (§5): the data lacks the field or has
+one value of it, an earlier control already holds the field, or the field is the x of a line or
+an area, where one value leaves each series a single point. A backend that runs no interactions
+drops it with the rest, and its warning says that the chart then draws every value at once.
 
 ### What decides it
 
@@ -370,7 +391,7 @@ and it stops at the last value.
 | The data's semantic types | which fields name an element; whether a field gives an order of arrival (a date, a rank, a bin) |
 | What a mark draws | how a first paint builds it (an index, an extent, a size) |
 | The chart type | the identity fields; the channel a mark draws its value along; a polar origin |
-| The spec | `transition` (whether, how long, which easing); `reveal` and `reveal.by`; `play` on a filter field |
+| The spec | `transition` (whether, how long, which easing); `reveal` and `reveal.by`; a `playback` entry (`field`, `interval`, `loop`, `axes`) |
 
 A field whose type is unknown takes the safe choice: its items arrive together.
 
