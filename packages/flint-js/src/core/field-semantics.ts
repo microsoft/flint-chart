@@ -780,7 +780,7 @@ export function resolveZeroClassFromAnnotation(
  * (Score, Rating, Percentage) do not use it: they snap to a bound only where
  * the data nears it ({@link snapToBoundHeuristic}).
  */
-function mergeIntrinsicWithData(
+export function mergeIntrinsicWithData(
     intrinsic: [number, number],
     values: any[],
     hard: boolean,

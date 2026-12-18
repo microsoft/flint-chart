@@ -28,10 +28,10 @@ const SPEC: ChartAssemblyInput = {
     title: 'What is driving the food basket?',
     subtitle: 'Monthly U.S. average prices for one unit of each item · BLS, Aug 2015–Aug 2025',
     encodings: { x: 'Month', y: 'Price', color: 'Food' },
-    // Flint adds the title, subtitle, legend, and axes around this canvas; the
-    // rendered SVG lands at about 900 x 520, the size the other stages use.
-    baseSize: { width: 816, height: 416 },
-    canvasSize: { width: 816, height: 416 },
+    // The whole drawing, title and key included, fills the stage's fixed mount (900 x 560), which
+    // holds still as a zoom plans the layout again.
+    baseSize: { width: 900, height: 560 },
+    canvasSize: { width: 900, height: 560 },
   },
 };
 

@@ -166,7 +166,8 @@ const SPEC = {
   chart_spec: {
     chartType: 'Scatter Plot',
     title: 'Same statistics, different pictures',
-    encodings: { x: 'x', y: 'y' },
+    // Every shape's frame, so the axes hold still as the points morph.
+    encodings: { x: { field: 'x', domain: [0, 100] }, y: { field: 'y', domain: [0, 100] } },
     baseSize: { width: 420, height: 440 },
     chartProperties: { includeZero_x: true, includeZero_y: true },
   },

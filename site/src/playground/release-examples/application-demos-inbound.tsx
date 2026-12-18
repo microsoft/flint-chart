@@ -254,7 +254,8 @@ const DATA_FIXTURE: InteractionDemoFixture = {
     chart_spec: {
       chartType: 'Bar Chart',
       title: 'U.S. average food prices, August',
-      encodings: { x: 'Item', y: 'Price ($)' },
+      // Every year's prices, prepared up front: the axis holds still as the years change.
+      encodings: { x: 'Item', y: { field: 'Price ($)', domain: [0, MAX_PRICE] } },
       baseSize: { width: 430, height: 270 },
     },
   } as ChartAssemblyInput,
@@ -311,6 +312,8 @@ const GDP_COUNTRIES = [...new Set(gdp.rows.map((row) => row.country))].sort();
 const gdpIn = (year: number): GdpRow[] => gdp.rows.filter((row) => row.year === year);
 const gdpRow = (country: string, value: number): Row => ({ Country: country, 'GDP ($ trillion)': value });
 const gdpRows = (year: number): Row[] => gdpIn(year).map((row) => gdpRow(row.country, row.gdp));
+// The largest economy of any year: the axis is prepared over every year, so a later year's bars are not cut off.
+const GDP_MAX = Math.ceil(Math.max(...gdp.rows.map((row) => row.gdp)));
 
 const TOP = 10;
 
@@ -356,7 +359,7 @@ const GDP_FIXTURE: InteractionDemoFixture = {
       chartType: 'Bar Chart',
       title: 'The ten largest economies',
       subtitle: 'GDP in current US dollars, trillions',
-      encodings: { x: 'GDP ($ trillion)', y: { field: 'Country', sortBy: 'x', sortOrder: 'descending' } },
+      encodings: { x: { field: 'GDP ($ trillion)', domain: [0, GDP_MAX] }, y: { field: 'Country', sortBy: 'x', sortOrder: 'descending' } },
       baseSize: { width: 440, height: 700 },
       canvasSize: { width: 440, height: 700 },
     },

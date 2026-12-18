@@ -51,8 +51,17 @@ import {
     resolveStackable,
     resolveColorSchemeHint,
     resolveDivergingInfo,
+    mergeIntrinsicWithData,
     type SemanticAnnotation,
 } from './field-semantics';
+
+/** A `[low, high]` domain stated on an encoding, if it is one. */
+function statedDomain(domain: unknown): [number, number] | undefined {
+    if (!Array.isArray(domain) || domain.length !== 2) return undefined;
+    const [lo, hi] = domain;
+    return typeof lo === 'number' && typeof hi === 'number' && Number.isFinite(lo) && Number.isFinite(hi) && lo < hi
+        ? [lo, hi] : undefined;
+}
 
 export type EncodingSort =
     | { kind: 'channel'; channel: 'x' | 'y' | 'color' }
@@ -673,6 +682,13 @@ export function resolveChannelSemantics(
         const nice = resolveNice(annotation.semanticType, fc.domainConstraint);
         const stackable = resolveStackable(annotation.semanticType);
 
+        // A position axis's stated domain is the frame the host prepared over every state the chart
+        // will show (each reference date, each frame of a loop): the axis spans it, and reaches past
+        // it only for data outside, so updates move the marks and never the axes.
+        const stated = (channel === 'x' || channel === 'y') && resolvedType === 'quantitative'
+            ? statedDomain(encoding.domain) : undefined;
+        const domainConstraint = stated ? mergeIntrinsicWithData(stated, fieldValues, false) : fc.domainConstraint;
+
         const cs: ChannelSemantics = {
             field: fieldName,
             semanticAnnotation: annotation,
@@ -682,7 +698,7 @@ export function resolveChannelSemantics(
             format: fc.format,
             tooltipFormat: fc.tooltipFormat,
             aggregationDefault: fc.aggregationDefault,
-            domainConstraint: fc.domainConstraint,
+            domainConstraint,
             cyclic: fc.cyclic || undefined,
             sortDirection: fc.sortDirection,
             binningSuggested: fc.binningSuggested || undefined,
