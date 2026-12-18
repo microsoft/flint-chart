@@ -20,8 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   else fades in. Items follow the order the data has (a date, a rank or a bin on a position axis)
   and arrive together where it has none; `reveal: { by: field }` brings a field's values in one
   group after another.
-- A `filterControls` field that holds one value takes `play: true`: a play and pause button steps
-  through its values, one second each at one speed; touching the control pauses it.
+- Data plays over time through an entry of its own, `{ "type": "playback", "options": { "field": "Year" } }`
+  in `interaction_spec` (`playback({ field })` in code): the chart shows one value of the field at a
+  time, a play and pause button steps through them at one speed, and a scrubber steps by hand where
+  the values have an order. `interval` sets the time per value (one second by default), `loop` starts
+  over after the last, and `axes` says whether the axes are planned across every value (`shared`) or
+  for the one shown (`independent`). The chart's encodings stay as they are. An entry the chart cannot
+  honour is dropped with a warning, and a backend that runs no interactions warns that the chart then
+  draws every value at once.
 - `transition: false` jumps, wherever a transition is taken, and a transition may leave its
   duration out.
 - Committed chart updates animate: marks move by their identity, scales and axes move with
