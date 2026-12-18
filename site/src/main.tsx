@@ -217,6 +217,7 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="annotation-lab" element={<AnnotationLab />} />
           <Route path="animation" element={<AnimationDesign />} />
           <Route path="animation/principles" element={<AnimationLab view="principles" />} />
+          <Route path="animation/playback" element={<AnimationLab view="playback" />} />
           <Route path="animation/chart-change" element={<AnimationLab view="chart-change" />} />
           <Route path="animation/updates" element={<AnimationLab view="updates" />} />
           <Route path="animation/wall" element={<AnimationLab view="wall" />} />

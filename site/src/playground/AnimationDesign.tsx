@@ -48,7 +48,7 @@ export function AnimationDesign() {
               <tr><td>The data's semantic types</td><td>Which fields name an element; whether a field gives an order of arrival (a date, a rank, a bin)</td></tr>
               <tr><td>The chart type</td><td>The identity fields; the channel a mark draws its value along</td></tr>
               <tr><td>What a mark draws</td><td>How a first paint builds it: along an index, from an extent, from a size, or by fading</td></tr>
-              <tr><td>The spec</td><td><code>transition</code>, <code>reveal</code>, and <code>play</code> on a filter field</td></tr>
+              <tr><td>The spec</td><td><code>transition</code>, <code>reveal</code>, and a <code>playback</code> entry</td></tr>
             </tbody>
           </table>
         </div>

@@ -17,7 +17,7 @@ import { SenateMorphLab } from './SenateMorphLab';
 import { AnimationTabs, type AnimationView } from './AnimationTabs';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
 import { PlaybackCase, RevealCases } from './animation-reveal';
-import { PlaybackAxesCases } from './animation-playback-axes';
+import { PlaybackAxesExamples, PlaybackControlExamples, PlaybackDesign, PlaybackLimitExamples } from './animation-playback';
 import './click-focus-lab.css';
 import './interaction-candidates.css';
 import './overflow-viewport-lab.css';
@@ -73,6 +73,10 @@ const HEADINGS: Record<Exclude<AnimationView, 'design'>, { title: string; lede: 
   principles: {
     title: 'Animation: principled demos',
     lede: 'Each rule of the design on live charts. Nothing here asks for motion: it is on by default. Click marks and legend items, or use each card\'s buttons; press one again mid-flight and the chart turns from the frame on screen.',
+  },
+  playback: {
+    title: 'Animation: playback',
+    lede: 'A playback entry in interaction_spec steps one field\'s values on a timer. The design, the spec, then live charts, each mounted from the entry printed above it.',
   },
   'chart-change': {
     title: 'Animation: chart to chart',
@@ -298,8 +302,22 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
         </Section>
         <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A playback entry names the field whose values it steps.">
           <PlaybackCase {...shared} />
-          <PlaybackAxesCases {...shared} />
         </Section>
+        </>
+      )}
+
+      {view === 'playback' && (
+        <>
+          <PlaybackDesign />
+          <Section title="What the axes hold" note="Measure axes are planned once over every step; category bands follow each step. Press play and watch the axis ticks.">
+            <PlaybackAxesExamples {...shared} />
+          </Section>
+          <Section title="The timer and its control" note="interval, loop, initial, label and placement. Values with an order get a scrubber; values without one get the buttons or the list a filter field gets.">
+            <PlaybackControlExamples {...shared} />
+          </Section>
+          <Section title="Without the entry, and what it cannot do" note="The first chart is the same chart_spec with no interaction_spec. The others carry an entry the chart drops, or plays without holding its axes; each prints the warning it reported.">
+            <PlaybackLimitExamples {...shared} />
+          </Section>
         </>
       )}
 
