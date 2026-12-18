@@ -585,6 +585,42 @@
         "title": "影评人与观众的评价大体一致",
         "subtitle": "IMDB 评分对烂番茄评分，每部影片一个点，并拟合趋势线"
       },
+      "kaplanMeier": {
+        "label": "生存曲线",
+        "caption": "两组试验的生存曲线，删失样本以刻度标出。",
+        "title": "治疗组生存更久",
+        "subtitle": "各组随时间存活的比例；刻度为删失样本"
+      },
+      "volcano": {
+        "label": "火山图",
+        "caption": "500 个基因的倍数变化与显著性，标注最显著的基因。",
+        "title": "少数基因格外突出",
+        "subtitle": "500 个基因的 log2 倍数变化对 −log10 p；虚线为阈值"
+      },
+      "venn": {
+        "label": "韦恩图",
+        "caption": "三个基因集及其共有的基因数。",
+        "title": "多数差异基因是共有的",
+        "subtitle": "三种条件下的差异表达基因，按重叠划分"
+      },
+      "circos": {
+        "label": "环形图",
+        "caption": "样本按三组排成一圈，带三条数据轨道和样本间的连线。",
+        "title": "一个环上的三项指标",
+        "subtitle": "每个样本的表达、甲基化与拷贝数，按分段分组；连线连接相关样本"
+      },
+      "oncoprint": {
+        "label": "突变图谱",
+        "caption": "41 个病例中 20 个基因的拷贝数变化与突变。",
+        "title": "队列中的基因变异",
+        "subtitle": "41 个病例中 20 个基因的体细胞变异"
+      },
+      "clustermap": {
+        "label": "聚类热图",
+        "caption": "样本间的基因表达，行与列按聚类重排。",
+        "title": "基因与样本聚成区块",
+        "subtitle": "30 个基因在 16 个样本中的表达，两轴均聚类"
+      },
       "penguins": {
         "label": "套索",
         "caption": "三种企鹅；可套索圈选一簇，或在图例中切换物种。",
@@ -600,7 +636,7 @@
         "hint": "点击并沿轨迹拖动一个点，查看其他城市如何随之变化。"
       }
     },
-    "exampleGroups": { "charts": "图表", "interactions": "交互", "applications": "应用" }
+    "exampleGroups": { "charts": "图表", "canvasxpress": "CanvasXpress", "interactions": "交互", "applications": "应用" }
   },
   "mcp": {
     "heroTitle": "让智能体通过 Flint MCP 创建图表与主题",

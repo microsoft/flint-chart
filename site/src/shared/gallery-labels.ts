@@ -47,6 +47,7 @@ const ZH_CHART_LABELS: Record<string, string> = {
   Sankey: '桑基图',
   'Network Graph': '网络图',
   'Bubble Chart': '气泡图',
+  'Packed Bubble Chart': '堆积气泡图',
   'Combo Chart': '组合图',
   'Doughnut Chart': '环形图',
 };

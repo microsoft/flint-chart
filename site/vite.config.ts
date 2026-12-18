@@ -19,7 +19,7 @@ export default defineConfig({
     alias: [
       // One backend's entries (`flint-chart/react/vegalite`, `flint-chart/interactive/echarts`, …).
       {
-        find: /^flint-chart\/(react|interactive)\/(vegalite|echarts|chartjs|plotly)$/,
+        find: /^flint-chart\/(react|interactive)\/(vegalite|echarts|chartjs|plotly|canvasxpress)$/,
         replacement: path.resolve(__dirname, '../packages/flint-js/src') + '/$1/$2.ts',
       },
       {

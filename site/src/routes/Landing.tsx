@@ -399,6 +399,12 @@ type ShowcaseExampleKey =
   | 'sunburst'
   | 'ridgeline'
   | 'regression'
+  | 'kaplanMeier'
+  | 'volcano'
+  | 'venn'
+  | 'circos'
+  | 'oncoprint'
+  | 'clustermap'
   | 'linkedBrush'
   | 'penguins'
   | 'inspect'
@@ -424,12 +430,12 @@ interface ShowcaseApplication {
   load(): Promise<{ Demo: ComponentType<{ themeId: string | null }>; spec: ChartAssemblyInput }>;
 }
 
-type ShowcaseGroup = 'charts' | 'interactions' | 'applications';
+type ShowcaseGroup = 'charts' | 'canvasxpress' | 'interactions' | 'applications';
 
 /** Every group is one row of this many equal cells. */
 const SHOWCASE_COLUMNS = 6;
 
-const SHOWCASE_GROUPS: readonly ShowcaseGroup[] = ['charts', 'interactions', 'applications'];
+const SHOWCASE_GROUPS: readonly ShowcaseGroup[] = ['charts', 'canvasxpress', 'interactions', 'applications'];
 
 interface ShowcaseExample {
   id: string;
@@ -663,6 +669,48 @@ const SHOWCASE_EXAMPLES: ShowcaseExample[] = [
     exampleKey: 'regression',
     group: 'charts',
     testCase: moviesRegression(),
+  },
+  {
+    id: 'kaplan-meier',
+    exampleKey: 'kaplanMeier',
+    group: 'canvasxpress',
+    generator: 'Kaplan-Meier',
+    index: 0,
+  },
+  {
+    id: 'volcano',
+    exampleKey: 'volcano',
+    group: 'canvasxpress',
+    generator: 'Volcano Plot',
+    index: 0,
+  },
+  {
+    id: 'venn',
+    exampleKey: 'venn',
+    group: 'canvasxpress',
+    generator: 'Venn Diagram',
+    index: 0,
+  },
+  {
+    id: 'circos',
+    exampleKey: 'circos',
+    group: 'canvasxpress',
+    generator: 'Circos Plot',
+    index: 0,
+  },
+  {
+    id: 'oncoprint',
+    exampleKey: 'oncoprint',
+    group: 'canvasxpress',
+    generator: 'Oncoprint',
+    index: 0,
+  },
+  {
+    id: 'clustermap',
+    exampleKey: 'clustermap',
+    group: 'canvasxpress',
+    generator: 'Clustered Heatmap',
+    index: 0,
   },
   {
     id: 'linked-brush',
