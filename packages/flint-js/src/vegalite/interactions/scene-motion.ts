@@ -589,6 +589,15 @@ export interface SceneGhosts {
 const DISCRETE_SCALES: ReadonlySet<unknown> = new Set(['band', 'point']);
 const AXIS_GHOST = '__axis\u0000';
 
+/** The type of a top-scope scale; undefined for a scale a nested scope defines, which the view does not resolve. */
+function topScaleType(view: any, name: string): unknown {
+    try {
+        return view.scale?.(name)?.type;
+    } catch {
+        return undefined;
+    }
+}
+
 /** Every keyed item the chart draws now, and each label and tick of its discrete axes, placed in the root group's coordinates. */
 export function captureGhosts(view: any, identityFields: readonly string[] = []): SceneGhosts {
     const byMark = new Map<string, { marktype: string; items: KeyedItem[] }>();
@@ -602,7 +611,7 @@ export function captureGhosts(view: any, identityFields: readonly string[] = [])
             const mark = item.mark;
             if (mark?.marktype === 'group') {
                 const scale = mark.role === 'axis' && typeof item.datum?.scale === 'string' ? item.datum.scale : undefined;
-                const discrete = scale !== undefined && DISCRETE_SCALES.has(view.scale?.(scale)?.type);
+                const discrete = scale !== undefined && DISCRETE_SCALES.has(topScaleType(view, scale));
                 const within = discrete ? `${AXIS_GHOST}${scale}\u0000${item.datum.orient}\u0000${axes++}` : axis;
                 for (const child of item.items ?? []) visit(child, offsetX + (item.x ?? 0), offsetY + (item.y ?? 0), false, within);
                 continue;
