@@ -388,10 +388,10 @@ describe('playing a filter field', () => {
             chart_spec: { chartType: 'Bar Chart', encodings: { x: 'Country', y: 'Value' } },
         } as never;
         const [playing] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false, play: true }] }, []);
-        expect(playing).toMatchObject({ field: 'Year', required: true, play: true });
+        expect(playing).toMatchObject({ field: 'Year', required: true, play: { interval: 1000, loop: false } });
         const [still] = describeFilterFields(input, { fields: [{ field: 'Year', widget: 'select', all: false }] }, []);
         expect(still.play).toBeUndefined();
         const [unstated] = describeFilterFields(input, { fields: [{ field: 'Year', all: false, play: true }] }, []);
-        expect(unstated).toMatchObject({ widget: 'select', required: true, play: true });
+        expect(unstated).toMatchObject({ widget: 'select', required: true, play: { interval: 1000, loop: false } });
     });
 });

@@ -4,7 +4,6 @@ import {
     filterNumber,
     sameFilterValue,
     fieldPlayer,
-    PLAY_INTERVAL_MS,
     type FilterControlsPayload,
     type FilterControlsRuntime,
     type FilterFieldDescriptor,
@@ -25,6 +24,8 @@ export interface FilterStripOptions {
     readonly descriptors: readonly FilterFieldDescriptor[];
     readonly runtime: FilterControlsRuntime;
     readonly placement: ResolvedFilterPlacement;
+    /** What the group of controls is called to assistive technology. Defaults to `Filters`. */
+    readonly label?: string;
     /** Shows a filter; `transition` animates this one change its own way. May return a promise that settles once the chart has moved. */
     readonly dispatch: (payload: FilterControlsPayload, options?: { transition?: ChartUpdateTransition | false }) => unknown;
 }
@@ -518,7 +519,7 @@ function renderInline(
         renderRange(container, descriptor, current, set, true);
         return true;
     }
-    if (values.length <= INLINE_LIMIT) {
+    if (values.length <= INLINE_LIMIT && !(descriptor.scrub && isOrdered(values))) {
         // Several at once: each click adds or removes a value, and none chosen means all.
         const multiple = widget === 'checkboxes';
         const row = group(multiple ? 'group' : 'radiogroup');
@@ -595,7 +596,7 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
     strip.className = 'flint-filter-controls';
     strip.dataset.flintFilterPlacement = placement;
     strip.setAttribute('role', 'group');
-    strip.setAttribute('aria-label', 'Filters');
+    strip.setAttribute('aria-label', options.label ?? 'Filters');
     applyStyles(strip, {
         position: 'relative', fontSize: '12px', lineHeight: '18px', color: TEXT, boxSizing: 'border-box',
         // Zero width with a full minimum fills the chart's column without widening it.
@@ -704,8 +705,10 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
                 },
                 step: (value, jump) => dispatch(
                     { field: descriptor.field, value: { in: [value] } },
-                    { transition: jump ? false : { duration: PLAY_INTERVAL_MS, easing: 'linear' } },
+                    { transition: jump ? false : { duration: descriptor.play!.interval, easing: 'linear' } },
                 ),
+                interval: descriptor.play.interval,
+                loop: descriptor.play.loop,
                 onChange: (playing) => {
                     shape.setAttribute('d', playing ? 'M2 1h3v10H2zM7 1h3v10H7z' : 'M3 1l8 5-8 5z');
                     toggle.setAttribute('aria-label', `${playing ? 'Pause' : 'Play'} ${descriptor.label}`);

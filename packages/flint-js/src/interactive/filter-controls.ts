@@ -77,6 +77,19 @@ export type FilterControlsPayload =
     | { readonly filters: Readonly<Record<string, FilterValue>> }
     | { readonly reset: true };
 
+/** How a field plays: the time each value takes, and whether it starts over after the last. */
+export interface FieldPlayTiming {
+    readonly interval: number;
+    readonly loop: boolean;
+}
+
+/** What a playback definition plays, as its entry states it with the defaults filled in. */
+export interface PlaybackSettings extends FieldPlayTiming {
+    readonly field: string;
+    /** `shared` plans the axes once for every value; `independent` plans them for the value shown. */
+    readonly axes: 'shared' | 'independent';
+}
+
 /** A field the controls offer, with the values its widget lists. */
 export interface FilterFieldDescriptor {
     readonly field: string;
@@ -89,7 +102,9 @@ export interface FilterFieldDescriptor {
     /** A dropdown without All: the field always holds one value. */
     readonly required?: boolean;
     /** The field steps through its values on a timer, from a play and pause button. */
-    readonly play?: boolean;
+    readonly play?: FieldPlayTiming;
+    /** An ordered field gets a slider with its value beside it, however few values it has. */
+    readonly scrub?: boolean;
     /** Writes a value as the chart does, from the field's semantic type: `Aug 2015`, `$1.20`, `2007`. */
     readonly format?: (value: unknown) => string;
     /** Writes a number in a few characters (`266K`), keeping the type's prefix and suffix. */
@@ -120,8 +135,10 @@ export interface FilterControlsRuntime {
 }
 
 export interface FilterControlsDef extends ExternalInteractionDef<FilterControlsPayload> {
-    readonly preset: 'filter-controls';
+    readonly preset: 'filter-controls' | 'playback';
     readonly filterControls: FilterControlsRuntime;
+    /** Present on a playback definition: its one field plays. */
+    readonly playback?: PlaybackSettings;
 }
 
 /** What each required field holds until a reader picks a value: its `initial` value, or else its first. */
@@ -202,7 +219,10 @@ export const PLAY_INTERVAL_MS = 1000;
 
 export interface FieldPlayer {
     readonly playing: boolean;
-    /** Steps from the value the field holds to its last, one interval each; from the first when it already holds the last. */
+    /**
+     * Steps from the value the field holds to its last, one interval each; from the first when it
+     * already holds the last. A loop holds the last value one interval, then starts over.
+     */
     start(): Promise<void>;
     stop(): void;
 }
@@ -217,9 +237,12 @@ export function fieldPlayer(options: {
     current(): unknown;
     step(value: unknown, jump: boolean): unknown;
     onChange?(playing: boolean): void;
+    interval?: number;
+    loop?: boolean;
     wait?(ms: number): Promise<void>;
 }): FieldPlayer {
     const order = valueOrder(options.values);
+    const interval = options.interval ?? PLAY_INTERVAL_MS;
     const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); }));
     let playing = false;
     let run = 0;
@@ -242,9 +265,17 @@ export function fieldPlayer(options: {
                 index = 0;
                 await options.step(order[0], true);
             }
-            while (playing && mine === run && index < order.length - 1) {
-                index += 1;
-                await Promise.all([options.step(order[index], false), wait(PLAY_INTERVAL_MS)]);
+            while (playing && mine === run) {
+                if (index < order.length - 1) {
+                    index += 1;
+                    await Promise.all([options.step(order[index], false), wait(interval)]);
+                    continue;
+                }
+                if (!options.loop) break;
+                await wait(interval);
+                if (!playing || mine !== run) break;
+                index = 0;
+                await options.step(order[0], true);
             }
             if (mine === run) stop();
         },
@@ -346,7 +377,7 @@ export function filterControls(options: FilterControlsOptions = {}): FilterContr
 export function versionFieldsOf(input: ChartAssemblyInput, interactions: readonly InteractionDef[]): string[] {
     return [...new Set(interactions.filter(isFilterControls)
         .filter((definition) => (definition.filterControls.options.mode ?? 'filter') === 'filter')
-        .flatMap((definition) => describeFilterFields(input, definition.filterControls.options, interactions.filter((other) => other !== definition))
+        .flatMap((definition) => describeControls(input, definition, interactions)
             .filter((descriptor) => descriptor.required)
             .map((descriptor) => descriptor.field)))];
 }
@@ -358,7 +389,8 @@ export function currentFilters(interactions: readonly InteractionDef[]): Record<
     return Object.assign({}, ...controls.map((control) => control.filterControls.getFilters()));
 }
 
-function encodedFields(input: ChartAssemblyInput): Map<string, string> {
+/** Each encoded field and the first channel that names it. */
+export function encodedFields(input: ChartAssemblyInput): Map<string, string> {
     const channels = new Map<string, string>();
     for (const [channel, encoding] of Object.entries(input.chart_spec.encodings ?? {})) {
         const list = Array.isArray(encoding) ? encoding : [encoding];
@@ -498,7 +530,10 @@ export function describeFilterFields(
             : category === 'quantitative' || category === 'temporal' ? 'range'
             : 'checkboxes';
         if (resolved === 'select' && (all === false || versions)) {
-            return { field, label: label ?? field, widget: resolved, values, required: true, ...(play ? { play: true } : {}), ...formatters };
+            return {
+                field, label: label ?? field, widget: resolved, values, required: true,
+                ...(play ? { play: { interval: PLAY_INTERVAL_MS, loop: false } } : {}), ...formatters,
+            };
         }
         if (resolved === 'range') {
             const numbers = values.map(filterNumber);
@@ -540,4 +575,24 @@ export function describeFilterFields(
         chosen.push(descriptor);
     }
     return chosen;
+}
+
+/** The fields one definition's controls offer. A playback definition's field plays, and scrubs where it is ordered. */
+export function describeControls(
+    input: ChartAssemblyInput,
+    definition: FilterControlsDef,
+    interactions: readonly InteractionDef[],
+): FilterFieldDescriptor[] {
+    const descriptors = describeFilterFields(
+        input,
+        definition.filterControls.options,
+        interactions.filter((other) => other !== definition),
+    );
+    const played = definition.playback;
+    if (!played) return descriptors;
+    return descriptors.map((descriptor) => ({
+        ...descriptor,
+        play: { interval: played.interval, loop: played.loop },
+        scrub: true,
+    }));
 }

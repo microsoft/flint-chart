@@ -23,6 +23,7 @@ import type {
 } from '../interactions';
 import type { FilterControlsOptions } from '../filter-controls';
 import type { ContextMenuOptions } from '../context-menu';
+import type { PlaybackOptions } from '../playback';
 
 /**
  * The options each preset type accepts in a spec. They are the factory option
@@ -52,6 +53,7 @@ export interface InteractionPresetOptions {
     'drag-reorder': DragReorderOptions;
     'accessible-navigation': AccessibleNavigationOptions;
     'filter-controls': FilterControlsOptions;
+    'playback': PlaybackOptions;
     'context-menu': ContextMenuOptions;
 }
 

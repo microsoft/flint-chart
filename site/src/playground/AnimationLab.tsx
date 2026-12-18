@@ -295,7 +295,7 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
           <InterruptAndRepeat {...shared} />
           <LinkedPair {...shared} />
         </Section>
-        <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A filter field that shows one value at a time takes play.">
+        <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A playback entry names the field whose values it steps.">
           <PlaybackCase {...shared} />
         </Section>
         </>

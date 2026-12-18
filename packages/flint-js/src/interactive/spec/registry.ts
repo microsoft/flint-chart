@@ -24,6 +24,7 @@ import {
     type InteractionDef,
 } from '../interactions';
 import { filterControls } from '../filter-controls';
+import { playback } from '../playback';
 import { contextMenu } from '../context-menu';
 import type { InteractionPresetOptions } from './types';
 import { INTERACTION_PRESET_OPTIONS, type InteractionPresetOption } from './preset-options';
@@ -267,6 +268,16 @@ export const INTERACTION_PRESETS: { readonly [T in InteractionPresetType]: Inter
         supportedReset: NEVER,
         defaultReset: NEVER,
         create: filterControls,
+    },
+    'playback': {
+        type: 'playback',
+        label: 'Playback',
+        description: 'A play and pause button and a scrubber under the chart step it through one field\'s values, one at a time.',
+        gesture: 'widget',
+        requiredOptions: ['field'],
+        supportedReset: NEVER,
+        defaultReset: NEVER,
+        create: playback,
     },
     'context-menu': {
         type: 'context-menu',

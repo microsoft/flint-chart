@@ -598,7 +598,7 @@ function collectPresetOptions(): Record<string, { name: string; type: string; re
         const path = resolve(interactiveDir, file);
         return ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
     };
-    const optionsSources = [parse('interactions.ts'), parse('filter-controls.ts'), parse('context-menu.ts')];
+    const optionsSources = [parse('interactions.ts'), parse('filter-controls.ts'), parse('playback.ts'), parse('context-menu.ts')];
     const specSource = parse('spec/types.ts');
 
     const declarations = new Map<string, ts.InterfaceDeclaration | ts.TypeAliasDeclaration>();

@@ -888,8 +888,9 @@ A committed update animates from what the chart draws to what it says: 300 ms by
 `transition` on the call, the interaction or the chart sets it, and `false` or `{ duration: 0 }`
 jumps. The duration is how long what stays takes to move; rows that fade out or in add half of it
 each. The chart's own transition also takes `reveal: true`, which animates the first paint (each
-mark built from its own zero, in the order the data has), or `reveal: { by: field }`. A
-`filterControls` field that holds one value takes `play: true` for a play and pause button.
+mark built from its own zero, in the order the data has), or `reveal: { by: field }`. Data
+that plays over time is its own preset: `playback({ field })` shows one value of a field at a
+time, with a play and pause button and a scrubber under the chart (`interval`, `loop`, `axes`).
 A call with `phase: 'preview'` shows at once and replaces the last preview with its id, as a
 reader's drag does; `commit` keeps and animates it; `cancel` drops it. `docs/design-interactions.md`
 §2.5 says what moves and why.

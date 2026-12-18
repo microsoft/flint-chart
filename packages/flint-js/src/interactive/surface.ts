@@ -14,7 +14,8 @@ import type {
     ViewportState,
 } from './types';
 import { isExternalInteraction, type FlintInteractionEventDetail } from './interactions';
-import { describeFilterFields, isFilterControls, requiredDefaults, sameFilterValue, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
+import { playedFields } from './playback';
+import { describeControls, isFilterControls, requiredDefaults, sameFilterValue, versionFieldsOf, type FilterControlsDef, type FilterControlsPayload } from './filter-controls';
 import type { ChartState, FilterValue } from '../core/interaction-contracts';
 import { isContextMenu, mountContextMenu } from './context-menu';
 import { createChangeFilter, snapshotChartState } from './chart-state';
@@ -256,11 +257,7 @@ export function mountInteractiveChartSurface(
     const body = drawnFilters.length > 0 ? document.createElement('div') : root;
     const strips: { destroy(): void }[] = [];
     for (const definition of filterDefs) definition.filterControls.bindRows(input.data.values ?? []);
-    const descriptorsFor = new Map(filterDefs.map((definition) => [definition, describeFilterFields(
-        input,
-        definition.filterControls.options,
-        interactions.filter((interaction) => interaction !== definition),
-    )]));
+    const descriptorsFor = new Map(filterDefs.map((definition) => [definition, describeControls(input, definition, interactions)]));
     const startingFilters = (definition: FilterControlsDef) => {
         const authored = definition.filterControls.getFilters();
         return { ...requiredDefaults(descriptorsFor.get(definition) ?? [], authored), ...authored };
@@ -268,7 +265,10 @@ export function mountInteractiveChartSurface(
     /** The input as the chart compiles it: told which fields a control shows one version of at a time. */
     const versioned = (next: ChartAssemblyInput): ChartAssemblyInput => {
         const versionFields = versionFieldsOf(next, interactions);
-        return versionFields.length > 0 ? { ...next, options: { ...next.options, versionFields } } : next;
+        if (versionFields.length === 0) return next;
+        const played = playedFields(interactions).filter((entry) => versionFields.includes(entry.field));
+        const versionAxes = Object.fromEntries(played.map((entry) => [entry.field, entry.axes]));
+        return { ...next, options: { ...next.options, versionFields, ...(played.length > 0 ? { versionAxes } : {}) } };
     };
     let renderer: InteractiveRenderer | undefined;
     let updateTimer: number | undefined;
@@ -369,11 +369,7 @@ export function mountInteractiveChartSurface(
         const rows = hostRows() ?? base.data.values ?? [];
         for (const definition of filterDefs) {
             definition.filterControls.bindRows(rows);
-            const descriptors = describeFilterFields(
-                { ...base, data: { values: [...rows] } },
-                definition.filterControls.options,
-                interactions.filter((interaction) => interaction !== definition),
-            );
+            const descriptors = describeControls({ ...base, data: { values: [...rows] } }, definition, interactions);
             if (optionsOf(descriptors) === optionsOf(descriptorsFor.get(definition) ?? [])) continue;
             descriptorsFor.set(definition, descriptors);
             const kept = Object.fromEntries(Object.entries(definition.filterControls.getFilters()).flatMap(([field, value]) => {
@@ -524,6 +520,7 @@ export function mountInteractiveChartSurface(
             descriptors,
             runtime: definition.filterControls,
             placement: resolveFilterPlacement(definition.filterControls.options.placement),
+            ...(definition.playback ? { label: 'Playback' } : {}),
             // A step the control times itself (a field that plays) still jumps where the chart's motion is off.
             dispatch: (payload, shown) => applyFilter(definition, payload, 'reader', undefined,
                 transitionDuration(definition.transition, options.transition) > 0 ? shown?.transition ?? definition.transition : false),

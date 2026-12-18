@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChartAssemblyInput } from 'flint-chart';
-import { filterControls, mountChart, type ChartTransition, type InteractiveChartSurface } from 'flint-chart/interactive';
+import { mountChart, type ChartTransition, type InteractiveChartSurface } from 'flint-chart/interactive';
 import { chart, type Renderer } from './animation-case';
 
 interface Shared {
@@ -137,10 +137,14 @@ const PLAY_YEARS = [2000, 2004, 2008, 2012, 2016, 2020, 2024];
 const outputRows = PLAY_YEARS.flatMap((Year) => NATIONS.map(([Country, base, growth]) => ({
   Year, Country, 'Output ($bn)': Math.round(base * (1 + growth) ** (Year - 2000)),
 })));
-const playInput = chart('Bar Chart', 'Output by country (illustrative)', outputRows,
-  { Year: 'Year', Country: 'Country', 'Output ($bn)': 'Amount' }, { x: 'Country', y: 'Output ($bn)' }, 340, 210);
+const PLAYBACK_ENTRY = { type: 'playback', options: { field: 'Year' } };
+const playInput = {
+  ...chart('Bar Chart', 'Output by country (illustrative)', outputRows,
+    { Year: 'Year', Country: 'Country', 'Output ($bn)': 'Amount' }, { x: 'Country', y: 'Output ($bn)' }, 340, 210),
+  interaction_spec: { interactions: [PLAYBACK_ENTRY] },
+} as ChartAssemblyInput;
 
-/** A filter field that plays: a timer steps its values, each step a change the reader could have made. */
+/** A playback entry: a timer steps one field's values, each step a change the reader could have made. */
 export function PlaybackCase({ duration, renderer }: Shared) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -149,7 +153,6 @@ export function PlaybackCase({ duration, renderer }: Shared) {
       backend: 'vegalite',
       renderer,
       transition: { duration },
-      interactions: [filterControls({ fields: [{ field: 'Year', all: false, play: true }] })],
     });
     const registry = window as unknown as { flintAnimation?: Record<string, InteractiveChartSurface | null> };
     registry.flintAnimation = { ...registry.flintAnimation, playback: surface };
@@ -163,8 +166,8 @@ export function PlaybackCase({ duration, renderer }: Shared) {
       <header className="cf-probe-header">
         <div>
           <h2>A field that plays</h2>
-          <p>The play button steps the year, one second each, moving at one speed so the chart never stops between years. Touch the control to pause.</p>
-          <code className="ua-op">{'filterControls({ fields: [{ field: "Year", all: false, play: true }] })'}</code>
+          <p>The play button steps the year, one second each, moving at one speed so the chart never stops between years. Drag the scrubber to step by hand; touching it pauses.</p>
+          <code className="ua-op">{`interaction_spec: { interactions: [${JSON.stringify(PLAYBACK_ENTRY)}] }`}</code>
         </div>
       </header>
       <div className="cf-stage ua-stage"><div ref={ref} className="ua-mount" /></div>

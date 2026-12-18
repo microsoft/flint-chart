@@ -56,6 +56,7 @@ export const INTERACTION_PRESET_TYPES = [
     'drag-reorder',
     'accessible-navigation',
     'filter-controls',
+    'playback',
     'context-menu',
 ] as const;
 
@@ -145,6 +146,7 @@ export const INTERACTION_PRESET_REQUIREMENTS: Readonly<Record<InteractionPresetT
     'accessible-navigation': ['elements'],
     // Controls around the chart narrow its rows, which any chart has.
     'filter-controls': [],
+    'playback': [],
     // A rectangle by default; a click or right-click picks marks on any chart with elements.
     'context-menu': ['elements', 'cartesian-region'],
 };
