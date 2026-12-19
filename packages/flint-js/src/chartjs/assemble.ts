@@ -24,6 +24,7 @@
  */
 
 import { noteSpecUpdates } from '../core/spec-updates';
+import { drawnVersionInput } from '../core/versions';
 import { withEncodingColorAnnotations } from '../core/color-controls';
 import {
     ChartEncoding,
@@ -80,7 +81,8 @@ function applyFieldDisplayNames(config: any, names: Record<string, string> | und
     }
 }
 
-export function assembleChartjs(input: ChartAssemblyInput): any {
+export function assembleChartjs(authored: ChartAssemblyInput): any {
+    const input = drawnVersionInput(authored);
     const chartType = input.chart_spec.chartType;
     // The colour encoding's own `colors` and `mid` speak for its field in this chart.
     const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, input.chart_spec.encodings as Record<string, unknown>);

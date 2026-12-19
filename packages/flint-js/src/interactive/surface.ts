@@ -1,5 +1,6 @@
 import type { CategoryViewport, ChartAssemblyInput, ChartWarning } from '../core/types';
 import { RAIL_ROW_GAP, RAIL_THICKNESS } from './viewport-rail';
+import { versionEncoding } from '../core/versions';
 import type {
     ChartChange,
     ChartChangePhase,
@@ -343,8 +344,10 @@ export function mountInteractiveChartSurface(
     /** The rows each value of a playing field shows, under the other filters `held` gives; undefined where no field plays with shared axes. */
     const playFrames = (of: Rows, held = heldFilters): Rows[] | undefined => {
         const narrowing = filterDefs.filter((definition) => (definition.filterControls.options.mode ?? 'filter') === 'filter');
+        // A field the chart's `version` channel names is held by the plan, as `chart_spec` asks.
+        const planned = versionEncoding(currentInput.chart_spec.encodings)?.field;
         const playing = narrowing.flatMap((definition) => definition.playback?.axes === 'shared'
-            ? (descriptorsFor.get(definition) ?? []).filter((descriptor) => descriptor.play && descriptor.required)
+            ? (descriptorsFor.get(definition) ?? []).filter((descriptor) => descriptor.play && descriptor.required && descriptor.field !== planned)
             : []);
         if (playing.length === 0) return undefined;
         const filters: Record<string, FilterValue> = Object.assign({}, ...narrowing.map(held));
@@ -366,8 +369,10 @@ export function mountInteractiveChartSurface(
         const found: ChartWarning[] = [
             ...outcome.released.map((axis): ChartWarning => ({
                 severity: 'info',
-                code: 'playback_axis_follows_steps',
-                message: `The ${axis.channel} axis${axis.field ? ` (${axis.field})` : ''} follows each step of the playback: its largest value differs ${Math.round(axis.ratio)}× between steps, past the ${HELD_AXIS_PEAK_RATIO}× one shared axis can show.`,
+                code: axis.version ? 'version_axis_follows' : 'playback_axis_follows_steps',
+                message: axis.version
+                    ? `The ${axis.channel} axis${axis.field ? ` (${axis.field})` : ''} follows each version of ${axis.version}: its largest value differs ${Math.round(axis.ratio)}× between versions, past the ${HELD_AXIS_PEAK_RATIO}× one shared axis can show.`
+                    : `The ${axis.channel} axis${axis.field ? ` (${axis.field})` : ''} follows each step of the playback: its largest value differs ${Math.round(axis.ratio)}× between steps, past the ${HELD_AXIS_PEAK_RATIO}× one shared axis can show.`,
                 channel: axis.channel,
                 ...(axis.field ? { field: axis.field } : {}),
             })),
@@ -868,7 +873,8 @@ export function mountInteractiveChartSurface(
                 throw new Error('This interactive backend does not provide interaction context.');
             }
             if (isFilterControls(interaction)) {
-                return applyFilter(interaction, payload as FilterControlsPayload, 'host');
+                return applyFilter(interaction, payload as FilterControlsPayload, 'host', undefined,
+                    dispatchOptions?.transition ?? interaction.transition);
             }
             const update = interaction.handle(payload, renderer.getInteractionContext());
             if (!update) return null;

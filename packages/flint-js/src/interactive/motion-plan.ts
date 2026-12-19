@@ -132,14 +132,7 @@ export interface ItemOrder {
     readonly groups: boolean;
 }
 
-/** Values in the order a reader follows: numbers and dates by their own order, anything else as the data brings it. */
-export function valueOrder<T>(values: readonly T[]): T[] {
-    const time = (value: unknown): number => (value instanceof Date ? value.getTime()
-        : typeof value === 'number' ? value
-        : typeof value === 'string' && /^\d{4}(-\d\d){0,2}/.test(value) ? Date.parse(value)
-        : Number.NaN);
-    return values.every((value) => Number.isFinite(time(value))) ? [...values].sort((a, b) => time(a) - time(b)) : [...values];
-}
+export { valueOrder } from '../core/versions';
 
 /** The share of a stage one item of a wave takes; the rest spreads the items' starts. */
 const WAVE_SPAN = 0.3;

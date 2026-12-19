@@ -112,7 +112,8 @@ export interface HeldUpdate {
 /** The axes a chart holds across the rows it steps through, and those it lets follow each step because the steps differ too far. */
 export interface HeldAxes {
     held: readonly ('x' | 'y')[];
-    released: readonly { channel: 'x' | 'y'; field?: string; ratio: number }[];
+    /** `version` names the chart's version field where its plan released the axis, not a control's steps. */
+    released: readonly { channel: 'x' | 'y'; field?: string; ratio: number; version?: string }[];
     /** Whether the chart reads measures against scales of their own (a panel's, a table column's), which follow each step. */
     own: boolean;
 }

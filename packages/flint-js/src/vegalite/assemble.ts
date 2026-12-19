@@ -62,6 +62,7 @@ import type { ThemeReport } from '../core/theme/types';
 import { declaredInteractionCapabilities, type InteractionCapability } from '../core/interaction-spec';
 import { analysisReadsProperty, analyzeChart, type ChartAnalysis } from '../core/analyze';
 import { planLayout, type BackendLayoutProfile, type HeldExtents, type LayoutPlan, type PlanContext } from '../core/plan';
+import { versionKey } from '../core/versions';
 import { givesOrder, namesElement } from '../core/type-registry';
 import { chartTable, type ChartTable } from '../core/chart-table';
 import { groupDodge } from '../core/band-dodge';
@@ -362,6 +363,12 @@ function vegaLitePlanContext(input: ChartAssemblyInput, prepared: VegaLitePrepar
         theme: themeSpec,
         profile: VEGA_LITE_LAYOUT,
         bandLabels: chartType === 'Bar Table' ? undefined : { skip: (channel) => templateStatesAxisLabels(analysis.template.template, channel) },
+        ...(analysis.versions ? { versions: {
+            field: analysis.versions.field,
+            sets: analysis.versions.sets,
+            drawn: Math.max(0, analysis.versions.values.findIndex((value) => versionKey(value) === versionKey(analysis.versions!.drawn))),
+            ...(analysis.versions.axes === 'independent' ? { independent: true } : {}),
+        } } : {}),
     };
 }
 
@@ -1213,8 +1220,10 @@ export function openVegaLiteSession(
 ): VegaLiteSession {
     const mounted = prepareVegaLite(input);
     const analysis = analyzeChart(input, mounted.template, mounted.chartProperties, vlGetTemplateDef);
+    let versionAxes: LayoutPlan['versionAxes'];
     const contextFor = (prepared: VegaLitePreparation): PlanContext => {
-        const planned = vegaLitePlanContext(input, prepared, analysis);
+        const stated = vegaLitePlanContext(input, prepared, analysis);
+        const planned = stated.versions && versionAxes ? { ...stated, versions: { ...stated.versions, found: versionAxes } } : stated;
         return options.pins ? { ...planned, pins: { ...planned.pins, ...options.pins } } : planned;
     };
     const drawnPlot = (planned: LayoutPlan, plotAsPlanned: boolean) =>
@@ -1234,6 +1243,10 @@ export function openVegaLiteSession(
     let prepared = mounted;
     let context = contextFor(prepared);
     let frame = planLayout(analysis, context);
+    if (frame.versionAxes) {
+        versionAxes = frame.versionAxes;
+        context = contextFor(prepared);
+    }
     const planRows = (change: ReplanRows & { pinPlot?: boolean; extents?: HeldExtents }): Replanned => emitted(prepared, planLayout(analysis, {
         ...context,
         // The allowance the frame was laid out with, as its search chose it.

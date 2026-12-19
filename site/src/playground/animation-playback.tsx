@@ -49,6 +49,7 @@ interface Example {
   title: string;
   input: ChartAssemblyInput;
   entry?: Entry;
+  version?: string | Record<string, unknown>;
 }
 
 const year = (options: Record<string, unknown> = {}): Entry => ({ type: 'playback', options: { field: 'Year', ...options } });
@@ -78,9 +79,26 @@ const LIMITS: Example[] = [
   { id: 'limit-own-scales', title: 'Panels with a y of their own', entry: year(), input: chart('Bar Chart', 'Output by country', nationRows, NATION_TYPES, { x: 'Country', y: 'Output ($bn)', column: 'Region' }, 460, 210, { independentYAxis: true }) },
 ];
 
-const withEntry = (example: Example): ChartAssemblyInput => (example.entry
-  ? { ...example.input, interaction_spec: { interactions: [example.entry] } } as ChartAssemblyInput
-  : example.input);
+const scenarios = () => chart('Bar Chart', 'Output by country in 2030', scenarioRows, { Scenario: 'Category', Country: 'Country', 'Output in 2030 ($bn)': 'Amount' }, { x: 'Country', y: 'Output in 2030 ($bn)' }, 340, 210);
+
+const CHANNEL: Example[] = [
+  { id: 'channel-static', title: 'No entry: one version, the axis held', version: 'Year', input: bars() },
+  { id: 'channel-initial', title: 'No entry: the version it starts on', version: { field: 'Year', initial: 2024 }, input: bars() },
+  { id: 'channel-play', title: 'With the entry: it plays, y holds', version: 'Year', entry: year(), input: bars() },
+  { id: 'channel-independent', title: 'Independent axes, asked in chart_spec', version: { field: 'Year', axes: 'independent' }, entry: year(), input: bars() },
+  { id: 'channel-released', title: 'Versions 100× apart: the axis is released', version: 'Year', entry: year(), input: chart('Bar Chart', 'Capacity by source', surgeRows, { Year: 'Year', Source: 'Category', 'Capacity (MW)': 'Quantity' }, { x: 'Source', y: 'Capacity (MW)' }, 340, 210) },
+  { id: 'channel-facet', title: 'With a facet: one version in every panel', version: 'Year', entry: year(), input: chart('Bar Chart', 'Output by country', nationRows, NATION_TYPES, { x: 'Country', y: 'Output ($bn)', column: 'Region' }, 460, 210) },
+  { id: 'channel-stack', title: 'Stacked bars: the tallest stack of any version', version: 'Year', entry: year(), input: chart('Stacked Bar Chart', 'Sales by quarter and channel', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', color: 'Channel' }, 340, 210) },
+  { id: 'channel-unordered', title: 'A field with no order', version: 'Scenario', entry: { type: 'playback', options: { field: 'Scenario' } }, input: scenarios() },
+  { id: 'channel-unordered-static', title: 'A field with no order, no entry', version: 'Scenario', input: scenarios() },
+];
+
+const withEntry = (example: Example): ChartAssemblyInput => {
+  const input = example.version
+    ? { ...example.input, chart_spec: { ...example.input.chart_spec, encodings: { ...example.input.chart_spec.encodings, version: example.version } } } as ChartAssemblyInput
+    : example.input;
+  return example.entry ? { ...input, interaction_spec: { interactions: [example.entry] } } as ChartAssemblyInput : input;
+};
 
 function PlaybackExample({ example, duration, renderer }: Shared & { example: Example }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -103,7 +121,8 @@ function PlaybackExample({ example, duration, renderer }: Shared & { example: Ex
       <header className="cf-probe-header">
         <div>
           <h2>{example.title}</h2>
-          <code className="ua-op">{example.entry ? JSON.stringify(example.entry) : 'interaction_spec: none'}</code>
+          {example.version && <div><code className="ua-op">{`encodings.version: ${JSON.stringify(example.version)}`}</code></div>}
+          <div><code className="ua-op">{example.entry ? JSON.stringify(example.entry) : 'interaction_spec: none'}</code></div>
         </div>
       </header>
       {warnings.length > 0 && (
@@ -120,6 +139,8 @@ const examples = (list: readonly Example[]) => function Examples(shared: Shared)
   return <>{list.map((example) => <PlaybackExample key={example.id} example={example} {...shared} />)}</>;
 };
 
+/** The `version` channel in `chart_spec`: what a chart draws with it alone, and with the entry. */
+export const PlaybackChannelExamples = examples(CHANNEL);
 /** What the axes do across the steps: held per scale, released by the data, or by the author. */
 export const PlaybackAxesExamples = examples(AXES);
 /** The entry's options for the timer and its control. */

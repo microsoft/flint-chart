@@ -35,6 +35,8 @@ export const channels = [
     "order",
     // KPI Card: one row per tile, no chart axes.
     "metric", "value", "goal",
+    // Every chart type: the field whose values are versions of the same marks, drawn one at a time.
+    "version",
 ] as const;
 
 export const channelGroups: Record<string, string[]> = {
@@ -43,6 +45,7 @@ export const channelGroups: Record<string, string[]> = {
     "price": ["open", "high", "low", "close"],
     "facets": ["column", "row"],
     "kpi": ["metric", "value", "goal"],
+    "versions": ["version"],
 };
 
 /**
@@ -86,6 +89,13 @@ export interface ChartEncoding {
     axis?: boolean;
     /** `false` hides this axis's tick labels only; ticks, line and title stay. */
     labels?: boolean;
+    /** Version channel: the value drawn until a reader or a host picks another; the first by default. */
+    initial?: string | number | boolean | Date;
+    /**
+     * Version channel: `shared` (the default) holds each measure axis across the versions, so a mark
+     * moves only as its value does; `independent` lets the axes follow the version drawn.
+     */
+    axes?: 'shared' | 'independent';
 }
 
 /**
@@ -1714,9 +1724,9 @@ export interface AssembleOptions {
      */
     liveLayoutSignal?: string;
     /**
-     * Set by the interactive renderer when a control shows one value of these fields at a time:
-     * each value is a version of the same marks, so rows of different versions are never
-     * aggregated together.
+     * Fields whose values are versions of the same marks beside the `version` channel's, so rows of
+     * different versions are never aggregated together. Set by the interactive renderer when a
+     * control shows one value of a field at a time.
      */
     versionFields?: readonly string[];
     /**

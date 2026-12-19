@@ -12,6 +12,7 @@ import { timeFormat, utcFormat } from 'd3-time-format';
 import type { ExternalInteractionDef, InteractionDef, TransitionOption } from './interactions';
 import { validateTransition } from './transition';
 import { valueOrder } from './motion-plan';
+import { drawnEncodings, versionEncoding } from '../core/versions';
 import { normalizedOpacity } from './presets/utils';
 import { conditionNumber } from '../core/target-selector';
 
@@ -383,10 +384,10 @@ export function currentFilters(interactions: readonly InteractionDef[]): Record<
     return Object.assign({}, ...controls.map((control) => control.filterControls.getFilters()));
 }
 
-/** Each encoded field and the first channel that names it. */
+/** Each field a mark draws and the first channel that names it. */
 export function encodedFields(input: ChartAssemblyInput): Map<string, string> {
     const channels = new Map<string, string>();
-    for (const [channel, encoding] of Object.entries(input.chart_spec.encodings ?? {})) {
+    for (const [channel, encoding] of Object.entries(drawnEncodings(input.chart_spec.encodings ?? {}))) {
         const list = Array.isArray(encoding) ? encoding : [encoding];
         for (const entry of list) {
             const field = typeof entry === 'string' ? entry : (entry as { field?: string } | undefined)?.field;
@@ -408,6 +409,7 @@ function splitsMarks(
     field: string,
 ): boolean {
     if (channels.has(field)) return false;
+    if (versionEncoding(input.chart_spec.encodings)?.field === field) return true;
     const chartType = input.chart_spec.chartType ?? '';
     const connected = /line|area/i.test(chartType);
     const keys = [...channels].filter(([name, channel]) => {

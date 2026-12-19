@@ -40,6 +40,7 @@ import { assembleChartjs } from '../chartjs/assemble';
 import { cjsGetTemplateDef } from '../chartjs/templates';
 import { assemblePlotly } from '../plotly/assemble';
 import { plGetTemplateDef } from '../plotly/templates';
+import { VERSION_CHANNEL, versionKey } from '../core/versions';
 
 /** Backends whose inputs can be validated and assembled. */
 export type ValidationBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly';
@@ -197,6 +198,7 @@ function validateEncodings(
     }
 
     const dataFields = new Set(rows.flatMap((row) => Object.keys(row)));
+    validateVersion(encodings, rows);
     for (const [channel, encoding] of entries) {
         for (const entry of Array.isArray(encoding) ? encoding : [encoding]) {
             if (!isRecord(entry)) continue;
@@ -214,6 +216,35 @@ function validateEncodings(
     }
 }
 
+/** The `version` channel: one field no other channel draws, with a starting value the data holds. */
+function validateVersion(encodings: Record<string, unknown>, rows: Record<string, unknown>[]): void {
+    if (!(VERSION_CHANNEL in encodings)) return;
+    const at = `chart_spec.encodings.${VERSION_CHANNEL}`;
+    const stated = encodings[VERSION_CHANNEL];
+    const fields = encodingFields(stated);
+    if (Array.isArray(stated) || fields.length !== 1) {
+        throw new Error(`${at} must name one field: "Year" or { "field": "Year" }`);
+    }
+    const [field] = fields;
+    for (const [channel, encoding] of Object.entries(encodings)) {
+        if (channel !== VERSION_CHANNEL && encodingFields(encoding).includes(field)) {
+            throw new Error(
+                `${at}.field "${field}" is also on encodings.${channel}: the chart draws one value of a version field at a time, so a channel cannot draw it too`,
+            );
+        }
+    }
+    if (!isRecord(stated)) return;
+    if (stated.axes !== undefined && stated.axes !== 'shared' && stated.axes !== 'independent') {
+        throw new Error(`${at}.axes must be "shared" or "independent"`);
+    }
+    if (stated.initial !== undefined) {
+        const asked = versionKey(stated.initial);
+        if (!rows.some((row) => row[field] != null && versionKey(row[field]) === asked)) {
+            throw new Error(`${at}.initial ${JSON.stringify(stated.initial)} is not a value of "${field}" in data.values`);
+        }
+    }
+}
+
 function validateEncodingsAgainstTemplate(
     chartType: string,
     backend: ValidationBackend,
@@ -225,7 +256,7 @@ function validateEncodingsAgainstTemplate(
         throw new Error(`${chartType} takes no encodings (encodings: {}); it shows the fields of data.values in their order, so shape the rows to what it should show`);
     }
     for (const channel of Object.keys(encodings)) {
-        if (!allowed.has(channel)) {
+        if (channel !== VERSION_CHANNEL && !allowed.has(channel)) {
             throw new Error(
                 `chart_spec.encodings.${channel} is not supported by ${chartType} for ${backend}`,
             );

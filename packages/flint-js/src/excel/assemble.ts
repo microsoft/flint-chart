@@ -26,6 +26,7 @@ import type {
     ChartWarning,
     SemanticResult,
 } from '../core/types';
+import { drawnVersionInput } from '../core/versions';
 import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
 import { localeWarnings } from '../core/calendar-names';
 import { resolvePivotAggregate } from '../core/field-semantics';
@@ -214,7 +215,8 @@ function interpolateColor(start: string, end: string, t: number): string {
  *
  * @throws if the chart type has no native Excel equivalent (e.g. Heatmap).
  */
-export function assembleExcel(input: ChartAssemblyInput): ExcelChartSpec {
+export function assembleExcel(authored: ChartAssemblyInput): ExcelChartSpec {
+    const input = drawnVersionInput(authored);
     const flintType = input.chart_spec.chartType;
     const semanticTypes = input.semantic_types ?? {};
     const rawData: any[] = input.data.values ?? [];

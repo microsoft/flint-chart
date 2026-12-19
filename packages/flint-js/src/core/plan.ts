@@ -37,6 +37,7 @@ import { timeAxisStacks, timeRowRoom } from './temporal-ticks';
 import { sequenceKindOf } from './label-sequence';
 import { LAYOUT_COSTS } from './layout-costs';
 import { askedBounds, shapeHold } from './plot-shape';
+import { HELD_AXIS_PEAK_RATIO, heldAxisExtents, heldSpansOf } from './held-axes';
 import { MOST_LAYOUTS, carriedTreatment, changedOutright, measuredAllowance, readsClean, scoreLayout, type LayoutSearch, type LayoutTry, type LayoutTryName } from './layout-search';
 import { CANVAS_FIT_LIMITS, DRAWING_PADDING, LEGIBILITY_MARGIN, describeTreatment, plotFitScale, judgeCanvas, readingCost, treatmentCost, type CanvasFitEstimate, type CanvasFitResult, type CanvasParts } from './canvas-fit';
 import { measureReserve, NO_RESERVE, xLabelOverhang, type FurnitureReserve, type FurnitureSpacing } from './furniture-reserve';
@@ -147,6 +148,8 @@ export interface LayoutPlan {
     nominalCounts: OverflowResult['nominalCounts'];
     viewports: OverflowResult['viewports'];
     warnings: ChartWarning[];
+    /** On a chart that draws one version at a time: the spans its measure axes hold across the versions, and the axes released. */
+    versionAxes?: VersionAxes;
     report: ThemeReport[];
     /** Why each part of the plan is as it is: the rules it passed through, in order, and what they read. */
     reasons: PlanReason[];
@@ -891,6 +894,19 @@ export interface PlanContext {
         /** The values a measure axis shows beyond the rows in view, so every set of rows the chart steps through is ruled alike. */
         extents?: HeldExtents;
     };
+    /**
+     * The versions of a chart that draws one at a time (its `version` channel): the rows of each, and
+     * which is drawn where `rows` names none. Each measure axis is held over the span every version
+     * is planned, unless `independent`.
+     */
+    versions?: {
+        field: string;
+        sets: readonly any[][];
+        drawn: number;
+        independent?: boolean;
+        /** The spans already found for these sets, so a later plan does not measure them again. */
+        found?: VersionAxes;
+    };
     /** The theme the chart is drawn in. */
     theme: ThemeSpec | undefined;
     profile: BackendLayoutProfile;
@@ -903,6 +919,12 @@ export interface PlanContext {
 
 /** The span of a measure axis held across several sets of rows, and the clean stack top the widest of them ends on. */
 export type HeldExtents = Partial<Record<'x' | 'y', { extent: readonly [number, number]; stackTop?: number }>>;
+
+/** What a chart's measure axes do across its versions: the spans held, and the axes whose versions differ too far to share one. */
+export interface VersionAxes {
+    extents: HeldExtents;
+    released: { channel: 'x' | 'y'; ratio: number }[];
+}
 
 /** The marks a template draws, as its static spec states them. */
 function templateMarks(template: ChartAnalysis['template']): Set<string> {
@@ -930,8 +952,77 @@ function printedTitle(context: PlanContext, structure: ChartStructure): { text: 
  */
 export function planLayout(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {
     const start = layoutsPlanned;
-    const planned = planLayoutOnceOrSearch(analysis, context);
+    const planned = planVersions(analysis, context) ?? planLayoutOnceOrSearch(analysis, context);
     return { ...planned, layoutsPlanned: layoutsPlanned - start };
+}
+
+/**
+ * The plan of a chart that draws one version of its rows at a time: the rows of the version drawn,
+ * each measure axis held over the span every version is planned (see {@link heldAxisExtents}). The
+ * spans are measured where the plan is for the chart's own rows; a plan for other rows keeps those found.
+ */
+function planVersions(analysis: PlanAnalysis, context: PlanContext): LayoutPlan | undefined {
+    const versions = context.versions;
+    if (!versions || versions.sets.length < 2) return undefined;
+    const drawn: PlanContext = { ...context, rows: context.rows ?? versions.sets[versions.drawn] ?? versions.sets[0] };
+    if (versions.independent) return planLayoutOnceOrSearch(analysis, drawn);
+    const settle = (axes: VersionAxes | undefined, extents: HeldExtents | undefined): LayoutPlan => {
+        const plan = planLayoutOnceOrSearch(analysis, extents && Object.keys(extents).length > 0
+            ? { ...drawn, pins: { ...drawn.pins, extents } }
+            : drawn);
+        if (!axes) return plan;
+        const released = axes.released.map((axis): ChartWarning => {
+            const field = analysis.channelSemantics[axis.channel]?.field;
+            return {
+                severity: 'info',
+                code: 'version_axis_follows',
+                message: `The ${axis.channel} axis${field ? ` (${field})` : ''} follows each version of ${versions.field}: its largest value differs ${Math.round(axis.ratio)}× between versions, past the ${HELD_AXIS_PEAK_RATIO}× one shared axis can show.`,
+                channel: axis.channel,
+                ...(field ? { field } : {}),
+            };
+        });
+        return { ...plan, warnings: [...plan.warnings, ...released], versionAxes: axes };
+    };
+    if (context.pins?.extents) return settle(versions.found, context.pins.extents);
+    if (versions.found || context.rows) return settle(versions.found, versions.found?.extents);
+    const first = planLayoutOnceOrSearch(analysis, drawn);
+    const probe: PlanContext = {
+        ...drawn,
+        ...(first.layoutSearch ? { options: { ...context.options, facetFixedPadding: first.layoutSearch.choice.budget } } : {}),
+        pins: {
+            ...context.pins,
+            ...(first.title ? { title: first.title } : {}),
+            ...(first.reserve ? { reserve: first.reserve } : {}),
+            ...(first.canvasFit?.treatment ? { treatment: first.canvasFit.treatment } : {}),
+        },
+    };
+    // Every version is measured; those that reach furthest on an axis, or least far, are planned: the spans held are planned ones.
+    const semantics = analysis.channelSemantics;
+    const measured = versions.sets.map((rows) => heldSpansOf({
+        domains: measureDomains(first.structure, segmentedBands(first.structure, rows, [semantics.column?.field, semantics.row?.field]), semantics, rows),
+        furniture: first.furniture,
+    }));
+    const planned = heldSpansOf(first);
+    const decisive = new Set<number>();
+    for (const channel of ['x', 'y'] as const) {
+        if (!planned[channel]?.extent) continue;
+        const axis = first.structure[channel];
+        const spans = measured.map((domains) => domains[channel]?.extent);
+        // An axis the template derives, or one the measure gives no span, is ranked by nothing cheaper than its plan.
+        if (!axis || axis.derived || axis.extent || spans.some((span) => !span)) {
+            versions.sets.forEach((_rows, index) => decisive.add(index));
+            break;
+        }
+        const peak = (span: readonly [number, number]) => Math.max(Math.abs(span[0]), Math.abs(span[1]));
+        const rank = (better: (a: readonly [number, number], b: readonly [number, number]) => boolean) =>
+            spans.reduce((best, span, index) => (better(span!, spans[best]!) ? index : best), 0);
+        decisive.add(rank((a, b) => a[1] > b[1])).add(rank((a, b) => a[0] < b[0])).add(rank((a, b) => peak(a) < peak(b)));
+    }
+    const found = heldAxisExtents(versions.sets.flatMap((rows, index) => {
+        if (rows === drawn.rows) return [planned];
+        return decisive.has(index) ? [heldSpansOf(planLayoutOnceOrSearch(analysis, { ...probe, rows }))] : [];
+    }));
+    return settle(found, found.extents);
 }
 
 function planLayoutOnceOrSearch(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {

@@ -17,7 +17,7 @@ import { SenateMorphLab } from './SenateMorphLab';
 import { AnimationTabs, type AnimationView } from './AnimationTabs';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
 import { PlaybackCase, RevealCases } from './animation-reveal';
-import { PlaybackAxesExamples, PlaybackControlExamples, PlaybackDesign, PlaybackLimitExamples } from './animation-playback';
+import { PlaybackAxesExamples, PlaybackChannelExamples, PlaybackControlExamples, PlaybackDesign, PlaybackLimitExamples } from './animation-playback';
 import './click-focus-lab.css';
 import './interaction-candidates.css';
 import './overflow-viewport-lab.css';
@@ -309,6 +309,9 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
       {view === 'playback' && (
         <>
           <PlaybackDesign />
+          <Section title="The version channel" note="encodings.version names the field in chart_spec. The chart draws one version and the plan holds the measure axes over all of them, with or without the entry.">
+            <PlaybackChannelExamples {...shared} />
+          </Section>
           <Section title="What the axes hold" note="Measure axes are planned once over every step; category bands follow each step. Press play and watch the axis ticks.">
             <PlaybackAxesExamples {...shared} />
           </Section>

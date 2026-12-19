@@ -51,6 +51,7 @@
  */
 
 import { noteSpecUpdates } from '../core/spec-updates';
+import { drawnVersionInput } from '../core/versions';
 import { authoredColorScale, withEncodingColorAnnotations } from '../core/color-controls';
 import { applyAuthoredColorScaleEC, classSkewedColorEC } from './color-controls';
 import {
@@ -120,7 +121,8 @@ function applyFieldDisplayNames(option: any, names: Record<string, string> | und
     }
 }
 
-export function assembleECharts(input: ChartAssemblyInput): any {
+export function assembleECharts(authored: ChartAssemblyInput): any {
+    const input = drawnVersionInput(authored);
     const chartType = input.chart_spec.chartType;
     // The colour encoding's own `colors` and `mid` speak for its field in this chart.
     const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, input.chart_spec.encodings as Record<string, unknown>);

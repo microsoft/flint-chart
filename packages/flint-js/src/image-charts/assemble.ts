@@ -27,6 +27,7 @@
  */
 
 import type { ChartAssemblyInput, ChartEncoding, ChartWarning, SemanticResult } from '../core/types';
+import { drawnVersionInput } from '../core/versions';
 import { localeWarnings } from '../core/calendar-names';
 import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
 import { resolvePivotAggregate } from '../core/field-semantics';
@@ -179,7 +180,8 @@ function pivotValues(
  * @throws if the chart type has no faithful Image-Charts `cht` equivalent
  *         (e.g. Boxplot, Sankey, Heatmap) or its roles cannot be resolved.
  */
-export function assembleImageCharts(input: ChartAssemblyInput): ImageChartsArtifact {
+export function assembleImageCharts(authored: ChartAssemblyInput): ImageChartsArtifact {
+    const input = drawnVersionInput(authored);
     const flintType = input.chart_spec.chartType;
     const mapping = IMAGE_CHARTS_TYPE_MAP[flintType];
     if (!mapping) {

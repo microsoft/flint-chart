@@ -28,6 +28,7 @@
  */
 
 import { noteSpecUpdates } from '../core/spec-updates';
+import { drawnVersionInput } from '../core/versions';
 import { authoredColorScale, withEncodingColorAnnotations } from '../core/color-controls';
 import { applyAuthoredColorScalePlotly } from './color-controls';
 import {
@@ -102,7 +103,8 @@ function applyFieldDisplayNames(figure: any, names: Record<string, string> | und
     }
 }
 
-export function assemblePlotly(input: ChartAssemblyInput): any {
+export function assemblePlotly(authored: ChartAssemblyInput): any {
+    const input = drawnVersionInput(authored);
     const chartType = input.chart_spec.chartType;
     // The colour encoding's own `colors` and `mid` speak for its field in this chart.
     const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, input.chart_spec.encodings as Record<string, unknown>);

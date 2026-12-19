@@ -7,6 +7,7 @@ import { convertTemporalData, repairEncodingSorts, resolveChannelSemantics, reso
 import { localeWarnings } from './calendar-names';
 import { computeZeroDecision, zeroMarkType, zeroSemanticType } from './semantic-types';
 import { normalizeStaticSeries } from './static-series';
+import { chartVersions, drawnEncodings, drawnVersionRows, versionKey, type ChartVersions } from './versions';
 
 /** What a compile learns from the data and the chart spec, before any room or theme is read. */
 export interface ChartAnalysis {
@@ -26,7 +27,15 @@ export interface ChartAnalysis {
     staticSeries: ReturnType<typeof normalizeStaticSeries>['staticSeries'];
     templateMarkType: string | undefined;
     warnings: ChartWarning[];
-    /** Rows shaped as the analysis shaped its own: static series folded, aggregated, dates converted. */
+    /**
+     * The versions the `version` channel names, with the rows of each as the analysis shaped them:
+     * `data` and `convertedData` hold them all, and a plan draws one.
+     */
+    versions?: ChartVersions & { sets: any[][] };
+    /**
+     * Rows shaped as the analysis shaped its own: static series folded, aggregated, dates converted.
+     * Rows holding several versions come back as the one the chart draws.
+     */
     shapeRows(rows: readonly Record<string, unknown>[]): any[];
 }
 
@@ -52,9 +61,11 @@ export function analyzeChart(
     getTemplateDef: (chartType: string) => ChartTemplateDef | undefined,
 ): ChartAnalysis {
     const chartType = input.chart_spec.chartType;
-    const versionFields = input.options?.versionFields ?? [];
+    const stated = chartVersions(input.chart_spec.encodings, input.data.values ?? []);
+    const versionFields = [...new Set([...(input.options?.versionFields ?? []), ...(stated ? [stated.field] : [])])];
+    const authoredEncodings = drawnEncodings(input.chart_spec.encodings);
     // The colour encoding's own `colors` and `mid` speak for its field in this chart.
-    const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, input.chart_spec.encodings as Record<string, unknown>);
+    const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, authoredEncodings as Record<string, unknown>);
     let template = authored;
 
     // ═══════════════════════════════════════════════════════════════════════
@@ -62,7 +73,7 @@ export function analyzeChart(
     // ═══════════════════════════════════════════════════════════════════════
     // Detect array-valued encodings (static series), validate, and fold data.
     const rawData = input.data.values ?? [];
-    const sortRepair = repairEncodingSorts(input.chart_spec.encodings, rawData);
+    const sortRepair = repairEncodingSorts(authoredEncodings, rawData);
     const warnings: ChartWarning[] = [...localeWarnings(input.options?.locale), ...sortRepair.warnings];
     const normalized = normalizeStaticSeries(
         sortRepair.encodings, rawData, semanticTypes, chartType,
@@ -234,9 +245,23 @@ export function analyzeChart(
         }
     }
 
+    const shaped = stated ? chartVersions({ version: { field: stated.field, initial: stated.drawn } }, data) : undefined;
+    const versions = stated && shaped && shaped.values.length > 1
+        ? {
+            ...stated,
+            values: shaped.values,
+            drawn: shaped.drawn,
+            sets: shaped.values.map((value) => {
+                const key = versionKey(value);
+                return convertedData.filter((_row, index) => data[index]?.[stated.field] != null && versionKey(data[index][stated.field]) === key);
+            }),
+        }
+        : undefined;
+
     return {
         data,
         convertedData,
+        ...(versions ? { versions } : {}),
         encodings,
         channelSemantics,
         template,
@@ -247,7 +272,11 @@ export function analyzeChart(
         templateMarkType,
         warnings,
         shapeRows: (rows) => convertTemporalData(
-            applyAggregation(encodings, normalizeStaticSeries(sortRepair.encodings, [...rows], semanticTypes, chartType).data, versionFields),
+            applyAggregation(
+                encodings,
+                normalizeStaticSeries(sortRepair.encodings, stated ? drawnVersionRows(rows, stated) : [...rows], semanticTypes, chartType).data,
+                versionFields,
+            ),
             semanticTypes,
         ),
     };
