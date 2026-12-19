@@ -109,12 +109,14 @@ export interface HeldUpdate {
     readonly reader?: ChartUpdate;
 }
 
-/** The axes a chart holds across the rows it steps through, and those it lets follow each step because the steps differ too far. */
+/** What a chart's measure axes do across its versions: those held, and those that follow each version because the versions differ too far. */
 export interface HeldAxes {
+    /** The chart's version field. */
+    version: string;
     held: readonly ('x' | 'y')[];
-    /** `version` names the chart's version field where its plan released the axis, not a control's steps. */
-    released: readonly { channel: 'x' | 'y'; field?: string; ratio: number; version?: string }[];
-    /** Whether the chart reads measures against scales of their own (a panel's, a table column's), which follow each step. */
+    /** `panel` names the facet panel, where each panel scales its own axis. */
+    released: readonly { channel: 'x' | 'y'; field?: string; ratio: number; panel?: string }[];
+    /** Whether the chart reads measures against scales of their own (a panel's, a table column's), which follow each version. */
     own: boolean;
 }
 
@@ -145,11 +147,8 @@ export interface InteractiveRenderer {
     getShownRows?(): readonly Record<string, unknown>[] | undefined;
     /** Holds the updates of the chart this one is built to replace, in their order, for the rows it is built for; `from` is the rows that chart showed. */
     takeHeldUpdates?(updates: readonly ChartUpdate[], from?: readonly Record<string, unknown>[]): Promise<readonly ChartUpdateResult[]>;
-    /**
-     * Rules the measure axes for every set of rows the chart steps through, so they hold from one
-     * step to the next; with none, each axis follows the rows it is sent again.
-     */
-    holdAxes?(frames: readonly (readonly Record<string, unknown>[])[] | undefined): HeldAxes;
+    /** On a chart that draws one version at a time: what its plan holds its measure axes to, and what it could not hold. */
+    versionAxes?(): HeldAxes | undefined;
     /** Shows the first paint of a chart that mounted in its empty state; resolves when it has. */
     reveal?(): Promise<void>;
     /**
@@ -171,7 +170,6 @@ export interface InteractiveRendererAdapter {
     /**
      * `reveal` mounts the chart in its empty state where its transition asks for a first paint; `renderer.reveal()` then shows it.
      * `rows` are the rows the chart first shows where a filter narrows the input's, so it is built for them.
-     * `frames` are the sets of rows a playing field steps through, whose measure axes the chart holds (see `holdAxes`).
      * `onRebuild` takes the rows the chart holds (the input's where undefined) once a change leaves
      * it rows it is not built for; the chart keeps what it drew, and the caller mounts one for those rows.
      * `size` is the room the chart lays out for, in place of the one it was first given.
@@ -183,7 +181,6 @@ export interface InteractiveRendererAdapter {
             reveal?: boolean;
             size?: { width?: number; height?: number };
             rows?: readonly Record<string, unknown>[];
-            frames?: readonly (readonly Record<string, unknown>[])[];
             onRebuild?(rows: readonly Record<string, unknown>[] | undefined): void;
         },
     ): Promise<InteractiveRenderer>;

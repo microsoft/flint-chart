@@ -7,7 +7,7 @@ import { brushX, isCanvasInteraction, navigate } from '../src/interactive/intera
 import type { CanvasInteractionDef, InteractionDef } from '../src/interactive/interactions';
 import { contextMenu, isContextMenu, menuSelection } from '../src/interactive/context-menu';
 
-/** Narrows a resolved definition to a canvas one; every preset but `filter-controls` and `playback` makes one. */
+/** Narrows a resolved definition to a canvas one; every preset but `filter-controls` makes one. */
 const asCanvas = (definition: InteractionDef): CanvasInteractionDef => {
     if (!isCanvasInteraction(definition)) throw new Error(`"${definition.id}" is an external interaction`);
     return definition;
@@ -23,7 +23,6 @@ const REQUIRED: Partial<Record<string, Record<string, unknown>>> = {
     'hover-group-focus': { groupBy: 'Country' },
     'linked-brush': { groupBy: 'Country' },
     'context-menu': { items: [{ id: 'chat', label: 'Send to chat' }] },
-    'playback': { field: 'Year' },
 };
 
 describe('interaction preset registry', () => {
@@ -58,7 +57,7 @@ describe('resolveInteractionSpec', () => {
         expect(resolveInteractionSpec({ interactions: [], defaults: false }).surface.defaults).toBe(false);
         expect(resolveInteractionSpec({ interactions: [], defaults: { legend: false } }).surface.defaults).toEqual({ legend: false });
         expect(() => resolveInteractionSpec({ interactions: [], defaults: { navigate: false } } as never))
-            .toThrow('interaction_spec.defaults must be true, false, or { tooltip?, legend? } of booleans.');
+            .toThrow('interaction_spec.defaults must be true, false, or { tooltip?, legend?, version? } of booleans.');
     });
 
     it('returns nothing for an absent spec', () => {
@@ -95,7 +94,7 @@ describe('resolveInteractionSpec', () => {
             expect(interactions).toHaveLength(1);
             expect(interactions[0].id).toBe(type);
             const created = interactions[0];
-            if ('external' in created) expect(['filter-controls', 'playback']).toContain(type);
+            if ('external' in created) expect(type).toBe('filter-controls');
             else expect(created.eventSource.type).toBeTruthy();
         }
     });

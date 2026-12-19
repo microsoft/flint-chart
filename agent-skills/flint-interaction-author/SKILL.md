@@ -78,8 +78,7 @@ supports, what each needs, its reset and every option.
 | **Reduce or rearrange** | | |
 | `legend-toggle` | Clicks a legend item; its series hides or returns. Hidden series are a setting and survive every reset. | Takes series out of view and brings them back, so the rest read without them. |
 | `drag-reorder` | Drags a discrete axis label to a new place; the categories reorder. | Lets the reader set the order of the categories. |
-| `filter-controls` | Picks values in controls beside the chart; the rows that fail are removed, or muted with `mode: "highlight"`. One control per listed field. | Switches the chart between subsets of a field it does not draw: a year, a group, a scenario. |
-| `playback` | Shows one value of a field at a time; a play and pause button steps through them on a timer, and a scrubber steps by hand. `field` is required; `interval` (ms per value), `loop`, `axes` (`shared` or `independent`). The chart mounts paused. | Plays a chart over a field it does not draw, whose values are versions of the same chart: a year, a scenario. |
+| `filter-controls` | Picks values in controls beside the chart; the rows that fail are removed, or muted with `mode: "highlight"`. One control per listed field. A field entry with `all: false` holds one value, and `play` adds a play and pause button that steps its values on a timer. The chart's version field (`chart_spec.encodings.version`) has such a row, playing, without being listed. | Lets the reader narrow the rows by a field the chart does not draw, or step and play the versions of a chart. |
 | **Mark for the reader** | | |
 | `click-annotate` | Clicks a mark; a note with its value pins to it. | Leaves the values of chosen marks written on the chart, where there is room beside them for a note. |
 | **Hand a gesture to the app** | | |
@@ -105,7 +104,7 @@ chart's own transition also takes `"reveal": true`, which animates the first
 paint (bars grow from their base, lines draw along their axis, dots grow where
 they stand, in the order the data has), or `"reveal": { "by": field }`, which
 brings that field's values in one group after another. Data that plays over
-time is the `playback` preset, an entry of its own. Panning and wheel zooming follow
+time is a version field, whose control plays (below). Panning and wheel zooming follow
 the pointer. A committed change of rows moves each element that is the same
 thing on both sides and fades the rest. The chart type names what an element
 is; a column whose semantic type names a thing (`ID`, `Name`, `Category`,
@@ -115,24 +114,31 @@ year), type that column as what it names, not as a plain string.
 
 **`filter-controls`.** It draws real controls beside the chart and changes the
 rows the chart shows, so it answers a request that names a field to filter by
-("filter by region", "one year at a time", "let me pick the group"), or a data
-column the chart does not encode whose values are versions of the same chart:
-a year in a snapshot scatter, a population group, a scenario. A field the
-chart already draws has its own preset: the colour field `legend-toggle`, a
-continuous axis `brush-x` or `navigate`, a category on an axis
-`click-highlight`; and the measure the chart plots is the chart. List `fields`
-explicitly, one or two, three at most: unlisted, the preset picks up to four
-categorical and temporal fields itself. One entry per chart. A fixed subset
-belongs in the data, and slices side by side are a facet in the
-`flint-chart-author` skill.
+("filter by region", "let me pick the group"). The chart draws every row until
+the reader narrows them. A field the chart already draws has its own preset:
+the colour field `legend-toggle`, a continuous axis `brush-x` or `navigate`, a
+category on an axis `click-highlight`; and the measure the chart plots is the
+chart. List `fields` explicitly, one or two, three at most: unlisted, the
+preset picks up to four categorical and temporal fields itself. One entry per
+chart. A fixed subset belongs in the data, and slices side by side are a facet
+in the `flint-chart-author` skill.
 
-**`playback`.** It answers "play it over the years", "animate over time", "step
-through the scenarios": `{ "type": "playback", "options": { "field": "Year" } }`.
-The field is one the chart does not encode, and the chart's encodings stay as
-they are; do not also list the field in `filter-controls`. It is dropped with a
-warning when the field is the x of a line or area chart, or has fewer than two
-values. On a backend that runs no interactions the chart draws every value at
-once, so aggregate or facet the data there instead.
+**Versions and play.** "One year at a time", "play it over the years",
+"animate over time", "step through the scenarios" are answered in `chart_spec`,
+by naming the field on the `version` channel:
+`"encodings": { "x": "Country", "y": "Output", "version": "Year" }`. The chart
+then draws one version at a time (the first, or
+`"version": { "field": "Year", "initial": 2012 }`), holds its measure axes
+across all of them (`"axes": "independent"` lets them follow each version),
+and, mounted, has a control that steps and plays them without any entry. The
+control is a row of `filter-controls`. List the field there only to set it:
+`{ "type": "filter-controls", "options": { "fields": [{ "field": "Year", "play": { "interval": 500, "loop": true } }] } }`
+(`"play": false` removes the play button), and `"defaults": { "version": false }`
+removes a row no entry lists. With other filter fields in the entry, the
+version row joins the same strip. The version field is on no other channel, so
+the x of a line is never a version. Prefer the channel to a filter with
+`"all": false`: the control looks the same, but only the channel makes a
+static image, another backend and the axes right.
 
 ### Conflicts
 

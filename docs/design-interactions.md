@@ -354,61 +354,101 @@ since an invented order would suggest a sequence the data does not have. `reveal
 states an order that is the author's: items that share a value arrive together, and the values
 follow the field's own order.
 
-### Playback
+### Versions and play
 
-Data played over time is not a kind of motion but a source of changes: a timer, as a click is
-one. It is behaviour, not what the chart is: the same `chart_spec` draws every value at once
-where no interaction runs, and one value at a time where one does. So playback is an entry of
-its own in `interaction_spec`, and the chart's encodings do not change for it:
+Some fields hold versions of one chart: each year, each scenario, is the same marks drawn again.
+Which field that is belongs to what the chart is, so `chart_spec` names it on a channel of its
+own:
 
 ```json
-{ "type": "playback", "options": { "field": "Year" } }
+"encodings": { "x": "Country", "y": "Output", "version": "Year" }
 ```
 
-The entry holds one value of its field at a time, and the chart compiles knowing that the field's
-values are versions of the same marks, so it never adds two of them together. Under the chart it
-draws a play and pause button and a control to step by hand: a scrubber where the values have an
-order (numbers, dates), otherwise the buttons or the list a filter field gets. The timer steps
-through the values in their own order, and each step commits as a reader's choice would. While
-it plays, a step moves linearly over `interval`, one second by default, so the chart never stops
-between values. A reader who touches the control pauses it, and it stops at the last value unless
-`loop` starts it over. `axes` says what holds across the values: `shared` plans the axes once for
-all of them, so a mark's position compares from one value to the next, and `independent` plans
-them for the value shown.
+The chart draws one version at a time: the first, or the one `initial` names
+(`"version": { "field": "Year", "initial": 2012 }`). The first is the earliest or the smallest
+where the values have an order (numbers, dates), else the first in the data. The versions are
+never added together, since each is drawn from its own rows. Every backend draws that one
+version, and so does a static image. The field is on no other channel: a year on a line's x is
+the line, not a version of it.
 
-Whether it is playing is state, so the spec does not hold it: a chart mounts paused, on the
-field's first value or on `initial`.
+Stepping through the versions is behaviour, so it lives in `interaction_spec`. Data played over
+time is not a kind of motion but a source of changes: a timer, as a click is one. The control is
+a row of `filter-controls` that always holds one value and plays: a play and pause button, and a
+control to step by hand, a scrubber where the values have an order, otherwise buttons or a list.
+A mounted chart with a version field has that row without an entry, as it has a tooltip; where a
+`filter-controls` entry is present the row joins its strip. Listing the field sets how its row
+plays, and `"defaults": { "version": false }` takes away a row no entry lists:
 
-An entry the chart cannot honour is dropped with a warning (§5): the data lacks the field or has
-one value of it, an earlier control already holds the field, or the field is the x of a line or
-an area, where one value leaves each series a single point. A backend that runs no interactions
-drops it with the rest, and its warning says that the chart then draws every value at once.
+```json
+{ "type": "filter-controls", "options": { "fields": ["Region", { "field": "Year", "play": { "interval": 500, "loop": true } }] } }
+```
 
-A chart that plays is planned once for everything it steps through, and again at each step for
-what that step alone shows:
+The timer steps through the versions in their order, and each step commits as a reader's choice
+would. While it plays, a step moves linearly over `interval`, one second by default, so the
+chart never stops between versions. A reader who touches the control pauses it, and it stops at
+the last version unless `loop` starts it over. Which version is on screen and whether it is
+playing are state, so no spec holds them: a chart mounts paused, on the version it draws first.
+
+| What | Where | Key |
+|---|---|---|
+| Which field holds the versions | `chart_spec` | `encodings.version` |
+| The version drawn first | `chart_spec` | `encodings.version.initial` |
+| Whether the measure axes hold across the versions | `chart_spec` | `encodings.version.axes` |
+| How the control plays, its label | `interaction_spec` | the field's entry in `filter-controls`: `play` (`interval`, `loop`), `label` |
+| Whether the control is there without an entry | `interaction_spec` | `defaults.version` |
+| The version on screen, whether it is playing | state | `getState()`, `dispatch(id, { field, value })` |
+
+One preset draws three kinds of row, and they differ in what the chart knows:
+
+| Row | Holds | Asked by | The chart without interactions |
+|---|---|---|---|
+| A filter | any subset, All included | a field listed in `filter-controls` | every row |
+| A one-value filter | exactly one value | `all: false`, or a field where All would draw the marks over each other; `play` adds the timer | every row |
+| The version row | exactly one version; it plays | `encodings.version` | one version, on axes held across them all |
+
+The control is the same in the last two. Only the version field makes a static image, another
+backend and the axes right, because no assembler reads `interaction_spec`. A highlight-mode
+filter keeps every row drawn, so it cannot hold the version field: an entry that lists it loses
+the field with a warning (§5). A backend that runs no interactions drops the controls with the
+rest; the chart stays on the version it draws first.
+
+A chart with a version field is planned once for all its versions, when it is compiled, and
+again for what each version alone shows:
 
 | Planned over | What |
 |---|---|
-| Every step | the span of each measure axis, x or y; the plot, where no band axis sizes it; colour scales; the title's fit and the room kept for furniture |
-| Each step | the bands of a category axis and their order; the marks |
+| Every version | the span of each measure axis, x or y; the plot, where no band axis sizes it; colour scales; the title's fit and the room kept for furniture |
+| Each version | the bands of a category axis and their order; the marks |
 
 Each scale is decided on its own, so a horizontal bar chart's x holds as a vertical one's y does,
-and a scatter holds both. The span is the union of the spans each step would be given alone (a
-stack's tallest total, not the sum over the steps), and the axis rounds and ticks that span by
-the rule it rounds any data with. A category axis follows each step, so a top ten stays ten bands
-while its members change.
+and a scatter holds both. The span is the union of the spans each version would be given alone
+(a stack's tallest total, not the sum over the versions), and the axis rounds and ticks that span
+by the rule it rounds any data with. A category axis follows each version, so a top ten stays ten
+bands while its members change.
 
-One axis cannot show steps that differ too far: where one step's largest value is a hundred times
-another's, the smaller step draws within two pixels of the baseline. Such a scale follows each
-step instead, and the chart reports it (`playback_axis_follows_steps`). `axes: 'independent'` on
-the entry asks for that on every measure axis. The author's choice is one for the chart;
-the data's test is per scale.
+One axis cannot show versions that differ too far: where one version's largest value is a hundred
+times another's, the smaller draws within two pixels of the baseline. Such a scale follows each
+version instead, and the chart reports it (`version_axis_follows`). `"axes": "independent"` on
+the version encoding asks for that on every measure axis. The author's choice is one for the
+chart; the data's test is per scale.
 
-Three things still follow each step. A time axis, and an axis the backend computes (a count, a
-binned or aggregated measure), read their span from the step's rows. A category axis's labels take
-the room the step's names need, so a longer name moves the plot's edge. Measures read against
-scales of their own (a facet's independent y, a Bar Table's columns, a sparkline) are not held,
-and the chart reports that (`playback_axes_not_held`). Only the Vega-Lite backend holds axes.
+Where each facet panel scales its own y (`independentYAxis`), each panel holds its own span across
+the versions: the panels still differ from one another, and none moves between versions. The
+hundredfold test runs for each panel, so one panel can follow while the others hold. The span is
+the panel's values in every version; the backend rounds it and sets the ticks, as it does for any
+panel that scales itself.
+
+A template that builds its own scales reads the same held spans. A Bar Table's bars end on the
+span of every version's rows as the table draws them, with the tail folded into "Others"; its
+share column is still each version's own. A Sparkline holds each strip on its own values, as a
+facet's panels do.
+
+Three things still follow each version. A time axis, and an axis the backend computes (a count, a
+binned or aggregated measure), read their span from the version's rows. A category axis's labels
+take the room the version's names need, so a longer name moves the plot's edge. An axis that reads a
+scale the plan does not hold (a second layer's, a template's own) is not held, and the chart
+reports that (`version_axes_not_held`). Only the Vega-Lite backend holds
+axes; the others draw the one version on axes planned for it.
 
 ### What decides it
 
@@ -417,8 +457,8 @@ and the chart reports that (`playback_axes_not_held`). Only the Vega-Lite backen
 | The data's semantic types | which fields name an element; whether a field gives an order of arrival (a date, a rank, a bin) |
 | What a mark draws | how a first paint builds it (an index, an extent, a size) |
 | The chart type | the identity fields; the channel a mark draws its value along; a polar origin |
-| The spec | `transition` (whether, how long, which easing); `reveal` and `reveal.by`; a `playback` entry (`field`, `interval`, `loop`, `axes`) |
-| The rows a playing field steps through | the span each measure axis holds; whether a scale's steps differ too far to share one |
+| The spec | `transition` (whether, how long, which easing); `reveal` and `reveal.by`; `encodings.version` (`field`, `initial`, `axes`) and `play` on its `filter-controls` row (`interval`, `loop`) |
+| The rows of every version | the span each measure axis holds; whether a scale's versions differ too far to share one |
 
 A field whose type is unknown takes the safe choice: its items arrive together.
 

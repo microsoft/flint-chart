@@ -4,7 +4,6 @@ import { normalizeInteractions, type InteractionDef } from '../interactions';
 import type { BuildInteractiveChartOptions } from '../types';
 import { resolveInteractionSpec } from './resolve';
 import { validateTransition } from '../transition';
-import { interactionsIgnoredMessage, playedFields } from '../playback';
 
 export interface ComposedInteractiveOptions {
     /** Spec interactions first, then the code's, with no id shared between the two. */
@@ -56,7 +55,7 @@ export function composeInteractiveOptions(input: ComposeInput, options: ComposeO
         warnings.push({
             severity: code.length > 0 ? 'warning' : 'info',
             code: 'interactions_ignored',
-            message: interactionsIgnoredMessage(options.backend, playedFields([...specInteractions, ...code]).map((entry) => entry.field)),
+            message: `Interactions are ignored: backend "${options.backend}" does not run interactions, so the chart renders static.`,
         });
         specInteractions = [];
         code = [];

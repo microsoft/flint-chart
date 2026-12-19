@@ -2,7 +2,7 @@ import type { ChartAssemblyInput } from '../core/types';
 import { isCanvasInteraction } from './interactions';
 import { enclosuresOfUpdates, notesOfUpdates, referenceLabelsOfUpdates, referencesOfUpdates, regionsOfUpdates } from './presentation/annotation';
 import { composeInteractiveOptions } from './spec/compose';
-import { admitPlayback } from './playback';
+import { admitVersionControl } from './version-control';
 import { mountInteractiveChartSurface } from './surface';
 import type {
     BuildInteractiveChartOptions,
@@ -57,7 +57,7 @@ export function mountChartWith(
     // The spec and the code are two sources of one configuration; the spec comes first.
     const { updates, assistedTargeting, keyboardTargeting, transition, defaults, ...composed } =
         composeInteractiveOptions(input, options);
-    const played = admitPlayback(input, composed.interactions);
+    const played = backend === 'vegalite' ? admitVersionControl(input, composed.interactions, defaults) : { admitted: composed.interactions, warnings: [] };
     const interactions = played.admitted;
     const warnings = [...composed.warnings, ...played.warnings];
     // The spec's updates are applied here, after the chart is drawn: the chart is drawn without them.

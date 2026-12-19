@@ -381,7 +381,7 @@ describe('playing a field', () => {
         expect(shown).toEqual([2]);
     });
 
-    it('is not something a filter field asks for: playback has its own entry', () => {
+    it('is off for a field that holds one value until the entry asks for it', () => {
         const input = {
             data: { values: [{ Year: 2000, Country: 'A', Value: 1 }, { Year: 2005, Country: 'A', Value: 2 }] },
             semantic_types: { Year: 'Year', Country: 'Country', Value: 'Amount' },

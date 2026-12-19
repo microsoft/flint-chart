@@ -584,6 +584,22 @@ function renderInline(
     // Many values without an order, one at a time: the chip opens a searchable list.
     return false;
 }
+/** The row above or below the chart that holds every strip placed there, one under the other. */
+function stripSide(root: HTMLElement, placement: ResolvedFilterPlacement): HTMLElement {
+    const held = [...root.children].find((child): child is HTMLElement =>
+        child instanceof HTMLElement && child.dataset.flintFilterSide === placement);
+    if (held) return held;
+    const side = document.createElement('div');
+    side.dataset.flintFilterSide = placement;
+    applyStyles(side, {
+        display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', rowGap: '6px',
+        // Zero width with a full minimum fills the chart's column without widening it.
+        gridColumn: '1 / -1', gridRow: placement === 'top' ? '1' : '3', width: '0', minWidth: '100%',
+    });
+    root.append(side);
+    return side;
+}
+
 /**
  * Draws one filter-controls definition's controls. Above or below the chart, each field is
  * a row of its own whose control works in one click or drag; in a narrow host one button
@@ -597,11 +613,7 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
     strip.dataset.flintFilterPlacement = placement;
     strip.setAttribute('role', 'group');
     strip.setAttribute('aria-label', options.label ?? 'Filters');
-    applyStyles(strip, {
-        position: 'relative', fontSize: '12px', lineHeight: '18px', color: TEXT, boxSizing: 'border-box',
-        // Zero width with a full minimum fills the chart's column without widening it.
-        gridColumn: '1 / -1', gridRow: placement === 'top' ? '1' : '3', width: '0', minWidth: '100%',
-    });
+    applyStyles(strip, { position: 'relative', fontSize: '12px', lineHeight: '18px', color: TEXT, boxSizing: 'border-box', minWidth: '0' });
     applyStyles(strip, {
         display: 'grid', gridTemplateColumns: 'max-content minmax(0, 1fr)',
         alignItems: 'center', columnGap: '10px', rowGap: '6px',
@@ -795,7 +807,8 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
     strip.addEventListener('keydown', onKeyDown);
     const unsubscribe = runtime.subscribe(render);
     render();
-    root.append(strip);
+    const side = stripSide(root, placement);
+    side.append(strip);
     // Beside a narrow chart a label column would squeeze the controls, so each label goes above its own.
     if (strip.clientWidth > 0 && strip.clientWidth < STACKED_WIDTH) {
         applyStyles(strip, { gridTemplateColumns: 'minmax(0, 1fr)', rowGap: '2px' });
@@ -810,6 +823,7 @@ export function mountFilterStrip(options: FilterStripOptions): MountedFilterStri
             unsubscribe();
             document.removeEventListener('pointerdown', onPointerDown, true);
             strip.remove();
+            if (side.childElementCount === 0) side.remove();
         },
     };
 }

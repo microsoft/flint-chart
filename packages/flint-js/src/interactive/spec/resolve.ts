@@ -53,8 +53,8 @@ export function resolveInteractionSpec(spec: InteractionSpec | undefined): Resol
     const defaults = spec.defaults;
     if (defaults !== undefined && typeof defaults !== 'boolean' && !(defaults && typeof defaults === 'object'
         && !Array.isArray(defaults) && Object.entries(defaults).every(([key, value]) =>
-            ['tooltip', 'legend'].includes(key) && typeof value === 'boolean'))) {
-        throw new Error('interaction_spec.defaults must be true, false, or { tooltip?, legend? } of booleans.');
+            ['tooltip', 'legend', 'version'].includes(key) && typeof value === 'boolean'))) {
+        throw new Error('interaction_spec.defaults must be true, false, or { tooltip?, legend?, version? } of booleans.');
     }
     if (!Array.isArray(spec.interactions)) {
         throw new Error('interaction_spec.interactions must be an array of preset entries.');

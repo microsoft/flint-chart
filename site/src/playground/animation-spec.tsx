@@ -19,7 +19,7 @@ const input = {
   chart_spec: {
     chartType: 'Bar Chart',
     title: 'Output by country (illustrative)',
-    encodings: { x: 'Country', y: 'Output', color: 'Region' },
+    encodings: { x: 'Country', y: 'Output', color: 'Region', version: 'Year' },
     baseSize: { width: 340, height: 210 },
   },
   theme_spec: 'economist',
@@ -28,7 +28,6 @@ const input = {
     interactions: [
       { type: 'click-highlight' },
       { type: 'legend-toggle', options: { transition: false } },
-      { type: 'playback', options: { field: 'Year' } },
     ],
   },
 };
@@ -40,7 +39,8 @@ const shown = stringify({ ...input, data: { values: '__rows__' } }, { maxLength:
 const KEYS: readonly [string, string, string][] = [
   ['interaction_spec.transition', 'How every committed change animates. reveal animates the first paint; reveal.by orders it by a field.', '300 ms, ease-in-out, no first-paint animation'],
   ['options.transition on an interaction', 'Overrides the chart\'s for that interaction\'s changes (duration and easing only).', 'The chart\'s transition'],
-  ['a playback entry', 'Shows one value of its field at a time; a play and pause button steps the values and a scrubber steps by hand.', 'Every value at once'],
+  ['chart_spec.encodings.version', 'Names the field whose values are versions of the chart: it draws one at a time, on measure axes that hold across them. A mounted chart gets a control that steps and plays them.', 'Every row is drawn at once'],
+  ['play on the field in filter-controls', 'Sets how the control plays: interval, loop.', 'One second a version, no loop'],
 ];
 
 /** One whole input with every animation key in it, beside the chart that input mounts. */

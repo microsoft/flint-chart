@@ -63,6 +63,7 @@ import { declaredInteractionCapabilities, type InteractionCapability } from '../
 import { analysisReadsProperty, analyzeChart, type ChartAnalysis } from '../core/analyze';
 import { planLayout, type BackendLayoutProfile, type HeldExtents, type LayoutPlan, type PlanContext } from '../core/plan';
 import { versionKey } from '../core/versions';
+import { holdPanelSpans } from './held-ends';
 import { givesOrder, namesElement } from '../core/type-registry';
 import { chartTable, type ChartTable } from '../core/chart-table';
 import { groupDodge } from '../core/band-dodge';
@@ -463,6 +464,7 @@ function instantiateVegaLite(
         layout: layoutResult,
         plot: plan.plot,
         ...(plan.laidOutViews ? { views: plan.laidOutViews } : {}),
+        ...(heldByPlan(plan) ? { held: heldByPlan(plan) } : {}),
         table: values,
         fullTable: plan.rowsInView,
         resolvedEncodings,
@@ -560,6 +562,7 @@ export function buildVegaLite(input: ChartAssemblyInput, prepared: VegaLitePrepa
         if (!vgObj.resolve) vgObj.resolve = {};
         if (!vgObj.resolve.scale) vgObj.resolve.scale = {};
         vgObj.resolve.scale.y = "independent";
+        holdPanelSpans(vgObj, vgObj, plan.versionAxes?.panels);
     }
 
     if (addTooltipsOpt) {
@@ -1144,6 +1147,20 @@ export interface VegaLiteSession {
      * the encodings ask, temporal values converted. A change of rows swaps these into the chart.
      */
     shapeRows(rows: readonly Record<string, unknown>[]): Record<string, unknown>[];
+}
+
+export { PANEL_Y_SPANS } from './held-ends';
+
+/** The spans a plan holds across the chart's versions, as a template that builds its own scales reads them. */
+function heldByPlan(plan: LayoutPlan): InstantiateContext['held'] {
+    const extents: Partial<Record<'x' | 'y', readonly [number, number]>> = {};
+    for (const channel of ['x', 'y'] as const) {
+        const domain = plan.domains[channel];
+        if (domain?.held && domain.extent) extents[channel] = domain.extent;
+    }
+    const panels = plan.versionAxes?.panels;
+    if (Object.keys(extents).length === 0 && !panels) return undefined;
+    return { extents, ...(panels ? { panels: { field: panels.field, y: panels.y } } : {}) };
 }
 
 /**

@@ -3,8 +3,6 @@ import { assembleChartjs } from '../src/chartjs/assemble';
 import { assembleECharts } from '../src/echarts/assemble';
 import { assemblePlotly } from '../src/plotly/assemble';
 import { chartVersions, drawnVersionInput } from '../src/core/versions';
-import { describeControls, versionFieldsOf } from '../src/interactive/filter-controls';
-import { playback } from '../src/interactive/playback';
 import { validateChartInput } from '../src/validate';
 import { assembleVegaLite, openVegaLiteSession, vegaLiteStages } from '../src/vegalite/assemble';
 import type { ChartAssemblyInput } from '../src/core/types';
@@ -141,7 +139,6 @@ describe('a chart with a version field, drawn by the other backends', () => {
         const input = drawnVersionInput(chart());
         expect(input.chart_spec.encodings).toEqual({ x: 'Country', y: 'Output' });
         expect(input.data.values).toHaveLength(3);
-        expect(input.options?.versionFields).toEqual(['Year']);
     });
 });
 
@@ -164,14 +161,5 @@ describe('checking a version encoding', () => {
         expect(check({ field: 'Year', axes: 'free' })).toThrow('chart_spec.encodings.version.axes must be "shared" or "independent"');
         expect(check({ field: 'Year', initial: 1999 })).toThrow('chart_spec.encodings.version.initial 1999 is not a value of "Year"');
         expect(check('Month')).toThrow('chart_spec.encodings.version.field "Month" does not exist in data.values');
-    });
-});
-
-describe('a control on the field the channel names', () => {
-    it('holds one value of it, as a field the chart needs to tell its rows apart', () => {
-        const definition = playback({ field: 'Year' });
-        const [descriptor] = describeControls(chart(), definition, [definition]);
-        expect(descriptor).toMatchObject({ field: 'Year', required: true });
-        expect(versionFieldsOf(chart(), [definition])).toEqual(['Year']);
     });
 });

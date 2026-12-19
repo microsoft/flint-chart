@@ -29,7 +29,7 @@ import { resolveEncodingSort } from '../core/resolve-semantics';
 import { assembleVegaLite } from '../vegalite/assemble';
 import { resolveInteractionSpec } from '../interactive/spec/resolve';
 import { admitInteractions } from '../interactive/spec/admission';
-import { admitPlayback, interactionsIgnoredMessage } from '../interactive/playback';
+import { admitVersionControl } from '../interactive/version-control';
 import { isCanvasInteraction, type CanvasInteractionDef } from '../interactive/interactions';
 import type { ChartUpdate } from '../core/interaction-contracts';
 import { checkUpdates, updateShapeErrors, type UpdateCheck } from './updates';
@@ -363,15 +363,6 @@ export function assembleForBackend(
     return { spec, warnings, width, height };
 }
 
-/** The fields a spec's playback entries name, read without resolving the spec. */
-function playedFieldsOfSpec(spec: ChartAssemblyInput['interaction_spec']): string[] {
-    const entries: readonly unknown[] = Array.isArray(spec?.interactions) ? spec.interactions : [];
-    return entries.flatMap((entry) => {
-        const { type, options } = (entry ?? {}) as { type?: unknown; options?: { field?: unknown } };
-        return type === 'playback' && typeof options?.field === 'string' ? [options.field] : [];
-    });
-}
-
 /** The interactions the mount would admit, and the warnings `interaction_spec` would produce. */
 function admitSpecInteractions(
     input: ChartAssemblyInput,
@@ -385,7 +376,7 @@ function admitSpecInteractions(
             warnings: [{
                 severity: 'info',
                 code: 'interactions_ignored',
-                message: interactionsIgnoredMessage(backend, playedFieldsOfSpec(input.interaction_spec)),
+                message: `Interactions are ignored: backend "${backend}" does not run interactions, so the chart renders static.`,
             }],
         };
     }
@@ -393,7 +384,7 @@ function admitSpecInteractions(
         const resolved = resolveInteractionSpec(input.interaction_spec);
         const { _interactionSemantics: plan } = assembled as { _interactionSemantics: Parameters<typeof admitInteractions>[0] };
         const admission = admitInteractions(plan, resolved.interactions.filter(isCanvasInteraction));
-        const played = admitPlayback(input, resolved.interactions);
+        const played = admitVersionControl(input, resolved.interactions, resolved.surface.defaults);
         return { admitted: admission.admitted, warnings: [...admission.warnings, ...played.warnings] };
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

@@ -8,10 +8,9 @@ import { createChangeFilter } from '../interactive/chart-state';
 import { currentFilters, isFilterControls } from '../interactive/filter-controls';
 import { createFloatingPanel } from '../interactive/floating-panel';
 import { isCanvasInteraction, type ChartState, type InteractionContext, type InteractionDef } from '../interactive/interactions';
-import type { ChartTransition, HeldAxes, InteractiveRendererAdapter, TargetFeedbackOptions, ViewportState } from '../interactive/types';
+import type { ChartTransition, InteractiveRendererAdapter, TargetFeedbackOptions, ViewportState } from '../interactive/types';
 import { revealOf, transitionDuration } from '../interactive/transition';
-import { openVegaLiteSession, type Replanned, type VegaLiteSession } from './assemble';
-import { heldAxisExtents, heldSpansOf } from '../core/held-axes';
+import { PANEL_Y_SPANS, openVegaLiteSession, type Replanned, type VegaLiteSession } from './assemble';
 import { versionEncoding } from '../core/versions';
 import type { HeldExtents } from '../core/plan';
 import { canvasFurnitureMarkup, readCanvasFurniture, readCanvasPatterns, type CanvasPattern } from './canvas-furniture';
@@ -401,13 +400,23 @@ export function bindPlannedEnds(vegaSpec: any): void {
     }
 }
 
-/** Whether an axis reads a continuous scale other than the chart's own x and y: a panel's, a table column's, a second layer's. */
+const panelHeld = (scale: any): boolean => typeof scale.domainMax?.signal === 'string' && scale.domainMax.signal.includes(PANEL_Y_SPANS);
+
+/** Whether a facet panel's scale ends on the span the plan holds for it. */
+function holdsPanels(vegaSpec: any): boolean {
+    const visit = (scope: any): boolean => (scope.scales ?? []).some(panelHeld)
+        || (scope.marks ?? []).some((mark: any) => mark.type === 'group' && visit(mark));
+    return visit(vegaSpec);
+}
+
+/** Whether an axis reads a continuous scale that follows the rows and is not the chart's own x or y: a panel's with no held span, a table column's, a second layer's. */
 function readsOwnScales(vegaSpec: any): boolean {
     const read = new Set<string>();
     const own: string[] = [];
     const visit = (scope: any, root: boolean): void => {
         for (const axis of scope.axes ?? []) read.add(axis.scale);
         for (const scale of scope.scales ?? []) {
+            if (panelHeld(scale)) continue;
             if (CONTINUOUS_TYPES.has(scale.type ?? 'linear') && !(root && (scale.name === 'x' || scale.name === 'y'))) own.push(scale.name);
         }
         for (const mark of scope.marks ?? []) if (mark.type === 'group') visit(mark, false);
@@ -661,32 +670,12 @@ export function createVegaInteractiveRenderer(
             const firstInput = viewports.length > 0 ? windowedInput(mountedInput, viewports, {}) : mountedInput;
             const windowedSession = viewports.length > 0 ? openVegaLiteSession(firstInput) : undefined;
             const firstRows = windowedSession ? undefined : mountOptions?.rows;
-            let heldExtents: HeldExtents | undefined;
-            let releasedAxes: { channel: 'x' | 'y'; ratio: number }[] = [];
-            let heldFrames: readonly (readonly Record<string, unknown>[])[] | undefined;
-            let heldOutcome: HeldAxes | undefined;
-            const holdFrames = (frames: readonly (readonly Record<string, unknown>[])[] | undefined): boolean => {
-                if (frames === heldFrames) return false;
-                heldFrames = frames;
-                heldOutcome = undefined;
-                const found = frames && frames.length > 1 && !windowedSession
-                    ? heldAxisExtents(frames.map((rows) => heldSpansOf(session.replan({ rows }).plan)))
-                    : undefined;
-                const next = found && Object.keys(found.extents).length > 0 ? found.extents : undefined;
-                releasedAxes = found?.released ?? [];
-                if (JSON.stringify(next) === JSON.stringify(heldExtents)) return false;
-                heldExtents = next;
-                return true;
-            };
-            holdFrames(mountOptions?.frames);
             const planned = windowedSession ? undefined : session.plan.versionAxes;
             const plannedExtents = planned && Object.keys(planned.extents).length > 0 ? planned.extents : undefined;
-            // A plot no band axis sizes holds with the axes; one a band axis sizes follows the bands each step draws.
+            // A plot no band axis sizes holds with the axes; one a band axis sizes follows the bands each version draws.
             const bandSized = [assembled.width, assembled.height, assembled.spec?.width, assembled.spec?.height].some((size) => size && typeof size === 'object');
-            const held = (): { extents?: HeldExtents; pinPlot?: boolean } => {
-                const extents = heldExtents ?? plannedExtents;
-                return extents ? { extents, ...(bandSized ? {} : { pinPlot: true }) } : {};
-            };
+            const held = (): { extents?: HeldExtents; pinPlot?: boolean } =>
+                plannedExtents ? { extents: plannedExtents, ...(bandSized ? {} : { pinPlot: true }) } : {};
             const drawn: Replanned = windowedSession ?? (firstRows ? session.replan({ rows: firstRows, ...held() }) : session);
             const shapeRows = (windowedSession ?? session).shapeRows;
             const vlSpec = drawn.spec;
@@ -695,8 +684,8 @@ export function createVegaInteractiveRenderer(
             let currentPlot = viewports.length > 0 ? undefined : drawn.plot;
             // The plot the mounted chart draws, and what a filter's re-planned rows set, by those rows.
             let framePlot = drawn.plot;
-            let stepsFor = new WeakMap<readonly Record<string, unknown>[], Record<string, number>>();
-            let plotFor = new WeakMap<readonly Record<string, unknown>[], { width: number; height: number } | undefined>();
+            const stepsFor = new WeakMap<readonly Record<string, unknown>[], Record<string, number>>();
+            const plotFor = new WeakMap<readonly Record<string, unknown>[], { width: number; height: number } | undefined>();
             let filteredRows: readonly Record<string, unknown>[] | undefined = firstRows;
             /** The rows the axis ends were last planned for, so a new room plans them again. */
             let endsRows: readonly Record<string, unknown>[] | undefined;
@@ -1069,25 +1058,22 @@ export function createVegaInteractiveRenderer(
                     return interactionController?.getInteractionContext() ?? fallbackContext();
                 },
                 ...(interactionPlan?.rebuildsFor ? { plansRows: true as const } : {}),
-                holdAxes(frames) {
-                    if (holdFrames(frames)) {
-                        replans = new WeakMap();
-                        stepsFor = new WeakMap();
-                        plotFor = new WeakMap();
-                    }
-                    if (heldOutcome) return heldOutcome;
-                    const probe = heldExtents && frames?.[0] ? session.replan({ rows: frames[0], ...held() }).plan.domains
-                        : plannedExtents ? session.plan.domains : {};
+                versionAxes() {
+                    const version = versionEncoding(input.chart_spec.encodings)?.field;
+                    if (!planned || !version) return undefined;
                     const ends = Object.keys(plannedEnds(vegaSpec));
                     const bound = (channel: 'x' | 'y') => ends.some((name) => name.startsWith(`${PLANNED_ENDS}${channel}_`));
-                    const asked = (['x', 'y'] as const).filter((channel) => probe[channel]?.held);
-                    return heldOutcome = {
-                        held: asked.filter(bound),
+                    const asked = (['x', 'y'] as const).filter((channel) => session.plan.domains[channel]?.held);
+                    const panels = holdsPanels(vegaSpec) ? planned.panels : undefined;
+                    const yField = interactionPlan?.axisFields?.y?.field;
+                    return {
+                        version,
+                        held: [...asked.filter(bound), ...(panels && Object.keys(panels.y).length > 0 ? ['y' as const] : [])],
                         released: [
-                            ...releasedAxes.map((entry) => ({ ...entry })),
-                            ...(planned?.released ?? []).map((entry) => ({ ...entry, version: versionEncoding(input.chart_spec.encodings)?.field })),
-                        ].map((entry) => ({ ...entry, field: interactionPlan?.axisFields?.[entry.channel]?.field })),
-                        own: (Boolean(frames && frames.length > 1) || Boolean(planned)) && (readsOwnScales(vegaSpec) || asked.some((channel) => !bound(channel))),
+                            ...planned.released.map((entry) => ({ ...entry, field: interactionPlan?.axisFields?.[entry.channel]?.field })),
+                            ...(panels?.released ?? []).map((entry) => ({ channel: 'y' as const, field: yField, ratio: entry.ratio, panel: entry.panel })),
+                        ],
+                        own: readsOwnScales(vegaSpec) || asked.some((channel) => !bound(channel)),
                     };
                 },
                 reveal() {

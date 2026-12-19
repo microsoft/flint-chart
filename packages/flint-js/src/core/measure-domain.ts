@@ -59,6 +59,7 @@ export function measureExtent(inputs: ExtentInputs): [number, number] | undefine
         if (Number.isFinite(value)) { lo = Math.min(lo, value); hi = Math.max(hi, value); }
     };
     if (axis.extent) return axis.extent;
+    if (axis.extentOf) return axis.extentOf(rows);
     if (axis.fitted) return undefined;
     if (axis.derived === 'cumulative-share' || stack === 'normalized') { take(0); take(1); }
     else if (axis.derived || stack === 'centered') return undefined;

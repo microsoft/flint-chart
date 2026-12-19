@@ -620,6 +620,14 @@ export interface InstantiateContext {
     views?: ViewNode;
     /** How wide text is in the family the chart's text is set in, as the plan measures it. */
     measureText?: FamilyMeasure;
+    /**
+     * The spans the plan holds across the chart's versions, for a template that builds its own
+     * scales: a measure axis's, and each panel's where the panels scale their own y.
+     */
+    held?: {
+        extents: Partial<Record<'x' | 'y', readonly [number, number]>>;
+        panels?: { field: string; y: Record<string, readonly [number, number]> };
+    };
 
     /** The data table (array of row objects, post-overflow filtering) */
     table: any[];
@@ -1723,12 +1731,6 @@ export interface AssembleOptions {
      * decides whether they show.
      */
     liveLayoutSignal?: string;
-    /**
-     * Fields whose values are versions of the same marks beside the `version` channel's, so rows of
-     * different versions are never aggregated together. Set by the interactive renderer when a
-     * control shows one value of a field at a time.
-     */
-    versionFields?: readonly string[];
     /**
      * Fraction of each step reserved for inter-category padding (0–1).
      * VL pads *inside* the step (band = step × (1 − padding)), so this

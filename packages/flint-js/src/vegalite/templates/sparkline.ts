@@ -12,6 +12,7 @@ import {
     resolveSeriesTarget,
 } from '../../core/interaction-semantics';
 import { formatSpecToVegaExpr } from '../format';
+import { heldEnds, holdPanelSpans } from '../held-ends';
 import { interpolateConfigProperty, applyInterpolate } from './line';
 import {
     annotationCandidates,
@@ -228,7 +229,14 @@ export const sparklineDef: ChartTemplateDef = {
         const structure = { ...skeletonStructure(sparklineDef.template, ctx), keys: [] };
         if (!ctx.channelSemantics.x?.field || !ctx.channelSemantics.y?.field) return structure;
         const baseline = (ctx.chartProperties?.baseline as string) ?? 'mean';
-        return { ...structure, marks: ['text', 'line', ...(baseline !== 'none' ? ['rule'] : [])], axisTitles: { x: null, y: null } };
+        const series = ctx.channelSemantics.row?.field;
+        return {
+            ...structure,
+            // A strip fits its own values, and reaches zero only where the zero line is drawn.
+            ...(structure.y ? { y: { ...structure.y, baseline: baseline === 'zero' ? 'zero' as const : 'data' as const, ...(series ? { perPanel: series } : {}) } } : {}),
+            marks: ['text', 'line', ...(baseline !== 'none' ? ['rule'] : [])],
+            axisTitles: { x: null, y: null },
+        };
     },
     interactionSupport: {
         elements: true,
@@ -317,7 +325,6 @@ export const sparklineDef: ChartTemplateDef = {
         const avgTitle = useMedian ? 'Median' : 'Average';
 
         const catData = regions.map(r => ({ [facetField]: r }));
-        const avgData = regions.map(r => ({ [facetField]: r, flintSparkAvg: aggOf(r) }));
         const valueFmt = ctx.channelSemantics?.y?.format;
         const avgTransforms: any[] = [];
         let avgTextEncoding: any = { field: 'flintSparkAvg', type: 'quantitative', format: '.3~s' };
@@ -338,7 +345,7 @@ export const sparklineDef: ChartTemplateDef = {
         // height and pack tighter as the series count grows.
         const planned = plannedSizes(ctx.views);
         const { stripH, catW, avgW, trendW, gap } = planned ?? sparklineSizes({
-            regions, averages: avgData.map((d) => d.flintSparkAvg), categoryTitle, avgTitle, valueFmt,
+            regions, averages: regions.map(aggOf), categoryTitle, avgTitle, valueFmt,
             canvas: ctx.canvasSize ?? { width: 480, height: 320 }, trendWidth: ctx.chartProperties?.trendWidth,
             measure: ctx.measureText,
         });
@@ -354,7 +361,7 @@ export const sparklineDef: ChartTemplateDef = {
         // the trend column would drift out of step with its labels. Keeping the
         // trace off the edges holds every column on the same row pitch.
         const Y_INSET = 2;
-        const trendYScale = { range: [stripH - Y_INSET, Y_INSET] };
+        const trendYScale = { range: [stripH - Y_INSET, Y_INSET], zero: baseline === 'zero' };
 
         // ── Trend panel layers: the line plus an optional dashed reference.
         const layers: any[] = [{
@@ -404,8 +411,16 @@ export const sparklineDef: ChartTemplateDef = {
             resolve: { scale: { y: 'independent' } },
             title: { text: trendTitle, anchor: 'middle', ...HEADER_STYLE },
         };
+        if (regionField) holdPanelSpans(spec, trendPanel, ctx.held?.panels, { zero: baseline === 'zero' });
+        else if (ctx.held?.extents.y) {
+            const [low, high] = ctx.held.extents.y;
+            const line = layers[0].encoding.y;
+            line.scale = { ...line.scale, ...heldEnds(spec, 'y', baseline === 'zero' ? [Math.min(0, low), Math.max(0, high)] : [low, high]) };
+        }
+        // Read from the trend's own rows, so the column follows the rows the chart is sent.
         const avgPanel = {
-            data: { values: avgData },
+            data: { values: trendData },
+            transform: [{ aggregate: [{ op: useMedian ? 'median' : 'mean', field: yField, as: 'flintSparkAvg' }], groupby: [facetField] }],
             facet: { row: facetRow },
             spec: {
                 width: avgW, height: stripH,

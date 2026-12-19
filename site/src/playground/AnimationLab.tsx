@@ -9,7 +9,7 @@ import {
   type InteractionDef,
   type InteractiveChartSurface,
 } from 'flint-chart/interactive';
-import { Case, chart, versionPicker, versions, where, type Renderer } from './animation-case';
+import { Case, chart, versioned, versions, where, type Renderer } from './animation-case';
 import { BespokeCases, ChartTypeGallery, IdentityCases } from './animation-gallery';
 import { MorphCases } from './animation-morph';
 import { UpdateCases, UpdateFlow } from './animation-updates';
@@ -17,7 +17,7 @@ import { SenateMorphLab } from './SenateMorphLab';
 import { AnimationTabs, type AnimationView } from './AnimationTabs';
 import { InterruptAndRepeat, LinkedPair, OpeningTour, PieToBars, WithAndWithout } from './animation-showcase';
 import { PlaybackCase, RevealCases } from './animation-reveal';
-import { PlaybackAxesExamples, PlaybackChannelExamples, PlaybackControlExamples, PlaybackDesign, PlaybackLimitExamples } from './animation-playback';
+import { PlaybackAxesExamples, PlaybackChannelExamples, PlaybackControlExamples, PlaybackDesign, PlaybackLimitExamples, PlaybackTogetherExamples } from './animation-playback';
 import './click-focus-lab.css';
 import './interaction-candidates.css';
 import './overflow-viewport-lab.css';
@@ -76,7 +76,7 @@ const HEADINGS: Record<Exclude<AnimationView, 'design'>, { title: string; lede: 
   },
   playback: {
     title: 'Animation: playback',
-    lede: 'A playback entry in interaction_spec steps one field\'s values on a timer. The design, the spec, then live charts, each mounted from the entry printed above it.',
+    lede: 'encodings.version in chart_spec names the field whose values are versions of the chart; a filter-controls row steps and plays them. The design, the spec, then live charts, each mounted from the keys printed above it.',
   },
   'chart-change': {
     title: 'Animation: chart to chart',
@@ -98,7 +98,7 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
   const [galleryTheme, setGalleryTheme] = useState<string | undefined>(undefined);
 
   const inputs = useMemo(() => ({
-    stack: chart('Stacked Bar Chart', 'Sales by quarter and region', versions('Year', [['2024', stackRows(2024)], ['2025', stackRows(2025)]]), { Year: 'Category', Quarter: 'Category', Region: 'Category', Sales: 'Quantity' }, { x: 'Quarter', y: 'Sales', color: 'Region' }),
+    stack: versioned(chart('Stacked Bar Chart', 'Sales by quarter and region', versions('Year', [['2024', stackRows(2024)], ['2025', stackRows(2025)]]), { Year: 'Category', Quarter: 'Category', Region: 'Category', Sales: 'Quantity' }, { x: 'Quarter', y: 'Sales', color: 'Region' }), 'Year'),
     size: chart('Bar Chart', 'Units by product', skuRows(4), { Product: 'Category', Units: 'Count' }, { x: 'Product', y: 'Units' }),
     scatter: chart('Scatter Plot', 'Income and lifespan (illustrative)', countryRows(2000), { Country: 'Category', 'GDP per person ($k)': 'Quantity', 'Life expectancy': 'Quantity' }, { x: 'GDP per person ($k)', y: 'Life expectancy', color: 'Country' }),
     grouped: chart('Grouped Bar Chart', 'Sales by quarter and region', stackRows(2024), { Quarter: 'Category', Region: 'Category', Sales: 'Quantity' }, { x: 'Quarter', y: 'Sales', group: 'Region' }),
@@ -107,7 +107,7 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
     story: chart('Bar Chart', 'Sales by region', REGIONS, { Region: 'Category', Sales: 'Quantity' }, { x: 'Region', y: 'Sales' }),
   }), []);
   const interactions = useMemo(() => ({
-    stack: [versionPicker('Year'), legendToggle(), clickHighlight()],
+    stack: [legendToggle(), clickHighlight()],
     size: [clickHighlight()],
     scatter: [clickHighlight()],
     zoom: [brushZoom({ axes: 'x' })],
@@ -300,7 +300,7 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
           <InterruptAndRepeat {...shared} />
           <LinkedPair {...shared} />
         </Section>
-        <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. A playback entry names the field whose values it steps.">
+        <Section title="Playback" note="Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. The chart names its version field; its control steps and plays it.">
           <PlaybackCase {...shared} />
         </Section>
         </>
@@ -309,16 +309,19 @@ export function AnimationLab({ view, only, duration: fixedDuration }: { view: Ex
       {view === 'playback' && (
         <>
           <PlaybackDesign />
-          <Section title="The version channel" note="encodings.version names the field in chart_spec. The chart draws one version and the plan holds the measure axes over all of them, with or without the entry.">
+          <Section title="The version channel" note="encodings.version names the field in chart_spec. The chart draws one version, and a mounted chart has the control that steps them.">
             <PlaybackChannelExamples {...shared} />
           </Section>
-          <Section title="What the axes hold" note="Measure axes are planned once over every step; category bands follow each step. Press play and watch the axis ticks.">
+          <Section title="What the axes hold" note="Measure axes are planned once over every version; category bands follow each version. Press play and watch the axis ticks.">
             <PlaybackAxesExamples {...shared} />
           </Section>
-          <Section title="The timer and its control" note="interval, loop, initial, label and placement. Values with an order get a scrubber; values without one get the buttons or the list a filter field gets.">
+          <Section title="The control's options" note="Listing the version field in filter-controls sets play (interval, loop) and label. Values with an order get a scrubber; values without one get buttons or a list.">
             <PlaybackControlExamples {...shared} />
           </Section>
-          <Section title="Without the entry, and what it cannot do" note="The first chart is the same chart_spec with no interaction_spec. The others carry an entry the chart drops, or plays without holding its axes; each prints the warning it reported.">
+          <Section title="Beside other filters, and without a version field" note="The version row joins the strip a filter entry draws. A field that holds one value can play without the channel, but the chart then knows nothing of it: its axes follow each value.">
+            <PlaybackTogetherExamples {...shared} />
+          </Section>
+          <Section title="What the chart drops" note="A highlight filter that lists the version field. It prints what it reported.">
             <PlaybackLimitExamples {...shared} />
           </Section>
         </>

@@ -37,7 +37,7 @@ import { timeAxisStacks, timeRowRoom } from './temporal-ticks';
 import { sequenceKindOf } from './label-sequence';
 import { LAYOUT_COSTS } from './layout-costs';
 import { askedBounds, shapeHold } from './plot-shape';
-import { HELD_AXIS_PEAK_RATIO, heldAxisExtents, heldSpansOf } from './held-axes';
+import { HELD_AXIS_PEAK_RATIO, heldAxisExtents, heldPanelSpans, heldSpansOf, ownYField, type HeldPanelSpans } from './held-axes';
 import { MOST_LAYOUTS, carriedTreatment, changedOutright, measuredAllowance, readsClean, scoreLayout, type LayoutSearch, type LayoutTry, type LayoutTryName } from './layout-search';
 import { CANVAS_FIT_LIMITS, DRAWING_PADDING, LEGIBILITY_MARGIN, describeTreatment, plotFitScale, judgeCanvas, readingCost, treatmentCost, type CanvasFitEstimate, type CanvasFitResult, type CanvasParts } from './canvas-fit';
 import { measureReserve, NO_RESERVE, xLabelOverhang, type FurnitureReserve, type FurnitureSpacing } from './furniture-reserve';
@@ -924,6 +924,8 @@ export type HeldExtents = Partial<Record<'x' | 'y', { extent: readonly [number, 
 export interface VersionAxes {
     extents: HeldExtents;
     released: { channel: 'x' | 'y'; ratio: number }[];
+    /** Where each facet panel scales its own y: the span each panel holds. */
+    panels?: HeldPanelSpans;
 }
 
 /** The marks a template draws, as its static spec states them. */
@@ -981,7 +983,17 @@ function planVersions(analysis: PlanAnalysis, context: PlanContext): LayoutPlan 
                 ...(field ? { field } : {}),
             };
         });
-        return { ...plan, warnings: [...plan.warnings, ...released], versionAxes: axes };
+        const panels = (axes.panels?.released ?? []).map((entry): ChartWarning => {
+            const field = analysis.channelSemantics.y?.field;
+            return {
+                severity: 'info',
+                code: 'version_axis_follows',
+                message: `The y axis${field ? ` (${field})` : ''} of panel "${entry.panel}" follows each version of ${versions.field}: its largest value differs ${Math.round(entry.ratio)}× between versions, past the ${HELD_AXIS_PEAK_RATIO}× one held axis can show.`,
+                channel: 'y',
+                ...(field ? { field } : {}),
+            };
+        });
+        return { ...plan, warnings: [...plan.warnings, ...released, ...panels], versionAxes: axes };
     };
     if (context.pins?.extents) return settle(versions.found, context.pins.extents);
     if (versions.found || context.rows) return settle(versions.found, versions.found?.extents);
@@ -1001,6 +1013,7 @@ function planVersions(analysis: PlanAnalysis, context: PlanContext): LayoutPlan 
     const measured = versions.sets.map((rows) => heldSpansOf({
         domains: measureDomains(first.structure, segmentedBands(first.structure, rows, [semantics.column?.field, semantics.row?.field]), semantics, rows),
         furniture: first.furniture,
+        structure: first.structure,
     }));
     const planned = heldSpansOf(first);
     const decisive = new Set<number>();
@@ -1022,7 +1035,12 @@ function planVersions(analysis: PlanAnalysis, context: PlanContext): LayoutPlan 
         if (rows === drawn.rows) return [planned];
         return decisive.has(index) ? [heldSpansOf(planLayoutOnceOrSearch(analysis, { ...probe, rows }))] : [];
     }));
-    return settle(found, found.extents);
+    const panelField = ownYField(first, semantics.column?.field);
+    const panels = panelField && first.furniture.facets.binned.length === 0
+        ? heldPanelSpans(panelField, versions.sets, (rows) =>
+            measureDomains(first.structure, segmentedBands(first.structure, rows, [panelField]), semantics, rows).y?.extent)
+        : undefined;
+    return settle(panels ? { ...found, panels } : found, found.extents);
 }
 
 function planLayoutOnceOrSearch(analysis: PlanAnalysis, context: PlanContext): LayoutPlan {

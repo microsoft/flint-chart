@@ -7,7 +7,7 @@ import {
   type InteractionDef,
   type InteractiveChartSurface,
 } from 'flint-chart/interactive';
-import { Case, chart, versionPicker, versions, where, type Renderer } from './animation-case';
+import { Case, chart, versioned, versions, where, type Renderer } from './animation-case';
 
 type Row = Record<string, unknown>;
 
@@ -415,7 +415,7 @@ const COMPACT_WIDTH = 200;
 const COMPACT_HEIGHT = 150;
 
 function TypeCase({ spec, duration, renderer, note = '', title, emphasize = false, compact = false, themeId }: { spec: TypeCaseSpec; note?: string; title?: string; emphasize?: boolean; compact?: boolean; themeId?: string } & Shared) {
-  const drawn = useMemo(() => chart(
+  const drawn = useMemo(() => versioned(chart(
     spec.chartType,
     spec.title,
     versions(spec.version, spec.variants),
@@ -424,9 +424,9 @@ function TypeCase({ spec, duration, renderer, note = '', title, emphasize = fals
     compact && !spec.wide ? spec.compactWidth ?? Math.min(spec.width ?? COMPACT_WIDTH, COMPACT_WIDTH) : spec.width,
     compact ? spec.height ?? COMPACT_HEIGHT : spec.height,
     spec.chartProperties,
-  ), [spec, compact]);
+  ), spec.version), [spec, compact]);
   const input = useMemo(() => (themeId ? { ...drawn, theme_spec: themeId } as ChartAssemblyInput : drawn), [drawn, themeId]);
-  const interactions = useMemo(() => [versionPicker(spec.version), clickHighlight()], [spec.version]);
+  const interactions = useMemo(() => [clickHighlight()], []);
   const emphasis = emphasize ? spec.emphasis : undefined;
   return (
     <Case
@@ -474,8 +474,8 @@ const STOCK = versions('Store', [
 
 /** An emphasized element that the new rows lack: the rest recede until it returns. */
 function AbsentCase(shared: Shared) {
-  const input = useMemo(() => chart('Bar Chart', 'Units by product', STOCK, { Store: 'Category', Product: 'Category', Units: 'Count' }, { x: 'Product', y: 'Units' }), []);
-  const interactions = useMemo(() => [versionPicker('Store'), clickHighlight()], []);
+  const input = useMemo(() => versioned(chart('Bar Chart', 'Units by product', STOCK, { Store: 'Category', Product: 'Category', Units: 'Count' }, { x: 'Product', y: 'Units' }), 'Store'), []);
+  const interactions = useMemo(() => [clickHighlight()], []);
   return (
     <Case
       id="identity-absent"
@@ -568,7 +568,7 @@ const feedPoint = (index: number): Row => ({
 function useInputs() {
   return useMemo(() => ({
     race: chart('Bar Chart', 'GDP race (illustrative)', raceRows(RACE_YEARS[0]!), { Country: 'Country', GDP: 'Amount' }, { x: 'GDP', y: 'Country' }, 300, 230),
-    drill: chart('Bar Chart', 'Sales, drill down', versions('View', Object.entries(DRILL)), { View: 'Category', Name: 'Category', Sales: 'Amount' }, { x: 'Name', y: 'Sales' }),
+    drill: versioned(chart('Bar Chart', 'Sales, drill down', versions('View', Object.entries(DRILL)), { View: 'Category', Name: 'Category', Sales: 'Amount' }, { x: 'Name', y: 'Sales' }), 'View'),
     feed: chart('Line Chart', 'Server load, live', Array.from({ length: 24 }, (_, index) => feedPoint(index)), { Time: 'Date', Load: 'Percentage' }, { x: 'Time', y: 'Load' }),
   }), []);
 }
@@ -578,7 +578,7 @@ export function BespokeCases({ duration, renderer, only }: Shared & { only: read
   const interactions = useMemo(() => ({
     race: [dragReorder()] as InteractionDef[],
     plain: [clickHighlight()] as InteractionDef[],
-    drill: [versionPicker('View'), clickHighlight()] as InteractionDef[],
+    drill: [clickHighlight()] as InteractionDef[],
   }), []);
   const shared = { duration, renderer };
   const racing = useRef(false);

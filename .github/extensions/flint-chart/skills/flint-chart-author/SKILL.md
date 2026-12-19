@@ -452,6 +452,24 @@ interface ChartAssemblyInput {
 Set `chartProperties` only when the user asks for that behaviour; defaults
 are sensible. Global layout `options` are rarely needed.
 
+**Versions of one chart.** When a field's values are versions of the same
+chart (each year of a snapshot scatter, each scenario of a forecast), name it
+on the `version` channel, which every chart type takes:
+
+```json
+"encodings": { "x": "gdp", "y": "life_expectancy", "color": "continent", "version": "year" }
+```
+
+The chart draws one version at a time: the first, or
+`"version": { "field": "year", "initial": 2007 }`. Its measure axes are planned
+over every version, so values compare from one to the next;
+`"axes": "independent"` plans them for the version drawn. A mounted chart gets
+a control that steps and plays the versions. The field is on no other channel:
+a year on a line's x is the line. Without the channel, rows that share a
+position are all drawn at once, so use it whenever the data holds several
+values per mark and the user wants one at a time; use a facet for versions
+side by side, and aggregate when the user wants them combined.
+
 ## Interactions and updates
 
 A mounted chart already shows a tooltip and lets a legend click dim a group.

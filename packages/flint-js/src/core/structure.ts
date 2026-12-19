@@ -22,6 +22,10 @@ export interface AxisDescription {
     baseline?: 'zero' | 'data';
     /** The values a measure the template computes spans, where the template can say. */
     extent?: [number, number];
+    /** The values the measure spans for other rows of the same chart, where the marks draw values the template computes from them. */
+    extentOf?: (rows: any[]) => [number, number] | undefined;
+    /** The field each of whose values scales this axis for itself (a strip per series), where the template draws it so. */
+    perPanel?: string;
     /** The template sets the axis's domain or tick values itself. */
     ownScale?: boolean;
     /** The axis also carries a curve the backend fits, which may run past the data. */

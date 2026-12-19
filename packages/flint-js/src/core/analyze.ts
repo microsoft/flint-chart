@@ -62,7 +62,7 @@ export function analyzeChart(
 ): ChartAnalysis {
     const chartType = input.chart_spec.chartType;
     const stated = chartVersions(input.chart_spec.encodings, input.data.values ?? []);
-    const versionFields = [...new Set([...(input.options?.versionFields ?? []), ...(stated ? [stated.field] : [])])];
+    const versionFields = stated ? [stated.field] : [];
     const authoredEncodings = drawnEncodings(input.chart_spec.encodings);
     // The colour encoding's own `colors` and `mid` speak for its field in this chart.
     const semanticTypes = withEncodingColorAnnotations(input.semantic_types ?? {}, authoredEncodings as Record<string, unknown>);

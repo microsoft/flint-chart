@@ -19,6 +19,7 @@ import {
     valueAnnotationText,
 } from '../../interactive/presentation/annotation';
 import { formatSpecToVegaExpr } from '../format';
+import { heldEnds } from '../held-ends';
 import { hostTextMeasurer } from '../../core/text-width';
 
 /**
@@ -64,6 +65,64 @@ function divergingValues(xCS: ChannelSemantics | undefined, xField: string, rows
 /** What a Bar Table reads to lay itself out, in the plan or when it builds its spec. */
 type BarTableLayoutContext = PlotPlanContext;
 
+interface CategoryAggregate { sum: number; n: number }
+interface TableScope { facetValues: Record<string, any>; categories: Map<any, CategoryAggregate> }
+
+/** Each category's sum and count of the measure, by facet panel (one panel, keyed '', without facets). */
+function aggregateCategories(table: readonly any[], xField: string, yField: string, facetFields: readonly string[]): Map<string, TableScope> {
+    const scopes = new Map<string, TableScope>();
+    for (const r of table) {
+        const v = r[xField];
+        if (typeof v !== 'number' || !isFinite(v)) continue;
+        const scopeKey = facetFields.map(f => String(r[f] ?? '')).join('\x00');
+        let scope = scopes.get(scopeKey);
+        if (!scope) {
+            scope = { facetValues: Object.fromEntries(facetFields.map(f => [f, r[f]])), categories: new Map() };
+            scopes.set(scopeKey, scope);
+        }
+        const g = scope.categories.get(r[yField]) ?? { sum: 0, n: 0 };
+        g.sum += v; g.n += 1;
+        scope.categories.set(r[yField], g);
+    }
+    return scopes;
+}
+
+/** Whether a table folds its tail into an "Others" row: past `maxRows` categories in a panel, and no order of the categories' own to keep. */
+function foldsTail(scopes: Map<string, TableScope>, maxRows: number, yCS: ChannelSemantics | undefined): boolean {
+    const most = Math.max(0, ...[...scopes.values()].map((scope) => scope.categories.size));
+    return maxRows > 0 && !(yCS?.ordinalSortOrder && yCS.ordinalSortOrder.length > 0) && most > maxRows;
+}
+
+/** The value the "Others" row shows for the categories folded into it. */
+function othersValueOf(rest: readonly { value: number }[], mean: boolean): number {
+    const sum = rest.reduce((s, a) => s + a.value, 0);
+    return mean && rest.length > 0 ? sum / rest.length : sum;
+}
+
+/** The span of the values a Bar Table's bars draw for `rows`: each category's aggregate, and the "Others" row where the tail folds. */
+function barValueSpan(
+    rows: readonly any[],
+    ctx: { channelSemantics: Record<string, ChannelSemantics>; encodings?: Record<string, any>; chartProperties?: Record<string, any> },
+): [number, number] | undefined {
+    const { x: xCS, y: yCS, column, row } = ctx.channelSemantics;
+    if (!xCS?.field || !yCS?.field || xCS.type === 'ordinal') return undefined;
+    const facetFields = [column?.field, row?.field].filter(Boolean) as string[];
+    const scopes = aggregateCategories(rows, xCS.field, yCS.field, facetFields);
+    const mean = resolveDisplayAggregate(xCS, ctx.encodings?.x?.aggregate) === 'average';
+    const maxRows = Math.max(0, Number(ctx.chartProperties?.maxRows ?? 20));
+    const folds = foldsTail(scopes, maxRows, yCS);
+    const values: number[] = [];
+    for (const scope of scopes.values()) {
+        const sorted = [...scope.categories.values()].map((g) => ({ value: mean ? g.sum / Math.max(1, g.n) : g.sum }))
+            .sort((a, b) => (yCS.reversed ? a.value - b.value : b.value - a.value));
+        const keepN = folds ? Math.max(1, maxRows - 1) : sorted.length;
+        values.push(...sorted.slice(0, keepN).map((a) => a.value));
+        if (folds) values.push(othersValueOf(sorted.slice(keepN), mean));
+    }
+    if (values.length === 0) return undefined;
+    return [Math.min(0, ...values), Math.max(0, ...values)];
+}
+
 /**
  * A Bar Table's rows, formats and sizes: the top rows and an "Others" row past `maxRows`, each
  * category's aggregate, the fonts its density calls for, and the width of each column of the
@@ -95,7 +154,6 @@ function barTableLayout(
     const facetFields = [column?.field, row?.field].filter(Boolean) as string[];
     const hasFacet = facetFields.length > 0;
     const scopeKeyOf = (r: any) => facetFields.map(f => String(r[f] ?? '')).join('\x00');
-    const scopeValuesOf = (r: any) => Object.fromEntries(facetFields.map(f => [f, r[f]]));
 
     // ── Channel semantics (resolved by framework, may be undefined
     //    when the chart is rendered without a full pipeline) ───────
@@ -128,23 +186,7 @@ function barTableLayout(
     const aggValue = (g: { sum: number; n: number }) =>
         useMeanForDisplay ? g.sum / Math.max(1, g.n) : g.sum;
 
-    const scopedCategoryAgg = new Map<string, {
-        facetValues: Record<string, any>;
-        categories: Map<any, { sum: number; n: number }>;
-    }>();
-    for (const r of table) {
-        const v = r[xField];
-        if (typeof v !== 'number' || !isFinite(v)) continue;
-        const scopeKey = hasFacet ? scopeKeyOf(r) : '';
-        let scope = scopedCategoryAgg.get(scopeKey);
-        if (!scope) {
-            scope = { facetValues: hasFacet ? scopeValuesOf(r) : {}, categories: new Map() };
-            scopedCategoryAgg.set(scopeKey, scope);
-        }
-        const g = scope.categories.get(r[yField]) ?? { sum: 0, n: 0 };
-        g.sum += v; g.n += 1;
-        scope.categories.set(r[yField], g);
-    }
+    const scopedCategoryAgg = aggregateCategories(table, xField, yField, facetFields);
     const scopes = Array.from(scopedCategoryAgg.entries());
     const globalCategoryAgg = new Map<any, { sum: number; n: number }>();
     for (const { categories } of scopedCategoryAgg.values()) {
@@ -173,11 +215,7 @@ function barTableLayout(
     // retain all their original (color-split) rows so VL can still
     // stack; the Others row carries no color value and renders gray.
     const maxRows: number = Math.max(0, Number(config?.maxRows ?? 20));
-    const ySortOrderForTrim: string[] | undefined = yCS?.ordinalSortOrder;
-    const maxScopedCategoryCount = Math.max(0, ...scopes.map(([, scope]) => scope.categories.size));
-    const canTrim = maxRows > 0
-        && !(ySortOrderForTrim && ySortOrderForTrim.length > 0)
-        && maxScopedCategoryCount > maxRows;
+    const canTrim = foldsTail(scopedCategoryAgg, maxRows, yCS);
 
     const sortRowsByValue = (items: Array<{ cat: any; value: number }>) => items
         .sort((a, b) => xIsOrdinal
@@ -217,8 +255,7 @@ function barTableLayout(
                 });
             }
 
-            const restSum = rest.reduce((s, a) => s + a.value, 0);
-            const othersValue = useMeanForDisplay && rest.length > 0 ? restSum / rest.length : restSum;
+            const othersValue = othersValueOf(rest, useMeanForDisplay);
             const scopeOthersLabel = `Others (+${rest.length})`;
             othersCatLabel = othersCatLabel ?? scopeOthersLabel;
             displayRows.push({
@@ -795,7 +832,7 @@ export const barTableDef: ChartTemplateDef = {
             : { field: xField, type: xIsOrdinal && !divergingValues(xCS, xField, ctx.fullTable) ? 'ordinal' : 'quantitative' };
         return {
             marks: ['bar', 'text'],
-            x: { type: 'quantitative', fields: [xField], rounded: false },
+            x: { type: 'quantitative', fields: [xField], rounded: false, extentOf: (rows) => barValueSpan(rows, ctx) },
             y: { type: 'nominal', fields: [yField] },
             series,
             stacking: 'stacked',
@@ -878,7 +915,8 @@ export const barTableDef: ChartTemplateDef = {
         };
 
         // ── X-scale: anchor bars at 0 for diverging measures ─────────
-        const barXScale: any = { nice: false };
+        const heldX = ctx.held?.extents.x;
+        const barXScale: any = heldX ? { nice: false, ...heldEnds(spec, 'x', heldX) } : { nice: false };
         if (isDiverging) barXScale.domainMid = 0;
 
         // ── Per-panel data: always register `displayTable` as a named

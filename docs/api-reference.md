@@ -273,6 +273,24 @@ Vega-Lite capability; validation rejects it for other backends.
 
 Common channels: `x`, `y`, `color`, `size`, `shape`, `column`, `row`, `group`, `detail`.
 
+`version` is a channel every chart type takes. It names one field whose values are versions of
+the same chart (a year, a scenario): the chart draws one of them at a time, and plans its measure
+axes over all of them. The field is on no other channel.
+
+```ts
+encodings: { x: 'Country', y: 'Output', version: 'Year' }
+encodings: { x: 'Country', y: 'Output', version: { field: 'Year', initial: 2012, axes: 'independent' } }
+```
+
+| Key | Meaning |
+|---|---|
+| `field` | the field whose values are the versions |
+| `initial` | the version drawn first; defaults to the first (the earliest or smallest where the values have an order, else the first in the data) |
+| `axes` | `shared` (default) plans each measure axis once over every version; `independent` plans it for the version drawn. Only the Vega-Lite backend holds axes |
+
+A mounted Vega-Lite chart with a version field has a `filter-controls` row that steps and plays
+the versions; see [the interaction spec](interaction-spec.md).
+
 ### AssembleOptions (selected)
 
 ```ts

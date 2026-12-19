@@ -79,8 +79,8 @@ export function drawnVersionRows<Row extends Record<string, unknown>>(rows: read
 }
 
 /**
- * The input a backend with no plan of its own draws: the rows of the version drawn, the `version`
- * channel taken off the encodings, and its field named so its rows are never aggregated with another's.
+ * The input a backend with no plan of its own draws: the rows of the version drawn, and the
+ * `version` channel taken off the encodings.
  */
 export function drawnVersionInput(input: ChartAssemblyInput): ChartAssemblyInput {
     const encodings = input.chart_spec?.encodings as Record<string, unknown> | undefined;
@@ -93,6 +93,5 @@ export function drawnVersionInput(input: ChartAssemblyInput): ChartAssemblyInput
         ...input,
         chart_spec,
         data: { values: drawnVersionRows(rows, versions) },
-        options: { ...input.options, versionFields: [...new Set([...(input.options?.versionFields ?? []), versions.field])] },
     };
 }

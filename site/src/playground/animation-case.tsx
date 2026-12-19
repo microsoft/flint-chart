@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ChartAssemblyInput } from 'flint-chart';
 import {
-  filterControls,
   mountChart,
   type ChartChange,
   type InteractionDef,
@@ -122,5 +121,8 @@ export const where = (field: string, values: readonly unknown[]) => ({ select: {
 export const versions = (field: string, entries: readonly (readonly [string, readonly Record<string, unknown>[]])[]) =>
   entries.flatMap(([label, rows]) => rows.map((row) => ({ [field]: label, ...row })));
 
-/** A dropdown under the chart that shows one version at a time. */
-export const versionPicker = (field: string) => filterControls({ fields: [{ field, widget: 'select', all: false }] });
+/** The chart with `field` as its version field: one version drawn at a time, each planned for its own rows. */
+export const versioned = (input: ChartAssemblyInput, field: string): ChartAssemblyInput => ({
+  ...input,
+  chart_spec: { ...input.chart_spec, encodings: { ...input.chart_spec.encodings, version: { field, axes: 'independent' } } },
+}) as ChartAssemblyInput;

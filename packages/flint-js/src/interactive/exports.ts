@@ -182,8 +182,6 @@ export type {
     FilterValue,
     FilterWidget,
 } from './filter-controls';
-export { isPlayback, playback } from './playback';
-export type { PlaybackDef, PlaybackOptions, PlaybackPayload } from './playback';
 export { contextMenu, isContextMenu } from './context-menu';
 export type { ContextMenuDef, ContextMenuGesture, ContextMenuItem, ContextMenuOptions } from './context-menu';
 export { INTERACTION_PRESET_TYPES } from '../core/interaction-spec';

@@ -12,7 +12,7 @@ import { timeFormat, utcFormat } from 'd3-time-format';
 import type { ExternalInteractionDef, InteractionDef, TransitionOption } from './interactions';
 import { validateTransition } from './transition';
 import { valueOrder } from './motion-plan';
-import { drawnEncodings, versionEncoding } from '../core/versions';
+import { chartVersions, drawnEncodings, versionEncoding } from '../core/versions';
 import { normalizedOpacity } from './presets/utils';
 import { conditionNumber } from '../core/target-selector';
 
@@ -40,6 +40,14 @@ export interface FilterFieldOptions {
      * field gets a dropdown that always holds one value, the first in the data unless `initial` sets it.
      */
     all?: boolean;
+    /**
+     * For a field that holds one value: a play and pause button steps through its values on a
+     * timer, in their own order, and a scrubber steps by hand where they have one. `interval` is
+     * the milliseconds each value takes (1000 by default); `loop` starts over after the last.
+     * Defaults to false, except for the chart's version field (`chart_spec.encodings.version`),
+     * whose row plays unless this is false.
+     */
+    play?: boolean | { interval?: number; loop?: boolean };
 }
 
 export interface FilterControlsOptions extends TransitionOption {
@@ -78,13 +86,6 @@ export interface FieldPlayTiming {
     readonly loop: boolean;
 }
 
-/** What a playback definition plays, as its entry states it with the defaults filled in. */
-export interface PlaybackSettings extends FieldPlayTiming {
-    readonly field: string;
-    /** `shared` plans the axes once for every value; `independent` plans them for the value shown. */
-    readonly axes: 'shared' | 'independent';
-}
-
 /** A field the controls offer, with the values its widget lists. */
 export interface FilterFieldDescriptor {
     readonly field: string;
@@ -96,7 +97,7 @@ export interface FilterFieldDescriptor {
     readonly extent?: readonly [number, number];
     /** A dropdown without All: the field always holds one value. */
     readonly required?: boolean;
-    /** Set for a playback definition's field: it steps through its values on a timer, from a play and pause button. */
+    /** Set for a field that plays: it steps through its values on a timer, from a play and pause button. */
     readonly play?: FieldPlayTiming;
     /** An ordered field gets a slider with its value beside it, however few values it has. */
     readonly scrub?: boolean;
@@ -130,10 +131,8 @@ export interface FilterControlsRuntime {
 }
 
 export interface FilterControlsDef extends ExternalInteractionDef<FilterControlsPayload> {
-    readonly preset: 'filter-controls' | 'playback';
+    readonly preset: 'filter-controls';
     readonly filterControls: FilterControlsRuntime;
-    /** Present on a playback definition: its one field plays. */
-    readonly playback?: PlaybackSettings;
 }
 
 /** What each required field holds until a reader picks a value: its `initial` value, or else its first. */
@@ -277,9 +276,25 @@ export function fieldPlayer(options: {
     };
 }
 
+/** How a field entry's `play` plays, with the defaults filled in; undefined where it does not play. */
+export function playTiming(play: FilterFieldOptions['play'], name = 'filterControls'): FieldPlayTiming | undefined {
+    if (play === undefined || play === false) return undefined;
+    if (play === true) return { interval: PLAY_INTERVAL_MS, loop: false };
+    if (!play || typeof play !== 'object') throw new Error(`${name}: "play" must be true, false, or { interval?, loop? }.`);
+    const { interval = PLAY_INTERVAL_MS, loop = false } = play;
+    if (typeof interval !== 'number' || !Number.isFinite(interval) || interval <= 0) {
+        throw new Error(`${name}: "play.interval" must be a positive number of milliseconds.`);
+    }
+    if (typeof loop !== 'boolean') throw new Error(`${name}: "play.loop" must be true or false.`);
+    return { interval, loop };
+}
+
 export function filterControls(options: FilterControlsOptions = {}): FilterControlsDef {
     const id = options.id ?? 'filter-controls';
     const mode = options.mode ?? 'filter';
+    for (const entry of options.fields ?? []) {
+        if (typeof entry === 'object') playTiming(entry.play, `filterControls "${id}" field "${entry.field}"`);
+    }
     let filters: Record<string, FilterValue> = validFilters(options.initial, `filterControls "${id}" initial`);
     let rows: readonly Record<string, unknown>[] = [];
     // The rows on screen before a filter matched nothing; an empty result keeps them, dimmed under a notice.
@@ -363,18 +378,6 @@ export function filterControls(options: FilterControlsOptions = {}): FilterContr
             return updateFor(context);
         },
     };
-}
-
-/**
- * The fields a filter control shows one value of at a time: each value is another version of the
- * same marks. The chart compiles knowing them, so it never aggregates two versions together.
- */
-export function versionFieldsOf(input: ChartAssemblyInput, interactions: readonly InteractionDef[]): string[] {
-    return [...new Set(interactions.filter(isFilterControls)
-        .filter((definition) => (definition.filterControls.options.mode ?? 'filter') === 'filter')
-        .flatMap((definition) => describeControls(input, definition, interactions)
-            .filter((descriptor) => descriptor.required)
-            .map((descriptor) => descriptor.field)))];
 }
 
 /** The filters of every filter-controls definition, merged; undefined when none has one. */
@@ -509,9 +512,12 @@ export function describeFilterFields(
     const channels = encodedFields(input);
     const presets = new Set(siblings.map((interaction) => (interaction as { preset?: string }).preset));
     const filtering = (options.mode ?? 'filter') === 'filter';
-    const describe = (field: string, widget: FilterWidget, label?: string, all?: boolean): FilterFieldDescriptor | null => {
+    const stated = chartVersions(input.chart_spec.encodings as Record<string, unknown> | undefined, rows);
+    const describe = (
+        field: string, widget: FilterWidget, label?: string, all?: boolean, play?: FilterFieldOptions['play'],
+    ): FilterFieldDescriptor | null => {
         const column = rows.map((row) => row[field]);
-        const values = distinct(column);
+        const values = stated?.field === field ? [...stated.values] : distinct(column);
         if (values.length === 0) return null;
         const category = semanticCategory(input, field, column);
         const formatters = valueFormatters(input, field, values, category);
@@ -526,7 +532,11 @@ export function describeFilterFields(
             : category === 'quantitative' || category === 'temporal' ? 'range'
             : 'checkboxes';
         if (resolved === 'select' && (all === false || versions)) {
-            return { field, label: label ?? field, widget: resolved, values, required: true, ...formatters };
+            const timing = playTiming(play);
+            return {
+                field, label: label ?? field, widget: resolved, values, required: true,
+                ...(timing ? { play: timing, scrub: true } : {}), ...formatters,
+            };
         }
         if (resolved === 'range') {
             const numbers = values.map(filterNumber);
@@ -545,13 +555,15 @@ export function describeFilterFields(
     if (options.fields) {
         return options.fields
             .map((entry) => typeof entry === 'string' ? { field: entry } : entry)
-            .map((entry) => describe(entry.field, entry.widget ?? 'auto', entry.label, entry.all))
+            .map((entry) => describe(entry.field, entry.widget ?? 'auto', entry.label, entry.all, entry.play))
             .filter((descriptor): descriptor is FilterFieldDescriptor => !!descriptor);
     }
     const fields = rows.length > 0 ? Object.keys(rows[0]!) : [];
     const chosen: FilterFieldDescriptor[] = [];
     for (const field of fields) {
         if (chosen.length >= AUTO_FIELD_LIMIT) break;
+        // The chart's version field gets its row from the mount, never from the fields a filter picks itself.
+        if (stated?.field === field) continue;
         const channel = channels.get(field);
         const descriptor = describe(field, 'auto', undefined);
         if (!descriptor || descriptor.values.length < 2) continue;
@@ -570,22 +582,11 @@ export function describeFilterFields(
     return chosen;
 }
 
-/** The fields one definition's controls offer. A playback definition's field plays, and scrubs where it is ordered. */
+/** The fields one definition's controls offer. */
 export function describeControls(
     input: ChartAssemblyInput,
     definition: FilterControlsDef,
-    interactions: readonly InteractionDef[],
+    siblings: readonly InteractionDef[] = [],
 ): FilterFieldDescriptor[] {
-    const descriptors = describeFilterFields(
-        input,
-        definition.filterControls.options,
-        interactions.filter((other) => other !== definition),
-    );
-    const played = definition.playback;
-    if (!played) return descriptors;
-    return descriptors.map((descriptor) => ({
-        ...descriptor,
-        play: { interval: played.interval, loop: played.loop },
-        scrub: true,
-    }));
+    return describeFilterFields(input, definition.filterControls.options, siblings);
 }

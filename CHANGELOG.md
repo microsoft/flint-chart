@@ -20,14 +20,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   else fades in. Items follow the order the data has (a date, a rank or a bin on a position axis)
   and arrive together where it has none; `reveal: { by: field }` brings a field's values in one
   group after another.
-- Data plays over time through an entry of its own, `{ "type": "playback", "options": { "field": "Year" } }`
-  in `interaction_spec` (`playback({ field })` in code): the chart shows one value of the field at a
-  time, a play and pause button steps through them at one speed, and a scrubber steps by hand where
-  the values have an order. `interval` sets the time per value (one second by default), `loop` starts
-  over after the last, and `axes` says whether the axes are planned across every value (`shared`) or
-  for the one shown (`independent`). The chart's encodings stay as they are. An entry the chart cannot
-  honour is dropped with a warning, and a backend that runs no interactions warns that the chart then
-  draws every value at once.
+- A chart names the field whose values are versions of it on a `version` channel in `chart_spec`:
+  `"encodings": { "x": "Country", "y": "Output", "version": "Year" }`. It draws one version at a
+  time, on every backend: the first, or the one `initial` names. On the Vega-Lite backend each
+  measure axis is planned once over every version, so a mark's position compares from one to the
+  next; `"axes": "independent"` plans them for the version drawn, and a scale whose versions differ
+  a hundredfold follows each one with a `version_axis_follows` note. Where each facet panel
+  scales its own y, each panel holds its own span, and the hundredfold test runs per panel. A Bar
+  Table's bars and a Sparkline's strips hold the same way.
+- A mounted chart with a version field has a control that steps and plays its versions, without an
+  entry: a row of `filter-controls` that always holds one version, with a play and pause button
+  that moves at one speed and a scrubber where the values have an order (buttons or a list where
+  they have none). Listing the field in `filter-controls` sets it (`play: { interval, loop }`,
+  `label`), other listed fields share its strip, and `"defaults": { "version": false }` removes a
+  row no entry lists.
+- A `filter-controls` field that holds one value takes `play`: `true`, or `{ interval, loop }`.
 - `transition: false` jumps, wherever a transition is taken, and a transition may leave its
   duration out.
 - Committed chart updates animate: marks move by their identity, scales and axes move with
@@ -111,10 +118,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A radar whose rows hold one axis value draws that one spoke, where it left an empty chart sized as
   a band axis.
-- A chart filtered by a control that shows one value of a field at a time (a year, a group) keeps
-  its measure as it is: the values are versions of the same marks and are no longer summed or
-  averaged together. A quantitative field on colour or size no longer counts as what tells two rows
-  apart, so a heatmap's week or year filter is that one-value control.
+- A quantitative field on colour or size no longer counts as what tells two rows apart, so a
+  heatmap's week or year filter is a control that holds one value.
 - Under a theme that folds a palette's tail, a mark is selected by the field the palette folds, as
   it is without a theme (`Region: 'East'`), where the selector had to name `__flintColorKey`; the
   folded field also finds the mark's rows again. A slice that sums the tail is selected by its label

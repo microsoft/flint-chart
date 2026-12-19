@@ -235,7 +235,7 @@ export function planUpdates(
  */
 export function flintInteractionsKey(definitions: readonly InteractionDef[]): string {
     return JSON.stringify(definitions.map((definition) => {
-        if (isFilterControls(definition)) return [definition.id, definition.preset, definition.filterControls.options, definition.playback ?? null];
+        if (isFilterControls(definition)) return [definition.id, definition.preset, definition.filterControls.options];
         if (!isCanvasInteraction(definition)) return [definition.id, 'external'];
         return [definition.id, definition.preset ?? 'canvas', definition.presetOptions ?? null];
     }));

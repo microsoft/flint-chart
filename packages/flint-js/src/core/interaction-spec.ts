@@ -56,7 +56,6 @@ export const INTERACTION_PRESET_TYPES = [
     'drag-reorder',
     'accessible-navigation',
     'filter-controls',
-    'playback',
     'context-menu',
 ] as const;
 
@@ -146,7 +145,6 @@ export const INTERACTION_PRESET_REQUIREMENTS: Readonly<Record<InteractionPresetT
     'accessible-navigation': ['elements'],
     // Controls around the chart narrow its rows, which any chart has.
     'filter-controls': [],
-    'playback': [],
     // A rectangle by default; a click or right-click picks marks on any chart with elements.
     'context-menu': ['elements', 'cartesian-region'],
 };
@@ -228,18 +226,19 @@ export interface InteractionSpec {
     /** How every committed change animates unless an interaction names its own. Defaults to 300 ms; `false` or `{ duration: 0 }` jumps. */
     transition?: ChartTransition | false;
     /**
-     * The behaviour every mounted chart has without an entry: a tooltip that reads the nearest mark,
-     * a legend click that dims a group, and on a dense chart a Ctrl/⌘-wheel zoom and drag pan.
-     * `false` turns all three off; an object turns each off by name. Defaults to on.
+     * The behaviour a mounted chart has without an entry: a tooltip that reads the nearest mark, a
+     * legend click that dims a group, and, where `chart_spec.encodings.version` names a field, the
+     * control that steps and plays its versions. `false` turns them all off; an object turns each
+     * off by name. Defaults to on.
      */
     defaults?: InteractionDefaults;
 }
 
 /** The baseline behaviours, all on unless turned off (`false`, or `{ tooltip: false }` and so on). */
-export type InteractionDefaults = boolean | { tooltip?: boolean; legend?: boolean };
+export type InteractionDefaults = boolean | { tooltip?: boolean; legend?: boolean; version?: boolean };
 
 /** Whether one baseline behaviour is on. */
-export function baselineOn(defaults: InteractionDefaults | undefined, behaviour: 'tooltip' | 'legend'): boolean {
+export function baselineOn(defaults: InteractionDefaults | undefined, behaviour: 'tooltip' | 'legend' | 'version'): boolean {
     if (defaults === undefined || defaults === true) return true;
     if (defaults === false) return false;
     return defaults[behaviour] !== false;

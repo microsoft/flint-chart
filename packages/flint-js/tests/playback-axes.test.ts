@@ -3,8 +3,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { HELD_AXIS_PEAK_RATIO, heldAxisExtents, heldSpansOf } from '../src/core/held-axes';
-import { filterControls } from '../src/interactive/filter-controls';
-import { playback, playedFields } from '../src/interactive/playback';
 import { openVegaLiteSession } from '../src/vegalite/assemble';
 
 const YEARS = [2000, 2008, 2016, 2024];
@@ -129,12 +127,5 @@ describe('a chart planned for the frames it steps through', () => {
         const { session, frames, found } = play('Bar Chart', { x: 'Country', y: 'Output' });
         expect(session.replan({ rows: frames[0], extents: found.extents }).plan.domains.y?.held).toBe(true);
         expect(session.replan({ rows: frames[0] }).plan.domains.y?.held).toBeUndefined();
-    });
-});
-
-describe('the axes a playback entry asks for', () => {
-    it('are shared unless the entry says independent', () => {
-        expect(playedFields([playback({ field: 'Year' })])).toMatchObject([{ field: 'Year', axes: 'shared' }]);
-        expect(playedFields([playback({ field: 'Year', axes: 'independent' })])).toMatchObject([{ field: 'Year', axes: 'independent' }]);
     });
 });

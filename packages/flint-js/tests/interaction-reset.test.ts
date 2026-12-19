@@ -10,7 +10,6 @@ const REQUIRED: Partial<Record<string, Record<string, unknown>>> = {
     'hover-group-focus': { groupBy: 'Country' },
     'linked-brush': { groupBy: 'Country' },
     'context-menu': { items: [{ id: 'chat', label: 'Send to chat' }] },
-    'playback': { field: 'Year' },
 };
 
 describe('reset gestures', () => {

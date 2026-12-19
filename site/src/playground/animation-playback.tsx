@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import stringify from 'json-stringify-pretty-compact';
 import type { ChartAssemblyInput, ChartWarning } from 'flint-chart';
-import { INTERACTION_PRESET_OPTIONS, mountChart, type InteractiveChartSurface } from 'flint-chart/interactive';
+import { mountChart, type InteractiveChartSurface } from 'flint-chart/interactive';
 import { chart, type Renderer } from './animation-case';
 
 interface Shared {
@@ -34,71 +34,74 @@ const SCENARIOS = [['Low', 0.6], ['Base', 1], ['High', 1.5]] as const;
 const scenarioRows = SCENARIOS.flatMap(([Scenario, factor]) => NATIONS.map(([Country, , base, growth]) => ({
   Scenario, Country, 'Output in 2030 ($bn)': Math.round(base * (1 + growth * factor) ** 30),
 })));
-const trendRows = nationRows.filter((row) => ['India', 'Japan', 'Chile', 'Poland'].includes(row.Country));
 
 const NATION_TYPES = { Year: 'Year', Country: 'Country', Region: 'Category', 'Output ($bn)': 'Amount', 'Life expectancy': 'Quantity' };
 const SALES_TYPES = { Year: 'Year', Quarter: 'Category', Channel: 'Category', Sales: 'Amount' };
 
-interface Entry {
-  type: 'playback';
-  options: Record<string, unknown>;
-}
+type Version = string | Record<string, unknown>;
 
 interface Example {
   id: string;
   title: string;
   input: ChartAssemblyInput;
-  entry?: Entry;
-  version?: string | Record<string, unknown>;
+  version?: Version;
+  spec?: Record<string, unknown>;
 }
 
-const year = (options: Record<string, unknown> = {}): Entry => ({ type: 'playback', options: { field: 'Year', ...options } });
+const controls = (...fields: unknown[]) => ({ interactions: [{ type: 'filter-controls', options: { fields } }] });
 const bars = () => chart('Bar Chart', 'Output by country', nationRows, NATION_TYPES, { x: 'Country', y: 'Output ($bn)' }, 340, 210);
+const scenarios = () => chart('Bar Chart', 'Output by country in 2030', scenarioRows, { Scenario: 'Category', Country: 'Country', 'Output in 2030 ($bn)': 'Amount' }, { x: 'Country', y: 'Output in 2030 ($bn)' }, 340, 210);
+const surge = () => chart('Bar Chart', 'Capacity by source', surgeRows, { Year: 'Year', Source: 'Category', 'Capacity (MW)': 'Quantity' }, { x: 'Source', y: 'Capacity (MW)' }, 340, 210);
+const panels = (chartProperties?: Record<string, unknown>) => chart('Bar Chart', 'Sales by quarter', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', column: 'Channel' }, 340, 210, chartProperties);
+
+const CHANNEL: Example[] = [
+  { id: 'channel-default', title: 'A version field: its first version, and the control', version: 'Year', input: bars() },
+  { id: 'channel-initial', title: 'The version it starts on', version: { field: 'Year', initial: 2024 }, input: bars() },
+  { id: 'channel-unordered', title: 'A field with no order', version: 'Scenario', input: scenarios() },
+  { id: 'channel-facet', title: 'With a facet: one version in every panel', version: 'Year', input: panels() },
+  { id: 'channel-off', title: 'The control turned off', version: 'Year', spec: { interactions: [], defaults: { version: false } }, input: bars() },
+  { id: 'channel-none', title: 'No version field: every row drawn', input: bars() },
+];
 
 const AXES: Example[] = [
-  { id: 'axes-bar', title: 'Bars: y holds', entry: year(), input: bars() },
-  { id: 'axes-hbar', title: 'Top five: x holds, the bands follow', entry: year(), input: chart('Bar Chart', 'Five largest outputs', topRows, NATION_TYPES, { y: 'Country', x: 'Output ($bn)' }, 340, 210) },
-  { id: 'axes-scatter', title: 'Scatter: both axes hold', entry: year(), input: chart('Scatter Plot', 'Output and lifespan', nationRows, NATION_TYPES, { x: 'Output ($bn)', y: 'Life expectancy', color: 'Country' }, 340, 210) },
-  { id: 'axes-stack', title: 'Stacked bars: the tallest stack of any step', entry: year(), input: chart('Stacked Bar Chart', 'Sales by quarter and channel', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', color: 'Channel' }, 340, 210) },
-  { id: 'axes-line', title: 'Lines: a field off the x axis plays', entry: year(), input: chart('Line Chart', 'Sales by quarter and channel', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', color: 'Channel' }, 340, 210) },
-  { id: 'axes-independent', title: 'Independent: y follows each step', entry: year({ axes: 'independent' }), input: bars() },
-  { id: 'axes-released', title: 'Steps 100× apart: the axis is released', entry: year(), input: chart('Bar Chart', 'Capacity by source', surgeRows, { Year: 'Year', Source: 'Category', 'Capacity (MW)': 'Quantity' }, { x: 'Source', y: 'Capacity (MW)' }, 340, 210) },
+  { id: 'axes-bar', title: 'Bars: y holds', version: 'Year', input: bars() },
+  { id: 'axes-hbar', title: 'Top five: x holds, the bands follow', version: 'Year', input: chart('Bar Chart', 'Five largest outputs', topRows, NATION_TYPES, { y: 'Country', x: 'Output ($bn)' }, 340, 210) },
+  { id: 'axes-scatter', title: 'Scatter: both axes hold', version: 'Year', input: chart('Scatter Plot', 'Output and lifespan', nationRows, NATION_TYPES, { x: 'Output ($bn)', y: 'Life expectancy', color: 'Country' }, 340, 210) },
+  { id: 'axes-stack', title: 'Stacked bars: the tallest stack of any version', version: 'Year', input: chart('Stacked Bar Chart', 'Sales by quarter and channel', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', color: 'Channel' }, 340, 210) },
+  { id: 'axes-line', title: 'Lines: one line per channel, a year at a time', version: 'Year', input: chart('Line Chart', 'Sales by quarter and channel', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', color: 'Channel' }, 340, 210) },
+  { id: 'axes-independent', title: 'Independent: y follows each version', version: { field: 'Year', axes: 'independent' }, input: bars() },
+  { id: 'axes-panels', title: 'Panels with a y of their own: each holds its own', version: 'Year', input: panels({ independentYAxis: true }) },
+  { id: 'axes-table', title: 'Bar Table: the bars hold their length', version: 'Year', input: chart('Bar Table', 'Output by country', nationRows, NATION_TYPES, { y: 'Country', x: 'Output ($bn)' }, 340, 240) },
+  { id: 'axes-sparkline', title: 'Sparkline: each strip holds its own y', version: 'Year', input: chart('Sparkline', 'Sales by quarter', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', row: 'Channel' }, 340, 200) },
+  { id: 'axes-released', title: 'Versions 100× apart: the axis is released', version: 'Year', input: surge() },
 ];
 
 const CONTROL: Example[] = [
-  { id: 'control-loop', title: 'Faster, and over again', entry: year({ interval: 500, loop: true }), input: bars() },
-  { id: 'control-initial', title: 'A starting value and a label', entry: year({ initial: 2012, label: 'Fiscal year' }), input: bars() },
-  { id: 'control-top', title: 'Above the chart', entry: year({ placement: 'top' }), input: bars() },
-  { id: 'control-unordered', title: 'Values with no order', entry: { type: 'playback', options: { field: 'Scenario' } }, input: chart('Bar Chart', 'Output by country in 2030', scenarioRows, { Scenario: 'Category', Country: 'Country', 'Output in 2030 ($bn)': 'Amount' }, { x: 'Country', y: 'Output in 2030 ($bn)' }, 340, 210) },
+  { id: 'control-loop', title: 'Faster, and over again', version: 'Year', spec: controls({ field: 'Year', play: { interval: 500, loop: true } }), input: bars() },
+  { id: 'control-label', title: 'A label', version: 'Year', spec: controls({ field: 'Year', label: 'Fiscal year' }), input: bars() },
+  { id: 'control-top', title: 'Above the chart', version: 'Year', spec: { interactions: [{ type: 'filter-controls', options: { fields: ['Year'], placement: 'top' } }] }, input: bars() },
+  { id: 'control-no-play', title: 'No play button', version: 'Year', spec: controls({ field: 'Year', play: false }), input: bars() },
+  { id: 'control-unordered', title: 'No order, played in a loop', version: 'Scenario', spec: controls({ field: 'Scenario', play: { loop: true } }), input: scenarios() },
+];
+
+const TOGETHER: Example[] = [
+  { id: 'with-filter', title: 'A filter entry: the version row joins it', version: 'Year', spec: controls('Region'), input: bars() },
+  { id: 'with-filter-off', title: 'The same entry, the control turned off', version: 'Year', spec: { ...controls('Region'), defaults: { version: false } }, input: bars() },
+  { id: 'one-value-play', title: 'No version field: a one-value filter that plays', spec: controls({ field: 'Year', all: false, play: true }), input: bars() },
+  { id: 'one-value-inferred', title: 'No version field: a filter on a field that splits the bars', spec: controls('Year'), input: bars() },
 ];
 
 const LIMITS: Example[] = [
-  { id: 'limit-none', title: 'The same chart_spec, no entry', input: bars() },
-  { id: 'limit-line-x', title: 'The x field of a line', entry: year(), input: chart('Line Chart', 'Output by country', trendRows, NATION_TYPES, { x: 'Year', y: 'Output ($bn)', color: 'Country' }, 340, 210) },
-  { id: 'limit-missing', title: 'A field the data lacks', entry: { type: 'playback', options: { field: 'Month' } }, input: bars() },
-  { id: 'limit-own-scales', title: 'Panels with a y of their own', entry: year(), input: chart('Bar Chart', 'Output by country', nationRows, NATION_TYPES, { x: 'Country', y: 'Output ($bn)', column: 'Region' }, 460, 210, { independentYAxis: true }) },
+  { id: 'limit-highlight', title: 'A highlight filter that lists the version field', version: 'Year', spec: { interactions: [{ type: 'filter-controls', options: { mode: 'highlight', fields: ['Year', 'Region'] } }] }, input: bars() },
 ];
 
-const scenarios = () => chart('Bar Chart', 'Output by country in 2030', scenarioRows, { Scenario: 'Category', Country: 'Country', 'Output in 2030 ($bn)': 'Amount' }, { x: 'Country', y: 'Output in 2030 ($bn)' }, 340, 210);
-
-const CHANNEL: Example[] = [
-  { id: 'channel-static', title: 'No entry: one version, the axis held', version: 'Year', input: bars() },
-  { id: 'channel-initial', title: 'No entry: the version it starts on', version: { field: 'Year', initial: 2024 }, input: bars() },
-  { id: 'channel-play', title: 'With the entry: it plays, y holds', version: 'Year', entry: year(), input: bars() },
-  { id: 'channel-independent', title: 'Independent axes, asked in chart_spec', version: { field: 'Year', axes: 'independent' }, entry: year(), input: bars() },
-  { id: 'channel-released', title: 'Versions 100× apart: the axis is released', version: 'Year', entry: year(), input: chart('Bar Chart', 'Capacity by source', surgeRows, { Year: 'Year', Source: 'Category', 'Capacity (MW)': 'Quantity' }, { x: 'Source', y: 'Capacity (MW)' }, 340, 210) },
-  { id: 'channel-facet', title: 'With a facet: one version in every panel', version: 'Year', entry: year(), input: chart('Bar Chart', 'Output by country', nationRows, NATION_TYPES, { x: 'Country', y: 'Output ($bn)', column: 'Region' }, 460, 210) },
-  { id: 'channel-stack', title: 'Stacked bars: the tallest stack of any version', version: 'Year', entry: year(), input: chart('Stacked Bar Chart', 'Sales by quarter and channel', salesRows, SALES_TYPES, { x: 'Quarter', y: 'Sales', color: 'Channel' }, 340, 210) },
-  { id: 'channel-unordered', title: 'A field with no order', version: 'Scenario', entry: { type: 'playback', options: { field: 'Scenario' } }, input: scenarios() },
-  { id: 'channel-unordered-static', title: 'A field with no order, no entry', version: 'Scenario', input: scenarios() },
-];
-
-const withEntry = (example: Example): ChartAssemblyInput => {
-  const input = example.version
-    ? { ...example.input, chart_spec: { ...example.input.chart_spec, encodings: { ...example.input.chart_spec.encodings, version: example.version } } } as ChartAssemblyInput
-    : example.input;
-  return example.entry ? { ...input, interaction_spec: { interactions: [example.entry] } } as ChartAssemblyInput : input;
-};
+const assembled = (example: Example): ChartAssemblyInput => ({
+  ...example.input,
+  chart_spec: example.version
+    ? { ...example.input.chart_spec, encodings: { ...example.input.chart_spec.encodings, version: example.version } }
+    : example.input.chart_spec,
+  ...(example.spec ? { interaction_spec: example.spec } : {}),
+}) as ChartAssemblyInput;
 
 function PlaybackExample({ example, duration, renderer }: Shared & { example: Example }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -106,7 +109,7 @@ function PlaybackExample({ example, duration, renderer }: Shared & { example: Ex
   useEffect(() => {
     if (!ref.current) return undefined;
     let live = true;
-    const surface = mountChart(ref.current, withEntry(example), { backend: 'vegalite', renderer, transition: { duration } });
+    const surface = mountChart(ref.current, assembled(example), { backend: 'vegalite', renderer, transition: { duration } });
     void surface.warnings.then((found) => { if (live) setWarnings(found); });
     const registry = window as unknown as { flintAnimation?: Record<string, InteractiveChartSurface | null> };
     registry.flintAnimation = { ...registry.flintAnimation, [example.id]: surface };
@@ -121,8 +124,8 @@ function PlaybackExample({ example, duration, renderer }: Shared & { example: Ex
       <header className="cf-probe-header">
         <div>
           <h2>{example.title}</h2>
-          {example.version && <div><code className="ua-op">{`encodings.version: ${JSON.stringify(example.version)}`}</code></div>}
-          <div><code className="ua-op">{example.entry ? JSON.stringify(example.entry) : 'interaction_spec: none'}</code></div>
+          <div><code className="ua-op">{`encodings.version: ${example.version ? JSON.stringify(example.version) : 'none'}`}</code></div>
+          <div><code className="ua-op">{`interaction_spec: ${example.spec ? JSON.stringify(example.spec) : 'none'}`}</code></div>
         </div>
       </header>
       {warnings.length > 0 && (
@@ -139,13 +142,15 @@ const examples = (list: readonly Example[]) => function Examples(shared: Shared)
   return <>{list.map((example) => <PlaybackExample key={example.id} example={example} {...shared} />)}</>;
 };
 
-/** The `version` channel in `chart_spec`: what a chart draws with it alone, and with the entry. */
+/** The `version` channel alone: what the chart draws, and the control it has without an entry. */
 export const PlaybackChannelExamples = examples(CHANNEL);
-/** What the axes do across the steps: held per scale, released by the data, or by the author. */
+/** What the axes do across the versions: held per scale, released by the data, or by the author. */
 export const PlaybackAxesExamples = examples(AXES);
-/** The entry's options for the timer and its control. */
+/** What listing the version field in a filter-controls entry sets: the timer, the label, the place. */
 export const PlaybackControlExamples = examples(CONTROL);
-/** What the chart draws with no entry, and the entries it drops or cannot hold axes for. */
+/** The version row beside other filter rows, and a field that holds one value with no version stated. */
+export const PlaybackTogetherExamples = examples(TOGETHER);
+/** A highlight filter that loses the field. */
 export const PlaybackLimitExamples = examples(LIMITS);
 
 const WHOLE = {
@@ -154,13 +159,13 @@ const WHOLE = {
   chart_spec: {
     chartType: 'Scatter Plot',
     title: 'Output and lifespan (illustrative)',
-    encodings: { x: 'Output ($bn)', y: 'Life expectancy', color: 'Region' },
+    encodings: { x: 'Output ($bn)', y: 'Life expectancy', color: 'Region', version: { field: 'Year', initial: 2008 } },
     baseSize: { width: 340, height: 220 },
   },
   interaction_spec: {
     interactions: [
       { type: 'click-highlight' },
-      { type: 'playback', options: { field: 'Year', interval: 800, axes: 'shared' } },
+      { type: 'filter-controls', options: { fields: ['Region', { field: 'Year', play: { interval: 800 } }] } },
     ],
   },
 };
@@ -185,85 +190,147 @@ function WholeSpec() {
   );
 }
 
+const STATED: readonly [string, string, string][] = [
+  ['Which field holds the versions', 'chart_spec', 'encodings.version, or its field'],
+  ['The version drawn first', 'chart_spec', 'encodings.version.initial'],
+  ['Whether the measure axes hold across the versions', 'chart_spec', 'encodings.version.axes'],
+  ['How the control plays, its label, where it sits', 'interaction_spec', 'the field\'s entry in filter-controls: play, label; placement'],
+  ['Whether the control is there without an entry', 'interaction_spec', 'defaults.version'],
+  ['The version on screen now, and whether it is playing', 'Neither: it is state', 'surface.getState(), surface.dispatch()'],
+];
+
+const VERSION_KEYS: readonly [string, string, string][] = [
+  ['field', 'string', 'The field whose values are versions of the chart. It is on no other channel. `"version": "Year"` is short for `{ "field": "Year" }`.'],
+  ['initial', 'string | number | boolean', 'The version drawn first. Defaults to the first: the earliest or smallest where the values have an order, else the first in the data.'],
+  ['axes', "'shared' | 'independent'", '`shared` plans each measure axis once over every version; `independent` plans it for the version drawn. Defaults to `shared`.'],
+];
+
+const FIELD_KEYS: readonly [string, string, string][] = [
+  ['play', 'boolean | { interval?, loop? }', 'A play and pause button steps the field\'s values on a timer. `interval` is the milliseconds each value takes, 1000 by default; `loop` starts over after the last. On for the version field unless `false`; off for any other one-value field unless asked.'],
+  ['label', 'string', 'The name beside the control. Defaults to the field\'s name.'],
+  ['all', 'boolean', '`false` makes any field hold one value. The version field always does.'],
+];
+
 const REPORTS: readonly [string, string, string][] = [
-  ['The data lacks the field, or has one value of it', 'The entry is dropped', 'unsupported_interaction'],
-  ['The field is the x of a line or an area: one value leaves each series a single point', 'The entry is dropped', 'unsupported_interaction'],
-  ['An earlier filter-controls or playback entry already holds the field', 'The entry is dropped', 'conflicting_interactions'],
-  ['The backend runs no interactions', 'Every entry is dropped; the chart draws every value at once', 'interactions_ignored'],
-  ['A scale\'s steps differ a hundredfold', 'It plays; that scale follows each step', 'playback_axis_follows_steps'],
-  ['Measures read against scales of their own (a panel\'s y, a Bar Table\'s columns)', 'It plays; those axes follow each step', 'playback_axes_not_held'],
+  ['A highlight-mode filter lists the version field', 'The field is left out of it; the version row gets a strip of its own', 'conflicting_interactions'],
+  ['A second filter entry lists the version field', 'The field is left out of the second', 'conflicting_interactions'],
+  ['The data lacks the version field, or has one value of it', 'No version row', 'none'],
+  ['The backend runs no interactions', 'Every entry is dropped; the chart stays on the version it draws first', 'interactions_ignored'],
+  ['One scale\'s versions differ a hundredfold', 'That scale follows each version', 'version_axis_follows'],
+  ['One panel\'s versions differ a hundredfold, where each panel has a y of its own', 'That panel\'s y follows each version', 'version_axis_follows'],
+  ['An axis reads a scale the plan does not hold (a second layer\'s, a template\'s own)', 'That axis follows each version', 'version_axes_not_held'],
+  ['The version field is also on another channel; initial is not one of its values', 'The spec is refused', 'an error from validation'],
 ];
 
 /** A generated note, with what it writes between backticks set as code. */
 const withCode = (note: string) => note.split('`').map((part, at) => (at % 2 === 1 ? <code key={at}>{part}</code> : part));
 
-/** The playback design and its spec: where the entry lives, what a step is, what holds across steps. */
+/** The design and its spec: where a version is stated, what the control is, what holds across versions. */
 export function PlaybackDesign() {
   return (
     <>
       <section className="ua-overview" aria-labelledby="ua-playback-design">
         <h2 id="ua-playback-design">Design</h2>
         <p className="ua-lede">
-          Data played over time is not a kind of motion but a source of changes: a timer, as a click is one. What
-          plays is how the chart behaves, not what the chart is, so playback is an entry of its own in{' '}
-          <code>interaction_spec</code> and <code>chart_spec</code> does not change for it.
+          Some fields hold versions of one chart: each year, each scenario, is the same marks drawn again. Which
+          field that is belongs to what the chart is, so <code>chart_spec</code> names it on a <code>version</code>{' '}
+          channel. Stepping and playing through the versions is how the chart behaves, so it lives in{' '}
+          <code>interaction_spec</code>: the control is a row of <code>filter-controls</code> that holds one value
+          and plays.
         </p>
 
         <div className="ua-rules">
           <article>
             <span className="ua-rule-n">Rule 1</span>
-            <h3>The chart stays the chart</h3>
+            <h3>The chart names its versions</h3>
             <p>
-              <code>chart_spec</code> gains no time channel. The entry names one field and the chart shows one value
-              of it at a time. Where no interaction runs, the same spec draws every value at once.
+              <code>encodings.version</code> names one field, and the chart draws one of its values at a time: the
+              first, or <code>initial</code>. Every backend draws that one version, and so does a static image.
             </p>
           </article>
           <article>
             <span className="ua-rule-n">Rule 2</span>
-            <h3>A step is a change the reader could have made</h3>
+            <h3>The control is there by default</h3>
             <p>
-              The timer commits each step as moving the control by hand does, so a step animates by the rules every
-              change follows. The field's values are versions of the same marks: the chart never adds two together.
+              A mounted chart with a version field has the control without an entry, as it has a tooltip. Listing
+              the field in <code>filter-controls</code> sets its options; <code>defaults: {'{ version: false }'}</code>{' '}
+              takes it away.
             </p>
           </article>
           <article>
             <span className="ua-rule-n">Rule 3</span>
-            <h3>What compares across steps holds</h3>
+            <h3>A step is a change the reader could have made</h3>
             <p>
-              A measure axis is planned once over every step, so a bar's height in one year reads against its height
-              in the next. Category bands and the marks are planned at each step.
+              The timer commits each step as moving the control by hand does, so a step animates by the rules every
+              change follows. Versions are never added together: each is drawn from its own rows.
+            </p>
+          </article>
+          <article>
+            <span className="ua-rule-n">Rule 4</span>
+            <h3>What compares across versions holds</h3>
+            <p>
+              A measure axis is planned once over every version, when the chart is compiled, so a bar's height in one
+              year reads against its height in the next. Category bands and the marks are planned for each version.
             </p>
           </article>
         </div>
 
-        <h3 className="ua-sub">Planned once, and at each step</h3>
+        <h3 className="ua-sub">Where each thing is stated</h3>
+        <div className="ua-table-wrap">
+          <table className="ua-table">
+            <thead><tr><th>What</th><th>Where</th><th>Key</th></tr></thead>
+            <tbody>
+              {STATED.map(([what, where, key]) => <tr key={what}><td>{what}</td><td>{where}</td><td><code>{key}</code></td></tr>)}
+            </tbody>
+          </table>
+        </div>
+
+        <h3 className="ua-sub">One preset, three kinds of row</h3>
+        <div className="ua-table-wrap">
+          <table className="ua-table">
+            <thead><tr><th>Row</th><th>What it holds</th><th>How it is asked</th><th>The chart without interactions</th></tr></thead>
+            <tbody>
+              <tr><td>A filter</td><td>Any subset, All included</td><td>A field listed in <code>filter-controls</code></td><td>Every row</td></tr>
+              <tr><td>A one-value filter</td><td>Exactly one value</td><td><code>all: false</code>, or a field where All would draw the marks over each other; <code>play</code> adds the timer</td><td>Every row</td></tr>
+              <tr><td>The version row</td><td>Exactly one version; it plays</td><td><code>encodings.version</code> in <code>chart_spec</code></td><td>One version, on axes held across them all</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="ua-note" style={{ marginTop: 14 }}>
+          The control is the same in the last two rows. What differs is the chart: only a version field makes a
+          static image, another backend and the axes right, because no assembler reads <code>interaction_spec</code>.
+        </p>
+
+        <h3 className="ua-sub">Planned once, and for each version</h3>
         <div className="ua-table-wrap">
           <table className="ua-table">
             <thead><tr><th>Planned over</th><th>What</th></tr></thead>
             <tbody>
-              <tr><td>Every step</td><td>The span of each measure axis, x or y; the plot, where no band axis sizes it; colour scales; the title's fit and the room kept for furniture</td></tr>
-              <tr><td>Each step</td><td>The bands of a category axis and their order; the marks</td></tr>
+              <tr><td>Every version</td><td>The span of each measure axis, x or y; the plot, where no band axis sizes it; colour scales; the title's fit and the room kept for furniture</td></tr>
+              <tr><td>Each version</td><td>The bands of a category axis and their order; the marks</td></tr>
             </tbody>
           </table>
         </div>
         <p className="ua-note" style={{ marginTop: 14 }}>
           Each scale is decided on its own: a horizontal bar chart's x holds as a vertical one's y does, and a scatter
-          holds both. The span is the union of the spans each step would get alone (a stack's tallest total, not the
-          sum over the steps). One axis cannot show steps that differ too far: where one step's largest value is a
-          hundred times another's, that scale follows each step and the chart reports it.{' '}
+          holds both. The span is the union of the spans each version would get alone (a stack's tallest total, not
+          the sum over the versions). One axis cannot show versions that differ too far: where one version's largest
+          value is a hundred times another's, that scale follows each version and the chart reports it.{' '}
           <code>axes: 'independent'</code> asks for that on every measure axis. The author's choice is one for the
           chart; the data's test is per scale.
         </p>
 
-        <h3 className="ua-sub">What still follows each step</h3>
+        <h3 className="ua-sub">What still follows each version</h3>
         <div className="ua-table-wrap">
           <table className="ua-table">
             <thead><tr><th>Part</th><th>Why</th></tr></thead>
             <tbody>
-              <tr><td>A time axis; an axis the backend computes (a count, a binned or aggregated measure)</td><td>Its span is read from the step's rows</td></tr>
+              <tr><td>A time axis; an axis the backend computes (a count, a binned or aggregated measure)</td><td>Its span is read from the version's rows</td></tr>
               <tr><td>The room a category axis's labels take</td><td>A longer name moves the plot's edge</td></tr>
-              <tr><td>Measures on scales of their own (a facet's independent y, a Bar Table's columns, a sparkline)</td><td>Not held; the chart reports it</td></tr>
-              <tr><td>ECharts, Chart.js, Plotly</td><td>Only the Vega-Lite backend holds axes</td></tr>
+              <tr><td>A y each facet panel scales for itself</td><td>Each panel holds its own span across the versions</td></tr>
+              <tr><td>A Bar Table's bars, a Sparkline's strips</td><td>Held: the bars over every version's rows as drawn, each strip over its own values</td></tr>
+              <tr><td>An axis on a scale the plan does not hold (a second layer's, a template's own)</td><td>Not held; the chart reports it</td></tr>
+              <tr><td>ECharts, Chart.js, Plotly, Excel</td><td>They draw the one version; only the Vega-Lite backend holds axes and runs the control</td></tr>
             </tbody>
           </table>
         </div>
@@ -271,17 +338,31 @@ export function PlaybackDesign() {
 
       <section className="ua-overview" aria-labelledby="ua-playback-spec">
         <h2 id="ua-playback-spec">The spec</h2>
-        <pre className="ua-code">{'{ "type": "playback", "options": { "field": "Year" } }'}</pre>
+        <h3 className="ua-subhead">In chart_spec</h3>
+        <pre className="ua-code">{`"encodings": { "x": "Country", "y": "Output", "version": "Year" }
+
+"encodings": { "x": "Country", "y": "Output", "version": { "field": "Year", "initial": 2012, "axes": "independent" } }`}</pre>
         <div className="ua-table-wrap">
           <table className="ua-table">
-            <thead><tr><th>Option</th><th>Type</th><th>What it does</th></tr></thead>
+            <thead><tr><th>Key</th><th>Type</th><th>What it does</th></tr></thead>
             <tbody>
-              {INTERACTION_PRESET_OPTIONS.playback.map((option) => (
-                <tr key={option.name}>
-                  <td><code>{option.name}</code>{option.required ? ' (required)' : ''}</td>
-                  <td><code>{option.type}</code></td>
-                  <td>{withCode(option.note)}</td>
-                </tr>
+              {VERSION_KEYS.map(([name, type, note]) => (
+                <tr key={name}><td><code>{name}</code></td><td><code>{type}</code></td><td>{withCode(note)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <h3 className="ua-subhead">In interaction_spec</h3>
+        <pre className="ua-code">{`{ "interactions": [{ "type": "filter-controls", "options": { "fields": [{ "field": "Year", "play": { "interval": 500, "loop": true } }] } }] }
+
+{ "interactions": [], "defaults": { "version": false } }`}</pre>
+        <div className="ua-table-wrap">
+          <table className="ua-table">
+            <thead><tr><th>Key of the field's entry</th><th>Type</th><th>What it does</th></tr></thead>
+            <tbody>
+              {FIELD_KEYS.map(([name, type, note]) => (
+                <tr key={name}><td><code>{name}</code></td><td><code>{type}</code></td><td>{withCode(note)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -289,22 +370,24 @@ export function PlaybackDesign() {
 
         <h3 className="ua-subhead">In a whole spec</h3>
         <p className="ua-lede">
-          Whether it is playing is state, so the spec does not hold it: a chart mounts paused, on the field's first
-          value or on <code>initial</code>. The chart on the right is mounted from exactly this input.
+          Whether it is playing is state, so no spec holds it: a chart mounts paused, on the version it draws first.
+          The chart on the right is mounted from exactly this input.
         </p>
         <WholeSpec />
 
         <h3 className="ua-subhead">From code</h3>
-        <pre className="ua-code">{`import { mountChart, playback } from 'flint-chart/interactive';
+        <pre className="ua-code">{`import { mountChart, filterControls } from 'flint-chart/interactive';
 
-const surface = mountChart(element, input, { interactions: [playback({ field: 'Year' })] });
-surface.dispatch('playback', { value: 2012 });   // show one value
-surface.dispatch('playback', { reset: true });   // back to the value it mounted with`}</pre>
+const surface = mountChart(element, input);                                          // the control is there: input names a version field
+surface.dispatch('filter-controls', { field: 'Year', value: { in: [2012] } });       // show one version
+surface.dispatch('filter-controls', { reset: true });                                // back to the version it mounted with
+
+mountChart(element, input, { interactions: [filterControls({ fields: [{ field: 'Year', play: { interval: 500, loop: true } }] })] });`}</pre>
 
         <h3 className="ua-subhead">What the chart reports</h3>
         <div className="ua-table-wrap">
           <table className="ua-table">
-            <thead><tr><th>When</th><th>What happens</th><th>Warning</th></tr></thead>
+            <thead><tr><th>When</th><th>What happens</th><th>Report</th></tr></thead>
             <tbody>
               {REPORTS.map(([when, outcome, code]) => <tr key={when}><td>{when}</td><td>{outcome}</td><td><code>{code}</code></td></tr>)}
             </tbody>
