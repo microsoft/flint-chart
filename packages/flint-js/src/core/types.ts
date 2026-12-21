@@ -6,7 +6,7 @@ import type { ZeroDecision, ColorSchemeRecommendation } from './semantic-types';
 import type { LabelSizingDecision } from './decisions';
 import type { SemanticAnnotation, FormatSpec, DomainConstraint, TickConstraint } from './field-semantics';
 import type { ColorDecisionResult } from './color-decisions';
-import type { GeometryKind, ThemeGeometry, ThemeSpec } from './theme/types';
+import type { DateFormats, GeometryKind, ThemeGeometry, ThemeSpec } from './theme/types';
 import type { ChartInteractionSupport, InteractionSpec } from './interaction-spec';
 import type { ChartUpdate, ChartUpdateOp, UpdateTarget } from './interaction-contracts';
 import type { ChartStructure, StructureContext } from './structure';
@@ -182,6 +182,8 @@ export interface ChannelSemantics {
      * E.g., "%Y", "%b %d", "%H:%M".
      */
     temporalFormat?: string;
+    /** Written clock field, separate from its position when also used as a category. */
+    clockSource?: string;
 
     // --- Aggregation ---
     /** Default aggregate function when used as a measure */
@@ -1456,8 +1458,11 @@ export interface ChartAssemblyInput {
          * (default 1.5×) in each dimension.
          */
         canvasSize?: { width: number; height: number };
-        /** Template-specific configurable properties (e.g., bar corner radius, show labels) */
-        chartProperties?: Record<string, any>;
+        /** Chart configuration, including overrides of the theme's temporal axis formats. */
+        chartProperties?: Record<string, any> & {
+            /** One fixed D3 pattern for all temporal axes, or overrides by label role. */
+            dateFormat?: string | DateFormats;
+        };
     };
 
     /**
@@ -1839,7 +1844,7 @@ export interface AssembleOptions {
      */
     labelStep?: { x?: number; y?: number };
     /**
-     * Internal: the least band a banded axis that names every band takes — a name's line and a little
+     * Internal: the least step of a discrete axis naming every value — a name's line and a little
      * air — so neighbouring names never overlap. It floors the step and the overflow budget alike:
      * where the axis cannot give each value that much, fewer values are kept. The plan sets it from
      * the axis label font.

@@ -718,7 +718,7 @@ export interface TemporalAxisPlanInputs {
 }
 
 const TEMPORAL_PLAN_SETTING_KEYS = [
-    'labelFont', 'labelFontStyle', 'labelFontWeight', 'labelAngle', 'labelSeparation', 'labelLimit',
+    'labelFont', 'labelFontStyle', 'labelFontWeight', 'labelAngle', 'labelSeparation', 'labelLimit', 'dateFormat',
 ] as const;
 
 function temporalPlanSettings(settings: Record<string, unknown>): Record<string, unknown> {
@@ -789,6 +789,7 @@ function temporalLabelSettings(
     if (themed) for (const key of OWNED_AXIS_KEYS) delete own[key];
     const planned: Record<string, unknown> = {
         labelFont: labels.font, labelAngle: labels.angle, labelSeparation: labels.separation, labelLimit: labels.limit,
+        dateFormat: labels.dateFormat,
     };
     for (const key of Object.keys(planned)) if (planned[key] === undefined) delete planned[key];
     return {
@@ -892,6 +893,15 @@ function vlApplyDefaultAxisFormat(
                 if (!enc.axis) enc.axis = {};
                 enc.axis.format = DEFAULT_QUANTITATIVE_AXIS_FORMAT;
             } else if (enc.type === 'temporal' && !enc.timeUnit && enc.scale !== null && enc.format == null) {
+                const cs = context.channelSemantics[ch];
+                const formats = axisLabels[ch].dateFormat;
+                if (cs?.clockSource && cs.temporalFormat && enc.field === cs.field) {
+                    const seconds = cs.temporalFormat.includes('%S');
+                    const pattern = typeof formats === 'string' ? formats : formats?.[seconds ? 'second' : 'minute'];
+                    enc.axis = { tickMinStep: seconds ? 1000 : 60000, labelOverlap: 'greedy', ...enc.axis, format: pattern ?? cs.temporalFormat };
+                    enc.format = cs.temporalFormat;
+                    continue;
+                }
                 const config = vgObj.config ?? {};
                 const formatting = {
                     ...config.axis, ...config.axisTemporal,

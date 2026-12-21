@@ -71,7 +71,8 @@ export const plLineChartDef: ChartTemplateDef = {
         const xIsDiscrete = isDiscrete(xCS.type);
         const xIsTemporal = xCS.type === 'temporal';
 
-        const mapX = (raw: unknown) => (xIsTemporal ? coerceIsoDateForPlotly(raw) : raw);
+        // Plotly reads the written clock; converting a wall time to UTC would shift it.
+        const mapX = (raw: unknown) => (xIsTemporal && !xCS.clockSource ? coerceIsoDateForPlotly(raw) : raw);
 
         const categories = xIsDiscrete
             ? extractCategories(table, xField, xCS.ordinalSortOrder)

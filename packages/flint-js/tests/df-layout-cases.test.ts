@@ -3,10 +3,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { compile } from 'vega-lite';
-import { parse, View } from 'vega';
+import { parse, View, type Bounds, type Scene } from 'vega';
 import { assembleVegaLite, vegaLiteStages } from '../src/vegalite/assemble';
 import { nameLineStep } from '../src/core/plan';
 import { MAX_FACET_PANELS } from '../src/core/compute-layout';
+import type { ChartAssemblyInput } from '../src/core/types';
+import daylight from '../../../site/src/data/df-layout/daylight.json';
 
 /**
  * Layouts Data Formulator met with Flint 1.2.1 (datawrapper, base 400 × 300, canvas 600 × 450): a
@@ -27,7 +29,58 @@ const keywordBars = (rows = keywords): any => ({
 
 const overflowOf = (spec: any, channel: string) => (spec._warnings ?? []).find((w: any) => w.code === 'overflow' && w.channel === channel);
 
+interface SceneNode { role?: string; text?: string; y?: number; items?: SceneNode[]; bounds: Bounds }
+
+async function daylightAxes(input: ChartAssemblyInput) {
+    const { spec, analysis } = vegaLiteStages(input);
+    const view = await new View(parse(compile(spec).spec), { renderer: 'none' }).runAsync();
+    const axes: SceneNode[][] = [];
+    const visit = (node: SceneNode): void => {
+        if (node.role === 'axis-label' && node.items && node.items[0]?.y !== node.items[1]?.y) {
+            axes.push([...node.items].sort((a, b) => a.bounds.y1 - b.bounds.y1));
+        }
+        node.items?.forEach(visit);
+    };
+    visit((view.scenegraph() as Scene & { root: SceneNode }).root);
+    view.finalize();
+    return { axes, type: analysis.channelSemantics.y.type, cut: overflowOf(spec, 'y') };
+}
+
 describe('rows never closer than their names', () => {
+    it.each([
+        { height: 1200, names: false },
+        { height: 1200, names: true },
+        { height: 1800, names: false },
+    ])('separates Category labels on both wrapped scatter axes ($height px, names: $names)', async ({ height, names }) => {
+        const slots = [...new Set(daylight.data.values.map(row => row.local_hour))];
+        const input: ChartAssemblyInput = {
+            ...daylight,
+            data: names ? { values: daylight.data.values.map(row => ({
+                ...row, local_hour: `Slot ${slots.indexOf(row.local_hour) + 1}`,
+            })) } : daylight.data,
+            chart_spec: { ...daylight.chart_spec, canvasSize: { width: 600, height } },
+            semantic_types: { ...daylight.semantic_types, local_hour: 'Category' },
+        };
+        const { axes, type, cut } = await daylightAxes(input);
+        expect(type).toBe('nominal');
+        expect(axes).toHaveLength(2);
+        if (height === 1800) expect(cut).toBeUndefined();
+        for (const labels of axes) {
+            expect(labels).toHaveLength(cut ? cut.shown + 1 : 42);
+            if (cut) expect(labels.at(-1)?.text).toContain('omitted');
+            for (let i = 1; i < labels.length; i++) {
+                expect(labels[i].bounds.y1).toBeGreaterThan(labels[i - 1].bounds.y2);
+            }
+        }
+    });
+
+    it('draws the decimal Hour observations on a continuous scale', async () => {
+        const { axes, type, cut } = await daylightAxes(daylight);
+        expect(type).toBe('quantitative');
+        expect(cut).toBeUndefined();
+        expect(axes.map(labels => labels.map(item => Number(item.text)))).toEqual([[20, 18, 16, 14, 12, 10, 8, 6]]);
+    });
+
     it('keeps fewer rows rather than set them closer than a line of their label type, and says how tall all would be', () => {
         const { plan, spec } = vegaLiteStages(keywordBars());
         const font = plan.design.axes.y!.label.fontSize!;

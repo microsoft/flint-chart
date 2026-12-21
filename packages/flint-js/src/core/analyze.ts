@@ -3,7 +3,7 @@ import { withEncodingColorAnnotations } from './color-controls';
 import { applyAggregation, resolveImplicitAggregation } from './aggregate';
 import { applyEncodingOverrides } from './encoding-overrides';
 import { applyTransform, TRANSFORM_ARRANGE_KEY, TRANSFORM_CHART_TYPE_KEY } from './pivot';
-import { convertTemporalData, repairEncodingSorts, resolveChannelSemantics, resolveChannelTypes } from './resolve-semantics';
+import { convertClockPositions, convertTemporalData, repairEncodingSorts, resolveChannelSemantics, resolveChannelTypes } from './resolve-semantics';
 import { localeWarnings } from './calendar-names';
 import { computeZeroDecision, zeroMarkType, zeroSemanticType } from './semantic-types';
 import { normalizeStaticSeries } from './static-series';
@@ -151,17 +151,18 @@ export function analyzeChart(
     const templateMarkType = typeof tplMark === 'string' ? tplMark : tplMark?.type;
 
     // Convert temporal data on the (possibly folded) dataset for Phase 0+
-    const convertedData = convertTemporalData(data, semanticTypes);
+    const temporalData = convertTemporalData(data, semanticTypes);
 
     const channelSemantics = resolveChannelSemantics(
-        encodings, data, semanticTypes, convertedData, { chartType: template.chart, locale: input.options?.locale },
+        encodings, data, semanticTypes, temporalData, { chartType: template.chart, locale: input.options?.locale },
     );
+    const convertedData = convertClockPositions(temporalData, channelSemantics);
 
     // Finalize zero-baseline (requires template mark knowledge)
     const effectiveMarkType = zeroMarkType(template.chart, templateMarkType);
     for (const [channel, cs] of Object.entries(channelSemantics)) {
         if ((channel === 'x' || channel === 'y') && cs.type === 'quantitative') {
-            const numericValues = data
+            const numericValues = (cs.clockSource ? convertedData : data)
                 .map(r => r[cs.field])
                 .filter((v: any) => v != null && typeof v === 'number' && !isNaN(v));
             cs.zero = computeZeroDecision(
@@ -244,9 +245,9 @@ export function analyzeChart(
         staticSeries,
         templateMarkType,
         warnings,
-        shapeRows: (rows) => convertTemporalData(
+        shapeRows: (rows) => convertClockPositions(convertTemporalData(
             applyAggregation(encodings, normalizeStaticSeries(sortRepair.encodings, [...rows], semanticTypes, chartType).data, versionFields),
             semanticTypes,
-        ),
+        ), channelSemantics),
     };
 }

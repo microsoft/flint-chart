@@ -872,6 +872,7 @@ export function ecApplyLayoutToSpec(
         const cs = channelSemantics[axis];
         if (cs?.temporalFormat && option[`${axis}Axis`]) {
             const axisObj = option[`${axis}Axis`];
+            if (cs.clockSource) axisObj.type = 'time';
             if (axisObj.type === 'time') {
                 if (!axisObj.axisLabel) axisObj.axisLabel = {};
                 axisObj.axisLabel.formatter = convertTemporalFormat(cs.temporalFormat);

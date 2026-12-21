@@ -27,6 +27,23 @@ const fullYear = (twoDigits: string) => {
 };
 const pad = (n: number) => String(n).padStart(2, '0');
 
+/** Only an entire column of 24-hour clock readings is unambiguous. */
+export function clockFormat(values: readonly unknown[]): string | undefined {
+    let format: string | undefined;
+    for (const value of values) {
+        if (value == null) continue;
+        if (typeof value !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(value)) return undefined;
+        if (value.length === 8) format = '%H:%M:%S';
+        else format ??= '%H:%M';
+    }
+    return format;
+}
+
+/** A common, zoneless day keeps the written wall time in the viewer's timezone. */
+export function clockTimestamp(value: string): string {
+    return `2000-01-01T${value.length === 5 ? `${value}:00` : value}`;
+}
+
 function yearMonth(year: number, month: number): string | null {
     if (!Number.isInteger(year) || year < 1000 || year > 2999) return null;
     if (!Number.isInteger(month) || month < 1 || month > 12) return null;

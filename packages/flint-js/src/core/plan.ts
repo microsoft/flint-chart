@@ -33,7 +33,7 @@ import { chartBlock, fittedTitleWidth, heightAfterTitle, keysBesideWidth, neares
 import { planRules, withRules, type ClosingRule } from './rule-plan';
 import { plotHeightAfter } from './title-fit';
 import { planAxisLabels, resolveLabelOverflow, type AxisLabelPlan } from './axis-labels';
-import { timeAxisStacks, timeRowRoom } from './temporal-ticks';
+import { resolveDateFormat, timeAxisStacks, timeRowRoom } from './temporal-ticks';
 import { sequenceKindOf } from './label-sequence';
 import { LAYOUT_COSTS } from './layout-costs';
 import { askedBounds, shapeHold } from './plot-shape';
@@ -2280,7 +2280,8 @@ function planLayoutPass(analysis: PlanAnalysis, context: PlanContext): LayoutPla
         if (options[key] == null) options[key] = structuredClone(value);
     }
 
-    // Names down a banded y axis are each a line of the least type they may be set in: no band is
+    // Names down a discrete y axis (including point scales without a banded template flag)
+    // are each a line of the least type they may be set in: no band is
     // thinner, so neighbouring names never overlap, and the overflow keeps only as many as get that
     // much. Names the house lets shrink (to `type.minSize`) shrink with their band, as they did;
     // names it holds at their size hold the band at their line. Without a theme, names are Vega's
@@ -2288,7 +2289,7 @@ function planLayoutPass(analysis: PlanAnalysis, context: PlanContext): LayoutPla
     const yResolved = declaration.resolvedTypes?.y ?? channelSemantics.y?.type;
     // A template that lays out its own rows (a Bar Table, a Sparkline) sets their height itself.
     const namesDownY = !cellGrid && !template.planViews && Boolean(channelSemantics.y?.field)
-        && declaration.axisFlags?.y?.banded === true && (yResolved === 'nominal' || yResolved === 'ordinal')
+        && (yResolved === 'nominal' || yResolved === 'ordinal')
         && !hiddenAxes(encodings).y && options.nameStep?.y == null;
     if (namesDownY) {
         const fontSize = theme ? resolveThemeFontSize(theme as ThemeSpec, theme.type?.axisLabel?.size, 10, size.baseSize.width) : UNTHEMED_NAME_SIZE;
@@ -2825,6 +2826,13 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         );
     }
 
+    // Numeric category names skip wrapping. Don't restore the house size over a row
+    // that only has room for the smaller type the overflow budget counted on.
+    if (effectiveOptions.nameStep?.y && !effectiveOptions.rowNamesAbove && axisLabelFontSize !== undefined
+        && nameLineStep(axisLabelFontSize) > layoutResult.yStep && !layoutResult.yLabel.labelLines) {
+        layoutResult.yLabel.fittedFontSize = Math.min(axisLabelFontSize, leastNameSize(context));
+    }
+
     const plotContext: PlotPlanContext = {
         ...(reserve.width > 0 || reserve.height > 0 ? { reserve: { width: reserve.width, height: reserve.height } } : {}),
         layout: layoutResult,
@@ -2978,7 +2986,11 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // A time axis counts its periods at its house's density.
     for (const channel of ['x', 'y'] as const) {
         const spacing = design.axes[channel]?.tickSpacing;
-        if (typeOf(channel) === 'temporal' && spacing) axisLabels[channel] = { ...axisLabels[channel], tickSpacing: spacing };
+        if (typeOf(channel) !== 'temporal') continue;
+        const dateFormat = resolveDateFormat(theme?.labels?.dateFormat, chartProperties?.dateFormat);
+        if (spacing || dateFormat) axisLabels[channel] = {
+            ...axisLabels[channel], ...(spacing ? { tickSpacing: spacing } : {}), ...(dateFormat ? { dateFormat } : {}),
+        };
     }
     for (const channel of ['x', 'y'] as const) {
         const pin = { ...declaration.axisLabels?.[channel], ...context.pins?.axisLabels?.[channel] };
@@ -3311,8 +3323,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
     // The header's edge band and the line above the headline come out of the plot too, and so does
     // the source line at the foot.
     const headerRoom = (header ? header.edge + header.line : 0) + (sourcePlan && !sourcePlan.reserved ? sourcePlan.room : 0);
-    // A time axis whose inline labels would run into the next panel's — or whose theme asks for
-    // it — names its periods on a second row, and the plot gives that row its height.
+    // Reserve a line of plot height when the time axis names its periods on a second row.
     const timeField = channelSemantics.x?.field;
     if (present.x && timeField && typeOf('x') === 'temporal' && plotGives && design.axes.x?.label.show !== false) {
         const labels = axisLabels.x;
@@ -3320,6 +3331,7 @@ function planAroundPlot(prepared: PreparedPlan, reserve: FurnitureReserve): Layo
         const settings = Object.fromEntries(Object.entries({
             labelFont: labels.font, labelAngle: labels.angle, labelSeparation: labels.separation, labelLimit: labels.limit,
             labelFontWeight: label?.fontWeight, labelFontStyle: label?.fontStyle,
+            dateFormat: labels.dateFormat,
         }).filter(([, value]) => value !== undefined));
         const stacked = timeAxisStacks({
             rows: values, field: timeField, semanticType: channelSemantics.x?.semanticAnnotation?.semanticType,

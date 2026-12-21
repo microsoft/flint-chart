@@ -102,7 +102,7 @@ describe('a time of day with no zone', () => {
             view.finalize();
             const hours = labels.filter((text) => /AM|PM|Jan/.test(text));
             // The day starts at midnight on the 15th: no label falls on the 14th.
-            expect(hours[0]).toMatch(/^Jan 15/);
+            expect(hours[0]).toBe('12 AM,Jan 15, 2020');
             expect(hours.join(' ')).not.toMatch(/Jan 14/);
             expect(hours).toContain('6 AM');
         });

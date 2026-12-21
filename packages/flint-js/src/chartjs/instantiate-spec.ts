@@ -170,6 +170,20 @@ export function cjsApplyLayoutToSpec(
         }
     }
 
+    // Chart.js uses linear scales without a date adapter.
+    for (const channel of ['x', 'y'] as const) {
+        const cs = channelSemantics[channel];
+        const scale = config.options?.scales?.[channel];
+        if (!scale || !cs?.clockSource || !cs.temporalFormat) continue;
+        for (const dataset of config.data.datasets) {
+            for (const point of dataset.data) {
+                if (typeof point?.[channel] === 'string') point[channel] = Date.parse(point[channel]);
+            }
+        }
+        const seconds = cs.temporalFormat.includes('%S');
+        scale.ticks = { ...scale.ticks, callback: (value: number) => new Date(value).toTimeString().slice(0, seconds ? 8 : 5) };
+    }
+
     // ── Legend / chart title font — canvas-adaptive header sizes ──────────
     if (config.options?.plugins?.legend) {
         const legend = config.options.plugins.legend;

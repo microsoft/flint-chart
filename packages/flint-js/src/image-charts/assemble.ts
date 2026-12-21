@@ -28,7 +28,7 @@
 
 import type { ChartAssemblyInput, ChartEncoding, ChartWarning, SemanticResult } from '../core/types';
 import { localeWarnings } from '../core/calendar-names';
-import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
+import { resolveChannelSemantics, convertClockPositions, convertTemporalData } from '../core/resolve-semantics';
 import { resolvePivotAggregate } from '../core/field-semantics';
 import { detectBandedAxisFromSemantics } from '../core/axis-detection';
 import { computeChannelBudgets, deriveStretchCaps, resolveBaseSize } from '../core/compute-layout';
@@ -200,6 +200,7 @@ export function assembleImageCharts(input: ChartAssemblyInput): ImageChartsArtif
     // ── Phase 0 (reused core): resolve per-channel semantics ────────────────
     let table = convertTemporalData(rawData, semanticTypes);
     const sem: SemanticResult = resolveChannelSemantics(encodings, rawData, semanticTypes, table, { chartType: flintType, locale: input.options?.locale });
+    table = convertClockPositions(table, sem);
     const typeOf = (ch: string) => sem[ch]?.type;
     const isMeasure = (ch: string) => typeOf(ch) === 'quantitative';
     const fieldOf = (ch: string) => encodings[ch]?.field;

@@ -250,6 +250,19 @@ export function getVisCategory(semanticType: string): VisCategory | null {
     return getRegistryEntry(semanticType).visEncodings[0] ?? null;
 }
 
+/** Only numeric observations can contradict a calendar bucket. Leave labels, mixed
+ * fields and compound date codes to their own ordering and parsing rules. */
+export function checkedGranuleType(type: string, values: readonly unknown[]): string {
+    if (!['Hour', 'Day', 'Week', 'Month', 'Quarter', 'Year', 'Decade'].includes(type)) return type;
+    let continuous = false;
+    for (const value of values) {
+        if (value == null) continue;
+        if (typeof value !== 'number' || !Number.isFinite(value)) return type;
+        if (!Number.isInteger(value) || (type === 'Hour' && (value < 0 || value > 23))) continuous = true;
+    }
+    return continuous ? 'Quantity' : type;
+}
+
 
 /** ISO 8601 calendar dates and times: `2025-07`, `2025-07-01`, `2025-07-01T09:30:00Z`. */
 const ISO_DATE = /^\d{4}-\d{2}(-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?)?$/;

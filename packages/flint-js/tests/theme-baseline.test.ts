@@ -103,6 +103,19 @@ describe('B1: the baseline the theme states', () => {
         expect(await ticks(themed)).toEqual(await ticks(assembleVegaLite(input(house({})))));
     });
 
+    it.each(['Hour', 'Duration'])('keeps the bottom frame when only x includes zero (%s)', async semanticType => {
+        const spec = assembleVegaLite({
+            data: { values: [0, 12, 24, 36].map((hour, i) => ({ hour, visits: [10, 17, 13, 20][i] })) },
+            semantic_types: { hour: semanticType, visits: 'Count' },
+            chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'hour', y: 'visits' },
+                baseSize: { width: 340, height: 180 }, canvasSize: { width: 440, height: 300 } },
+            theme_spec: 'datawrapper',
+        });
+        expect(spec.config.axisX.domain).toBe(true);
+        expect(spec.config.axisY.domain).toBe(false);
+        expect((await rules(spec)).rules).toHaveLength(1);
+    });
+
     it('draws zero baselines on a scatter whose axes include zero, without doubling bipolar spines', async () => {
         // Scatter whose axes include zero (0..4, 0..5) gets clean zero baselines on x and y.
         const atZeroSpec = assembleVegaLite({

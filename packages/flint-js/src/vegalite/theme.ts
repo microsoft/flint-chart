@@ -1309,7 +1309,7 @@ function applyAxes(
                 let pMin = Infinity;
                 let pMax = -Infinity;
                 for (const row of table ?? []) {
-                    const v = Number(row?.[perpEnc.field]);
+                    const v = Number(row?.[perpEnc.field] ?? NaN);
                     if (!Number.isFinite(v)) continue;
                     if (v < pMin) pMin = v;
                     if (v > pMax) pMax = v;
@@ -1786,7 +1786,7 @@ function valueFloorIsZero(spec: any, indexChannel: 'x' | 'y', table: any[]): boo
         const domain = Array.isArray(scale.domain) && typeof scale.domain[0] === 'number' ? scale.domain[0] as number : undefined;
         let min = Infinity;
         for (const row of table ?? []) {
-            const v = Number(row?.[enc.field]);
+            const v = Number(row?.[enc.field] ?? NaN);
             if (Number.isFinite(v) && v < min) min = v;
         }
         if (!Number.isFinite(min) && domain === undefined) return;
@@ -1841,7 +1841,7 @@ function applyZeroRule(spec: any, d: DesignDecisions, table: any[], zeroClasses:
             let min = Infinity;
             let max = -Infinity;
             for (const row of table ?? []) {
-                const v = Number(row?.[field]);
+                const v = Number(row?.[field] ?? NaN);
                 if (!Number.isFinite(v)) continue;
                 if (v < min) min = v;
                 if (v > max) max = v;
@@ -1974,7 +1974,7 @@ function applyBaseline(spec: any, d: DesignDecisions, table: any[], zeroClasses:
         let min = Infinity;
         let max = -Infinity;
         for (const row of table ?? []) {
-            const v = Number(row?.[enc.field]);
+            const v = Number(row?.[enc.field] ?? NaN);
             if (!Number.isFinite(v)) continue;
             if (v < min) min = v;
             if (v > max) max = v;
@@ -2216,7 +2216,7 @@ function majorGridValues(spec: any, body: any, enc: any, channel: 'x' | 'y', tab
         let min = Infinity;
         let max = -Infinity;
         for (const row of table ?? []) {
-            const v = Number(row?.[enc.field]);
+            const v = Number(row?.[enc.field] ?? NaN);
             if (Number.isFinite(v)) { min = Math.min(min, v); max = Math.max(max, v); }
         }
         if (!Number.isFinite(min) || enc.stack || enc.aggregate) return undefined;

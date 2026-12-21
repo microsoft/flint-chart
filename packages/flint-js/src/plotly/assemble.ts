@@ -42,7 +42,7 @@ import { applyEncodingOverrides } from '../core/encoding-overrides';
 import { applyAggregation, resolveImplicitAggregation } from '../core/aggregate';
 import { applyPivot, applyTransform, type PivotSurface, type TransformSurface } from '../core/pivot';
 import { plGetTemplateDef } from './templates';
-import { resolveChannelSemantics, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
+import { resolveChannelSemantics, convertClockPositions, convertTemporalData, repairEncodingSorts } from '../core/resolve-semantics';
 import { localeWarnings } from '../core/calendar-names';
 import { computeZeroDecision, zeroMarkType, zeroSemanticType } from '../core/semantic-types';
 import { filterOverflow } from '../core/filter-overflow';
@@ -196,11 +196,12 @@ export function assemblePlotly(input: ChartAssemblyInput): any {
     const tplMark = chartTemplate.template?.mark;
     const templateMarkType = typeof tplMark === 'string' ? tplMark : tplMark?.type;
 
-    const convertedData = convertTemporalData(data, semanticTypes);
+    const temporalData = convertTemporalData(data, semanticTypes);
 
     const channelSemantics = resolveChannelSemantics(
-        encodings, data, semanticTypes, convertedData, { chartType: chartTemplate.chart, locale: input.options?.locale },
+        encodings, data, semanticTypes, temporalData, { chartType: chartTemplate.chart, locale: input.options?.locale },
     );
+    const convertedData = convertClockPositions(temporalData, channelSemantics);
 
     // Finalize zero-baseline (requires template mark knowledge)
     const effectiveMarkType = zeroMarkType(chartTemplate.chart, templateMarkType);

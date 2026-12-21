@@ -606,7 +606,18 @@ export interface ThemeLabelFit {
 /** How a time axis carries its larger period: see {@link ThemeLabels.timeContext}. */
 export type TimeContext = 'auto' | 'inline' | 'stacked';
 
+/** D3 time patterns for continuous calendar axes, by label role. */
+export interface DateFormats {
+    date?: string;
+    monthYear?: string;
+    monthDay?: string;
+    hour?: string;
+    minute?: string;
+    second?: string;
+}
+
 export interface ThemeLabels {
+    dateFormat?: DateFormats;
     truncation?: 'never' | 'ellipsis' | 'wrap';
     /**
      * Where the names of horizontal bars stand. `beside` (the default): down the y axis, left of the
@@ -622,8 +633,9 @@ export interface ThemeLabels {
      * the year over months, the date over hours. `inline`: in the row, on the opening tick and at
      * each boundary ("Nov 21, 2026 · 23 · 25", "2025 · Apr · Jul"). `stacked`: on a second row
      * under the tick labels, at the start and at each change ("21 22 23" over "Nov 2026"), the plot
-     * giving up a line for it. `auto` (the default): inline, stacked only where the inline labels
-     * would run into a neighbouring panel's. Year axes and turned labels keep one row.
+     * giving up a line for it. `auto` (the default) prefers stacking for a wide opening label,
+     * uneven label intervals, a change of period or a collision across panels.
+     * Year axes and turned labels keep one row.
      */
     timeContext?: TimeContext;
     /**

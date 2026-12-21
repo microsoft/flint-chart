@@ -41,6 +41,7 @@ import { TitleWrapLab } from './playground/TitleWrapLab';
 import { TitleEdgesLab } from './playground/TitleEdgesLab';
 import { CalendarAxisLab } from './playground/CalendarAxisLab';
 import { CategoricalTemporalLab } from './playground/CategoricalTemporalLab';
+import { TimeSemanticsLab } from './playground/TimeSemanticsLab';
 import { ReleaseExamples100 } from './playground/release-examples/1.0.0';
 import { ReleaseExamples11 } from './playground/release-examples/1.1';
 import { ReleaseExamples12 } from './playground/release-examples/1.2';
@@ -183,6 +184,7 @@ function AppRoutes({ locale }: { locale: Locale }) {
           <Route path="time-axes" element={<TabbedLab tabs={[
             { id: 'calendar', label: 'Calendar axes', element: <CalendarAxisLab /> },
             { id: 'categorical', label: 'Categorical temporal', element: <CategoricalTemporalLab /> },
+            { id: 'semantics', label: 'Hour & time semantics', element: <TimeSemanticsLab /> },
           ]} />} />
           <Route path="calendar-axis" element={<Navigate to="../time-axes" replace />} />
           <Route path="categorical-temporal" element={<Navigate to="../time-axes?tab=categorical" replace />} />

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { assembleVegaLite, type ChartAssemblyInput } from 'flint-chart';
+import { assembleVegaLite, type ChartAssemblyInput, type DateFormats } from 'flint-chart';
 import { VegaLiteView } from '../components/VegaLiteView';
 import './axis-label-lab.css';
 
@@ -113,11 +113,17 @@ function nativeDefault(flint: any) {
   return native;
 }
 
-function CalendarChart({ example, theme }: { example: CalendarExample; theme: string }) {
+const dateStyles: Record<string, DateFormats> = {
+  'Day first · 24 h': { date: '%-d %b %Y', monthDay: '%-d %b', monthYear: '%b %Y', hour: '%H:%M', minute: '%H:%M', second: '%H:%M:%S' },
+  'ISO · 24 h': { date: '%Y-%m-%d', monthDay: '%m-%d', monthYear: '%Y-%m', hour: '%H:%M', minute: '%H:%M', second: '%H:%M:%S' },
+};
+
+function CalendarChart({ example, theme, dateStyle }: { example: CalendarExample; theme: string; dateStyle: string }) {
   const planningWidth = example.planningWidth ?? 480;
   const planningHeight = example.planningHeight ?? 420;
   const built = useMemo(() => {
     const input = exampleInput(example, planningWidth, planningHeight, theme);
+    if (dateStyle && !example.recordedAxis) input.chart_spec.chartProperties = { dateFormat: dateStyles[dateStyle] };
     try {
       const spec = assembleVegaLite(input);
       if (example.recordedAxis) {
@@ -133,7 +139,7 @@ function CalendarChart({ example, theme }: { example: CalendarExample; theme: st
     } catch (error) {
       return { input, spec: null, native: null, error: String(error) };
     }
-  }, [example, planningWidth, planningHeight, theme]);
+  }, [example, planningWidth, planningHeight, theme, dateStyle]);
 
   return (
     <article className="axis-label-case" data-case={example.id}>
@@ -168,12 +174,17 @@ function CalendarChart({ example, theme }: { example: CalendarExample; theme: st
 
 export function CalendarAxisLab() {
   const [theme, setTheme] = useState('');
+  const [dateStyle, setDateStyle] = useState('');
   const examples = [...INSPECTION_EXAMPLES, ...EXAMPLES];
   return (
     <section className="axis-label-lab calendar-axis-lab">
       <header className="axis-label-heading">
         <div><h1>Calendar axes</h1><p>Vega-Lite / generated fixtures</p></div>
         <div className="calendar-axis-controls">
+          <label>Date format <select value={dateStyle} onChange={event => setDateStyle(event.target.value)}>
+            <option value="">Theme default</option>
+            {Object.keys(dateStyles).map(style => <option key={style}>{style}</option>)}
+          </select></label>
           <label>Theme <select value={theme} onChange={event => setTheme(event.target.value)}>
             <option value="">Unthemed</option>
             <option value="datawrapper">Datawrapper</option>
@@ -186,7 +197,7 @@ export function CalendarAxisLab() {
           </select></label>
         </div>
       </header>
-      {examples.map(example => <CalendarChart key={example.id} example={example} theme={theme} />)}
+      {examples.map(example => <CalendarChart key={example.id} example={example} theme={theme} dateStyle={dateStyle} />)}
       <details className="calendar-axis-principles">
         <summary>Principles</summary>
         <ol>
@@ -198,7 +209,7 @@ export function CalendarAxisLab() {
           <li><strong>Regular grid cadence.</strong> Divide calendar periods into near-equal intervals that meet their boundaries. Weekly and fortnightly grids may adjust by up to two days; do not insert cramped extra lines beside month or year boundaries. Include a start tick only when it respects that cadence.</li>
           <li><strong>Boundary priority.</strong> Place higher-level dividers first. Lower-level dividers and ordinary labels must not displace them.</li>
           <li><strong>Gridlines and ticks survive hidden labels.</strong> Keep every planned tick and normal gridline, including ordinary days or months, even when its label cannot fit. Hide only the overlapping text; do not create gaps or change line styling.</li>
-          <li><strong>Panels share their seams.</strong> Side-by-side panels draw the same labels, so one panel's last label meets the next one's first across the gap. Where they would meet, the axis keeps its day numbers on one row and names the month and year on a second, starting at the first tick; the plot gives that row its height. A theme may keep the context inline (<code>labels.timeContext: 'inline'</code>), and then the label that would cross gives way, or stack it everywhere (<code>'stacked'</code>).</li>
+          <li><strong>Separate the date from the ticks.</strong> Auto prefers a second row when the opening label is twice as wide as ordinary labels, inline labels skip unevenly, the larger period changes, or labels would collide across panels. A theme can request <code>labels.timeContext: 'inline'</code> or <code>'stacked'</code>.</li>
           <li><strong>Start context.</strong> Shorten redundant context before changing alignment: for example, 10 AM before a visible 2024 divider closing the opening calendar period. Without that divider, keep the date and year. Include the start only when it fits; never borrow context from a hidden label.</li>
           <li><strong>Calendar consistency.</strong> Use one timezone for positions, boundaries, and labels. Respect variable month lengths, leap days, and daylight-saving changes.</li>
           <li><strong>Cyclic axes stay cyclic.</strong> Month-of-year and hour-of-day categories do not imply years or dates. DateTime and Timestamp permit sub-day precision.</li>

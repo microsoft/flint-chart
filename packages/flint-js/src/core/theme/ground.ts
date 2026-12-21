@@ -1152,6 +1152,11 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
     // scatter, a phase plot — the horizontal one still runs the reading order.
     const indexChannel: 'x' | 'y' | undefined = bindings.categoricalChannel
         ?? (bindings.measureChannels.includes('x') && bindings.measureChannels.includes('y') ? 'x' : undefined);
+    const crossPlot = ctx.chartType === 'Regression' || !ctx.markTypes.some((m) => m === 'line' || m === 'trail' || m === 'area');
+    // A zero rule can replace one side of the scatter frame. Decide whether to keep
+    // the other side before that replacement makes the house look grid-only.
+    const crossLine = crossPlot && bindings.measureChannels.length === 2 && structure.axis?.crossMeasure?.line;
+    const floating = structure.axis?.floating ?? (crossLine && crossLine !== 'omit' ? 'keep' : undefined);
 
     function buildAxis(channel: 'x' | 'y', role: 'categorical' | 'measure'): ResolvedAxis {
         // What the axis does, then where it is drawn: the screen side's settings override the
@@ -1171,8 +1176,7 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         // A plain scatter's dots — no line runs through them in order, and a fit drawn over them is
         // no path — are read against both axes alike: where the house rules its measure axes with a
         // line, the horizontal one draws it too, though the house draws none under categories.
-        const crossRead = role === 'measure'
-            && (ctx.chartType === 'Regression' || !ctx.markTypes.some((m) => m === 'line' || m === 'trail' || m === 'area'));
+        const crossRead = role === 'measure' && crossPlot;
         const twoMeasures = crossRead && bindings.measureChannels.length === 2;
         // On a two-measure scatter, if the perpendicular axis includes zero (and is not log),
         // `applyBaseline` draws the dark baseline right at `datum: 0` (aligned with the `0` tick,
@@ -1185,7 +1189,7 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         let otherMax = -Infinity;
         if (otherField) {
             for (const row of ctx.table ?? []) {
-                const v = Number(row?.[otherField]);
+                const v = Number(row?.[otherField] ?? NaN);
                 if (!Number.isFinite(v)) continue;
                 if (v < otherMin) otherMin = v;
                 if (v > otherMax) otherMax = v;
@@ -2265,7 +2269,7 @@ export function groundTheme(themeIn: ThemeSpec, ctx: GroundingContext): DesignDe
         axes,
         frame,
         baseline,
-        ...(structure.axis?.floating ? { floating: structure.axis.floating } : {}),
+        ...(floating ? { floating } : {}),
         series,
         legend: {
             show: legendShow,
