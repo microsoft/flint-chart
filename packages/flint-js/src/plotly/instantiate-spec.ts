@@ -353,6 +353,12 @@ export function plApplyLayoutToSpec(
     for (const key of Object.keys(figure.layout)) {
         if (!/^[xy]axis\d*$/.test(key)) continue;
         const axis = figure.layout[key];
+        const cs = context.channelSemantics[key[0]];
+        if (cs?.clockSource && cs.temporalFormat) {
+            axis.type = 'date';
+            axis.tickformat = cs.temporalFormat;
+            axis.hoverformat = cs.temporalFormat;
+        }
         if (axis?.title) {
             axis.title = typeof axis.title === 'string' ? { text: axis.title } : axis.title;
             axis.title.font = { ...(axis.title.font || {}), size: layout.titleFontSize };

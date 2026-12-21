@@ -1,0 +1,109 @@
+{
+  "data": {
+    "values": [
+      {"city":"New York","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.43},
+      {"city":"New York","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":17.89},
+      {"city":"New York","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.46},
+      {"city":"New York","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":16.85},
+      {"city":"Miami","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.48},
+      {"city":"Miami","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":18.67},
+      {"city":"Miami","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.5},
+      {"city":"Miami","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":17.64},
+      {"city":"Atlanta","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.93},
+      {"city":"Atlanta","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":18.77},
+      {"city":"Atlanta","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.96},
+      {"city":"Atlanta","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":17.74},
+      {"city":"Chicago","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.37},
+      {"city":"Chicago","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":17.77},
+      {"city":"Chicago","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.41},
+      {"city":"Chicago","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":16.73},
+      {"city":"Houston","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.58},
+      {"city":"Houston","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":18.59},
+      {"city":"Houston","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.6},
+      {"city":"Houston","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":17.57},
+      {"city":"Denver","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.46},
+      {"city":"Denver","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":17.99},
+      {"city":"Denver","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.5},
+      {"city":"Denver","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":16.95},
+      {"city":"Phoenix","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":6.77},
+      {"city":"Phoenix","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":17.62},
+      {"city":"Phoenix","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.8},
+      {"city":"Phoenix","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":17.59},
+      {"city":"Los Angeles","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.2},
+      {"city":"Los Angeles","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":18.02},
+      {"city":"Los Angeles","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.23},
+      {"city":"Los Angeles","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":16.99},
+      {"city":"Seattle","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":7.87},
+      {"city":"Seattle","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":17.89},
+      {"city":"Seattle","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.93},
+      {"city":"Seattle","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":16.84},
+      {"city":"Anchorage","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":9.43},
+      {"city":"Anchorage","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":18},
+      {"city":"Anchorage","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":8.52},
+      {"city":"Anchorage","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":16.91},
+      {"city":"Honolulu","period":"Before DST ended (Oct 31)","event":"Sunrise","local_hour":6.57},
+      {"city":"Honolulu","period":"Before DST ended (Oct 31)","event":"Sunset","local_hour":17.93},
+      {"city":"Honolulu","period":"After DST ended (Nov 2)","event":"Sunrise","local_hour":6.59},
+      {"city":"Honolulu","period":"After DST ended (Nov 2)","event":"Sunset","local_hour":17.91}
+    ]
+  },
+  "semantic_types": {
+    "city": "City",
+    "period": {
+      "semanticType": "Category",
+      "sortOrder": [
+        "Before DST ended (Oct 31)",
+        "After DST ended (Nov 2)"
+      ]
+    },
+    "event": {
+      "semanticType": "Category",
+      "sortOrder": [
+        "Sunrise",
+        "Sunset"
+      ]
+    },
+    "local_hour": {
+      "semanticType": "Hour",
+      "unit": "hr"
+    }
+  },
+  "chart_spec": {
+    "chartType": "Scatter Plot",
+    "encodings": {
+      "x": {
+        "field": "city",
+        "sortBy": "[\"New York\",\"Miami\",\"Atlanta\",\"Chicago\",\"Houston\",\"Denver\",\"Phoenix\",\"Los Angeles\",\"Seattle\",\"Anchorage\",\"Honolulu\"]"
+      },
+      "y": {
+        "field": "local_hour"
+      },
+      "color": {
+        "field": "period",
+        "colors": {
+          "After DST ended (Nov 2)": "#18a1cd",
+          "Before DST ended (Oct 31)": "#c71e1d"
+        }
+      },
+      "column": {
+        "field": "event"
+      }
+    },
+    "title": "Sunrise and sunset in US cities around the Nov 1, 2026 clock change",
+    "subtitle": "Local clock times, computed with NOAA solar equations. Phoenix and Honolulu do not observe DST",
+    "baseSize": {
+      "width": 400,
+      "height": 300
+    },
+    "canvasSize": {
+      "width": 600,
+      "height": 1200
+    }
+  },
+  "options": {
+    "addTooltips": true,
+    "maxStretch": 1.5
+  },
+  "theme_spec": "datawrapper",
+  "field_display_names": {"city":"City","period":"Date","local_hour":"Local time (hour of day)"}
+}

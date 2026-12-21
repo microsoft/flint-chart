@@ -1433,7 +1433,7 @@ function buildVLEncodings(
         }
 
         if (fieldName) {
-            const escapedFieldName = escapeVlFieldName(fieldName);
+            const escapedFieldName = escapeVlFieldName(cs?.clockSource ? cs.field : fieldName);
             encodingObj.field = escapedFieldName;
 
             // Use Phase 0's resolved type

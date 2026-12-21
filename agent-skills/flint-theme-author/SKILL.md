@@ -182,6 +182,8 @@ preset's layout, typography, and presentation behavior.
 Use the source contract for exhaustive nested fields and enum values. These are
 the authored blocks and their jobs:
 
+For continuous Vega-Lite time axes, `labels.dateFormat` accepts optional D3 patterns for `date`, `monthYear`, `monthDay`, `hour`, `minute`, and `second`. For a 24-hour clock use `{ "hour": "%H:%M", "minute": "%H:%M", "second": "%H:%M:%S" }`. Leave `labels.timeContext` on `auto` unless the guide requires `inline` or `stacked`.
+
 | Block | Purpose |
 | --- | --- |
 | `ink` | Canvas, plot, panel, text, structural, series, status, and accent colors |

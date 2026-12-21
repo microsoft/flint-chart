@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { compile } from 'vega-lite';
+import { parse, View } from 'vega';
 import { assembleVegaLite, assembleECharts, assembleChartjs } from '../src';
 import { readsAsSnapshots, chronologicalOrder } from '../src/core/decisions';
 import { calendarLabels, crowdedCalendarLabels } from '../src/core/calendar-labels';
 import { inferVisCategory } from '../src/core/semantic-types';
+import { convertTemporalData, resolveChannelSemantics, resolveChannelTypes } from '../src/core/resolve-semantics';
 import { contrastRatio, sampleRampBins } from '../src/core/theme/presence';
 
 const months = (start: string, count: number, step = 1) => {
@@ -18,6 +21,104 @@ const bars = (values: unknown[], semanticType: string | undefined, chartType = '
     semantic_types: { ...(semanticType ? { when: semanticType } : {}), v: 'Quantity' },
     chart_spec: { chartType, encodings: { x, y: 'v' }, baseSize: { width: 360, height: 220 } },
 }) as any;
+
+describe('calendar buckets versus measurements', () => {
+    it('spaces clock hours by chart and channel, unless the author chooses the spacing', () => {
+        const data = [6, 7, 18].map(hour => ({ hour }));
+        const field = { field: 'hour' };
+        const types = { hour: 'Hour' };
+        for (const chartType of ['Scatter Plot', 'Line Chart']) {
+            const channels = resolveChannelSemantics({ x: field, y: field, column: field, color: field }, data, types, undefined, { chartType });
+            expect(channels.x).toMatchObject({ type: 'quantitative', semanticAnnotation: { semanticType: 'Hour' } });
+            expect(channels.x.aggregationDefault).toBeUndefined();
+            expect(channels.y.type).toBe('quantitative');
+            expect(channels.column.type).toBe('ordinal');
+            expect(channels.color.type).toBe('ordinal');
+            expect(resolveChannelTypes({ x: { ...field, type: 'ordinal' } }, data, types, { chartType }).x).toBe('ordinal');
+            expect(resolveChannelTypes({ x: field }, [{ hour: '06:00' }, { hour: '18:00' }], types, { chartType }).x).toBe('temporal');
+        }
+        for (const chartType of ['Bar Chart', 'Heatmap']) {
+            expect(resolveChannelTypes({ x: field }, data, types, { chartType }).x).toBe('ordinal');
+            expect(resolveChannelTypes({ x: { ...field, type: 'quantitative' } }, data, types, { chartType }).x).toBe('quantitative');
+        }
+    });
+
+    const position = (type: string, values: unknown[]) =>
+        resolveChannelTypes({ y: { field: 'v' } }, values.map(v => ({ v })), { v: type }).y;
+
+    it.each([
+        { chart: 'Scatter Plot', times: ['06:14', '06:25', '07:26'], unit: 60000 },
+        { chart: 'Line Chart', times: ['00:00:14', '00:00:25', '00:01:26'], unit: 1000 },
+    ])('draws proportional clock positions and clock ticks on a $chart', async ({ chart, times, unit }) => {
+        const input = bars(times, 'Hour', chart);
+        const spec = assembleVegaLite({ ...input, theme_spec: 'datawrapper' });
+        const view = await new View(parse(compile(spec).spec), { renderer: 'none' }).runAsync();
+        try {
+            const x = view.scale('x');
+            const [a, b, c] = spec.data.values.map((row: { when: string }) => Date.parse(row.when));
+            expect([b - a, c - b]).toEqual([11 * unit, 61 * unit]);
+            expect((x(c) - x(b)) / (x(b) - x(a))).toBeCloseTo(61 / 11);
+            const svg = await view.toSVG();
+            expect(svg).toMatch(unit === 1000 ? />00:0[01]:\d\d<\/text>/ : />0[67]:\d\d<\/text>/);
+            expect(input.data.values.map((row: { when: string }) => row.when)).toEqual(times);
+        } finally {
+            view.finalize();
+        }
+    });
+
+    it('only converts complete, valid Hour readings on continuous axes', () => {
+        const times = ['06:14', null, '07:26:03'];
+        const scatter = assembleVegaLite(bars(times, 'Hour', 'Scatter Plot'));
+        expect(scatter.encoding.x.type).toBe('temporal');
+        expect(scatter.data.values[1].when).toBeNull();
+        for (const chart of ['Bar Chart', 'Heatmap']) {
+            expect(resolveChannelTypes({ x: { field: 'hour' } }, times.map(hour => ({ hour })), { hour: 'Hour' }, { chartType: chart }).x).toBe('ordinal');
+        }
+        const discrete = assembleVegaLite(bars(times, 'Hour', 'Scatter Plot', { field: 'when', type: 'ordinal' }));
+        expect(discrete.encoding.x.type).toBe('ordinal');
+        expect(discrete.data.values[0].when).toBe('06:14');
+        const numeric = assembleVegaLite(bars(times, 'Hour', 'Scatter Plot', { field: 'when', type: 'quantitative' }));
+        expect(numeric.encoding.x.type).toBe('quantitative');
+        expect(numeric.data.values[0].when).toBeCloseTo(6 + 14 / 60);
+        const shared = bars(['06:14', '06:25', '07:26'], 'Hour', 'Scatter Plot');
+        shared.chart_spec.encodings.color = 'when';
+        const spec = assembleVegaLite(shared);
+        expect(spec.data.values[0][spec.encoding.color.field]).toBe('06:14');
+        expect(Date.parse(spec.data.values[0][spec.encoding.x.field])).toBe(new Date(2000, 0, 1, 6, 14).getTime());
+        for (const invalid of ['24:00', '07:60', '06:00:60', 'noon', 7]) {
+            expect(assembleVegaLite(bars(['06:14', invalid], 'Hour', 'Scatter Plot')).encoding.x.type).toBe('ordinal');
+        }
+    });
+
+    it('uses a continuous ruler even for a few fractional hours, without integer formatting or cyclic ordering', () => {
+        const data = [6.23, null, 6.41, 7.43].map(v => ({ v }));
+        const types = { v: { semanticType: 'Hour', unit: 'hr' } };
+        const { y } = resolveChannelSemantics({ y: { field: 'v' } }, data, types);
+        expect(y.type).toBe('quantitative');
+        expect(y.semanticAnnotation?.unit).toBe('hr');
+        expect(y.tickConstraint).toBeUndefined();
+        expect(y.cyclic).toBeUndefined();
+        expect(resolveChannelTypes({ y: { field: 'v', type: 'ordinal' } }, data, types).y).toBe('ordinal');
+        expect(position('Hour', [0, 24, 36])).toBe('quantitative');
+    });
+
+    it('keeps complete cycles, clock labels and mixed labels discrete', () => {
+        expect(position('Hour', Array.from({ length: 24 }, (_, i) => i))).toBe('ordinal');
+        expect(position('Hour', ['06:00', '07:00', '08:00'])).toBe('ordinal');
+        expect(position('Hour', [6.23, 'noon'])).toBe('ordinal');
+        expect(position('Month', ['May', 'Jun'])).toBe('ordinal');
+        expect(position('Week', [1, 52, 53])).toBe('ordinal');
+        expect(position('Category', [6.23, 6.41])).toBe('nominal');
+    });
+
+    it('does not bucket fractional calendar units or floor decimal years during conversion', () => {
+        for (const type of ['Day', 'Week', 'Month', 'Quarter', 'Year', 'Decade']) {
+            expect(position(type, [1, 1.25, 2])).toBe('quantitative');
+        }
+        const data = [{ v: 2025 }, { v: 2025.5 }];
+        expect(convertTemporalData(data, { v: 'Year' })).toEqual(data);
+    });
+});
 
 describe('dates read as snapshots', () => {
     it('reads few dates, or sparse calendar dates, as snapshots', () => {

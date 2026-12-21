@@ -65,7 +65,7 @@ export function measureExtent(inputs: ExtentInputs): [number, number] | undefine
         const pos = new Map<string, number>();
         const neg = new Map<string, number>();
         for (const row of rows) {
-            const value = Number(row?.[axis.fields[0]]);
+            const value = Number(row?.[axis.fields[0]] ?? NaN);
             if (!Number.isFinite(value)) continue;
             const key = JSON.stringify([band === undefined ? null : row?.[band], ...facets.map((field) => row?.[field])]);
             const totals = value >= 0 ? pos : neg;
@@ -73,7 +73,7 @@ export function measureExtent(inputs: ExtentInputs): [number, number] | undefine
         }
         take(0);
         for (const total of [...pos.values(), ...neg.values()]) take(total);
-    } else for (const field of axis.fields) for (const row of rows) take(Number(row?.[field]));
+    } else for (const field of axis.fields) for (const row of rows) take(Number(row?.[field] ?? NaN));
     if (!Number.isFinite(lo)) return undefined;
 
     if (domain.stackTop !== undefined && domain.bounds?.max === undefined) hi = domain.stackTop;

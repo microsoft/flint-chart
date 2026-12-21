@@ -180,7 +180,8 @@ function mainInput(large: boolean): ChartAssemblyInput {
     chart_spec: {
       chartType: 'Scatter Plot',
       title: 'Global health trajectories',
-      encodings: { x: 'Fertility', y: 'Life', color: 'Country', size: 'Population' },
+      // Every year's frame, prepared up front: the axes hold still as the years play.
+      encodings: { x: { field: 'Fertility', domain: [1, 8] }, y: { field: 'Life', domain: [30, 85] }, color: 'Country', size: 'Population' },
       baseSize: size,
       canvasSize: size,
       chartProperties: { includeZero_x: false, includeZero_y: false },

@@ -300,6 +300,17 @@ What choosing well gets you (automatically):
 - `Date` / `DateTime` → temporal axis with auto-granularity formatting
 - `Percentage` → percent formatting, 0–100 domain awareness
 
+For numeric `Hour` buckets (0–23), bars and heatmaps compare selected hours
+as equal bands; scatter and line axes preserve clock distance. Override the
+position encoding when intent differs: `{ "field": "hour", "type": "ordinal" }`
+compares 6, 7 and 18 equally; `"type": "quantitative"` makes the second gap
+eleven times the first. Evenly spaced hours need no override for spacing.
+Facets separate periods; choose ordinal color to distinguish groups or quantitative
+color for a numeric progression. For `Hour` strings in 24-hour `HH:mm` or
+`HH:mm:ss` form, scatter and line axes use `temporal` clock spacing; bars
+and heatmaps keep `ordinal` labels. Override with either type as needed. For elapsed time
+across midnight, supply dated `DateTime` values or an elapsed `Duration`.
+
 If you don't know, use `Quantity` for numbers that add up to a total and
 `Number` for ones that don't, `Category` for strings,
 `Date`/`DateTime` for date-shaped values. Do **not** invent type names.
@@ -491,6 +502,7 @@ default:
 - **Pick a color scheme:** `encodings.color = { field: "region", scheme: "tableau10" }`.
 - **Control a color ramp when the user asks for it:** `encodings.color = { field: "net", scheme: ["#c0392b", "#f2f2f2", "#2e75b6"], mid: 0, bins: 5 }`; add `reverse: true` to flip it or `domain: [-50000, 50000]` to fix its extent. These win over the theme.
 - **Override an inferred type:** `encodings.x = { field: "year", type: "ordinal" }` (e.g. treat a year as discrete bands).
+- **Date notation (Vega-Lite):** `chartProperties.dateFormat` applies to both temporal axes. Use an object to override individual D3 patterns (`date`, `monthYear`, `monthDay`, `hour`, `minute`, `second`), or a string like `"%H:%M"` for a single day. A string replaces automatic date context. Do not put `format` on the encoding.
 - **Use readable field titles:** `field_display_names = { percentageOfCountries: "Percentage of countries" }`.
   Keep encodings bound to the real column name; Flint uses the display name for axis titles and legend headers.
 - **Resize the chart:** set `baseSize` to suit where the chart is shown when

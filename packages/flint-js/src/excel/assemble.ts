@@ -26,7 +26,7 @@ import type {
     ChartWarning,
     SemanticResult,
 } from '../core/types';
-import { resolveChannelSemantics, convertTemporalData } from '../core/resolve-semantics';
+import { resolveChannelSemantics, convertClockPositions, convertTemporalData } from '../core/resolve-semantics';
 import { localeWarnings } from '../core/calendar-names';
 import { resolvePivotAggregate } from '../core/field-semantics';
 import { categoryOrder, type CategoryOrder } from '../core/channel-decisions';
@@ -229,6 +229,7 @@ export function assembleExcel(input: ChartAssemblyInput): ExcelChartSpec {
     const sem: SemanticResult = resolveChannelSemantics(
         encodings, rawData, semanticTypes, convertedData, { chartType: flintType, locale: input.options?.locale },
     );
+    convertedData = convertClockPositions(convertedData, sem);
     const typeOf = (ch: string) => sem[ch]?.type;
     const isMeasure = (ch: string) => typeOf(ch) === 'quantitative';
     const fieldOf = (ch: string) => encodings[ch]?.field;

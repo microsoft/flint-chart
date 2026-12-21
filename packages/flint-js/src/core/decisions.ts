@@ -24,10 +24,12 @@ import type { LabelFitStep } from './theme/types';
  */
 
 import {
+    checkedGranuleType,
     inferVisCategory,
     type VisCategory,
 } from './semantic-types';
 import { getRegistryEntry, isRegistered } from './type-registry';
+import { clockFormat } from './temporal-parse';
 
 // ---------------------------------------------------------------------------
 // Encoding Type Resolution
@@ -96,7 +98,7 @@ const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
 /** A field of points in open time (dates, years, months of a year), not a cycle (months, weekdays). */
 export function isDateField(semanticType: string | undefined, values: readonly unknown[]): boolean {
     if (semanticType && isRegistered(semanticType)) {
-        const entry = getRegistryEntry(semanticType);
+        const entry = getRegistryEntry(checkedGranuleType(semanticType, values));
         return entry.t0 === 'Temporal' && entry.t1 !== 'Duration' && entry.domainShape !== 'cyclic';
     }
     return inferVisCategory([...values]) === 'temporal';
@@ -515,7 +517,7 @@ export function resolveEncodingType(
     //   - Single encoding  → resolved directly
     //   - Multiple encodings → disambiguated by channel + data
     if (semanticType && isRegistered(semanticType)) {
-        const entry = getRegistryEntry(semanticType);
+        const entry = getRegistryEntry(checkedGranuleType(semanticType, fieldValues));
         const candidates = entry.visEncodings;
 
         if (candidates.length > 1) {
@@ -550,6 +552,19 @@ export function resolveEncodingType(
             return resolveTemporalEncoding(baseType, channel, data, fieldName, true, context, fieldValues);
         }
         if (baseType === 'ordinal') {
+            if (entry.t1 === 'DateGranule' && (channel === 'x' || channel === 'y')) {
+                // A missing hour is distance on a scatter or line plot, not an extra bar or cell.
+                if (semanticType === 'Hour' && (context.chartType === 'Scatter Plot' || context.chartType === 'Line Chart')) {
+                    if (clockFormat(fieldValues)) {
+                        return { vlType: 'temporal', visCategory: 'ordinal', channelOverride: true, cardinalityGuard: false };
+                    }
+                    if (fieldValues.some(v => v != null) && fieldValues.every(v => v == null || Number.isInteger(v))) {
+                        return { vlType: 'quantitative', visCategory: 'ordinal', channelOverride: true, cardinalityGuard: false };
+                    }
+                }
+                // A full clock or calendar is still a sequence of buckets, even past 12 ticks.
+                return { vlType: 'ordinal', visCategory: 'ordinal', channelOverride: false, cardinalityGuard: false };
+            }
             return applyOrdinalGuards(baseType, channel, data, fieldName, fieldValues, true);
         }
         return {

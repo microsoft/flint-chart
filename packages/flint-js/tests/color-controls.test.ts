@@ -68,6 +68,46 @@ describe('colour controls on the encoding (Vega-Lite)', () => {
     expect(scale.type).toBeUndefined();
   });
 
+  it('keeps no label format a stepped theme ramp gave the key it replaced', () => {
+    // A house that steps the ramp prints its breaks compactly (`~s`); on the continuous ramp put
+    // back, Vega reads that at its own tick precision and labels 500…2,500 as "1k 1k 2k 2k 3k".
+    // Students from one country at its ten largest hosts, 1998–2025 (blank where not reported).
+    const grid = [
+      [858, 921, 987, null, 1708, 1636, 643, 633, 644, 707, 763, 875, 839, 844, 787, 780, 700, 622, 663, 630, 668, 835, 903, 824, 923, 1007, 1591, null],
+      [84, 84, 72, 99, 111, 117, 120, 114, 87, 127, 130, 150, 183, 150, 204, 297, 285, 264, 261, 282, 301.36391, 231, 255, 303, 345, 414, 465, null],
+      [null, 31, 589, 189, 12, null, 340, 344, 398, 243, 258, 387, 377, 359, 426, 484, 1377, 2189, 2712, 2977, 2885, 2766, 2506, 1919, null, 407, 415, null],
+      [null, 46, 61, 63, 69, 137, 92, 90, 101, 100, 118, 94, 116, 126, 118, 98, 91, 117, 121, 147, 134, 163, 208, 186, 189.0045, 229.31013, 241.17504, null],
+      [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, 207, 237, 267, 305, 329, 671, 684, 828, 922, 1172, 1150, 1243, null],
+      [null, null, 24, 22, 31, 25, 24, 29, 25, null, null, null, null, 206, 109, 208, 351, 265, 349, 288, 197, 164, 161, 139, 121, 121, null, null],
+      [null, null, 113, null, 197, 188, 177, 176, 171, 168, 44, 50, 55, 60, 25, 63, 47, 63, 62, 58, 94, 151, 158, 139, 155, 144, 136, null],
+      [null, null, null, null, null, null, null, null, null, null, 2, 1, null, 3, null, null, 4, null, 23, 162, 410, 548, 727, 641, 361, 244, null, 225],
+      [1246, 1171, 1160, 1299, 1038, 1076, 1408, 1531, 1559, 1699, 1539, 1582, 1543, 1414, 1339, 1225, 1212, 1151, 1269, 1384, 1490, 1742, 1924, 2048, 2248, 2347.99996, 2318, null],
+      [null, 1693, null, null, null, null, null, 1775, null, null, null, null, null, null, null, 1737.97335, 1631, 1779.15923, 1831.79741, 1893.75565, 2077.7673, null, 2224.09428, 2136.58232, null, 2787.07852, null, null],
+    ];
+    const hosts = ['Australia', 'Canada', 'Cuba', 'France', 'Germany', 'India', 'Portugal', 'Russian Federation', 'United Kingdom of Great Britain and Northern Ireland', 'United States of America'];
+    const rows = grid.flatMap((counts, h) => counts.flatMap((students, y) =>
+      students === null ? [] : [{ host: hosts[h], year: 1998 + y, students }]));
+    const vl = assembleVegaLite({
+      data: { values: rows },
+      semantic_types: { host: 'Country', year: 'Year', students: 'Count' },
+      theme_spec: 'datawrapper',
+      chart_spec: {
+        chartType: 'Heatmap', title: 'South African students abroad, by host country and year', encodings: { x: 'year', y: 'host', color: { field: 'students', scheme: 'purples' } },
+        baseSize: { width: 600, height: 400 }, canvasSize: { width: 600, height: 400 },
+      },
+    } as any) as any;
+    let legend: any;
+    const visit = (node: any) => {
+      if (!node || typeof node !== 'object' || legend) return;
+      if (node.encoding?.color?.field === 'students' && node.encoding.color.scale) legend = node.encoding.color.legend;
+      for (const key of ['layer', 'vconcat', 'hconcat', 'concat']) for (const child of node[key] ?? []) visit(child);
+      if (node.spec) visit(node.spec);
+    };
+    visit(vl);
+    expect(cellScale(vl).type).toBeUndefined();
+    expect(legend.format).not.toBe('~s');
+  });
+
   it('keeps a signed measure symmetric about its pivot under explicit stops', () => {
     const scale = (assembleVegaLite(heatmap({ scheme: ['#c0392b', '#f7f7f7', '#2e75b6'] })) as any).encoding.color.scale;
     expect(scale.domain[0]).toBe(-scale.domain[1]);

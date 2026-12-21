@@ -33,6 +33,7 @@ import { isCycleCompleteEnough } from './cyclic-schemes';
 
 import {
     getZeroClass,
+    checkedGranuleType,
     inferCyclicPlacement,
     inferOrdinalSortOrder,
     inferVisCategory,
@@ -639,7 +640,7 @@ export function resolveDefaultVisType(
         return inferVisCategory(values);
     }
 
-    const entry = getRegistryEntry(semanticType);
+    const entry = getRegistryEntry(checkedGranuleType(semanticType, values));
     const candidates = entry.visEncodings;
     if (candidates.length === 1) {
         // Guard: if registry says quantitative but actual values are
@@ -780,7 +781,7 @@ export function resolveZeroClassFromAnnotation(
  * (Score, Rating, Percentage) do not use it: they snap to a bound only where
  * the data nears it ({@link snapToBoundHeuristic}).
  */
-function mergeIntrinsicWithData(
+export function mergeIntrinsicWithData(
     intrinsic: [number, number],
     values: any[],
     hard: boolean,
@@ -1280,7 +1281,8 @@ export function resolveFieldSemantics(
 ): FieldSemantics {
     // 1. Normalize annotation
     const annotation = normalizeAnnotation(input);
-    const semanticType = annotation.semanticType;
+    const semanticType = checkedGranuleType(annotation.semanticType, values);
+    annotation.semanticType = semanticType;
 
     // 2. Resolve field-intrinsic properties
     const defaultVisType = resolveDefaultVisType(semanticType, values);

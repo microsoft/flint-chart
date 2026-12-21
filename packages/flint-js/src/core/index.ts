@@ -236,6 +236,7 @@ export { chartTable, chartTableRowTest, chartTableStyle, type ChartTable, type C
 // ThemeSpec: public visual-system vocabulary and chart-specific grounding
 export {
     type ThemeSpec,
+    type DateFormats,
     type ThemeInteraction,
     type ThemePreset,
     type DesignDecisions,

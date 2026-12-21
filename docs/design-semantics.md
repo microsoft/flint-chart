@@ -235,6 +235,17 @@ Types with wrap-around domains need canonical sort, no extrapolation beyond the 
 | Direction | 8/16+ | N, NE, E, … | Polar/radar natural |
 | Quarter | 4 | Q1–Q4 | Axis ordering |
 
+Numeric `Hour` buckets (0–23) use quantitative spacing on scatter and line axes
+and ordinal spacing on bars and heatmaps. For `Hour` strings, if all non-null
+values are valid 24-hour `HH:mm` or `HH:mm:ss` readings, scatter and line axes
+use a continuous time-of-day scale with clock ticks. Bars, heatmaps, mixed
+labels and invalid readings stay discrete. Facets
+compare periods separately; color follows its own grouping and ramp rules.
+An entirely numeric field containing fractional hours, days, weeks, months, quarters,
+years or decades is a measurement instead, as are numeric hours outside 0–23.
+For example, `6.23`, `6.41`, `7.43` use quantitative spacing even with an `Hour`
+annotation. Explicit encoding types still take precedence.
+
 ## §2.7 LLM annotation strategies
 
 | Strategy | Types used | When to use | LLM prompt size |

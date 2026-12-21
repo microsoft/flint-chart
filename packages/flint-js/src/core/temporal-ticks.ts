@@ -8,8 +8,29 @@ import {
 import { timeFormat, utcFormat } from 'd3-time-format';
 import { AXIS_LABEL_LIMIT } from './compute-layout';
 import { hostTextMeasurer } from './text-width';
-import type { TimeContext } from './theme/types';
+import type { DateFormats, TimeContext } from './theme/types';
 import { NO_DENSER, tickGap, type TickSpacing } from './tick-spacing';
+
+export function resolveDateFormat(theme: DateFormats | undefined, override: unknown): DateFormats | string | undefined {
+    const valid = (pattern: unknown): pattern is string => typeof pattern === 'string' && pattern.trim() !== ''
+        && !/%(?![-_0]?[aAbBcdefgGHIjLmMpqQsSuUVwWxXyYZ])/.test(pattern.replace(/%%/g, ''));
+    if (typeof override === 'string') {
+        if (!valid(override)) throw new Error('chartProperties.dateFormat must be a valid D3 time format string');
+        return override;
+    }
+    const result: DateFormats = {};
+    for (const formats of [theme, override]) {
+        if (formats === undefined) continue;
+        if (!formats || typeof formats !== 'object' || Array.isArray(formats)) throw new Error('dateFormat must be a D3 time format string or an object of patterns');
+        for (const [key, pattern] of Object.entries(formats)) {
+            if (!['date', 'monthYear', 'monthDay', 'hour', 'minute', 'second'].includes(key) || !valid(pattern)) {
+                throw new Error(`Invalid dateFormat.${key}: expected a supported date role and D3 time format string`);
+            }
+            result[key as keyof DateFormats] = pattern;
+        }
+    }
+    return Object.keys(result).length ? result : undefined;
+}
 
 /**
  * The calendar tick plan of a continuous time axis: which ticks it draws, which it labels and in
@@ -66,7 +87,19 @@ export function planTemporalTicks({
 }: TemporalTickLayout): TemporalTickPlan | undefined {
     if (!(end > start && span > 0)) return;
     if (['Month', 'Quarter', 'Week', 'Day', 'Hour', 'Time', 'YearWeek'].includes(semanticType ?? '')) return;
-    const levels = TEMPORAL_LEVELS.map(level => ({ ...level, interval: utc ? level.utc : level.local }));
+    const fixed = typeof settings.dateFormat === 'string' ? settings.dateFormat : undefined;
+    const formats: DateFormats = fixed ? {} : settings.dateFormat ?? {};
+    const fullDate = formats.date ?? '%b %-d, %Y';
+    const monthDay = formats.monthDay ?? '%b %-d';
+    const levels = TEMPORAL_LEVELS.map(level => {
+        const unit = level.unit;
+        const clock = unit === 'hour' || unit === 'minute' || unit === 'second' ? formats[unit] : undefined;
+        const clockContext = clock ?? level.context.replace('%b %-d, %Y ', '');
+        const context = unit === 'month' ? formats.monthYear ?? level.context
+            : unit === 'day' ? fullDate : unit === 'year' ? level.context
+            : `${fullDate} ${clockContext}`;
+        return { ...level, interval: utc ? level.utc : level.local, format: fixed ?? clock ?? level.format, context: fixed ?? context, clock, clockContext };
+    });
     const format = utc ? utcFormat : timeFormat;
     const minimumUnit = semanticType === 'Date' ? 'day'
         : semanticType === 'YearMonth' || semanticType === 'YearQuarter' ? 'month'
@@ -77,7 +110,7 @@ export function planTemporalTicks({
     const monthsCrossed = month.count(new Date(start), new Date(end));
     let monthDayLabels = false;
     const ordinaryFormat = (level: number): string =>
-        level === dayLevel && monthDayLabels ? '%b %-d' : levels[level].format;
+        level === dayLevel && monthDayLabels ? fixed ?? monthDay : levels[level].format;
     const minimumStep = semanticType === 'YearQuarter' ? 3 : semanticType === 'Decade' ? 10 : 1;
     const canvas = typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d');
     if (canvas) canvas.font = `${settings.labelFontStyle ?? 'normal'} ${settings.labelFontWeight ?? 'normal'} ${fontSize}px ${settings.labelFont ?? 'sans-serif'}`;
@@ -101,8 +134,14 @@ export function planTemporalTicks({
     // An axis tells the time in one form: below the hour, as its ticks do (9:45, 10:00), never as an
     // hour axis does (10 AM), and on the same 12-hour clock, its context naming the half-day (9:30 AM).
     const contextAt = (level: number, base: number): string =>
-        base < hourLevel && level === hourLevel ? levels[hourLevel - 1].context : levels[level].context;
+        levels[base].clock ? levels[base].context
+            : base < hourLevel && level === hourLevel ? levels[hourLevel - 1].context : levels[level].context;
     const boundaryFormat = (level: number, base: number): string => {
+        if (fixed) return fixed;
+        if (base < dayLevel && level >= dayLevel && (levels[base].clock || formats.monthDay || formats.date)) {
+            return `${level === levels.length - 1 ? fullDate : monthDay} ${levels[base].clockContext}`;
+        }
+        if (levels[base].clock) return levels[base].format;
         if (base === dayLevel && monthDayLabels) {
             return levels[level].unit === 'year' ? '%Y' : ordinaryFormat(base);
         }
@@ -135,6 +174,10 @@ export function planTemporalTicks({
             if (!interval) continue;
             const ticks = interval.range(new Date(start), new Date(end + 1)).map(Number);
             if (!ticks.length) continue;
+            if (fixed && ticks.length > 1) {
+                const print = format(fixed);
+                if (ticks.some((value, i) => i > 0 && print(new Date(value)) === print(new Date(ticks[i - 1])))) continue;
+            }
             monthDayLabels = false;
             if (level === dayLevel && monthsCrossed >= 2) {
                 const repetitions = new Map<number, number>();
@@ -166,6 +209,7 @@ export function planTemporalTicks({
     }
     const fallback = candidates.length ? undefined : nearest ?? densest;
     if (fallback) ({ ticks: candidates, level: base, step: cadence, monthDay: monthDayLabels } = fallback);
+    if (!candidates.length && fixed) candidates = [start];
     if (!candidates.length) return;
     let startAnchor = +levels[minimumLevel].interval.ceil(new Date(start));
     if (levels[base].unit === 'day' && cadence > 1) {
@@ -220,7 +264,7 @@ export function planTemporalTicks({
             const initial = !endpoint && value === anchor && calendarLevel < levels.length - 1;
             let pattern = endpoint ? ordinaryFormat(base) : initial ? contextAt(calendarLevel, base) : boundaryFormat(level, base);
             // Noon names the half-day the ticks after it stand in, as midnight names the date.
-            if (!initial && !endpoint && base < hourLevel && level === hourLevel && format('%H:%M')(new Date(value)) === '12:00') pattern += ' %p';
+            if (!fixed && !levels[base].clock && !initial && !endpoint && base < hourLevel && level === hourLevel && format('%H:%M')(new Date(value)) === '12:00') pattern += ' %p';
             const text = format(pattern)(new Date(value));
             // The range's ends define the time window; interior calendar ticks give way to them.
             const priority = endpoint ? levels.length + 1 : initial ? (contextFirst ? levels.length : Math.min(base, calendarLevel) + 0.5)
@@ -277,18 +321,36 @@ export function planTemporalTicks({
     const overhang = (side: 'start' | 'end'): number => Math.max(...selected.map(tick => side === 'start'
         ? tick.size / 2 - labelPosition(tick.value, tick.size) : labelPosition(tick.value, tick.size) + tick.size / 2 - span));
     const crossing = seam !== undefined && selected.length > 0 && overhang('start') + overhang('end') + gap > seam;
-    const context = vertical || angle !== 0 ? 'inline' : timeContext ?? 'auto';
+    const context = fixed || vertical || angle !== 0 ? 'inline' : timeContext ?? 'auto';
     // The date is never lost: where no label inline can carry it, it stands on a row of its own.
     const contextLost = ticks.some(tick => tick.initial) && !selected.some(tick => tick.initial);
-    if (context === 'stacked' || (context === 'auto' && (crossing || contextLost))) {
+    const parentLevel = base < dayLevel ? dayLevel : base + 1;
+    const parent = levels[parentLevel]?.interval;
+    const preferSecondRow = () => {
+        if (!parent || rowTicks.length < 2) return false;
+        if (parent.count(new Date(start), new Date(end)) > 0) return true;
+        const opening = selected.find(tick => tick.initial);
+        if (opening) {
+            const ordinary = format(ordinaryFormat(base));
+            const widest = Math.max(...rowTicks.map(value => extent(ordinary(new Date(value)))));
+            if (opening.size >= 2 * widest) return true;
+        }
+        // Compare calendar steps, not milliseconds: February and March are one step apart.
+        const visible = new Set(selected.map(tick => tick.value));
+        const indices = rowTicks.map((_, i) => i).filter(i => visible.has(rowTicks[i]));
+        return indices.some((index, i) => i >= 2 && index - indices[i - 1] !== indices[1] - indices[0]);
+    };
+    if (context === 'stacked' || (context === 'auto' && (crossing || contextLost || preferSecondRow()))) {
         const stacked = planStackedTicks();
         if (stacked) return stacked;
     }
     // Inline labels that would run into a neighbour's give way; the earliest that fits carries the context.
     if (crossing) ({ ticks, selected } = pick(true));
     selected.sort((left, right) => left.value - right.value);
+    // Boundary promotion can reintroduce two ticks within the same printed period.
+    if (fixed) selected = selected.filter((tick, i) => !i || tick.text !== selected[i - 1].text);
     const expandMonth = (pattern: string): string =>
-        pattern === '%b' || pattern === '%b %Y' ? pattern.replace('%b', '%B') : pattern;
+        !fixed && !Object.values(formats).includes(pattern) && (pattern === '%b' || pattern === '%b %Y') ? pattern.replace('%b', '%B') : pattern;
     const expanded = selected.map(tick => {
         const pattern = expandMonth(tick.pattern);
         const text = format(pattern)(new Date(tick.value));
@@ -314,15 +376,15 @@ export function planTemporalTicks({
         for (let level = floor + 1; level < levels.length; level++) {
             const promoted = context ? contextAt(level, base) : boundaryFormat(level, floor);
             pattern = `(${boundaryExpr(level, 'datum.value')} ? ${labelPattern(promoted)} : ${pattern})`;
-            if (!context && level === hourLevel && floor < hourLevel) {
+            if (!fixed && !levels[floor].clock && !context && level === hourLevel && floor < hourLevel) {
                 pattern = `(${formatter}(toDate(datum.value), "%H:%M:%S.%L") === "12:00:00.000" ? ${labelPattern(`${boundaryFormat(level, floor)} %p`)} : ${pattern})`;
             }
         }
         return pattern;
     };
-    let pattern = patternExpr(base, false);
+    let pattern = fixed ? JSON.stringify(fixed) : patternExpr(base, false);
     const initial = selected.find(tick => tick.initial);
-    if (initial) {
+    if (initial && !fixed) {
         const parent = levels[Math.min(base + 1, levels.length - 1)].interval;
         const periodEnd = +parent.offset(parent.floor(new Date(initial.value)), 1);
         const yearContext = selected.filter(tick => tick.level > base && levels[tick.level].unit === 'year'
@@ -352,28 +414,33 @@ export function planTemporalTicks({
      */
     function planStackedTicks(): TemporalTickPlan | undefined {
         const yearLevel = levels.length - 1;
-        if (base >= yearLevel) return;
-        const parentLevel = base < dayLevel ? dayLevel : base + 1;
-        const parent = levels[parentLevel].interval;
+        if (!parent) return;
         const year = levels[yearLevel].interval;
-        const rowPattern = (value: number, first: boolean): string => {
+        const rowPattern = (value: number, previous?: number): string => {
             if (base >= dayLevel) return levels[base].format;
-            const level = Math.min(rank(value, base), dayLevel - 1);
-            const pattern = level === base ? levels[base].format : boundaryFormat(level, base);
-            // Below the hour the row names the half-day where it starts and where it turns, at noon and midnight.
-            return base < hourLevel && (first || ['00:00', '12:00'].includes(format('%H:%M')(new Date(value)))) && rank(value, base) >= base
-                && /%-I/.test(pattern) ? `${pattern} %p` : pattern;
+            if (base === hourLevel || levels[base].clock) return levels[base].format;
+            // Keep the same precision even on the hour. Name the half-day on the first
+            // visible tick after it changes, even if thinning skipped noon or midnight.
+            const clock = levels[base].clockContext.replace(' %p', '');
+            const halfDay = format('%p');
+            return previous === undefined || halfDay(new Date(previous)) !== halfDay(new Date(value))
+                ? `${clock} %p` : clock;
         };
-        const periodPatterns = (withYear: boolean): string[] => parentLevel === yearLevel ? ['%Y']
-            : levels[parentLevel].unit === 'month' ? (withYear ? ['%B %Y', '%b %Y', '%b'] : ['%B', '%b'])
-            : withYear ? ['%b %-d, %Y', '%b %-d'] : ['%b %-d'];
+        const periodPatterns = (withYear: boolean): string[] => {
+            if (parentLevel === yearLevel) return ['%Y'];
+            if (levels[parentLevel].unit === 'month') {
+                if (!withYear) return ['%B', '%b'];
+                return formats.monthYear ? [formats.monthYear] : ['%B %Y', '%b %Y', '%b'];
+            }
+            return withYear ? [fullDate, monthDay] : [monthDay];
+        };
         type RowTick = { value: number; pattern: string; width: number; left: number; period?: string };
         // The row thins evenly — every tick, every other one, … — rather than losing single labels where they crowd.
         const rowAt = (stride: number): RowTick[] | undefined => {
             const out: RowTick[] = [];
             for (let index = 0; index < rowTicks.length; index += stride) {
                 const value = rowTicks[index];
-                const pattern = rowPattern(value, out.length === 0);
+                const pattern = rowPattern(value, out.at(-1)?.value);
                 const width = textWidth(format(pattern)(new Date(value)));
                 const left = Math.min(Math.max(position(value) - width / 2, lo), hi - width);
                 const previous = out[out.length - 1];
@@ -436,8 +503,7 @@ export function timeRowRoom(fontSize: number): number {
 
 /**
  * Whether a horizontal time axis over `field` sets its periods on a second row: where the theme
- * asks for it (`stacked`), or, under `auto`, where its inline labels would run into those of a panel
- * set beside it across `seam`. False where the axis plans no calendar ticks.
+ * asks for it (`stacked`), or where the automatic calendar plan prefers it.
  */
 export function timeAxisStacks(inputs: {
     rows: readonly Record<string, unknown>[];
@@ -450,7 +516,7 @@ export function timeAxisStacks(inputs: {
     timeContext: TimeContext | undefined;
     spacing?: TickSpacing;
 }): boolean {
-    if (inputs.timeContext === 'inline' || (inputs.timeContext !== 'stacked' && inputs.seam === undefined)) return false;
+    if (inputs.timeContext === 'inline') return false;
     let start = Infinity;
     let end = -Infinity;
     let utc = true;

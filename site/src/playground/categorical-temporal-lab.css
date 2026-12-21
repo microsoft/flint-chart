@@ -5,3 +5,13 @@
 .ct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 24px 20px; }
 .ct-grid figure { margin: 0; min-width: 0; overflow-x: auto; }
 .ct-grid figcaption { margin-top: 6px; font-size: 12px; color: #61676d; }
+
+.ts-lab { max-width: 1040px; font-size: 13px; line-height: 1.5; }
+.ts-lab .ct-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 32px; }
+.ts-lab select { max-width: 100%; padding: 4px 8px; background: white; border: 1px solid #d4d8dc; border-radius: 4px; font: inherit; }
+.ts-controls, .ts-resolution { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.ts-controls { justify-content: space-between; }
+.ts-lab code { display: block; overflow-wrap: anywhere; font-size: 12px; color: #61676d; margin: 6px 0; min-height: 36px; }
+.ts-chart { background: white; }
+.ts-resolution { padding: 8px 10px; background: #f1f5f9; font-size: 12px; }
+.ts-resolution b { color: #984600; }

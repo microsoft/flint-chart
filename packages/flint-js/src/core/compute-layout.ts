@@ -1568,7 +1568,7 @@ export function computeLayout(
             const runBudget = runIsX
                 ? Math.floor(maxSubplotW / xTotalNominalCount)
                 : Math.floor(maxSubplotH / yTotalNominalCount);
-            const cross = Math.max(minStepVal,
+            const cross = Math.max(runIsX ? yMinStep : minStepVal,
                 Math.min(runIsX ? yStepSize : xStepSize, crossCS));
             const ratio = Math.min(RUN_AR_CAP, Math.max(1, Math.max(csX, csY) / Math.min(csX, csY)));
             const run = Math.max(
@@ -1599,7 +1599,7 @@ export function computeLayout(
         const wanted = Math.max(generous, Math.min(xStepSize, yStepSize));
         const square = Math.min(capX, capY, wanted);
         const widest = Math.max(xStepSize, yStepSize);
-        if (square >= minStepVal && square * SQUARE_CELL_TOLERANCE >= widest) {
+        if (square >= yMinStep && square * SQUARE_CELL_TOLERANCE >= widest) {
             xStepSize = square;
             yStepSize = square;
             squaredCells = true;
@@ -2322,7 +2322,9 @@ export function computeChannelBudgets(
     // re-derived with narrower subplots so more columns fit.
     if (facetGrid) {
         const canvasXCap = Math.max(1, Math.floor(canvasSize.width / xMinGroupStep));
-        const canvasYCap = Math.max(1, Math.floor(canvasSize.height / yMinGroupStep));
+        // Named rows already budget the panel's share of the stretched height. Cutting them
+        // to the base height cannot fit more columns and can remove an entire wrapped panel.
+        const canvasYCap = yNameFloor ? maxYToKeep : Math.max(1, Math.floor(canvasSize.height / yMinGroupStep));
 
         if (maxXToKeep > canvasXCap || maxYToKeep > canvasYCap) {
             maxXToKeep = Math.min(maxXToKeep, canvasXCap);

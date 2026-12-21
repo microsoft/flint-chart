@@ -30,6 +30,7 @@ import type {
     SemanticResult,
 } from './types';
 import {
+    checkedGranuleType,
     getVisCategory,
     inferVisCategory,
     getRecommendedColorScheme,
@@ -41,7 +42,7 @@ import {
     isDateField,
     type EncodingTypeContext,
 } from './decisions';
-import { hasTemporalParsers, parseTemporalByType, readIsoTimestamp } from './temporal-parse';
+import { clockFormat, clockTimestamp, hasTemporalParsers, parseTemporalByType, readIsoTimestamp } from './temporal-parse';
 import {
     resolveFieldSemantics,
     toTypeString,
@@ -51,8 +52,17 @@ import {
     resolveStackable,
     resolveColorSchemeHint,
     resolveDivergingInfo,
+    mergeIntrinsicWithData,
     type SemanticAnnotation,
 } from './field-semantics';
+
+/** A `[low, high]` domain stated on an encoding, if it is one. */
+function statedDomain(domain: unknown): [number, number] | undefined {
+    if (!Array.isArray(domain) || domain.length !== 2) return undefined;
+    const [lo, hi] = domain;
+    return typeof lo === 'number' && typeof hi === 'number' && Number.isFinite(lo) && Number.isFinite(hi) && lo < hi
+        ? [lo, hi] : undefined;
+}
 
 export type EncodingSort =
     | { kind: 'channel'; channel: 'x' | 'y' | 'color' }
@@ -448,7 +458,7 @@ export function convertTemporalData(
     const fieldValues = Object.fromEntries(keys.map(key => [key, data.map(row => row[key])]));
     const effectiveSemanticTypes = Object.fromEntries(keys.map(key => [
         key,
-        toTypeString(semanticTypes[key]) || inferImplicitSemanticType(key, fieldValues[key]),
+        checkedGranuleType(toTypeString(semanticTypes[key]) || inferImplicitSemanticType(key, fieldValues[key]), fieldValues[key]),
     ]));
     const temporalKeys = keys.filter((k: string) => {
         const st = effectiveSemanticTypes[k];
@@ -501,6 +511,25 @@ export function convertTemporalData(
     });
 }
 
+/** Apply clock conversion only after channel overrides, never to categorical clock labels. */
+export function convertClockPositions(rows: any[], channels: SemanticResult): any[] {
+    const clocks = [channels.x, channels.y].filter(cs => cs?.clockSource);
+    if (!clocks.length) return rows;
+    return rows.map(row => {
+        const result = { ...row };
+        for (const { field, clockSource, type } of clocks) {
+            if (!clockSource) continue;
+            const value = row[clockSource];
+            if (value == null) result[field] = null;
+            else if (type === 'quantitative') {
+                const [hour, minute, second = 0] = value.split(':').map(Number);
+                result[field] = hour + minute / 60 + second / 3600;
+            } else result[field] = clockTimestamp(value);
+        }
+        return result;
+    });
+}
+
 /**
  * One value of a temporal field as the compiled chart holds it (UTC epoch ms),
  * read the way {@link convertTemporalData} reads the input rows. A value that
@@ -523,6 +552,9 @@ export function temporalFieldValue(
             : time;
     }
     if (typeof value !== 'string' && typeof value !== 'number') return value;
+    if (typeof value === 'string' && toTypeString(semanticTypes[field]) === 'Hour' && clockFormat([value])) {
+        return Date.parse(clockTimestamp(value));
+    }
     const converted = convertTemporalData([{ [field]: value }], semanticTypes)[0][field];
     const time = Date.parse(String(converted));
     return Number.isFinite(time) ? time : value;
@@ -658,20 +690,30 @@ export function resolveChannelSemantics(
         if (!fieldName) continue;
 
         const rawAnnotation = semanticTypes[fieldName];
-        const { semanticType, fieldValues, type: resolvedType, snapshots } = resolveFieldChannelType(
+        const { semanticType: suppliedType, fieldValues, type: resolvedType, snapshots } = resolveFieldChannelType(
             channel, encoding, fieldName, data, semanticTypes, context,
         );
 
         // Build ChannelSemantics entry
         // Stage 1: resolve field-level semantics (data identity)
-        const fc = resolveFieldSemantics(rawAnnotation || semanticType, fieldName, fieldValues, context.locale);
+        const fc = resolveFieldSemantics(rawAnnotation || suppliedType, fieldName, fieldValues, context.locale);
         const annotation = fc.semanticAnnotation;
+        const semanticType = suppliedType && annotation.semanticType;
 
         // Stage 2: layer on channel-specific visualization decisions
-        const tickConstraint = resolveTickConstraint(annotation.semanticType, annotation.intrinsicDomain, fieldValues);
+        const clock = semanticType === 'Hour' && (channel === 'x' || channel === 'y') && !encoding.aggregate
+            && (resolvedType === 'temporal' || resolvedType === 'quantitative') ? clockFormat(fieldValues) : undefined;
+        const tickConstraint = clock ? undefined : resolveTickConstraint(annotation.semanticType, annotation.intrinsicDomain, fieldValues);
         const reversed = resolveReversed(annotation.semanticType, channel);
         const nice = resolveNice(annotation.semanticType, fc.domainConstraint);
         const stackable = resolveStackable(annotation.semanticType);
+
+        // A position axis's stated domain is the frame the host prepared over every state the chart
+        // will show (each reference date, each frame of a loop): the axis spans it, and reaches past
+        // it only for data outside, so updates move the marks and never the axes.
+        const stated = (channel === 'x' || channel === 'y') && resolvedType === 'quantitative'
+            ? statedDomain(encoding.domain) : undefined;
+        const domainConstraint = stated ? mergeIntrinsicWithData(stated, fieldValues, false) : fc.domainConstraint;
 
         const cs: ChannelSemantics = {
             field: fieldName,
@@ -679,10 +721,10 @@ export function resolveChannelSemantics(
             type: resolvedType,
 
             // From FieldSemantics (data identity)
-            format: fc.format,
-            tooltipFormat: fc.tooltipFormat,
+            format: clock ? undefined : fc.format,
+            tooltipFormat: clock ? undefined : fc.tooltipFormat,
             aggregationDefault: fc.aggregationDefault,
-            domainConstraint: fc.domainConstraint,
+            domainConstraint,
             cyclic: fc.cyclic || undefined,
             sortDirection: fc.sortDirection,
             binningSuggested: fc.binningSuggested || undefined,
@@ -751,7 +793,14 @@ export function resolveChannelSemantics(
         }
 
         // Temporal format
-        if (cs.type === 'temporal' || (semanticType && getVisCategory(semanticType) === 'temporal')) {
+        if (clock) {
+            cs.clockSource = fieldName;
+            if (Object.entries(encodings).some(([key, enc]) => key !== channel && enc.field === fieldName)) {
+                cs.field = `__clock_${channel}`;
+                while (data.some(row => cs.field in row)) cs.field += '_';
+            }
+            if (resolvedType === 'temporal') cs.temporalFormat = clock;
+        } else if (cs.type === 'temporal' || (semanticType && getVisCategory(semanticType) === 'temporal')) {
             const convertedFieldValues = temporalData.map(r => r[fieldName]);
             const fmt = resolveTemporalFormat(convertedFieldValues, semanticType);
             if (fmt) cs.temporalFormat = fmt;

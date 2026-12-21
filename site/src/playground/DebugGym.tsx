@@ -18,6 +18,7 @@ import { FurnitureCalibrationGym } from './FurnitureCalibrationGym';
 import { SideKeyGym } from './SideKeyGym';
 import { useScrollToAt } from './useScrollToAt';
 import { DfLayoutGym } from './DfLayoutGym';
+import daylight from '../data/df-layout/daylight.json';
 import cpi from '../data/d3-vs-flint/cpi.json';
 import { APPS } from './d3-vs-flint/apps';
 import { dfFlintInput, type DfFlintProps } from './d3-vs-flint/df-flint';
@@ -1977,6 +1978,20 @@ export function DebugGym() {
           drawn. Older entries and live checks are folded at the bottom; open one to draw it.
         </p>
       </header>
+      <GymEntry id="df-hour" title="Decimal hours and discrete rows" status="fixed" date="2026-12-21" folded
+        summary="Hour now matches Quantity: decimals are measurements, not hour buckets. Category keeps two wrapped panels. Its 42 names used to overlap at 8 px; now each visible name gets a line and the axis reports any omitted rows.">
+        <div style={{ display: 'flex', gap: 16, overflowX: 'auto' }}>
+          {['Hour', 'Category', 'Quantity'].map(semanticType => (
+            <div key={semanticType}>
+              <strong>{semanticType}</strong>
+              <StaticVega input={{
+                ...daylight,
+                semantic_types: { ...daylight.semantic_types, local_hour: { semanticType, unit: 'hr' } },
+              }} />
+            </div>
+          ))}
+        </div>
+      </GymEntry>
       <DfLayoutGym />
       <FurnitureCalibrationGym />
       <HeaderGapsEntry />

@@ -466,7 +466,47 @@ describe('Vega-Lite semantic formatting', () => {
         );
     });
 
-    describe('time context beside facet panels', () => {
+    describe('calendar notation and chart configuration', () => {
+        const night = (chartProperties = {}, timeContext: 'inline' | 'auto' = 'auto') => assembleVegaLite({
+            data: { values: ['2026-01-01T22:00', '2026-01-01T23:00', '2026-01-02T00:00', '2026-01-02T01:00']
+                .map((date, i) => ({ date, visits: i + 1 })) },
+            semantic_types: { date: 'DateTime', visits: 'Count' },
+            chart_spec: { chartType: 'Line Chart', encodings: { x: 'date', y: 'visits' }, chartProperties,
+                baseSize: { width: 340, height: 180 }, canvasSize: { width: 440, height: 300 } },
+            theme_spec: { extends: 'datawrapper', labels: { timeContext,
+                dateFormat: { date: '%Y-%m-%d', monthDay: '%m-%d', minute: '%H:%M', hour: '%H:%M' } } },
+        });
+
+        it('names each day under the clock, merging chart patterns over theme defaults', async () => {
+            const spec = night({ dateFormat: { date: '%d %b %Y' } });
+            const labels = (await temporalAxis(spec, true)).labels;
+            expect(labels.map(label => label.text)).toEqual([['22:00', '01 Jan 2026'], '23:00', ['00:00', '01-02'], '01:00']);
+            const inline = await temporalLabels(night({}, 'inline'));
+            expect(inline[0].text).toBe('2026-01-01 22:00');
+            expect(inline.every(label => typeof label.text === 'string')).toBe(true);
+        });
+
+        it('uses the fixed chart pattern for every tick, not just the first', async () => {
+            const labels = await temporalLabels(night({ dateFormat: '%Hh' }));
+            expect(labels.map(label => label.text)).toEqual(['22h', '23h', '00h', '01h']);
+            const dates = await temporalLabels(night({ dateFormat: '%Y-%m-%d' }));
+            expect(dates.map(label => label.text)).toEqual(['2026-01-01', '2026-01-02']);
+            expect(() => night({ dateFormat: { date: '%K' } })).toThrow(/dateFormat.date/);
+            expect(() => night({ dateFormat: '%K' })).toThrow(/chartProperties.dateFormat/);
+        });
+
+        it('applies the same chart format to a vertical time axis', async () => {
+            const spec = assembleVegaLite({
+                data: { values: [1, 2, 3].map(i => ({ i, date: `2026-01-0${i}` })) },
+                semantic_types: { i: 'Quantity', date: 'Date' },
+                chart_spec: { chartType: 'Scatter Plot', encodings: { x: 'i', y: 'date' },
+                    chartProperties: { dateFormat: '%d/%m' } },
+            });
+            expect((await temporalLabels(spec)).map(label => label.text).sort()).toEqual(['01/01', '02/01', '03/01']);
+        });
+    });
+
+    describe('time context on single charts and beside facet panels', () => {
         const week = (cities: number, timeContext?: 'inline' | 'stacked') => assembleVegaLite({
             data: { values: Array.from({ length: cities }, (_, city) => Array.from({ length: 7 }, (_, day) => ({
                 city: `City ${city}`, date: `2026-11-${21 + day}`, high: 50 + city + day,
@@ -534,12 +574,15 @@ describe('Vega-Lite semantic formatting', () => {
             }
         });
 
-        it('stacks a single chart whose theme asks for it, the plot giving the row its height', async () => {
-            const inline: any = week(1);
+        it('stacks a wide opening date automatically, the plot giving the row its height', async () => {
+            const inline: any = week(1, 'inline');
             const stacked: any = week(1, 'stacked');
+            const automatic = week(1);
             expect((await temporalLabels(stacked))[0].text).toEqual(['21', expect.stringMatching(/^Nov(ember)? 2026$/)]);
             const height = (spec: any) => spec.height ?? spec.spec?.height ?? spec.config?.view?.continuousHeight;
             expect(height(inline) - height(stacked)).toBeGreaterThan(0);
+            expect(height(automatic)).toBe(height(stacked));
+            expect((await temporalLabels(automatic))[0].text).toEqual((await temporalLabels(stacked))[0].text);
         });
     });
 
@@ -553,7 +596,7 @@ describe('Vega-Lite semantic formatting', () => {
         expect(spec.encoding.x.axis.values).toEqual(['2026-02', '2026-03', '2026-04', '2026-05', '2026-06']
             .map(month => new Date(month).toISOString()));
         const labels = await temporalLabels(spec);
-        expect(labels.map(label => label.text.slice(0, 3))).toEqual(['Feb', 'Mar', 'Apr', 'May', 'Jun']);
+        expect(labels.map(label => [label.text].flat()[0].slice(0, 3))).toEqual(['Feb', 'Mar', 'Apr', 'May', 'Jun']);
     });
 
     it.each([undefined, 'datawrapper', 'powerbi'].flatMap(theme => [0, 3, 8].map(startMonth => ({ theme, startMonth }))))('keeps January year anchors while thinning intermediate month labels ($theme / start month $startMonth)', async ({ theme, startMonth }) => {
@@ -575,7 +618,8 @@ describe('Vega-Lite semantic formatting', () => {
             });
             const labels = await temporalLabels(spec);
             expect(labels.length).toBeGreaterThanOrEqual(2);
-            const years = labels.filter(label => /^202[0-4]$/.test(label.text));
+            const years = labels.flatMap(label => [label.text].flat()
+                .filter(text => /^202[0-4]$/.test(text)).map(text => ({ text, datum: label.datum })));
             // Every year at the default density; a sparse house may step by two, evenly.
             if (theme === undefined) expect(years.map(label => label.text)).toEqual(['2021', '2022', '2023', '2024']);
             expect(years.length).toBeGreaterThanOrEqual(2);
@@ -584,7 +628,7 @@ describe('Vega-Lite semantic formatting', () => {
             expect(years.every(label => new Date(label.datum.value).getUTCMonth() === 0
                 && new Date(label.datum.value).getUTCDate() === 1)).toBe(true);
             // No month label repeats its year after the first.
-            expect(labels.slice(1).every(label => !/[A-Za-z].*202[0-4]/.test(label.text))).toBe(true);
+            expect(labels.slice(1).every(label => !/[A-Za-z].*202[0-4]/.test([label.text].flat()[0]))).toBe(true);
             for (let index = 1; index < labels.length; index++) {
                 expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(0);
             }
@@ -614,16 +658,24 @@ describe('Vega-Lite semantic formatting', () => {
                 });
                 const labels = await temporalLabels(spec);
                 expect(labels.length).toBeGreaterThanOrEqual(2);
-                expect(labels[0].text).toContain(year);
+                expect(String(labels[0].text)).toContain(year);
                 expect(labels.filter(label => String(label.text).includes(year))).toHaveLength(1);
                 if (range === 'leap day' && width === 960 && theme === undefined) {
                     // Days step across the end of a leap February into March.
-                    const texts = labels.map(label => String(label.text));
+                    const texts = labels.flatMap(label => label.text);
                     expect(texts.indexOf('March')).toBeGreaterThan(texts.indexOf('28'));
                     expect(texts).toContain('28');
                 }
-                for (let index = 1; index < labels.length; index++) {
-                    expect(labels[index].bounds.x1 - labels[index - 1].bounds.x2).toBeGreaterThanOrEqual(0);
+                // Vega's multiline bounds include the empty space above a long month name.
+                // Check the two rows separately, using the rendered width per character.
+                const ends = [-Infinity, -Infinity];
+                for (const label of labels) {
+                    const lines: string[] = [label.text].flat();
+                    const unit = label.bounds.width() / Math.max(...lines.map(line => line.length));
+                    lines.forEach((line, i) => {
+                        expect(label.bounds.x1).toBeGreaterThanOrEqual(ends[i]);
+                        ends[i] = label.bounds.x1 + unit * line.length;
+                    });
                 }
             }
         },

@@ -230,7 +230,24 @@ Names down y never turn: they wrap onto two lines, with the band widened within 
 
 `labels.rowNames` sets where the names of horizontal bars stand: `beside` (the default, down the y axis), `above` (each on its own line over its bar, from the plot's left edge across its width), or `auto` (above only where, beside, a name would be cut or wrapped — Datawrapper's choice, after its "labels on a separate line"). A band holding a name over its bar is laid out from its top: air, the name, a small gap, the bar (as thick as the house makes a bar in the rest of the band, so as thick as beside) and a gap; all the band has to spare is air over the name, at least twice the name's gap to its bar, so each name reads with the bar under it. Each band is the house band and the name's line and gap — at its widest the house's widest band and that line, so a sparse chart's few bars do not float in air — never under what a name, a readable bar and that air need, and stretches by the same budget as any band; where the canvas's stretch cannot hold that, the names stand beside as before. It applies to one bar to a band — plain and stacked horizontal bars; grouped bars, small multiples and vertical bars keep their names on the axis. With names above, the axis keeps no gutter for them and no rule runs up the zero line through them.
 
-`labels.timeContext` sets how a horizontal time axis names the larger period its ticks fall in — the month over days, the year over months, the date over hours. `inline` keeps it in the row: on the opening tick and at each boundary (`Nov 21, 2026 · 23 · 25`, `2025 · Apr · Jul`). `stacked` sets it on a second row under the tick labels, where the axis starts and again where the period changes (`21 22 23` over `Nov 2026`); each period name runs from its tick label's left edge into the plot, in the longest form that fits before the next, and the plot gives the row its height. `auto` (the default) stays inline except where small multiples stand side by side and the inline end labels would meet a neighbouring panel's across the gap — a week of days whose opening `Nov 21, 2026` hangs into the panel before, for instance — and then stacks. Under `inline`, a label that would cross that gap gives way, and the earliest label that fits carries the context. Year axes, turned labels and vertical axes keep one row.
+`labels.dateFormat` sets optional [D3 time patterns](https://d3js.org/d3-time-format) for continuous Vega-Lite axes. Set just the roles you need. For example:
+
+```json
+{
+  "labels": {
+    "dateFormat": {
+      "date": "%Y-%m-%d", "monthDay": "%m-%d", "monthYear": "%Y-%m",
+      "hour": "%H:%M", "minute": "%H:%M", "second": "%H:%M:%S"
+    }
+  }
+}
+```
+
+`chart_spec.chartProperties.dateFormat` applies to both temporal axes. An object overrides individual theme roles. A string such as `"%H:%M"` prints one pattern on every tick instead of adding automatic date context, so include the date if it distinguishes readings. Patterns affect tick labels, not the input parser, timezone or discrete categories.
+
+`labels.timeContext` sets how a horizontal time axis names the larger period its ticks fall in — the month over days, the year over months, the date over hours. `inline` keeps it in the row: on the opening tick and at each boundary (`Nov 21, 2026 · 23 · 25`, `2025 · Apr · Jul`). `stacked` sets it on a second row under the tick labels, where the axis starts and again where the period changes (`21 22 23` over `Nov 2026`); each period name runs from its tick label's left edge into the plot, in the longest form that fits before the next, and the plot gives the row its height.
+
+`auto` (the default) prefers a second row when the formatted opening label is at least twice as wide as the widest ordinary tick, inline labels skip uneven numbers of intervals, or the axis crosses into a new parent period. It also stacks when inline labels would lose their date or meet a neighbouring panel's labels across the gap. Under `inline`, a label that would cross that gap gives way, and the earliest label that fits carries the context. Year axes, turned labels and vertical axes keep one row.
 
 A crowded continuous ruler (numbers, dates) still takes the smaller size the layout fits it at, so neighbouring small multiples do not run their end labels together; it is never turned for a flat house. Row names down a y axis are never turned for the names along x.
 

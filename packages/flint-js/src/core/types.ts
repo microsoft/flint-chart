@@ -6,7 +6,7 @@ import type { ZeroDecision, ColorSchemeRecommendation } from './semantic-types';
 import type { LabelSizingDecision } from './decisions';
 import type { SemanticAnnotation, FormatSpec, DomainConstraint, TickConstraint } from './field-semantics';
 import type { ColorDecisionResult } from './color-decisions';
-import type { GeometryKind, ThemeGeometry, ThemeSpec } from './theme/types';
+import type { DateFormats, GeometryKind, ThemeGeometry, ThemeSpec } from './theme/types';
 import type { ChartInteractionSupport, InteractionSpec } from './interaction-spec';
 import type { ChartUpdate, ChartUpdateOp, UpdateTarget } from './interaction-contracts';
 import type { ChartStructure, StructureContext } from './structure';
@@ -64,7 +64,12 @@ export interface ChartEncoding {
     reverse?: boolean;
     /** Colour channel: the value a diverging scale pivots on, for this chart (the field's `divergingMidpoint`). */
     mid?: number;
-    /** Colour channel: the measure extent the ramp spans, `[low, high]`, in place of the data's. */
+    /**
+     * The extent the channel spans, `[low, high]`, in place of the data's. On the colour channel, the
+     * measure extent the ramp spans. On a quantitative x or y, the frame the host prepared over every
+     * state the chart will show (each date a series is re-indexed to, each frame of an animation): the
+     * axis spans it, and reaches past it only for data outside, so updates move the marks, not the axes.
+     */
     domain?: [number, number];
     /**
      * Colour channel: step a continuous measure into about this many classes; `0` keeps the ramp
@@ -177,6 +182,8 @@ export interface ChannelSemantics {
      * E.g., "%Y", "%b %d", "%H:%M".
      */
     temporalFormat?: string;
+    /** Written clock field, separate from its position when also used as a category. */
+    clockSource?: string;
 
     // --- Aggregation ---
     /** Default aggregate function when used as a measure */
@@ -1451,8 +1458,11 @@ export interface ChartAssemblyInput {
          * (default 1.5×) in each dimension.
          */
         canvasSize?: { width: number; height: number };
-        /** Template-specific configurable properties (e.g., bar corner radius, show labels) */
-        chartProperties?: Record<string, any>;
+        /** Chart configuration, including overrides of the theme's temporal axis formats. */
+        chartProperties?: Record<string, any> & {
+            /** One fixed D3 pattern for all temporal axes, or overrides by label role. */
+            dateFormat?: string | DateFormats;
+        };
     };
 
     /**
@@ -1834,7 +1844,7 @@ export interface AssembleOptions {
      */
     labelStep?: { x?: number; y?: number };
     /**
-     * Internal: the least band a banded axis that names every band takes — a name's line and a little
+     * Internal: the least step of a discrete axis naming every value — a name's line and a little
      * air — so neighbouring names never overlap. It floors the step and the overflow budget alike:
      * where the axis cannot give each value that much, fewer values are kept. The plan sets it from
      * the axis label font.

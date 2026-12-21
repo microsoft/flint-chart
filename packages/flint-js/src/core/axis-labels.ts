@@ -74,6 +74,7 @@ export interface AxisLabelPlan {
      * weighed it against the panels, its choice — `inline` or `stacked`.
      */
     timeContext?: TimeContext;
+    dateFormat?: ThemeLabels['dateFormat'] | string;
     /** The height the plot gives a stacked time axis's second row. */
     timeRowRoom?: number;
     /** How far apart a time axis's ticks stand: its house's density, read at the axis's length. */

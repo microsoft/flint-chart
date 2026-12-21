@@ -61,12 +61,7 @@ function chartInput(rows: ReturnType<typeof percentRows>): ChartAssemblyInput {
     semantic_types: {
       Date: 'Date',
       Symbol: { semanticType: 'Category', colors: TICKER_INKS },
-      // The range every reference date can reach, fixed so the axis holds still as the lines re-index.
-      IndexedReturn: {
-        semanticType: 'Quantity',
-        unit: '%',
-        intrinsicDomain: RETURN_DOMAIN,
-      },
+      IndexedReturn: { semanticType: 'Quantity', unit: '%' },
     },
     field_display_names: {
       IndexedReturn: 'Return vs. reference date',
@@ -93,7 +88,9 @@ function chartInput(rows: ReturnType<typeof percentRows>): ChartAssemblyInput {
       chartType: 'Line Chart',
       title: 'Index chart (Flint + D3 reference)',
       subtitle: 'Every line is re-indexed to the date under the pointer',
-      encodings: { x: 'Date', y: 'IndexedReturn', color: 'Symbol' },
+      // The range every reference date can reach, prepared up front so the axis holds still as the
+      // lines re-index.
+      encodings: { x: 'Date', y: { field: 'IndexedReturn', domain: RETURN_DOMAIN }, color: 'Symbol' },
       baseSize: { width: VIEW_WIDTH, height: VIEW_HEIGHT },
       canvasSize: { width: VIEW_WIDTH, height: VIEW_HEIGHT },
       chartProperties: {
