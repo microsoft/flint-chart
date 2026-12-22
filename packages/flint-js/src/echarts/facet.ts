@@ -35,6 +35,14 @@ export interface FacetConfig {
 // Public API
 // ============================================================================
 
+/**
+ * A panel's own name for a series' stack. ECharts stacks every series of one name, across grids too, so
+ * panels that share a name would draw as one stack, each starting where the panel before it ended.
+ */
+function panelStack(series: any, panelIndex: number): { stack?: string } {
+    return series?.stack ? { stack: `${series.stack}-${panelIndex}` } : {};
+}
+
 /** True if panels are radar charts (use radar component, not grid/xAxis/yAxis). */
 function isRadarFacet(ref: any): boolean {
     return !!(
@@ -239,7 +247,7 @@ function combinePolarFacetPanels(panels: any[][], config: FacetConfig): any {
                 for (const s of panel.series) {
                     // Only polar coordinateSystem belongs to this polarIndex (e.g. rose legend-bridge pie has none).
                     if (s && s.coordinateSystem === 'polar') {
-                        combined.series.push({ ...s, polarIndex: polarIdx });
+                        combined.series.push({ ...s, polarIndex: polarIdx, ...panelStack(s, polarIdx) });
                     } else {
                         combined.series.push({ ...s });
                     }
@@ -424,7 +432,7 @@ export function ecCombineFacetPanels(
             // Series
             if (Array.isArray(panel.series)) {
                 for (const s of panel.series) {
-                    combined.series.push({ ...s, xAxisIndex: gridIdx, yAxisIndex: gridIdx });
+                    combined.series.push({ ...s, xAxisIndex: gridIdx, yAxisIndex: gridIdx, ...panelStack(s, gridIdx) });
                 }
             }
             gridIdx++;

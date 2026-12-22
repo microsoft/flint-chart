@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- An ECharts small multiple of a stacked chart (Stacked Bar, Area, a Histogram or Rose split by colour)
+  starts each panel's stack at its own axis. The panels shared one stack name, which ECharts stacks across
+  grids, so the second panel's bars started where the first panel's ended.
+
 ## [1.2.2] - 2026-12-16
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin. A chart never
