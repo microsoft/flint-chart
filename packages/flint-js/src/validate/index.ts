@@ -39,15 +39,18 @@ import { assembleChartjs } from '../chartjs/assemble';
 import { cjsGetTemplateDef } from '../chartjs/templates';
 import { assemblePlotly } from '../plotly/assemble';
 import { plGetTemplateDef } from '../plotly/templates';
+import { assembleCanvasXpress } from '../canvasxpress/assemble';
+import { cxGetTemplateDef } from '../canvasxpress/templates';
 
 /** Backends whose inputs can be validated and assembled. */
-export type ValidationBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly';
+export type ValidationBackend = 'vegalite' | 'echarts' | 'chartjs' | 'plotly' | 'canvasxpress';
 
 export const VALIDATION_BACKENDS: readonly ValidationBackend[] = [
     'vegalite',
     'echarts',
     'chartjs',
     'plotly',
+    'canvasxpress',
 ];
 
 /** Default cap on inline data rows. */
@@ -100,6 +103,7 @@ const ASSEMBLERS: Record<ValidationBackend, (input: ChartAssemblyInput) => any> 
     echarts: assembleECharts,
     chartjs: assembleChartjs,
     plotly: assemblePlotly,
+    canvasxpress: assembleCanvasXpress,
 };
 
 const TEMPLATE_LOOKUP: Record<
@@ -110,6 +114,7 @@ const TEMPLATE_LOOKUP: Record<
     echarts: ecGetTemplateDef,
     chartjs: cjsGetTemplateDef,
     plotly: plGetTemplateDef,
+    canvasxpress: cxGetTemplateDef,
 };
 
 const FIELD_SORT: Record<ValidationBackend, boolean> = {
@@ -117,6 +122,7 @@ const FIELD_SORT: Record<ValidationBackend, boolean> = {
     echarts: false,
     chartjs: false,
     plotly: false,
+    canvasxpress: false,
 };
 
 /**

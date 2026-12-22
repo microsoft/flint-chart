@@ -87,6 +87,8 @@ import { BaselineSweep } from './playground/BaselineSweep';
 import { EstimateAudit } from './playground/EstimateAudit';
 import { Wip } from './playground/Wip';
 import { BackendLayoutLab } from './playground/backend-layout/BackendLayoutLab';
+import { BackendsOverview } from './playground/backends/BackendsOverview';
+import { CanvasXpressBackend } from './playground/backends/CanvasXpressBackend';
 import { EvalPage } from './routes/eval/Eval';
 import { TabbedLab } from './playground/TabbedLab';
 import { InteractionResults } from './routes/eval/InteractionResults';
@@ -260,6 +262,8 @@ function AppRoutes({ locale }: { locale: Locale }) {
           )}
           <Route path="backend-layout" element={<Navigate to="echarts" replace />} />
           <Route path="backend-layout/:backend" element={<BackendLayoutLab />} />
+          <Route path="backends" element={<BackendsOverview />} />
+          <Route path="backends/canvasxpress" element={<CanvasXpressBackend />} />
           <Route path="year-legend" element={<Navigate to="../debug-gym" replace />} />
           {/* The Swiss and cartoon labs were the same page twice; keep the
               links they were reached by working. */}
