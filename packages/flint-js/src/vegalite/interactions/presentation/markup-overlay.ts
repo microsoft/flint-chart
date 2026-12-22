@@ -9,6 +9,7 @@ import {
     defaultEnclosureShape,
     regionColor,
     enclosureOutline,
+    noteBaseline,
     noteSize,
     noteStyle,
     noteWrapWidths,
@@ -324,8 +325,10 @@ export function createMarkupOverlay(options: MarkupOverlayOptions): MarkupOverla
                 fill: colour, ...(halo ? { stroke: halo, 'stroke-width': style.halo.width * scale, 'stroke-linejoin': 'round', 'paint-order': 'stroke' } : {}),
             });
             const lineHeight = style.lineHeight * scale;
-            layouts[placed.layout].lines.forEach((line, index) => {
-                const tspan = svg('tspan', { x, y: box.y + padding + fontSize * 0.82 + index * lineHeight });
+            const { lines } = layouts[placed.layout];
+            const baseline = noteBaseline(box, lines.length, fontSize, lineHeight);
+            lines.forEach((line, index) => {
+                const tspan = svg('tspan', { x, y: baseline + index * lineHeight });
                 tspan.textContent = line;
                 text.append(tspan);
             });
