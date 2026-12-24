@@ -254,3 +254,45 @@ describe('number compaction: a scale the chart already states', () => {
         expect(numeric((await chart('never', null)).ticks)).toEqual(expect.arrayContaining(['500M', '1,000M']));
     });
 });
+
+describe('number compaction: the tooltip', () => {
+    /** The y value each mark's tooltip prints. */
+    async function tipped(numberFormat: Record<string, unknown> | undefined, field = 'value', chartType = 'Line Chart'): Promise<string[]> {
+        const spec = assembleVegaLite({
+            data: { values: [2141319, 2512806.5, 2987450].map((value, i) => ({ date: `2026-0${i + 1}-01`, value, share: 0.1 * (i + 1) })) },
+            semantic_types: { date: 'Date', value: 'Quantity', share: 'Percentage' },
+            chart_spec: { chartType, encodings: { x: 'date', y: field } },
+            options: { addTooltips: true },
+            ...(numberFormat ? { theme_spec: { annotation: { numberFormat } } } : {}),
+        } as any) as any;
+        const view = new View(parse(compile(spec).spec), { renderer: 'none' });
+        await view.runAsync();
+        const values = new Set<string>();
+        const visit = (item: any) => {
+            if (item.tooltip) values.add(item.tooltip[field]);
+            for (const child of item.items ?? []) visit(child);
+        };
+        visit((view.scenegraph() as any).root);
+        view.finalize();
+        return [...values];
+    }
+    const FULL = ['2,141,319', '2,512,806.5', '2,987,450'];
+
+    it.each([
+        ['upper', { compact: { style: 'upper', on: ['axis'] } }],
+        ['si', { compact: { style: 'si' } }],
+        ['editorial, one unit', { compact: { style: 'editorial', per: 'scale' } }],
+        ['thousands: suffix', { thousands: 'suffix' }],
+        ['no theme', undefined],
+        ['never', { compact: { show: 'never' } }],
+    ])('prints the full value with separators beside a compacted ruler (%s)', async (_name, numberFormat) => {
+        expect(await tipped(numberFormat)).toEqual(FULL);
+        expect(await tipped(numberFormat, 'value', 'Bar Chart')).toEqual(FULL);
+    });
+
+    it('leaves a share’s tooltip as it is', async () => {
+        const compact = await tipped({ compact: { threshold: 0 } }, 'share');
+        expect(compact).toEqual(['10%', '20%', '30%']);
+        expect(compact).toEqual(await tipped({ compact: { show: 'never' } }, 'share'));
+    });
+});

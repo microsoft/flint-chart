@@ -2567,9 +2567,9 @@ function compactAxis(enc: any, rule: CompactRule, table: any[]): boolean {
     else if (/format\(datum\.value,\s*(?:"[^"]*"|'[^']*')\)/.test(existing)) next = existing.replace(/format\(datum\.value,\s*(?:"[^"]*"|'[^']*')\)/g, expr);
     else if (existing.includes('datum.label')) next = existing.replace(/datum\.label/g, expr);
     else return false;
-    const { format: _format, ...axis } = enc.axis ?? {};
-    void _format;
-    enc.axis = { ...axis, labelExpr: next };
+    // The axis keeps its format: the expression outranks it on the ticks, and Vega-Lite prints the
+    // field's tooltip with it.
+    enc.axis = { ...enc.axis, labelExpr: next };
     return true;
 }
 
