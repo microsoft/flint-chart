@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Vega-Lite: a tooltip beside a compacted ruler prints its number in the axis's format (`2,141,319`), as it
+  does beside an uncompacted one, not raw (`2141319`) (#202).
+
 ## [1.2.2] - 2026-12-16
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin. A chart never
