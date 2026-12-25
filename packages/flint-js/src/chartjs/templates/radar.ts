@@ -13,6 +13,7 @@
  */
 
 import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
+import { measuredNumber } from '../../core/aggregate';
 import {
     extractCategories,
     groupBy,
@@ -20,6 +21,11 @@ import {
     getSeriesBorderColor,
     getSeriesBackgroundColor,
 } from './utils';
+
+/** The mean of a polygon's rows on one axis, null where they hold no value. */
+function meanOrNull({ sum, count }: { sum: number; count: number }): number | null {
+    return count > 0 ? Math.round((sum / count) * 100) / 100 : null;
+}
 
 export const cjsRadarChartDef: ChartTemplateDef = {
     chart: 'Radar Chart',
@@ -78,8 +84,9 @@ export const cjsRadarChartDef: ChartTemplateDef = {
                 const metricVals = new Map<string, { sum: number; count: number }>();
                 for (const row of rows) {
                     const m = String(row[axisField]);
-                    const v = Number(row[valueField]) || 0;
+                    const v = measuredNumber(row[valueField]);
                     if (!metricVals.has(m)) metricVals.set(m, { sum: 0, count: 0 });
+                    if (!Number.isFinite(v)) continue;
                     const entry = metricVals.get(m)!;
                     entry.sum += v;
                     entry.count++;
@@ -87,7 +94,7 @@ export const cjsRadarChartDef: ChartTemplateDef = {
 
                 const values = metrics.map(m => {
                     const entry = metricVals.get(m);
-                    return entry ? Math.round((entry.sum / entry.count) * 100) / 100 : 0;
+                    return entry ? meanOrNull(entry) : 0;
                 });
 
                 const borderColor = getSeriesBorderColor(palette, colorIdx);
@@ -100,6 +107,8 @@ export const cjsRadarChartDef: ChartTemplateDef = {
                     backgroundColor: filled ? bgColor : 'transparent',
                     pointBackgroundColor: borderColor,
                     fill: filled,
+                    // No point on an axis without a value; the polygon runs on to the next one.
+                    ...(values.includes(null) ? { spanGaps: true } : {}),
                 });
                 colorIdx++;
             }
@@ -108,8 +117,9 @@ export const cjsRadarChartDef: ChartTemplateDef = {
             const metricVals = new Map<string, { sum: number; count: number }>();
             for (const row of table) {
                 const m = String(row[axisField]);
-                const v = Number(row[valueField]) || 0;
+                const v = measuredNumber(row[valueField]);
                 if (!metricVals.has(m)) metricVals.set(m, { sum: 0, count: 0 });
+                if (!Number.isFinite(v)) continue;
                 const entry = metricVals.get(m)!;
                 entry.sum += v;
                 entry.count++;
@@ -117,7 +127,7 @@ export const cjsRadarChartDef: ChartTemplateDef = {
 
             const values = metrics.map(m => {
                 const entry = metricVals.get(m);
-                return entry ? Math.round((entry.sum / entry.count) * 100) / 100 : 0;
+                return entry ? meanOrNull(entry) : 0;
             });
 
             config.data.datasets.push({
@@ -129,6 +139,8 @@ export const cjsRadarChartDef: ChartTemplateDef = {
                     : 'transparent',
                 pointBackgroundColor: getSeriesBorderColor(palette, 0),
                 fill: filled,
+                // No point on an axis without a value; the polygon runs on to the next one.
+                ...(values.includes(null) ? { spanGaps: true } : {}),
             });
             config.options.plugins.legend = { display: false };
         }

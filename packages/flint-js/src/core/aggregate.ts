@@ -89,6 +89,11 @@ export function resolveImplicitAggregation(
     return { encodings: next, warnings };
 }
 
+/** A cell as a number, NaN where it holds none: null and an empty string are missing, not 0. */
+export function measuredNumber(v: any): number {
+    return typeof v === 'number' ? v : v == null || (typeof v === 'string' && v.trim() === '') ? NaN : Number(v);
+}
+
 interface AggSpec {
     field?: string;
     op: string;
@@ -158,12 +163,10 @@ export function applyAggregation(
 
     // A missing value (null, empty, not a number) is skipped, as Vega's aggregate skips it, so
     // [4, null] averages to 4; a group with no value left has none (null, no mark), not 0.
-    const toNum = (v: any): number =>
-        typeof v === 'number' ? v : v == null || (typeof v === 'string' && v.trim() === '') ? NaN : Number(v);
     const reduceOp = (rows: any[], spec: AggSpec): number | null => {
         if (spec.op === 'count') return rows.length;
         const nums = rows
-            .map(r => toNum(r[spec.field as string]))
+            .map(r => measuredNumber(r[spec.field as string]))
             .filter(v => Number.isFinite(v));
         if (nums.length === 0) return null;
         const sum = nums.reduce((a, b) => a + b, 0);

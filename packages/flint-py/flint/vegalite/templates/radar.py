@@ -63,12 +63,16 @@ def _build_radar_layers(rows, axis_field, value_field, group_field, opts):
 
     key_map: dict = {}
     for row in rows:
+        # A missing value (None, empty, not a number) adds nothing; a group with no value left on
+        # an axis has no vertex there, as with no row.
+        try:
+            raw = float(row.get(value_field))
+        except (TypeError, ValueError):
+            continue
+        if not math.isfinite(raw):
+            continue
         grp = str(row.get(group_field)) if group_field else "_all"
         axis = str(row.get(axis_field))
-        try:
-            raw = float(row.get(value_field) or 0)
-        except (TypeError, ValueError):
-            raw = 0.0
         mx = axis_max.get(axis, 0)
         norm = raw / mx if mx > 0 else 0
         k = f"{grp}|||{axis}"
@@ -221,10 +225,13 @@ def _build_radar_layers(rows, axis_field, value_field, group_field, opts):
     }
     if filled:
         line_layer["mark"]["fillOpacity"] = fill_opacity
+    # A group with no value on any axis draws nothing, but keeps its key entry and the others their colours.
+    drawn = {d["__group"] for d in final_data}
+    group_scale = {} if all(g in drawn for g in groups) else {"scale": {"domain": sorted(groups)}}
     if len(groups) > 1 and group_field:
-        line_layer["encoding"]["stroke"] = {"field": "__group", "type": "nominal", "title": group_field}
+        line_layer["encoding"]["stroke"] = {"field": "__group", "type": "nominal", "title": group_field, **group_scale}
         if filled:
-            line_layer["encoding"]["fill"] = {"field": "__group", "type": "nominal", "title": group_field, "legend": None}
+            line_layer["encoding"]["fill"] = {"field": "__group", "type": "nominal", "title": group_field, "legend": None, **group_scale}
     elif filled:
         line_layer["mark"]["fill"] = "#4c78a8"
     layers.append(line_layer)
@@ -246,7 +253,7 @@ def _build_radar_layers(rows, axis_field, value_field, group_field, opts):
         },
     }
     if len(groups) > 1 and group_field:
-        point_layer["encoding"]["color"] = {"field": "__group", "type": "nominal", "title": group_field, "legend": None}
+        point_layer["encoding"]["color"] = {"field": "__group", "type": "nominal", "title": group_field, "legend": None, **group_scale}
     layers.append(point_layer)
 
     return layers

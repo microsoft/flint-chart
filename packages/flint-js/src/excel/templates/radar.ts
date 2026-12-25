@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 
+import { measuredNumber } from '../../core/aggregate';
 import type { ExcelTemplateDef } from './types';
 
 function niceMaximum(value: number): number {
@@ -60,7 +61,7 @@ export const excelRadarChartDef: ExcelTemplateDef = {
         for (const row of table) {
             const metric = String(row[metricField]);
             const series = seriesField ? String(row[seriesField]) : valueField;
-            const value = Number(row[valueField]);
+            const value = measuredNumber(row[valueField]);
             if (!Number.isFinite(value)) continue;
             const key = `${series}\u0000${metric}`;
             const accumulator = accumulators.get(key) ?? { sum: 0, count: 0 };

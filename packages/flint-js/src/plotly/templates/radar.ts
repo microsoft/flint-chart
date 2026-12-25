@@ -12,6 +12,7 @@
  */
 
 import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
+import { measuredNumber } from '../../core/aggregate';
 import { extractCategories, groupBy, getPlotlyPalette, getSeriesColor, fillColor, niceMax } from './utils';
 import { computeCircumferencePressure } from '../../core/decisions';
 
@@ -61,21 +62,20 @@ export const plRadarChartDef: ChartTemplateDef = {
         // "(100)" on every spoke is noise.
         const spokeLabel = (m: string) => (uniformScale ? m : `${m} (${showMax(m)})`);
 
-        // Close the loop: repeat the first metric at the end so the polygon closes.
-        const closedMetrics = [...metrics, metrics[0]].map(spokeLabel);
-
-        const meanPerMetric = (rows: any[]) => {
+        // The mean per metric, null where its rows hold no value.
+        const meanPerMetric = (rows: any[]): (number | null)[] => {
             const sums = new Map<string, { sum: number; count: number }>();
             for (const row of rows) {
                 const m = String(row[axisField] ?? '');
-                const v = Number(row[valueField]) || 0;
+                const v = measuredNumber(row[valueField]);
                 const e = sums.get(m) ?? { sum: 0, count: 0 };
-                e.sum += v; e.count++;
+                if (Number.isFinite(v)) { e.sum += v; e.count++; }
                 sums.set(m, e);
             }
             return metrics.map(m => {
                 const e = sums.get(m);
-                return e ? Math.round((e.sum / e.count) * 100) / 100 : 0;
+                if (!e) return 0;
+                return e.count > 0 ? Math.round((e.sum / e.count) * 100) / 100 : null;
             });
         };
 
@@ -103,9 +103,11 @@ export const plRadarChartDef: ChartTemplateDef = {
             const values = meanPerMetric(rows);
             const norm = uniformScale
                 ? values
-                : values.map((v, i) => (axisMax[metrics[i]] > 0 ? v / axisMax[metrics[i]] : 0));
-            const closedValues = [...norm, norm[0]];
-            const closedRaw = [...values, values[0]];
+                : values.map((v, i) => (v == null ? null : axisMax[metrics[i]] > 0 ? v / axisMax[metrics[i]] : 0));
+            // Close the loop: repeat the first metric that has a value, so the polygon closes.
+            const first = Math.max(0, values.findIndex((v) => v != null));
+            const closedValues = [...norm, norm[first]];
+            const closedRaw = [...values, values[first]];
             const color = getSeriesColor(palette, idx);
             return {
                 type: 'scatterpolar',
@@ -113,7 +115,9 @@ export const plRadarChartDef: ChartTemplateDef = {
                 ...(name != null ? { name, legendgroup: name } : {}),
                 showlegend,
                 r: closedValues,
-                theta: closedMetrics,
+                // No marker on an axis without a value; the polygon runs on to the next one.
+                ...(values.includes(null) ? { connectgaps: true } : {}),
+                theta: [...metrics, metrics[first]].map(spokeLabel),
                 customdata: closedRaw,
                 hovertemplate: `%{theta}: %{customdata}${name != null ? `<br>${name}` : ''}<extra></extra>`,
                 subplot: polarKey,

@@ -17,6 +17,7 @@
  */
 
 import { ChartTemplateDef, ChartPropertyDef } from '../../core/types';
+import { measuredNumber } from '../../core/aggregate';
 import { extractCategories, groupBy, computeCircumferencePressure } from './utils';
 
 /** Round up to a nice ceiling for radar axis max. */
@@ -30,6 +31,14 @@ function niceMax(v: number): number {
         : mantissa <= 5 ? 5
         : 10;
     return nice * pow;
+}
+
+/**
+ * The mean of a polygon's rows on one axis, null where they hold no value. ECharts has no gap in a
+ * radar polygon: it sets a null vertex at the centre and shows "-" for it in the tooltip.
+ */
+function meanOrNull({ sum, count }: { sum: number; count: number }): number | null {
+    return count > 0 ? Math.round((sum / count) * 100) / 100 : null;
 }
 
 export const ecRadarChartDef: ChartTemplateDef = {
@@ -84,8 +93,9 @@ export const ecRadarChartDef: ChartTemplateDef = {
                 const metricVals = new Map<string, { sum: number; count: number }>();
                 for (const row of rows) {
                     const m = String(row[axisField]);
-                    const v = Number(row[valueField]) || 0;
+                    const v = measuredNumber(row[valueField]);
                     if (!metricVals.has(m)) metricVals.set(m, { sum: 0, count: 0 });
+                    if (!Number.isFinite(v)) continue;
                     const entry = metricVals.get(m)!;
                     entry.sum += v;
                     entry.count++;
@@ -93,7 +103,7 @@ export const ecRadarChartDef: ChartTemplateDef = {
 
                 const values = metrics.map(m => {
                     const entry = metricVals.get(m);
-                    return entry ? Math.round((entry.sum / entry.count) * 100) / 100 : 0;
+                    return entry ? meanOrNull(entry) : 0;
                 });
 
                 seriesData.push({
@@ -107,8 +117,9 @@ export const ecRadarChartDef: ChartTemplateDef = {
             const metricVals = new Map<string, { sum: number; count: number }>();
             for (const row of table) {
                 const m = String(row[axisField]);
-                const v = Number(row[valueField]) || 0;
+                const v = measuredNumber(row[valueField]);
                 if (!metricVals.has(m)) metricVals.set(m, { sum: 0, count: 0 });
+                if (!Number.isFinite(v)) continue;
                 const entry = metricVals.get(m)!;
                 entry.sum += v;
                 entry.count++;
@@ -116,7 +127,7 @@ export const ecRadarChartDef: ChartTemplateDef = {
 
             const values = metrics.map(m => {
                 const entry = metricVals.get(m);
-                return entry ? Math.round((entry.sum / entry.count) * 100) / 100 : 0;
+                return entry ? meanOrNull(entry) : 0;
             });
 
             seriesData.push({
