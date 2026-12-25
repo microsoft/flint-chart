@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A radar no longer averages a missing value in as 0 when several rows share an axis: `[4, null]` is
+  4, not 2, in every backend that averages in its template, as in the shared aggregate (#187). An axis
+  with no value left has none, not a 0: no point in Vega-Lite, Plotly and Chart.js, the polygon running
+  on to the next axis; ECharts keeps the vertex at the centre and its tooltip reads `-`. Excel still
+  writes 0 there. A measured 0 counts as before.
+
 ## [1.2.2] - 2026-12-16
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin. A chart never

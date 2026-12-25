@@ -3,6 +3,7 @@
 
 import type { PlotPlanContext } from '../../core/types';
 import { ChartTemplateDef, ChartPropertyDef, type ViewPlanContext } from '../../core/types';
+import { measuredNumber } from '../../core/aggregate';
 import { distinctOf, type ViewNode } from '../../core/views';
 import { resolveSeriesTarget } from '../../core/interaction-semantics';
 import { annotationCandidates, presentAnnotationUpdate } from '../../interactive/presentation/annotation';
@@ -83,12 +84,14 @@ function buildRadarLayers(
         axisMax[axis] = niceMax(mx);
     }
 
-    // Aggregate: average per (group, axis)
+    // Aggregate: average per (group, axis). A missing value (null, empty, not a number) adds
+    // nothing; a group with no value left on an axis has no vertex there, as with no row.
     const keyMap = new Map<string, { sum: number; rawSum: number; count: number }>();
     for (const row of rows) {
+        const raw = measuredNumber(row[valueField]);
+        if (!Number.isFinite(raw)) continue;
         const grp = groupField ? String(row[groupField]) : "_all";
         const axis = String(row[axisField]);
-        const raw = Number(row[valueField]) || 0;
         const mx = axisMax[axis];
         const norm = mx > 0 ? raw / mx : 0;
         const k = `${grp}|||${axis}`;
@@ -255,15 +258,19 @@ function buildRadarLayers(
             ],
         },
     };
+    // A group with no value on any axis draws nothing, but keeps its key entry and the others their colours
+    // (a nominal domain is in sorted order).
+    const drawn = new Set(finalData.map((d) => d.__group));
+    const groupScale = groups.every((g) => drawn.has(g)) ? {} : { scale: { domain: [...groups].sort() } };
     if (groups.length > 1 && groupField) {
         // Stroke, fill and point colour all carry `__group`; Vega-Lite merges
         // them into a single legend for the field. Leaving the legend off any
         // one of them (a `legend: null`) removes the key from *all* of them,
         // because the layers share the colour scale — so the series would be
         // unidentifiable. Let all three share the one merged legend.
-        lineLayer.encoding.stroke = { field: "__group", type: "nominal", title: groupField };
+        lineLayer.encoding.stroke = { field: "__group", type: "nominal", title: groupField, ...groupScale };
         if (filled) {
-            lineLayer.encoding.fill = { field: "__group", type: "nominal", title: groupField };
+            lineLayer.encoding.fill = { field: "__group", type: "nominal", title: groupField, ...groupScale };
         }
     } else if (filled) {
         lineLayer.mark.fill = "#4c78a8";
@@ -286,7 +293,7 @@ function buildRadarLayers(
         },
     };
     if (groups.length > 1 && groupField) {
-        pointLayer.encoding.color = { field: "__group", type: "nominal", title: groupField };
+        pointLayer.encoding.color = { field: "__group", type: "nominal", title: groupField, ...groupScale };
     }
     layers.push(pointLayer);
 
