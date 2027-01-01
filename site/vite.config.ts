@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react-swc';
 import path from 'node:path';
+import vibegarden from 'vibegarden/vite';
 
 // Use a relative base by default so the same build works for both
 // public Pages (`microsoft.github.io/flint-chart/`) and private Pages
@@ -9,7 +10,7 @@ import path from 'node:path';
 const base = process.env.VITE_BASE_PATH ?? './';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), vibegarden()],
   base,
   resolve: {
     // flint-chart/react imports React from the library source; one React instance only.
