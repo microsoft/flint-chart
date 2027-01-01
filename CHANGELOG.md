@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A radar plots only the values its rows hold: a row with no value was drawn at 0 and pulled its
+  vertex's average down. A vertex of one row keeps that row's other fields.
+
 ## [1.2.2] - 2026-12-16
 
 Released together for `flint-chart`, `flint-chart-mcp`, and the Copilot Canvas plugin. A chart never

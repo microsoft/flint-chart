@@ -25,6 +25,15 @@ def _nice_max(v: float) -> float:
     return nice * pw
 
 
+def _number_in(cell: Any) -> Optional[float]:
+    """The number a cell holds; None for a cell with none, which is not a 0."""
+    try:
+        value = float(cell)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
 def _build_radar_layers(rows, axis_field, value_field, group_field, opts):
     axes: list = []
     axis_set: set = set()
@@ -49,15 +58,8 @@ def _build_radar_layers(rows, axis_field, value_field, group_field, opts):
 
     axis_max: dict = {}
     for axis in axes:
-        vals = []
-        for r in rows:
-            if str(r.get(axis_field)) == axis:
-                try:
-                    v = float(r.get(value_field))
-                    if math.isfinite(v):
-                        vals.append(v)
-                except (TypeError, ValueError):
-                    pass
+        cells = (_number_in(r.get(value_field)) for r in rows if str(r.get(axis_field)) == axis)
+        vals = [v for v in cells if v is not None]
         mx = max(vals) if vals else 1
         axis_max[axis] = _nice_max(mx)
 
@@ -65,10 +67,9 @@ def _build_radar_layers(rows, axis_field, value_field, group_field, opts):
     for row in rows:
         grp = str(row.get(group_field)) if group_field else "_all"
         axis = str(row.get(axis_field))
-        try:
-            raw = float(row.get(value_field) or 0)
-        except (TypeError, ValueError):
-            raw = 0.0
+        raw = _number_in(row.get(value_field))
+        if raw is None:
+            continue
         mx = axis_max.get(axis, 0)
         norm = raw / mx if mx > 0 else 0
         k = f"{grp}|||{axis}"
