@@ -43,6 +43,9 @@ function nameLines(name: string, limit: number, measure: ((text: string, fontSiz
     return [name.slice(0, cut), name.slice(cut + 1)];
 }
 
+/** The number a cell holds; NaN for a cell with none, which is not a 0. */
+const numberIn = (cell: unknown): number => (cell == null || cell === '' ? NaN : Number(cell));
+
 // ---------------------------------------------------------------------------
 // Helper: build VL layers for a single radar from long-format rows
 // ---------------------------------------------------------------------------
@@ -77,26 +80,27 @@ function buildRadarLayers(
     for (const axis of axes) {
         const vals = rows
             .filter(r => String(r[axisField]) === axis)
-            .map(r => Number(r[valueField]))
+            .map(r => numberIn(r[valueField]))
             .filter(v => isFinite(v));
         const mx = vals.length > 0 ? Math.max(...vals) : 1;
         axisMax[axis] = niceMax(mx);
     }
 
-    // Aggregate: average per (group, axis)
-    const keyMap = new Map<string, { sum: number; rawSum: number; count: number }>();
+    // Aggregate: average per (group, axis), of the rows that hold a value
+    const keyMap = new Map<string, { sum: number; rawSum: number; rows: any[] }>();
     for (const row of rows) {
         const grp = groupField ? String(row[groupField]) : "_all";
         const axis = String(row[axisField]);
-        const raw = Number(row[valueField]) || 0;
+        const raw = numberIn(row[valueField]);
+        if (!isFinite(raw)) continue;
         const mx = axisMax[axis];
         const norm = mx > 0 ? raw / mx : 0;
         const k = `${grp}|||${axis}`;
-        if (!keyMap.has(k)) keyMap.set(k, { sum: 0, rawSum: 0, count: 0 });
+        if (!keyMap.has(k)) keyMap.set(k, { sum: 0, rawSum: 0, rows: [] });
         const entry = keyMap.get(k)!;
         entry.sum += norm;
         entry.rawSum += raw;
-        entry.count += 1;
+        entry.rows.push(row);
     }
 
     // Compute polar coordinates
@@ -106,10 +110,13 @@ function buildRadarLayers(
         const [grp, axis] = k.split('|||');
         const axisIndex = axes.indexOf(axis);
         const angle = axisIndex * angleStep;
-        const normVal = v.sum / v.count;
-        const rawVal = Math.round((v.rawSum / v.count) * 100) / 100;
+        const count = v.rows.length;
+        const normVal = v.sum / count;
+        const rawVal = Math.round((v.rawSum / count) * 100) / 100;
         const rad = (angle * Math.PI) / 180;
         finalData.push({
+            // A vertex of one row keeps the row's other fields, as a mark of any other chart does.
+            ...(count === 1 ? v.rows[0] : {}),
             [axisField]: axis,
             [valueField]: rawVal,
             ...(groupField ? { [groupField]: grp } : {}),
